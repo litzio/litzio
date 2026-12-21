@@ -295,6 +295,27 @@ async (page, { closeSettingsDialog, expect, openPath, assistantFixture, screensh
   await page.getByRole('button', { name: '새 대화', exact: true }).click();
   await expect(providerChoice).toHaveText('GitHub Copilot');
   await expect(permission).toHaveText('즐겨찾기 폴더만');
+  // A model chosen here is the draft's own: a new default provider in settings leaves the draft on it.
+  const modelChoice = panel.getByRole('button', { name: '모델 설정' });
+  await expect(modelChoice).toHaveText('Auto');
+  await modelChoice.click();
+  await page.getByRole('menuitem', { name: 'Copilot fixture model' }).click();
+  await expect(modelChoice).toHaveText('Copilot fixture model');
+  await page.locator('.assistant-panel textarea').fill('직접 고른 모델');
+  // Wide enough that the panel sits beside the window's controls instead of over them.
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  await page.getByRole('button', { name: '설정', exact: true }).click();
+  await categories.getByRole('button', { name: '비서', exact: true }).click();
+  const changedDefault = page.waitForResponse(response => response.url().includes('/api/assistant/settings') && response.request().method() === 'GET');
+  await defaultProvider.selectOption('codex');
+  await expect.poll(() => settings.provider).toBe('codex');
+  await changedDefault;
+  await closeSettingsDialog(page);
+  await expect(providerChoice).toHaveText('GitHub Copilot');
+  await expect(modelChoice).toHaveText('Copilot fixture model');
+  await expect(page.locator('.assistant-panel textarea')).toHaveValue('직접 고른 모델');
+  await page.getByRole('button', { name: '새 대화', exact: true }).click();
+  await expect(providerChoice).toHaveText('Codex');
   await page.evaluate(prefix => {
     localStorage.removeItem(prefix + '.uiLanguage');
     localStorage.removeItem(prefix + '.theme');

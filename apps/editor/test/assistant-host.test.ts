@@ -470,7 +470,8 @@ test("Copilot CLI installation and sign-in are Host runs shared by HTTP and the 
     // The result carries diagnostics read again after the run: the CLI is found and asks for a sign-in.
     assert.deepEqual([install.install.action, install.install.status, install.path, install.version], ["install", "succeeded", installed, "codex-cli 1.0.124"]);
     const signedOut = await readiness();
-    assert.deepEqual([signedOut.connected, signedOut.account], [false, null]);
+    // The panel's sign-in line offers the terminal from readiness alone, as Settings does from full diagnostics.
+    assert.deepEqual([signedOut.connected, signedOut.account, signedOut.terminalLogin], [false, null, process.platform === "win32" ? true : undefined]);
     const reads = catalog.mock.callCount();
     await assert.rejects(send(), /Sign in to GitHub Copilot/);
     assert.equal(catalog.mock.callCount(), reads + 2);

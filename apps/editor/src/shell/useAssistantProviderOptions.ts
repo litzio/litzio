@@ -53,7 +53,8 @@ export function useAssistantProviderOptions({ request, open, ready, provider, pr
     const notReady = (message: string, readiness?: AssistantDiagnostics) => {
       unready.current = provider;
       setProviderProblem(message);
-      setStatus(previous => ({ provider, readiness, details: previous?.provider === provider ? previous.details : undefined }));
+      // Earlier diagnostics only stand while the provider may still lack its CLI; a sign-in step drops a stale install.
+      setStatus(previous => ({ provider, readiness, details: previous?.provider === provider && !(readiness && !needsDetails(readiness)) ? previous.details : undefined }));
     };
     void request<AssistantDiagnostics>(`${ASSISTANT.diagnosticsRoute}?provider=${provider}&summary=readiness`).then(value => {
       if (!alive) return;

@@ -177,7 +177,7 @@ export function useAssistantConversation({ request, open, skipInitialResume, con
         const { provider: nextProvider, model: nextModel, effort: nextEffort, mode: nextMode, permissionMode: nextPermission } = choicesFrom.settings(value, catalog());
         const modelChanged = settings?.provider !== value.provider || settings.model !== value.model || settings.reasoningEffort !== value.reasoningEffort;
         apply({
-          ...(!settings || modelChanged && provider === settings.provider ? { provider: nextProvider, model: nextModel, effort: nextEffort, mode: nextMode } : {}),
+          ...(!settings || modelChanged && provider === settings.provider && model === settings.model && effort === settings.reasoningEffort ? { provider: nextProvider, model: nextModel, effort: nextEffort, mode: nextMode } : {}),
           ...(!settings || settings.permissionMode !== value.permissionMode && permissionMode === settings.permissionMode ? { permissionMode: nextPermission } : {}),
         });
       }
