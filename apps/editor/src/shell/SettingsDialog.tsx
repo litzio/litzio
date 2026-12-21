@@ -3,6 +3,7 @@ import { Status } from "../components/ui/status.tsx";
 import { brand } from "../../../../brand.ts";
 import { PluginSettings } from "../PluginSettings.tsx";
 import { ResetSettings } from "./ResetSettings.tsx";
+import { TimeseriesCacheSettings } from "./TimeseriesCacheSettings.tsx";
 import { AssistantSettings } from "../AssistantSettings.tsx";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog.tsx";
 import { DaemonStatus } from "./DesktopDaemon.tsx";
@@ -348,6 +349,9 @@ function SettingsBody({ categoryControl, onAssistantSaved, assistantProviderRevi
                 void onClearRecovery?.().then(() => setClearConfirm(false)).catch(error => setRecoveryProblem(String(error))).finally(() => { setClearConfirm(false); setClearing(false); });
               }} />
             {desktop ? <ResetSettings desktop={desktop} /> : null}
+          </Section> : null}
+          {category === "recovery" ? <Section title={i18n.t("Cache")}>
+            <TimeseriesCacheSettings label={<>{i18n.t("Time series cache")}<DetailsTip label={i18n.t("Time series cache details")}>{i18n.t("Converted time series files are kept here so they open faster. After clearing, the next open converts the file again.")}</DetailsTip></>} />
           </Section> : null}
           {category === "about" && info && desktop ? (
             <>

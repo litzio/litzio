@@ -368,4 +368,16 @@ async (page, { expect, openFolderPicker }) => {
   await images.click();
   await expect(size("1920×1080")).toHaveAttribute("aria-checked", "true");
   await page.keyboard.press("Escape");
+
+  // Opened files left conversions in the Host cache; Settings reads and clears them without a confirmation.
+  const settings = page.getByTestId("settings-dialog");
+  await button("Settings").click();
+  await settings.getByRole("button", { name: "Saving & recovery", exact: true }).click();
+  const usage = settings.getByTestId("timeseries-cache-usage");
+  await expect(usage).toHaveText(/^[\d.]+ (kB|MB) \/ [\d.]+ GB$/);
+  const used = await usage.textContent();
+  expect(used.startsWith("0 kB")).toBe(false);
+  await settings.getByTestId("timeseries-cache").getByRole("button", { name: "Clear", exact: true }).click();
+  await expect(usage).not.toHaveText(used);
+  await expect(usage).toHaveText(/^0 kB \/ /);
 }

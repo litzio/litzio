@@ -2048,7 +2048,8 @@ native input Undo/Redo within the active modal. Assistant and Host work keep run
 Theme, page style, language, accent and [Activity bar labels](#activity-bar-671--1817)
 apply immediately through the [profile-local preference paths](editor-visual-language-v1.md#adjustable-values-and-preferences).
 Saving & recovery shows the local record count and confirmed Clear all. Individual records
-are reviewed from the start screen. Desktop channel, release notes and update actions use
+are reviewed from the start screen. Its Cache section shows the Host [time series cache](timeseries-v1.md#캐시-관리)
+usage and limit, read only on open and after the unconfirmed Clear. Desktop channel, release notes and update actions use
 the [Desktop bridge](desktop-distribution-v1.md). [Assistant settings](main-agent-v1.md#연결과-설정)
 save automatically in order. Closing discards local settings drafts and reopening starts a fresh
 visit. Document selection, Undo history and unapplied metadata stay with their editor session.
