@@ -2062,7 +2062,12 @@ Korean reference captures:
 [1920 light](assets/settings-modal-2410/ko-1920-light.png),
 [640 light](assets/settings-modal-2410/ko-640-light.png),
 [640 dark](assets/settings-modal-2410/ko-640-dark.png),
-[recovery confirmation](assets/settings-modal-2410/ko-1440-confirm.png).
+[recovery confirmation](assets/settings-modal-2410/ko-1440-confirm.png),
+[time series cache light](assets/timeseries-cache-2719/used-ko-1440-light.png),
+[cache dark](assets/timeseries-cache-2719/used-ko-1440-dark.png),
+[cleared light](assets/timeseries-cache-2719/cleared-ko-1440-light.png),
+[cleared dark](assets/timeseries-cache-2719/cleared-ko-1440-dark.png),
+[cache tooltip](assets/timeseries-cache-2719/tooltip-ko-1440-dark.png).
 
 ### Plugin settings (#2125)
 
