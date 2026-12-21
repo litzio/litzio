@@ -172,10 +172,14 @@ export function useAssistantConversation({ request, open, skipInitialResume, con
       setSettings(value);
       if (last && !openInTab.current?.(last) && !current.current && !restoring.current) {
         resume({ id: last }, value, true);
-      } else if (!current.current && !restoring.current && (!settings || refreshingSettings ||
-          settings.provider !== value.provider || settings.model !== value.model || settings.reasoningEffort !== value.reasoningEffort ||
-          settings.permissionMode !== value.permissionMode)) {
-        apply(choicesFrom.settings(value, catalog()));
+      } else if (!current.current && !restoring.current) {
+        // A saved setting changes only the defaults that changed and that this draft still follows; a choice made here stays.
+        const { provider: nextProvider, model: nextModel, effort: nextEffort, mode: nextMode, permissionMode: nextPermission } = choicesFrom.settings(value, catalog());
+        const modelChanged = settings?.provider !== value.provider || settings.model !== value.model || settings.reasoningEffort !== value.reasoningEffort;
+        apply({
+          ...(!settings || modelChanged && provider === settings.provider ? { provider: nextProvider, model: nextModel, effort: nextEffort, mode: nextMode } : {}),
+          ...(!settings || settings.permissionMode !== value.permissionMode && permissionMode === settings.permissionMode ? { permissionMode: nextPermission } : {}),
+        });
       }
       setReady(true);
     }).catch(error => { if (alive) { setSetup(error.message); setReady(false); } });

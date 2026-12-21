@@ -277,13 +277,24 @@ async (page, { closeSettingsDialog, expect, openPath, assistantFixture, screensh
   expect(providerReads.slice(readsBeforeChoice).filter(url => !url.includes('provider=copilot'))).toEqual([]);
   if (screenshots) await page.screenshot({ path: 'tmp/2713/ready-640-dark-ko.png' });
   expect(settings.provider).toBe('');
+  // Saving the default keeps this draft's own choices: the permission chosen here is not reset to the default.
+  const permission = panel.getByRole('button', { name: '권한 모드 설정' });
+  await expect(permission).toHaveText('즐겨찾기 폴더만');
+  await permission.click();
+  await page.getByRole('menuitem', { name: '읽기 전용' }).click();
+  const reread = page.waitForResponse(response => response.url().includes('/api/assistant/settings') && response.request().method() === 'GET');
   await setupLine.getByRole('button', { name: '기본으로 사용' }).click();
   await expect.poll(() => settings.provider).toBe('copilot');
   expect(settings.model).toBe('auto');
+  expect(settings.permissionMode).toBe('opened-folders');
   await expect(setupLine).toHaveCount(0);
   await expect(page.locator('.assistant-panel textarea')).toHaveValue('질문');
+  await reread;
+  await expect(permission).toHaveText('읽기 전용');
+  await expect(providerChoice).toHaveText('GitHub Copilot');
   await page.getByRole('button', { name: '새 대화', exact: true }).click();
   await expect(providerChoice).toHaveText('GitHub Copilot');
+  await expect(permission).toHaveText('즐겨찾기 폴더만');
   await page.evaluate(prefix => {
     localStorage.removeItem(prefix + '.uiLanguage');
     localStorage.removeItem(prefix + '.theme');
