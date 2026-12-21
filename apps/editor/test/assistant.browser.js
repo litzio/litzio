@@ -107,7 +107,7 @@ async (page, { closeSettingsDialog, expect, openPath, openDocument, reloadDocume
     if (url.includes('provider=copilot')) return route.fulfill({ json: { provider: 'copilot', connected: true } });
     if (setupMode === 'login') loginChecks.push(/[?&]summary=readiness(?:&|$)/.test(url));
     // A missing CLI: readiness cannot say so; the provider's diagnostics do.
-    if (setupMode === 'missing' && !url.includes('summary=readiness')) return route.fulfill({ json: { provider: 'codex', path: null, version: null, connected: false, error: 'Codex CLI is unavailable on the Host.', updateUnavailable: 'missing' } });
+    if (setupMode === 'missing' && !url.includes('summary=readiness')) return route.fulfill({ json: { provider: 'codex', path: null, version: null, connected: false, error: 'Codex CLI is unavailable on the Host.', updateUnavailable: 'missing', installable: true } });
     return route.fulfill({ json: { provider: 'codex', connected: setupMode !== 'missing',
       error: setupMode === 'missing' ? 'Codex CLI is unavailable on the Host.' : undefined,
       account: setupMode === 'login' ? null : { type: 'chatgpt' } } });
@@ -1366,6 +1366,9 @@ async (page, { closeSettingsDialog, expect, openPath, openDocument, reloadDocume
   await expect(setupLine).toContainText('로그인 필요');
   await expect(setupLine.locator('[aria-description]')).toHaveAccessibleDescription('대화를 시작하려면 Codex에 로그인하세요.');
   await expect(panel.getByRole('textbox')).toBeEnabled();
+  // The settings parts bring their Codex sign-in steps into the line.
+  await expect(setupLine.getByTestId('assistant-cli-login')).toHaveText('로그인');
+  await expect(setupLine.getByTestId('assistant-cli-login-device')).toHaveText('장치 코드로 로그인');
   if (screenshots) await page.screenshot({ path: 'tmp/931-evidence/setup-640-dark-ko.png' });
   // The setup line opens settings on that provider's diagnostics.
   const assistantSettings = setupLine.getByRole('button', { name: '진단', exact: true });
@@ -1388,6 +1391,7 @@ async (page, { closeSettingsDialog, expect, openPath, openDocument, reloadDocume
   await expect(panel.locator(`[aria-description="${unavailableText}"]`)).toHaveCount(1);
   await expect(panel.getByRole('alert')).toHaveCount(0);
   await expect(setupLine.getByRole('button', { name: '진단', exact: true })).toBeVisible();
+  await expect(setupLine.getByTestId('assistant-cli-install')).toHaveText('설치');
   await panel.getByRole('button', { name: '비서 닫기' }).click();
   await page.unroute('**/api/assistant/models*', unavailableModels);
   setupMode = 'ready';
