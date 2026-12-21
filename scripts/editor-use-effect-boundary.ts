@@ -124,6 +124,8 @@ const allowance: Record<string, number> = {
   "shell/PdfViewer.tsx": 6,
   "shell/SettingsDialog.tsx": 3,
   "shell/SourceCompare.tsx": 1,
+  // 설정의 저장·복구를 열 때 Host의 시계열 캐시 사용량을 한 번 읽는다. 외부 Host 조회라 렌더 중에 할 수 없고, 다시 읽기는 [비우기] 처리기에서 한다.
+  "shell/TimeseriesCacheSettings.tsx": 1,
   "shell/VisualCompare.tsx": 2,
   "shell/folder-tree.ts": 4,
   // 창을 열린 폴더와 무관하게 Host의 열기 요청 수신자로 등록하는 주기 조회. 외부 Host와의 동기화라 렌더 중에 할 수 없다.
