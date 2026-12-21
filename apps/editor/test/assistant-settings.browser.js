@@ -259,7 +259,7 @@ async (page, { closeSettingsDialog, expect, openPath, assistantFixture, screensh
   await expect(setupLine.getByTestId('assistant-cli-install')).toBeVisible();
   await expect(page.getByRole('button', { name: '메시지 보내기' })).toBeDisabled();
   await expect(panel.getByRole('button', { name: '모델 설정' })).toHaveCount(0);
-  if (screenshots) await page.screenshot({ path: 'tmp/2713/install-1440-dark-ko.png' });
+  if (screenshots) await page.screenshot({ path: 'tmp/2713/install-640-dark-ko.png' });
   // Its diagnostics open directly, without the Settings check of every provider.
   await setupLine.getByRole('button', { name: '진단', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Copilot 진단', exact: true })).toBeVisible();
@@ -275,7 +275,7 @@ async (page, { closeSettingsDialog, expect, openPath, assistantFixture, screensh
   await expect(page.locator('.assistant-panel textarea')).toHaveValue('질문');
   await expect(page.getByRole('button', { name: '메시지 보내기' })).toBeEnabled();
   expect(providerReads.slice(readsBeforeChoice).filter(url => !url.includes('provider=copilot'))).toEqual([]);
-  if (screenshots) await page.screenshot({ path: 'tmp/2713/ready-1440-dark-ko.png' });
+  if (screenshots) await page.screenshot({ path: 'tmp/2713/ready-640-dark-ko.png' });
   expect(settings.provider).toBe('');
   await setupLine.getByRole('button', { name: '기본으로 사용' }).click();
   await expect.poll(() => settings.provider).toBe('copilot');
