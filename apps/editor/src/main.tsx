@@ -24,7 +24,9 @@ window.litzioDesktop?.onReopen?.(() => {
 });
 void themeReady.then(async () => {
   const Surface = import.meta.env.DEV && window.location.pathname === "/ui-gallery"
-    ? (await import("./dev/ui-gallery.tsx")).UiGallery : App;
+    ? (await import("./dev/ui-gallery.tsx")).UiGallery
+    // Spike #2728 only: synthetic comparison page for the New/Save location drafts.
+    : import.meta.env.DEV && window.location.pathname === "/spike-2728" ? (await import("./dev/new-location-spike.tsx")).NewLocationSpike : App;
   createRoot(root).render(
     <StrictMode>
       <TooltipProvider>

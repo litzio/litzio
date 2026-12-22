@@ -3306,6 +3306,21 @@ body:has(.ui-portal [role="menu"]) :is(.app-titlebar, .top-bar) {
   .folder-picker-types { flex-basis: 100%; }
   .folder-picker-preview { flex-basis: 22%; }
 }
+/* Spike #2728 (not for main): New/Save location drafts A and B reuse the folder picker inside the form. */
+.new-location { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr) auto; gap: var(--space-3); overflow: hidden;
+  /* Proposal: the folder picker's height plus the name row, so the list keeps the picker's height. */
+  height: min(calc(var(--layout-folder-picker-height) + var(--size-control) + var(--space-3)), calc(100dvh - var(--space-8))); }
+.folder-picker-inline { display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); gap: var(--space-3); min-width: 0; min-height: 0; }
+.new-location-form { display: grid; gap: var(--space-3); min-width: 0; }
+.new-location-name { display: flex; align-items: center; gap: var(--space-3); min-width: 0; }
+.new-location-name > label { flex: none; }
+.new-location-name > input { flex: 1; min-width: 0; }
+.new-location-target > span:first-child { flex: none; overflow: visible; color: var(--id-color-text-muted); }
+.new-location-target > span:last-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.new-location-target > svg { width: var(--size-icon-slot); height: var(--size-icon-slot); flex: none; }
+.folder-picker-option[data-file]:not([aria-selected="true"]) { color: var(--id-color-text-muted); }
+.new-location-toggle { width: 100%; min-width: 0; justify-content: flex-start; font-weight: inherit; }
+.new-location-toggle > span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: left; }
 
 /* Find in document (#1982): over the top-right corner of the document's scroll area, past its
  * scrollbar, outside the document flow. DocumentFindBar measures the area (--find-*). */

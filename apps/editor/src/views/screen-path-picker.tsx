@@ -5,7 +5,7 @@ import type { HostClient } from "../host-client.ts";
 import { HostClientContext } from "../host-context.tsx";
 import { browseHostFolder, folderPlaces } from "../shell/folder-requests.ts";
 import { FolderDialog } from "../shell/FolderDialog.tsx";
-import { NewDialog, type NewDestination } from "../shell/NewDialog.tsx";
+import { NewDialog, newLocationVariant, type NewDestination } from "../shell/NewDialog.tsx";
 import { splitDocumentPath } from "../shell/document-path.ts";
 import { i18n } from "../i18n.ts";
 import { isScreenDocumentPath } from "./screen-document.ts";
@@ -78,7 +78,7 @@ function ScreenNewFileDialog({ choice, input, client, location }: { choice: Choi
   const picked = useRef<string | null>(null);
   const directory = input.initialPath!;
   const { signal } = choice.controller;
-  const browse = useCallback((path: string) => browseHostFolder(path, undefined, client, signal), [client, signal]);
+  const browse = useCallback((path: string) => browseHostFolder(path, newLocationVariant() === "current" ? undefined : "all", client, signal), [client, signal]);
   const places = useCallback(() => folderPlaces(client, signal), [client, signal]);
   return <HostClientContext.Provider value={client}><NewDialog newFile={input} open={open} busy={false} destinations={location?.destinations ?? []} directory={directory}
     chooseFolder={{ browse, places, onCreateFolder: location?.onCreateFolder }}

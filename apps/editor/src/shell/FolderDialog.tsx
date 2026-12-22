@@ -44,6 +44,17 @@ type FolderDialogProps = {
   onClose(): void;
   /** Runs after focus/inertness is released, so a following dialog can own focus. */
   onClosed?(): void;
+  /** Spike #2728: render the location bar and list inside another dialog, without frame, header or footer. */
+  inline?: boolean;
+  /** Spike #2728: folder mode also lists files, quieter than folders. Selecting one reports it. */
+  listFiles?: boolean;
+  onSelectFile?(entry: FolderEntry): void;
+  /** Spike #2728: the folder a confirmation would use: the selected folder, else the listed one. */
+  onTarget?(path: string): void;
+  /** Spike #2728: favorite folders above the starting places. */
+  favorites?: { path: string; label: string }[];
+  /** Spike #2728: list `initialPath` only, without navigation. */
+  locked?: boolean;
 };
 
 type Listing = { directory: string; result?: FolderBrowseResponse; error?: string };
@@ -60,7 +71,7 @@ const folderName = (folder: string) => splitDocumentPath(folder.replace(/(?<=.)[
  * Shared Host picker: a browsed location, single selection and optional address draft.
  * Browsing and sorting belong to this opening; only explicit confirmation leaves the dialog.
  */
-export function FolderDialog({ open, title, description, choose = "folder", extensions, selectOnly = false, initialPath, initialFile, browseOnly, recent, restricted, allowedRoots, browse, places, onOpen, pendingLabel, onCreateFolder, returnFocus, finalFocus, preserveOutsideFocus, onClose, onClosed }: FolderDialogProps) {
+export function FolderDialog({ open, title, description, choose = "folder", extensions, selectOnly = false, initialPath, initialFile, browseOnly, recent, restricted, allowedRoots, browse, places, onOpen, pendingLabel, onCreateFolder, returnFocus, finalFocus, preserveOutsideFocus, onClose, onClosed, inline, listFiles, onSelectFile, onTarget, favorites, locked }: FolderDialogProps) {
   useTranslation();
   const openErrorId = useId(), createErrorId = useId();
   const [input, setInput] = useState("");
@@ -109,7 +120,7 @@ export function FolderDialog({ open, title, description, choose = "folder", exte
   const sizeFormat = useMemo(() => new Intl.NumberFormat(locale, { maximumFractionDigits: 1 }), [locale]);
   const options = useMemo(() => {
     const names = new Intl.Collator(locale, { numeric: true });
-    return (result?.entries.filter(entry => (entry.kind === "folder" || (image && matchesFile(entry))) && entry.name.toLowerCase().startsWith(partial)) ?? []).sort((a, b) => {
+    return (result?.entries.filter(entry => (entry.kind === "folder" || (image && matchesFile(entry)) || (listFiles && !image)) && entry.name.toLowerCase().startsWith(partial)) ?? []).sort((a, b) => {
       if ((a.kind === "folder") !== (b.kind === "folder")) return a.kind === "folder" ? -1 : 1;
       const order = sort.key === "name" ? names.compare(a.name, b.name) : sort.key === "size" ? (a.size ?? 0) - (b.size ?? 0) : (a.modifiedAt ?? "").localeCompare(b.modifiedAt ?? "");
       return (sort.descending ? -1 : 1) * order;
@@ -117,8 +128,10 @@ export function FolderDialog({ open, title, description, choose = "folder", exte
   }, [result, choose, partial, sort, locale]);
   const chosen = options.find(entry => entry.path === selected) ??
     (named && (image ? matchesFile(named) : named.kind === "folder") ? named : undefined);
+  // A selected file in a folder-mode list is not a target; its folder is (spike #2728).
+  const folderChoice = !image && (locked || chosen?.kind !== "folder") ? undefined : chosen;
   // A draft prefix is not a target. The current directory is known only after its read completes.
-  const targetPath = chosen?.path ?? (image ? "" : editing ? (!partial ? result?.path ?? "" : "") : result?.path ?? "");
+  const targetPath = folderChoice?.path ?? (image ? "" : editing ? (!partial ? result?.path ?? "" : "") : result?.path ?? "");
   const ready = !busy && !!result && !!targetPath;
   const chosenIndex = chosen ? options.indexOf(chosen) : -1;
   const activeIndex = editing && highlight >= 0 && options[highlight] ? highlight : chosenIndex >= 0 ? chosenIndex : options.length ? 0 : -1;
@@ -131,6 +144,8 @@ export function FolderDialog({ open, title, description, choose = "folder", exte
   const crumbs = result?.crumbs ?? [];
   const parent = crumbs.at(-2);
   const currentPlace = [...crumbs].reverse().find(crumb => placeList.some(place => place.path === crumb.path))?.path;
+  const currentFavorite = [...crumbs].reverse().find(crumb => favorites?.some(place => place.path === crumb.path))?.path;
+  useEffect(() => { onTarget?.(targetPath); }, [targetPath]);
 
   // The owner can close this picker even while creation is pending.
   useLayoutEffect(() => {
@@ -199,7 +214,7 @@ export function FolderDialog({ open, title, description, choose = "folder", exte
   useEffect(() => { if (crumbList.current) crumbList.current.scrollLeft = crumbList.current.scrollWidth; }, [result?.path, editing]);
   useEffect(() => { if (editing) { field.current?.focus(); field.current?.select(); } }, [editing]);
   const go = (folder: string, remember = true) => {
-    if (busy) return;
+    if (busy || locked) return;
     const next = inside(folder);
     if (remember && next !== location) { const steps = [...history.slice(0, historyIndex + 1), next]; setHistory(steps); setHistoryIndex(steps.length - 1); }
     setInput(next); setLocation(next); setEditing(false); setSelected(undefined); setHighlight(-1); setError("");
@@ -207,13 +222,14 @@ export function FolderDialog({ open, title, description, choose = "folder", exte
   };
   const travel = (step: number) => { const index = historyIndex + step; if (busy || index < 0 || index >= history.length) return; setHistoryIndex(index); go(history[index]!, false); };
   const editPath = () => {
-    if (browseOnly) return;
+    if (browseOnly || locked) return;
     if (busy) return;
     setInput(result ? inside(result.path) : location);
     setEditing(true);
   };
   const enter = (entry: FolderEntry) => {
     if (entry.kind === "folder") go(entry.path);
+    else if (listFiles && !image) onSelectFile?.(entry);
     else if (matchesFile(entry)) void submit(entry.path);
   };
 
@@ -306,36 +322,31 @@ export function FolderDialog({ open, title, description, choose = "folder", exte
       index = options.findIndex(entry => entry.name.toLocaleLowerCase().startsWith(text.toLocaleLowerCase()));
     } else return;
     event.preventDefault(); setSelected(options[index]?.path); setHighlight(index); setError("");
+    if (listFiles && !image && options[index] && options[index]!.kind !== "folder") onSelectFile?.(options[index]!);
   };
-  return (
-    <Dialog open={open} onOpenChange={(next, details) => {
-      if (next || busy) return;
-      if (creating && details.reason === "escape-key") cancelCreate(); else onClose();
-    }} onOpenChangeComplete={next => { if (!next) onClosed?.(); }}>
-      <DialogContent className="folder-picker sm:max-w-[var(--layout-folder-picker-width)]" showCloseButton={!pending}
-        initialFocus={() => list.current} preserveOutsideFocus={preserveOutsideFocus} finalFocus={finalFocus ?? (() => returnFocus?.current ?? true)}
-        onKeyDown={event => {
-          if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "l") { event.preventDefault(); editPath(); }
-          if (event.altKey && ["ArrowLeft", "ArrowRight", "ArrowUp"].includes(event.key)) { event.preventDefault(); if (event.key === "ArrowUp") { if (parent) go(parent.path); } else travel(event.key === "ArrowLeft" ? -1 : 1); }
-        }}>
-        <DialogHeader title={description}><DialogTitle className={browseOnly ? "break-all pr-6" : undefined}>{title ?? (image ? i18n.t("Choose image") : i18n.t("Open folder"))}</DialogTitle></DialogHeader>
+  const navigationKeys = (event: KeyboardEvent<HTMLElement>) => {
+    if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "l") { event.preventDefault(); editPath(); }
+    if (event.altKey && ["ArrowLeft", "ArrowRight", "ArrowUp"].includes(event.key)) { event.preventDefault(); if (event.key === "ArrowUp") { if (parent) go(parent.path); } else travel(event.key === "ArrowLeft" ? -1 : 1); }
+  };
+  const browser = <>
         <div className="folder-picker-location">
-          <Button variant="ghost" size="icon-sm" aria-label={i18n.t("Back")} disabled={busy || historyIndex <= 0} onClick={() => travel(-1)}><ArrowLeft /></Button>
-          <Button variant="ghost" size="icon-sm" aria-label={i18n.t("Forward")} disabled={busy || historyIndex >= history.length - 1} onClick={() => travel(1)}><ArrowRight /></Button>
-          <Button variant="ghost" size="icon-sm" aria-label={i18n.t("Up")} disabled={!parent || busy} onClick={() => parent && go(parent.path)}><ArrowUp /></Button>
+          <Button variant="ghost" size="icon-sm" aria-label={i18n.t("Back")} disabled={busy || locked || historyIndex <= 0} onClick={() => travel(-1)}><ArrowLeft /></Button>
+          <Button variant="ghost" size="icon-sm" aria-label={i18n.t("Forward")} disabled={busy || locked || historyIndex >= history.length - 1} onClick={() => travel(1)}><ArrowRight /></Button>
+          <Button variant="ghost" size="icon-sm" aria-label={i18n.t("Up")} disabled={!parent || busy || locked} onClick={() => parent && go(parent.path)}><ArrowUp /></Button>
           <div className="folder-picker-field">
             {editing ? <input ref={field} id="folder-path" data-testid="folder-path" className="folder-picker-input" role="combobox" aria-label={pathLabel} aria-expanded={options.length > 0} aria-controls="folder-picker-list" aria-activedescendant={activeIndex >= start && activeIndex < end ? `folder-option-${activeIndex}` : undefined} aria-autocomplete="list" value={input} onChange={event => { setInput(event.target.value); setSelected(undefined); setHighlight(-1); setError(""); }} onKeyDown={keyDown} spellCheck={false} autoComplete="off" disabled={busy} /> : <>
-              <nav ref={crumbList} aria-label={i18n.t("Folder location")} className="folder-picker-crumbs">{crumbs.map((crumb, index) => <span key={crumb.path}>{index > 0 ? <ChevronRight aria-hidden="true" /> : null}<Button variant="ghost" size="sm" className="folder-picker-crumb" title={crumb.path} aria-current={index === crumbs.length - 1 ? "location" : undefined} disabled={busy} onClick={() => go(crumb.path)}>{crumb.name}</Button></span>)}</nav>
-              {!browseOnly && <Button variant="ghost" size="sm" className="folder-picker-address" aria-label={i18n.t("Edit path")} disabled={busy} onClick={editPath} />}
+              <nav ref={crumbList} aria-label={i18n.t("Folder location")} className="folder-picker-crumbs">{crumbs.map((crumb, index) => <span key={crumb.path}>{index > 0 ? <ChevronRight aria-hidden="true" /> : null}<Button variant="ghost" size="sm" className="folder-picker-crumb" title={crumb.path} aria-current={index === crumbs.length - 1 ? "location" : undefined} disabled={busy || locked} onClick={() => go(crumb.path)}>{crumb.name}</Button></span>)}</nav>
+              {!browseOnly && !locked && <Button variant="ghost" size="sm" className="folder-picker-address" aria-label={i18n.t("Edit path")} disabled={busy} onClick={editPath} />}
             </>}
           </div>
-          {onCreateFolder ? <Button ref={newFolderButton} variant="ghost" size="sm" title={result ? i18n.t("New folder in {{path}}", { path: result.path }) : undefined} disabled={!result || busy} onClick={() => { setCreating(true); setCreateError(""); }}><FolderPlus />{i18n.t("New folder")}</Button> : null}
+          {onCreateFolder && !locked ? <Button ref={newFolderButton} variant="ghost" size="sm" title={result ? i18n.t("New folder in {{path}}", { path: result.path }) : undefined} disabled={!result || busy} onClick={() => { setCreating(true); setCreateError(""); }}><FolderPlus />{i18n.t("New folder")}</Button> : null}
         </div>
         <div className="folder-picker-body">
-          <aside className="folder-picker-sidebar">
-            <section aria-label={i18n.t("Start from")}><p className="folder-picker-label">{i18n.t("Start from")}</p>{placeList.map(place => { const PlaceIcon = PLACE_ICONS[place.kind]; return <Button key={place.path} variant="ghost" size="sm" className="folder-picker-place" title={place.path} aria-description={place.path} aria-current={place.path === currentPlace ? "location" : undefined} disabled={busy} onClick={() => go(place.path)}><PlaceIcon /><span>{place.kind === "home" ? i18n.t("Home") : place.kind === "documents" ? i18n.t("Documents") : place.name}</span></Button>; })}</section>
+          {locked ? null : <aside className="folder-picker-sidebar">
+            {favorites?.length ? <section aria-label={i18n.t("Favorites")}><p className="folder-picker-label">{i18n.t("Favorites")}</p>{favorites.map(place => <Button key={place.path} variant="ghost" size="sm" className="folder-picker-place" title={place.path} aria-current={place.path === currentFavorite ? "location" : undefined} disabled={busy} onClick={() => go(place.path)}><Folder /><span>{place.label}</span></Button>)}</section> : null}
+            <section aria-label={i18n.t("Start from")}><p className="folder-picker-label">{i18n.t("Start from")}</p>{placeList.map(place => { const PlaceIcon = PLACE_ICONS[place.kind]; return <Button key={place.path} variant="ghost" size="sm" className="folder-picker-place" title={place.path} aria-description={place.path} aria-current={place.path === currentPlace && !currentFavorite ? "location" : undefined} disabled={busy} onClick={() => go(place.path)}><PlaceIcon /><span>{place.kind === "home" ? i18n.t("Home") : place.kind === "documents" ? i18n.t("Documents") : place.name}</span></Button>; })}</section>
             {recent.length ? <section aria-label={i18n.t("Recent folders")}><p className="folder-picker-label">{i18n.t("Recent")}</p>{recent.map(folder => <Button key={folder} variant="ghost" size="sm" className="folder-picker-place" title={folder} disabled={busy} onClick={() => go(folder)}><Folder /><span>{folderName(folder)}</span></Button>)}</section> : null}
-          </aside>
+          </aside>}
           <div className="folder-picker-main">
             <div className="folder-picker-columns" role="table" aria-label={i18n.t("Sort files")}><div role="row">{([["name", i18n.t("Name")], ["modifiedAt", i18n.t("Date modified")], ["size", i18n.t("Size")]] as const).map(([key, label]) => <div key={key} role="columnheader" aria-sort={sort.key === key ? sort.descending ? "descending" : "ascending" : "none"}><Button variant="ghost" size="sm" onClick={() => setSort({ key, descending: sort.key === key && !sort.descending })}>{label}{sort.key === key ? sort.descending ? " ↓" : " ↑" : ""}</Button></div>)}</div></div>
             <div className="folder-picker-scroll" onScroll={event => {
@@ -346,6 +357,7 @@ export function FolderDialog({ open, title, description, choose = "folder", exte
                 <Folder />
                 <Input data-testid="new-folder-name" aria-label={i18n.t("New folder name")} value={newName}
                   onChange={event => { setNewName(event.target.value); setCreateError(""); }} autoFocus disabled={createPending}
+                  onKeyDown={event => { if (inline && event.key === "Escape" && !createPending) { event.preventDefault(); event.stopPropagation(); cancelCreate(); } }}
                   aria-invalid={!!createError} aria-describedby={createError ? createErrorId : undefined} />
                 <Button type="submit" variant="outline" size="sm" disabled={createPending || !newName.trim()}>{i18n.t("Create")}</Button>
                 <Button type="button" variant="ghost" size="sm" aria-label={i18n.t("Cancel new folder")} disabled={createPending} onClick={cancelCreate}>{i18n.t("Cancel")}</Button>
@@ -354,7 +366,7 @@ export function FolderDialog({ open, title, description, choose = "folder", exte
               <ul ref={list} style={{ paddingTop: `calc(${start} * var(--size-control))`, paddingBottom: `calc(${options.length - end} * var(--size-control))` }} id="folder-picker-list" className="folder-picker-list" role="listbox" aria-disabled={busy || undefined} aria-label={choose === "file" ? i18n.t("Folders and files") : document ? i18n.t("Folders and documents") : pdf ? i18n.t("Folders and PDFs") : image ? i18n.t("Folders and images") : i18n.t("Folders")} tabIndex={0} aria-activedescendant={activeIndex >= start && activeIndex < end ? `folder-option-${activeIndex}` : undefined} onKeyDown={listKeys}>
                 {options.slice(start, end).map((entry, offset) => {
                   const index = start + offset;
-                  return <li key={entry.path} aria-posinset={index + 1} aria-setsize={options.length} id={`folder-option-${index}`} role="option" aria-label={entry.name} aria-selected={index === chosenIndex} data-active={index === activeIndex || undefined} className="folder-picker-option" title={entry.path} onClick={() => { if (!busy) { setSelected(entry.path); setHighlight(index); setError(""); list.current?.focus(); } }} onDoubleClick={() => enter(entry)}>
+                  return <li key={entry.path} aria-posinset={index + 1} aria-setsize={options.length} id={`folder-option-${index}`} role="option" aria-label={entry.name} aria-selected={index === chosenIndex} data-active={index === activeIndex || undefined} className="folder-picker-option" data-file={(listFiles && !image && (locked || entry.kind !== "folder")) || undefined} title={entry.path} onClick={() => { if (!busy) { setSelected(entry.path); setHighlight(index); setError(""); list.current?.focus(); if (listFiles && !image && entry.kind !== "folder") onSelectFile?.(entry); } }} onDoubleClick={() => enter(entry)}>
                     <span className="folder-picker-name">{entry.kind === "folder" ? <Folder aria-hidden="true" /> : entry.kind === "image" ? <ImageIcon aria-hidden="true" /> : entry.kind === "document" ? <FileText aria-hidden="true" /> : <File aria-hidden="true" />}<span>{entry.name}</span></span>
                     <span className="folder-picker-date">{entry.modifiedAt ? dateFormat.format(new Date(entry.modifiedAt)) : ""}</span><span className="folder-picker-size">{entry.size === undefined ? "" : entry.size < 1024 ? `${entry.size} B` : `${sizeFormat.format(entry.size / 1024)} KB`}</span>
                   </li>;
@@ -365,6 +377,19 @@ export function FolderDialog({ open, title, description, choose = "folder", exte
           </div>
           {open && activeImage && result ? <section className="folder-picker-preview" aria-label={i18n.t("Read-only image preview")}><FileImagePreview key={activeImage.path} entry={activeImage} root={result.path} quiet /></section> : null}
         </div>
+  </>;
+  // Spike #2728: the same location bar and list inside the New/Save dialog.
+  if (inline) return <div className="folder-picker-inline" data-locked={locked || undefined} onKeyDown={navigationKeys}>{browser}</div>;
+  return (
+    <Dialog open={open} onOpenChange={(next, details) => {
+      if (next || busy) return;
+      if (creating && details.reason === "escape-key") cancelCreate(); else onClose();
+    }} onOpenChangeComplete={next => { if (!next) onClosed?.(); }}>
+      <DialogContent className="folder-picker sm:max-w-[var(--layout-folder-picker-width)]" showCloseButton={!pending}
+        initialFocus={() => list.current} preserveOutsideFocus={preserveOutsideFocus} finalFocus={finalFocus ?? (() => returnFocus?.current ?? true)}
+        onKeyDown={navigationKeys}>
+        <DialogHeader title={description}><DialogTitle className={browseOnly ? "break-all pr-6" : undefined}>{title ?? (image ? i18n.t("Choose image") : i18n.t("Open folder"))}</DialogTitle></DialogHeader>
+        {browser}
         <div className="folder-picker-footer">
           <div className="folder-picker-target" title={targetPath}><span>{chosen?.name ?? target}</span>{image ? <span className="folder-picker-types">{fileTypes}</span> : null}</div>
           <Button variant="outline" size="sm" disabled={busy} onClick={onClose}>{i18n.t("Cancel")}</Button>

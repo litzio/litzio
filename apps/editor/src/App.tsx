@@ -80,7 +80,7 @@ import { DocumentStart } from "./shell/DocumentStart.tsx";
 import productMark from "@brand-icon";
 import { MessageArea } from "./shell/MessageArea.tsx";
 import { newDestinations } from "./shell/new-destinations.ts";
-import { NewDialog } from "./shell/NewDialog.tsx";
+import { NewDialog, newLocationVariant } from "./shell/NewDialog.tsx";
 import { FolderDialog } from "./shell/FolderDialog.tsx";
 import { SettingsDialog, type SettingsCategory } from "./shell/SettingsDialog.tsx";
 import { UnsavedChangesDialog } from "./shell/UnsavedChangesDialog.tsx";
@@ -1526,9 +1526,10 @@ function EditorApp() {
   };
   const saveAsRoots = detachedScreenFolders?.roots ?? openedFolderPaths;
   const saveAsLocations = detachedScreenFolders?.destinations ?? newLocations;
-  const saveAsChooserClient = saveAsForm && !saveAsForm.sameFolderOnly ? saveAsForm.client : undefined;
+  // Spike #2728: draft A lists the fixed folder too.
+  const saveAsChooserClient = saveAsForm && (!saveAsForm.sameFolderOnly || newLocationVariant() !== "current") ? saveAsForm.client : undefined;
   const saveAsChooser = useMemo(() => saveAsChooserClient && {
-    browse: (path: string) => browseHostFolder(path, undefined, saveAsChooserClient), places: () => folderPlaces(saveAsChooserClient),
+    browse: (path: string) => browseHostFolder(path, newLocationVariant() === "current" ? undefined : "all", saveAsChooserClient), places: () => folderPlaces(saveAsChooserClient),
     restricted: allowedRoots !== undefined, allowedRoots,
   }, [saveAsChooserClient, allowedRoots]);
   const documentHasDrafts = (id: string) => {
@@ -1932,6 +1933,8 @@ function EditorApp() {
     setNewDialog(true);
   }
   const openFolderBrowse = useCallback((path: string) => browseHostFolder(path), []);
+  // Spike #2728: the location drafts list files beside folders.
+  const newFolderBrowse = useCallback((path: string) => browseHostFolder(path, newLocationVariant() === "current" ? undefined : "all"), []);
   const openFolderPlaces = useCallback(() => folderPlaces(), []);
   async function continueSession(shouldSave: boolean): Promise<void> {
     if (!continuation || continuationRunning.current || busy) return;
@@ -2919,7 +2922,7 @@ function EditorApp() {
         open={newDialog}
         destinations={newLocations}
         directory={newDirectory}
-        chooseFolder={{ browse: openFolderBrowse, places: openFolderPlaces, restricted: allowedRoots !== undefined, allowedRoots, onCreateFolder: createFolder }}
+        chooseFolder={{ browse: newFolderBrowse, places: openFolderPlaces, restricted: allowedRoots !== undefined, allowedRoots, onCreateFolder: createFolder }}
         busy={busy}
         onCreate={(directory, name) => createFile(childPath(directory, name))}
         createdFocusTarget={() => editorRef.current?.getFocusTarget() ?? null}
