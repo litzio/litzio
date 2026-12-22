@@ -83,9 +83,11 @@ export function NewDialog({ newFile, open, busy, favorites, directory, fixedDire
     // A file of this kind lends its name; other files and folders keep the typed one.
     onSelect: entry => { setError(""); if (entry && entry.kind !== "folder" && sameExtension(entry.name)) setName(entry.name); },
   });
-  // Before the first listing arrives, the suggested location is already usable.
+  // Before the first listing arrives, the suggested location is already usable. A typed path is
+  // the location only once it is listed; until then, or when it cannot be listed, there is none.
   const location = !browsing ? directory
-    : browser.target?.path ?? browser.here?.result?.path ?? (browser.location ? folderPath(browser.location) : directory);
+    : browser.target?.path ?? (browser.editing ? browser.result?.path ?? ""
+      : browser.here?.result?.path ?? (browser.location ? folderPath(browser.location) : directory));
   const unreachable = browsing && !browser.target && !!browser.here?.error;
 
   useEffect(() => {

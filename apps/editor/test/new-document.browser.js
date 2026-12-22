@@ -258,7 +258,32 @@ async (page, { expect, openFolderPicker } = {}) => {
   check((await read()).source === diskBeforeNew, 'New silently saved the first document');
   await page.getByRole('tab', {name:'new-document.md, Unsaved changes',exact:true}).click();
   check((await editor.innerText()).includes('Kept across New.'), 'New lost the first session');
+  // A typed path is the location while it is listed, even without Enter: pressing one of its files
+  // lends the name, and the window creates beside that file, not in the folder it started from.
+  await page.keyboard.press('Control+Slash');
+  await page.getByRole('combobox', {name:'Search documents and commands'}).fill('> 새 문서');
+  await page.keyboard.press('Enter');
+  const typed = page.getByRole('dialog', {name:'New document',exact:true});
+  const typedLocation = typed.getByTestId('new-file-directory');
+  await expect(typedLocation).toHaveAttribute('title', folder);
+  await typed.getByRole('button', {name:'Up',exact:true}).click();
+  await expect(typedLocation).toHaveAttribute('title', parent);
+  await typed.getByRole('button', {name:'Edit path',exact:true}).click();
+  // A typed folder that cannot be listed is no location.
+  await typed.getByTestId('folder-path').fill([parent, 'missing-folder', ''].join(sep));
+  await expect(typed.getByTestId('folder-picker-meta')).not.toHaveText('Reading…');
+  await expect(typedLocation).toHaveAttribute('title', '');
+  await expect(typed.getByRole('button', {name:'Create',exact:true})).toBeDisabled();
+  await typed.getByTestId('folder-path').fill(folder + sep);
+  await typed.getByRole('option', {name:'second-document.md',exact:true}).click();
+  await expect(typed.getByTestId('new-file-name')).toHaveValue('second-document.md');
+  await expect(typedLocation).toHaveAttribute('title', folder);
+  await typed.getByTestId('new-file-name').fill('typed-path');
+  await typed.getByTestId('new-file-name').press('Enter');
+  await typed.waitFor({state:'detached'}); await ready();
+  check(await page.getByTestId('current-file').getAttribute('title') === [folder, 'typed-path.md'].join(sep),
+    'A file pressed in a typed path did not set the location');
   return {immediateTyping:true, hintUndo:true, emptySaveAndSource:true, emptySurface:true, insertAndSlash:true,
     blankPaperClick:true, newPreservesUnsavedWork:true, savedAndReloadedRealFile:true, cancelFocus:true,
-    writingEndSpace:true, titleEnterSingleParagraph:true};
+    writingEndSpace:true, titleEnterSingleParagraph:true, typedPathLocation:true};
 }
