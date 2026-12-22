@@ -392,6 +392,10 @@ active document in normal flow. Hidden tabs remain hidden.
 
 Open and closed folders use `FolderOpen` and `Folder` beside the disclosure chevron. Files use `NotebookText` for `.md`, `FileType` for PDF, `FileText` for word-processing files, `FileSpreadsheet` for spreadsheets, `FileChartColumn` for slides, `FileAudio` for audio, `Image` for images, `FileCode` for HTML, code, `.json`, `.yaml`, `.yml` and `.xml`, `FileArchive` for archives, and `File` for other files including `.txt`, `.toml`, `.ini` and `.log`. Extension matching is case-insensitive. File icon colors follow the [visual language](editor-visual-language-v1.md#tokens-and-palette).
 
+A file that would show `File` shows the icon [its plugin file action declares](plugin-stage1-v1.md#신분증-아이콘-2737) when exactly one enabled plugin action [opens it by default](#plugin-file-actions-2018). When several plugins tie for the default, or the plugin is turned off or removed, it shows `File`. Files with another icon in the list above keep it. The color stays that of other files. The [folder picker and save window](folder-picker-v1.md#behavior) choose the plugin icon by the same rule (#2737).
+
+[Explorer and save window, 1440 light](assets/plugin-file-icons-2737/after-1440-light.png) · [dark](assets/plugin-file-icons-2737/after-1440-dark.png) · [before](assets/plugin-file-icons-2737/before-1440-light.png)
+
 [한국어 1440px 라이트](assets/explorer-file-cues-2296/after-light.png) · [다크](assets/explorer-file-cues-2296/after-dark.png)
 
 ## Explorer path copying (#1336)

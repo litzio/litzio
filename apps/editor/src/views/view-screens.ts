@@ -1,9 +1,17 @@
 import type { ScreenCheck } from "../../shared/screen-check.ts";
-import { useEffect, useRef, useState } from "react";
-import { hostConnection, type HostClient } from "../host-client.ts";
+import { createContext, useContext, useEffect, useRef, useState } from "react";
+import { hostConnection, sameHostAddress, type HostClient } from "../host-client.ts";
 import { viewRequest, type ViewResult, type PluginUpdate, type ViewScreen, type HostPluginNotification } from "./view-api.ts";
 
 export type ScreenCatalog = { client: HostClient; screens: ViewScreen[]; onRepeat: Set<() => void> };
+/** The window's catalog. App provides it once for every surface it draws. */
+export const ScreenCatalogContext = createContext<ScreenCatalog | undefined>(undefined);
+const NO_SCREENS: ViewScreen[] = [];
+/** Plugin screens of the Host behind `client`; none when the window observes another Host. */
+export function useHostScreens(client: HostClient): ViewScreen[] {
+  const catalog = useContext(ScreenCatalogContext);
+  return catalog && sameHostAddress(catalog.client, client) ? catalog.screens : NO_SCREENS;
+}
 type Notifications = { badges: ViewResult["badges"]; client: HostClient; items: HostPluginNotification[]; updates: PluginUpdate[]; initial: boolean };
 type Observation = { catalog?: ScreenCatalog; notifications?: Notifications };
 

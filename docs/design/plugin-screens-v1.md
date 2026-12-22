@@ -32,7 +32,7 @@ invoke 실패는 Error.message에 Host가 정리한 텍스트를 담고 code(명
 
 화면을 제공할 때 기본은 한 화면이다. 사용자가 두 화면을 동시에 나란히 보며 따로 배치해야 할 때만 화면을 나눈다. 그 밖에는 한 화면 안에서 나눈다.
 
-신분증의 `screen`은 대표 화면 `main`이다. 선택 `screens`에 `{id,title,icon?,entry}`를 더할 수 있다. `id`는 소문자 영문자로 시작하며 소문자 영숫자와 점·하이픈으로 연결한다. 중복 ID와 `main`은 거절한다. 아이콘은 제공된 이름을 사용하고 생략하면 `LayoutDashboard`다. `entry`는 패키지 내부 파일이다. 각 진입점은 같은 번들 검증·32 MiB 상한·설치본 revision을 사용한다. 번들 출력 경로가 Host 진입 파일이나 화면 원본 또는 다른 진입점의 번들 출력과 같으면 manifest 검증과 번들이 `screen_bundle_collision` 공개 오류로 거절한다. 대소문자 차이도 충돌로 판정하며 첫 파일을 쓰기 전에 검사한다.
+신분증의 `screen`은 대표 화면 `main`이다. 선택 `screens`에 `{id,title,icon?,entry}`를 더할 수 있다. `id`는 소문자 영문자로 시작하며 소문자 영숫자와 점·하이픈으로 연결한다. 중복 ID와 `main`은 거절한다. 아이콘은 [Lucide 아이콘 이름](plugin-stage1-v1.md#신분증-아이콘-2737)을 사용하고 생략하면 `LayoutDashboard`다. `entry`는 패키지 내부 파일이다. 각 진입점은 같은 번들 검증·32 MiB 상한·설치본 revision을 사용한다. 번들 출력 경로가 Host 진입 파일이나 화면 원본 또는 다른 진입점의 번들 출력과 같으면 manifest 검증과 번들이 `screen_bundle_collision` 공개 오류로 거절한다. 대소문자 차이도 충돌로 판정하며 첫 파일을 쓰기 전에 검사한다.
 
 주 창은 `/api/plugin-screens`의 `{action:"screens",screenCode:false}` 응답에서 플러그인 ID별 `badges`를 화면 목록과 함께 관찰한다. SDK 0.60.0의 Node 처리 코드가 `context.setBadge`로 정한 배지는 대표 화면 진입점에만 표시한다. 화면 코드에서 바꿀 때는 처리 작업을 호출한다.
 

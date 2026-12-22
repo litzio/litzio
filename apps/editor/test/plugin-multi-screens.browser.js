@@ -1,4 +1,7 @@
 async (page, { closeSettingsDialog, clickAndWaitForPageClose, expect, pluginFixture, openFolderPicker, screenshots }) => {
+  // #2737: the icon names every SDK knows are drawn without reading the rest of Lucide.
+  const iconLibrary = [];
+  page.on("request", request => { if (request.url().includes("lucide-shapes")) iconLibrary.push(request.url()); });
   const origin = await page.evaluate(() => location.origin);
   const headers = { Connection: "close", Origin: origin };
   const install = await page.request.post(`${origin}/api/plugins`, { headers, data: { action: "install", directory: pluginFixture.directory } });
@@ -465,4 +468,5 @@ async (page, { closeSettingsDialog, clickAndWaitForPageClose, expect, pluginFixt
     await expect(tab("pfc.sim.circuit")).toHaveCount(0);
   }
   await setPlugin("unregister");
+  expect(iconLibrary).toEqual([]);
 }

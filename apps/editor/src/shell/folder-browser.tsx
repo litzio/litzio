@@ -9,6 +9,8 @@ import { Input } from "@/components/ui/input.tsx";
 import type { FolderBrowseResponse, FolderEntry, FolderPlace } from "../../shared/document-protocol.ts";
 import { childPath, splitDocumentPath, unquotePath } from "./document-path.ts";
 import { FileImagePreview } from "./FilePreviewDialog.tsx";
+import { pluginFileIcon } from "./file-icon.ts";
+import { useHostScreens } from "../views/view-screens.ts";
 import { visibleRecentFolders } from "../preferences.ts";
 import { FieldError } from "../ui/primitives.tsx";
 
@@ -69,6 +71,7 @@ export function useFolderBrowser({ open, client: currentClient, choose = "folder
   const openingClient = useRef(currentClient);
   if (!open || !sameHostAddress(openingClient.current, currentClient)) openingClient.current = currentClient;
   const client = openingClient.current;
+  const screens = useHostScreens(client);
   const canCreateFolder = choose === "folder" && !browseOnly;
   const files = choose === "image" || choose === "pdf" ? choose : choose === "file" || showFiles ? "all" : undefined;
   const [input, setInput] = useState("");
@@ -354,8 +357,9 @@ export function useFolderBrowser({ open, client: currentClient, choose = "folder
           <ul ref={list} style={{ paddingTop: `calc(${start} * var(--size-control))`, paddingBottom: `calc(${options.length - end} * var(--size-control))` }} id="folder-picker-list" className="folder-picker-list" role="listbox" aria-disabled={busy || undefined} aria-label={choose === "file" || showFiles ? i18n.t("Folders and files") : document ? i18n.t("Folders and documents") : pdf ? i18n.t("Folders and PDFs") : image ? i18n.t("Folders and images") : i18n.t("Folders")} tabIndex={0} aria-activedescendant={activeIndex >= start && activeIndex < end ? `folder-option-${activeIndex}` : undefined} onKeyDown={listKeys}>
             {options.slice(start, end).map((entry, offset) => {
               const index = start + offset;
+              const Icon = entry.kind === "folder" ? Folder : entry.kind === "image" ? ImageIcon : entry.kind === "document" ? FileText : pluginFileIcon(entry, screens) ?? File;
               return <li key={entry.path} aria-posinset={index + 1} aria-setsize={options.length} id={`folder-option-${index}`} role="option" aria-label={entry.name} aria-selected={index === chosenIndex} data-active={index === activeIndex || undefined} data-quiet={quietFile(entry) || undefined} className="folder-picker-option" title={entry.path} onClick={() => { if (!busy) { select(entry, index); list.current?.focus(); } }} onDoubleClick={() => enter(entry)}>
-                <span className="folder-picker-name">{entry.kind === "folder" ? <Folder aria-hidden="true" /> : entry.kind === "image" ? <ImageIcon aria-hidden="true" /> : entry.kind === "document" ? <FileText aria-hidden="true" /> : <File aria-hidden="true" />}<span>{entry.name}</span></span>
+                <span className="folder-picker-name"><Icon aria-hidden="true" /><span>{entry.name}</span></span>
                 <span className="folder-picker-date">{entry.modifiedAt ? dateFormat.format(new Date(entry.modifiedAt)) : ""}</span><span className="folder-picker-size">{entry.size === undefined ? "" : entry.size < 1024 ? `${entry.size} B` : `${sizeFormat.format(entry.size / 1024)} KB`}</span>
               </li>;
             })}
