@@ -1,4 +1,4 @@
-import { useCallback, useId, useRef, useState } from "react";
+import { useId, useRef, useState } from "react";
 import { Button } from "../components/ui/button.tsx";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "../components/ui/dialog.tsx";
 import { Input } from "../components/ui/input.tsx";
@@ -6,7 +6,6 @@ import type { HostClient } from "../host-client.ts";
 import { i18n } from "../i18n.ts";
 import { splitDocumentPath } from "../shell/document-path.ts";
 import { FolderDialog } from "../shell/FolderDialog.tsx";
-import { browseHostFolder, folderPlaces } from "../shell/folder-requests.ts";
 import { FieldError } from "../ui/primitives.tsx";
 import { useMessageState, type UiMessage } from "../ui-message.ts";
 import type { WorkflowSummary } from "../../shared/workflows.ts";
@@ -22,8 +21,6 @@ export function WorkflowStartDialog({ workflow, client, opener, pending, start, 
   const [submit, setSubmit] = useState<HTMLButtonElement | null>(null);
   const errorId = useId();
   const fieldId = useId();
-  const browse = useCallback((path: string) => browseHostFolder(path, "all", client), [client]);
-  const places = useCallback(() => folderPlaces(client), [client]);
   const file = values.get("file");
 
   return <Dialog open onOpenChange={open => { if (!open && !pending) close(); }}>
@@ -61,8 +58,8 @@ export function WorkflowStartDialog({ workflow, client, opener, pending, start, 
         </DialogFooter>
         <FieldError anchor={submit} id={errorId}>{problem}</FieldError>
       </form>
-      <FolderDialog open={picking} choose="file" selectOnly title={i18n.t("Choose file")} initialPath={file ? splitDocumentPath(file).directory : ""}
-        recent={[]} browse={browse} places={places} returnFocus={choose} onClose={() => setPicking(false)} onOpen={async path => {
+      <FolderDialog open={picking} client={client} choose="file" selectOnly title={i18n.t("Choose file")} initialPath={file ? splitDocumentPath(file).directory : ""}
+        recent={[]} returnFocus={choose} onClose={() => setPicking(false)} onOpen={async path => {
           setValues(previous => {
             const next = new Map(previous).set("file", path);
             if (workflow.triggerInputs.includes("name")) {

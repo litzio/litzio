@@ -1,4 +1,4 @@
-import { useCallback, useId, useRef, useState } from "react";
+import { useId, useRef, useState } from "react";
 import { Button } from "../components/ui/button.tsx";
 import { Checkbox, Input } from "../components/ui/input.tsx";
 import { SelectControl } from "../components/ui/settings.tsx";
@@ -6,11 +6,12 @@ import type { WorkflowAssistantStep, WorkflowApprovalStep } from "../../shared/w
 import { WORKFLOW_WEEKDAYS } from "../../shared/workflows.ts";
 import type { HostClient } from "../host-client.ts";
 import { i18n } from "../i18n.ts";
+import { childPath } from "../shell/document-path.ts";
 import { FolderDialog } from "../shell/FolderDialog.tsx";
-import { browseHostFolder, folderPlaces } from "../shell/folder-requests.ts";
+import { NewDialog } from "../shell/NewDialog.tsx";
 import { FieldError } from "../ui/primitives.tsx";
 import { WorkflowField, WorkflowValueInput } from "./WorkflowValueInput.tsx";
-import type { Trigger, ValueOption } from "./workflow-editor-model.ts";
+import { outputStart, type Trigger, type ValueOption } from "./workflow-editor-model.ts";
 
 export const triggerLabel = (kind: Trigger["kind"]) => ({
   folder: i18n.t("Folder arrival"), interval: i18n.t("Interval"), daily: i18n.t("Daily schedule"),
@@ -25,8 +26,6 @@ export function WorkflowTriggerFields({ client, trigger, path, issue, onChange }
   const [extensions, setExtensions] = useState<string>();
   const daysErrorId = useId();
   const choose = useRef<HTMLButtonElement>(null);
-  const browse = useCallback((folder: string) => browseHostFolder(folder, undefined, client), [client]);
-  const places = useCallback(() => folderPlaces(client), [client]);
   const formatter = new Intl.DateTimeFormat(i18n.language, { weekday: "short", timeZone: "UTC" });
 
   if (trigger.kind === "folder") return <>
@@ -37,8 +36,8 @@ export function WorkflowTriggerFields({ client, trigger, path, issue, onChange }
         <Button ref={choose} type="button" size="sm" variant="outline" onClick={() => setPicking(true)}>{i18n.t("Choose folder")}</Button>
       </div>}
     </WorkflowField>
-    <FolderDialog open={picking} title={i18n.t("Choose folder")} selectOnly initialPath={trigger.folder}
-      recent={[]} browse={browse} places={places} returnFocus={choose} onClose={() => setPicking(false)}
+    <FolderDialog open={picking} client={client} title={i18n.t("Choose folder")} selectOnly initialPath={trigger.folder}
+      recent={[]} returnFocus={choose} onClose={() => setPicking(false)}
       onOpen={async folder => { onChange({ ...trigger, folder }); setPicking(false); return ""; }} />
     <WorkflowField label={i18n.t("Extensions")} path={path + ".extensions"} error={issue(path + ".extensions")}>
       {control => <Input {...control} value={extensions ?? trigger.extensions.join(", ")}
@@ -92,14 +91,13 @@ export function WorkflowAssistantFields({ client, step, path, issue, options, on
 }) {
   const [picking, setPicking] = useState<"folders" | "references" | "output">();
   const opener = useRef<HTMLButtonElement>(null);
-  const browse = useCallback((path: string) => browseHostFolder(path, picking === "folders" ? undefined : "all", client), [client, picking]);
-  const places = useCallback(() => folderPlaces(client), [client]);
   function picker(field: NonNullable<typeof picking>) {
     return <Button type="button" size="sm" variant="outline" onClick={event => {
       opener.current = event.currentTarget;
       setPicking(field);
-    }}>{i18n.t(field === "folders" ? "Choose folder" : "Choose file")}</Button>;
+    }}>{i18n.t(field === "folders" ? "Choose folder" : field === "output" ? "Choose…" : "Choose file")}</Button>;
   }
+  const start = outputStart(step.output);
   const [folders, setFolders] = useState<string>();
   const [references, setReferences] = useState<string>();
   return <>
@@ -137,16 +135,18 @@ export function WorkflowAssistantFields({ client, step, path, issue, options, on
         {picker("references")}
       </div>}
     </WorkflowField>
-    {picking && <FolderDialog open selectOnly choose={picking === "folders" ? "folder" : "file"}
+    {/* A run may write over an existing file, so its name is as good as a new one. */}
+    {picking === "output" && <NewDialog open busy={false} favorites={[]} folders={{ client }}
+      newFile={{ defaultName: start.name, title: i18n.t("Output path"), submitLabel: i18n.t("Select") }}
+      directory={start.directory || step.folders?.[0] || ""} returnFocus={opener} onClose={() => setPicking(undefined)}
+      onCreate={async (folder, name) => { onChange({ ...step, output: childPath(folder, name) }); return ""; }} />}
+    {(picking === "folders" || picking === "references") && <FolderDialog open client={client} selectOnly choose={picking === "folders" ? "folder" : "file"}
       title={i18n.t(picking === "folders" ? "Choose folder" : "Choose file")} initialPath={step.folders?.[0] ?? ""}
-      recent={[]} browse={browse} places={places} returnFocus={opener} onClose={() => setPicking(undefined)}
+      recent={[]} returnFocus={opener} onClose={() => setPicking(undefined)}
       onOpen={async selected => {
-        if (picking === "output") onChange({ ...step, output: selected });
-        else {
-          const next = [...(step[picking] ?? []), selected];
-          (picking === "folders" ? setFolders : setReferences)(next.join("\n"));
-          onChange({ ...step, [picking]: next });
-        }
+        const next = [...(step[picking] ?? []), selected];
+        (picking === "folders" ? setFolders : setReferences)(next.join("\n"));
+        onChange({ ...step, [picking]: next });
         setPicking(undefined);
         return "";
       }} />}

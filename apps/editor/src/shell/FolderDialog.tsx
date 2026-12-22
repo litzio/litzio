@@ -1,37 +1,24 @@
-import type { PickerListing } from "./folder-requests.ts";
 import { useMessageState } from "../ui-message.ts";
 import { useTranslation } from "react-i18next";
 import { i18n } from "../i18n.ts";
 import { useId, useState, type ComponentProps, type RefObject } from "react";
 import { Button } from "@/components/ui/button.tsx";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog.tsx";
-import type { FolderPlace } from "../../shared/document-protocol.ts";
 import { FieldError } from "../ui/primitives.tsx";
-import { folderName, useFolderBrowser, type FolderBrowserChoice } from "./folder-browser.tsx";
+import { folderName, useFolderBrowser, type FolderBrowserOptions } from "./folder-browser.tsx";
 
-type FolderDialogProps = {
-  open: boolean;
+type FolderDialogProps = Pick<FolderBrowserOptions, "open" | "client" | "choose" | "initialFile" | "browseOnly" | "recent" | "restricted" | "allowedRoots" | "browse" | "places"> & {
   title?: string;
   description?: string;
   /** File pickers list only the chosen kind beside folders; selection admits that file. */
   extensions?: string[];
-  choose?: FolderBrowserChoice;
   /** Choosing an output folder returns its address instead of opening it in the sidebar. */
   selectOnly?: boolean;
   /** Where browsing starts, usually the open document's folder. */
   initialPath: string;
-  initialFile?: string;
-  browseOnly?: boolean;
-  recent: string[];
-  restricted?: boolean;
-  allowedRoots?: string[];
-  browse(path: string): Promise<PickerListing>;
-  places(): Promise<FolderPlace[]>;
   /** Resolves to an error message, or "" once the folder is open or the image chosen. */
   onOpen(path: string): Promise<string>;
   pendingLabel?: string;
-  /** Creates a folder inside `parent`; resolves to an error message, or "" once it exists. Absent, there is no New folder. */
-  onCreateFolder?(parent: string, name: string): Promise<string>;
   /** The control that opened the dialog, which gets focus back when it closes. */
   returnFocus?: RefObject<HTMLElement | null>;
   /** A chained dialog can suppress return focus while it takes ownership. */
@@ -46,13 +33,13 @@ type FolderDialogProps = {
  * Shared Host picker: the folder browser with a title and a confirmation footer.
  * Browsing and sorting belong to this opening; only explicit confirmation leaves the dialog.
  */
-export function FolderDialog({ open, title, description, choose = "folder", extensions, selectOnly = false, initialPath, initialFile, browseOnly, recent, restricted, allowedRoots, browse, places, onOpen, pendingLabel, onCreateFolder, returnFocus, finalFocus, preserveOutsideFocus, onClose, onClosed }: FolderDialogProps) {
+export function FolderDialog({ open, client, title, description, choose = "folder", extensions, selectOnly = false, initialPath, initialFile, browseOnly, recent, restricted, allowedRoots, browse, places, onOpen, pendingLabel, returnFocus, finalFocus, preserveOutsideFocus, onClose, onClosed }: FolderDialogProps) {
   useTranslation();
   const openErrorId = useId();
   const [error, setError] = useMessageState("");
   const [pending, setPending] = useState(false);
   const browser = useFolderBrowser({
-    open, choose, initialPath, initialFile, browseOnly, recent, restricted, allowedRoots, browse, places, onCreateFolder, pending,
+    open, client, choose, initialPath, initialFile, browseOnly, recent, restricted, allowedRoots, browse, places, pending,
     onSelect: () => setError(""), onEnterFile: entry => void submit(entry.path), onReset: () => setError(""),
   });
   const { busy, chosen, target: chosenTarget, result, editing, partial, image } = browser;

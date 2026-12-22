@@ -1,5 +1,5 @@
 import { useNotifications } from "./components/ui/notification-center.tsx";
-import { useCallback, useEffect, useId, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { Info, Plus } from "lucide-react";
 import { CopyButton } from "./components/CopyButton.tsx";
 import { Button } from "./components/ui/button.tsx";
@@ -14,7 +14,6 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "./components/ui/tooltip
 import { useHostClient } from "./host-context.tsx";
 import { i18n } from "./i18n.ts";
 import { FolderDialog } from "./shell/FolderDialog.tsx";
-import { browseHostFolder, folderPlaces } from "./shell/folder-requests.ts";
 import { newPluginObservationId, PluginSourceError, type usePlugins } from "./plugin-state.ts";
 import { PluginApplySteps } from "./PluginApplySteps.tsx";
 import { FieldError, InPlaceStatus } from "./ui/primitives.tsx";
@@ -33,9 +32,6 @@ export function PluginSources({ registry, plugins, applyProgress, change, busy, 
   const { error, manage, refresh, rememberName } = registry;
   const sources = registry.sources?.filter(source => Boolean(source.official) === official);
   const client = useHostClient();
-  // The Host's own folder picker lists any folder the Host can reach, including mapped drives and typed UNC paths.
-  const browse = useCallback((folder: string) => browseHostFolder(folder, undefined, client), [client]);
-  const places = useCallback(() => folderPlaces(client), [client]);
   const [choosingFolder, setChoosingFolder] = useState(false);
   const chooseFolderButton = useRef<HTMLButtonElement>(null);
   const [selected, select] = useState("");
@@ -435,8 +431,9 @@ export function PluginSources({ registry, plugins, applyProgress, change, busy, 
             <Button type="submit" size="sm" disabled={saving || !(creating ? name : address).trim()}>{i18n.t(creating ? "Create" : saving ? "Adding…" : "Add")}</Button>
           </DialogFooter>
         </form>
-        <FolderDialog open={choosingFolder} title={i18n.t("Choose folder")} selectOnly initialPath={/^(?:[a-z]:[\\/]|\\\\|\/)/i.test(address.trim()) ? address.trim() : ""}
-          recent={[]} browse={browse} places={places} returnFocus={chooseFolderButton} preserveOutsideFocus onClose={() => setChoosingFolder(false)}
+        {/* The Host's own folder picker lists any folder the Host can reach, including mapped drives and typed UNC paths. */}
+        <FolderDialog open={choosingFolder} client={client} title={i18n.t("Choose folder")} selectOnly initialPath={/^(?:[a-z]:[\\/]|\\\\|\/)/i.test(address.trim()) ? address.trim() : ""}
+          recent={[]} returnFocus={chooseFolderButton} preserveOutsideFocus onClose={() => setChoosingFolder(false)}
           onOpen={async folder => { setAddress(folder); setProblem(""); return ""; }} />
       </DialogContent>
     </Dialog>

@@ -1,6 +1,8 @@
 import { workflowStepNameSource, type WorkflowDefinition, type WorkflowIssue, type WorkflowStepRecord } from "../../shared/workflows.ts";
 import type { HostClient } from "../host-client.ts";
 import { i18n } from "../i18n.ts";
+import { splitDocumentPath } from "../shell/document-path.ts";
+import { isScreenDocumentPath } from "../views/screen-document.ts";
 
 export type Step = WorkflowDefinition["steps"][number];
 export type Trigger = NonNullable<WorkflowDefinition["triggers"]>[number];
@@ -148,4 +150,11 @@ export function newTrigger(kind: Trigger["kind"]): Trigger {
   if (kind === "folder") return { kind, folder: "", extensions: [] };
   if (kind === "interval") return { kind, minutes: 30 };
   return { kind, time: "09:00" };
+}
+
+/** Where choosing an output path starts: its name, and the real folder before any `{{…}}` ("" when there is none). */
+export function outputStart(output: string): { directory: string; name: string } {
+  const { directory, name } = splitDocumentPath(output);
+  const folder = splitDocumentPath(directory.split("{{")[0]!).directory;
+  return { directory: isScreenDocumentPath(folder) ? folder : "", name };
 }

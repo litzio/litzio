@@ -1,4 +1,4 @@
-import { type HostClient, getHostClient } from "../host-client.ts";
+import { type HostClient, getHostClient, sameHostAddress } from "../host-client.ts";
 import { isHtmlPreviewFile } from "../../shared/html-preview.ts";
 import { UiError } from "../ui-message.ts";
 import type { DocumentErrorResponse, FolderBrowseResponse, FolderEntry, FolderCreateRequest, FolderCreateResponse, FolderPlace, FolderPlacesResponse, FolderResponse } from "../../shared/document-protocol.ts";
@@ -83,6 +83,23 @@ export async function requestCreateFolder(parent: string, name: string, client =
   const payload = (await response.json()) as Partial<FolderCreateResponse> & Partial<DocumentErrorResponse>;
   if (!response.ok || typeof payload.path !== "string") throw new Error(payload.error ?? `request failed (${response.status})`);
   return { path: payload.path };
+}
+
+const FOLDER_CREATED = "folder-created";
+
+/** A folder window created a folder on `client`. The Explorer lists its parent again, whichever screen opened the window. */
+export function notifyFolderCreated(parent: string, client: HostClient): void {
+  window.dispatchEvent(new CustomEvent(FOLDER_CREATED, { detail: { parent, client } }));
+}
+
+/** Reports folders created on the connected Host only; returns the unsubscribe. */
+export function onFolderCreated(listener: (parent: string) => void): () => void {
+  const created = (event: Event) => {
+    const { parent, client } = (event as CustomEvent<{ parent: string; client: HostClient }>).detail;
+    if (sameHostAddress(client, getHostClient())) listener(parent);
+  };
+  window.addEventListener(FOLDER_CREATED, created);
+  return () => window.removeEventListener(FOLDER_CREATED, created);
 }
 
 /** Asks the Host where choosing a folder can start. */

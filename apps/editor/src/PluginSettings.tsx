@@ -1,4 +1,3 @@
-import { browseHostFolder, folderPlaces } from "./shell/folder-requests.ts";
 import { useNotifications } from "./components/ui/notification-center.tsx";
 import { GITHUB_LOGIN_HINT, GITHUB_RATE_LIMIT, GITHUB_RETRY_AFTER, GITHUB_RETRY_LATER } from "../shared/github-source-error.ts";
 import type { PluginApplyProgress } from "../shared/plugin-apply-progress.ts";
@@ -20,7 +19,7 @@ import { FolderDialog } from "./shell/FolderDialog.tsx";
 import { i18n } from "./i18n.ts";
 import { FieldError } from "./ui/primitives.tsx";
 import { Tooltip, TooltipTrigger, TooltipContent } from "./components/ui/tooltip.tsx";
-import { useCallback, useEffect, useId, useRef, useState, type RefObject } from "react";
+import { useEffect, useId, useRef, useState, type RefObject } from "react";
 import { PLUGIN_REGISTRATION_CHANGED, healthCheckResultSchema, parseGitHubSource, type GitHubTrack, type HealthCheckResult } from "@litzio/plugin-sdk";
 import { ChoiceGroup } from "./components/ui/choice-group.tsx";
 import { ChevronDown, Info, Settings } from "lucide-react";
@@ -59,9 +58,6 @@ export function PluginSettings({ desktop, browseOfficialPlugins }: {
   const removeButton = useRef<HTMLButtonElement>(null);
   const addButton = useRef<HTMLButtonElement>(null);
   const client = useHostClient();
-  // FolderDialog initializes its draft when the Host changes, not on list refresh.
-  const browse = useCallback((path: string) => browseHostFolder(path, undefined, client), [client]);
-  const places = useCallback(() => folderPlaces(client), [client]);
   const current = plugins.find(p => p.id === selected);
   const sourceFor = (plugin: Plugin) => {
     const id = plugin.source?.kind === "catalog" ? plugin.source.sourceId : undefined;
@@ -155,8 +151,8 @@ export function PluginSettings({ desktop, browseOfficialPlugins }: {
         <TooltipContent>{i18n.t("Opens the folder for plugin sources. Plugin folders stay here after removal from the list.")}</TooltipContent>
       </Tooltip> : null}
     </div>
-    <FolderDialog open={choosing} title={i18n.t("Add plugin…")} initialPath="" recent={[]}
-      browse={browse} places={places} returnFocus={addButton} preserveOutsideFocus pendingLabel={i18n.t("Adding…")}
+    <FolderDialog open={choosing} client={client} title={i18n.t("Add plugin…")} initialPath="" recent={[]}
+      returnFocus={addButton} preserveOutsideFocus pendingLabel={i18n.t("Adding…")}
       onClose={() => setChoosing(false)} onOpen={async directory => {
         try {
           await change("register", { directory });

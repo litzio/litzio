@@ -229,14 +229,14 @@ export function useAssistantConversationView({ client, request, list, open, conv
   const fileButton = useRef<HTMLButtonElement>(null), filePicked = useRef(false);
   const fileLimits = ready && !target && permissionMode === "full-access" ? undefined : folders;
   const folderKey = fileLimits?.join("\n");
-  const browseFiles = useCallback((path: string) => fileLimits
-    ? browseInsideRoots(fileLimits, path, client) : browseHostFolder(path, "all", client), [folderKey, client]);
-  const fileRoots = useCallback(async (): Promise<FolderPlace[]> => fileLimits
-    ? fileLimits.map(path => ({ kind: "root", name: pathName(path), path })) : folderPlaces(client), [folderKey, client]);
+  const browseFiles = useCallback((path: string, client: HostClient) => fileLimits
+    ? browseInsideRoots(fileLimits, path, client) : browseHostFolder(path, "all", client), [folderKey]);
+  const fileRoots = useCallback(async (client: HostClient): Promise<FolderPlace[]> => fileLimits
+    ? fileLimits.map(path => ({ kind: "root", name: pathName(path), path })) : folderPlaces(client), [folderKey]);
   const fileStart = documentPath && (!fileLimits || isScreenPath(documentPath, fileLimits))
     ? splitDocumentPath(documentPath).directory : fileLimits?.[0] ?? "";
   const chooseFile = async (path: string) => {
-    const listing = await browseFiles(splitDocumentPath(path).directory);
+    const listing = await browseFiles(splitDocumentPath(path).directory, client);
     const entry = listing.entries.find(value => value.path === path);
     if (!entry || entry.kind === "folder") return i18n.t("Unavailable");
     filePicked.current = true; addFileReference(entry.path);
@@ -514,7 +514,7 @@ export function AssistantConversationView({ view, history }: { view: AssistantCo
         </TooltipTrigger><TooltipContent>{showStop ? composerAction : i18n.t("{{action}} (Enter) · New line Shift+Enter", { action: composerAction })}</TooltipContent></Tooltip>
       </div>
     </form>
-    <FolderDialog open={choosingFile} choose="file" selectOnly title={i18n.t("Add file")} initialPath={fileStart} recent={[]} allowedRoots={fileLimits}
+    <FolderDialog open={choosingFile} client={client} choose="file" selectOnly title={i18n.t("Add file")} initialPath={fileStart} recent={[]} allowedRoots={fileLimits}
       browse={browseFiles} places={fileRoots} onOpen={chooseFile} onClose={() => setChoosingFile(false)}
       preserveOutsideFocus={() => !filePicked.current}
       finalFocus={() => (filePicked.current ? input.current : fileButton.current) ?? true} />

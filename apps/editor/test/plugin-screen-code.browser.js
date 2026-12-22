@@ -1764,6 +1764,7 @@ async (page, {brand, expect, screenshots, openFolderPicker, openPath, pluginFixt
   await workspace.getByRole('button',{name:'Pick file',exact:true}).click();
   await expect(dialog).toHaveAccessibleName('Choose file');
   await expect(dialog.getByRole('option',{name:'README',exact:true})).toBeVisible();
+  await expect(dialog.getByRole('button',{name:'New folder',exact:true})).toHaveCount(0);
   await dialog.getByRole('button',{name:'Up',exact:true}).click();
   const fixtureFolder = dialog.getByRole('option',{name:'fixture',exact:true});
   await expect(fixtureFolder).toBeVisible();
@@ -1843,10 +1844,13 @@ async (page, {brand, expect, screenshots, openFolderPicker, openPath, pluginFixt
   await field.fill(root.slice(0, Math.max(root.lastIndexOf('/'), root.lastIndexOf('\\'))));
   await workspace.getByRole('button',{name:'Pick initial',exact:true}).click();
   await expect(dialog.getByRole('alert')).toContainText('outside the allowed folders');
+  const newFolder=dialog.getByRole('button',{name:'New folder',exact:true});
+  await expect(newFolder).toBeDisabled();
   await dialog.getByRole('button',{name:'Cancel',exact:true}).click();await expect(output).toHaveText('null');
   await field.fill(childFolder);
   await workspace.getByRole('button',{name:'Pick initial',exact:true}).click();await expect(dialog).toHaveAccessibleName('Choose folder');
   await expect(dialog.getByTestId('folder-open')).toBeEnabled();
+  await expect(newFolder).toBeEnabled();
   for (const width of [1440,640]) {
     await page.setViewportSize({width,height:1000});
     await expect.poll(()=>dialog.evaluate(node=>node.scrollWidth<=node.clientWidth+1)).toBe(true);

@@ -1,3 +1,4 @@
+import { onFolderCreated } from "./folder-requests.ts";
 import { getHostClient, hostConnection, type HostClient } from "../host-client.ts";
 import { useEffect, useReducer, useRef, useState } from "react";
 import type { FolderEntry, FolderResponse } from "../../shared/document-protocol.ts";
@@ -306,6 +307,11 @@ export function useFolderTrees(request: (root: string, path?: string, background
     }
   };
 
+  /** Lists a folder the trees already know again, without expanding anything. */
+  const refresh = (path: string) => {
+    for (const tree of latest.current) if (tree.nodes.has(path)) load(tree.root, path, true);
+  };
+
   const folderClient = getHostClient();
 
   useEffect(() => {
@@ -427,6 +433,7 @@ export function useFolderTrees(request: (root: string, path?: string, background
     void check();
     const poll = window.setInterval(() => { void check(); }, FOLDER_REFRESH.pollMs);
     const fallback = window.setInterval(refreshAll, FOLDER_REFRESH.fallbackMs);
+    const stopFolderCreated = onFolderCreated(refresh);
     window.addEventListener("focus", resume);
     document.addEventListener("visibilitychange", resume);
     return () => {
@@ -435,6 +442,7 @@ export function useFolderTrees(request: (root: string, path?: string, background
       controller.abort();
       clearInterval(poll);
       clearInterval(fallback);
+      stopFolderCreated();
       window.removeEventListener("focus", resume);
       document.removeEventListener("visibilitychange", resume);
     };
@@ -512,10 +520,6 @@ export function useFolderTrees(request: (root: string, path?: string, background
       for (const tree of latest.current) for (const path of folderChain(tree.root, itemPath)) {
         if (tree.nodes.has(path)) load(tree.root, path, true);
       }
-    },
-    /** Lists a folder the trees already know again, without expanding anything. */
-    refresh(path: string) {
-      for (const tree of latest.current) if (tree.nodes.has(path)) load(tree.root, path, true);
     },
   };
 }

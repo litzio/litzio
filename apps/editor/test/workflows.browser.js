@@ -194,8 +194,18 @@ async (page, { expect, pluginFixture, screenshots, brand }) => {
   const folderPicker = page.getByRole("dialog", { name: "Choose folder", exact: true });
   await folderPicker.getByRole("button", { name: "Edit path", exact: true }).click();
   await folderPicker.getByRole("combobox", { name: "Folder path" }).fill(pluginFixture.folder + separator);
+  await folderPicker.getByRole("combobox", { name: "Folder path" }).press("Enter");
+  // Making a folder submits a form inside the editor's own form; the unfinished flow must stay open.
+  await folderPicker.getByRole("button", { name: "New folder", exact: true }).click();
+  await folderPicker.getByTestId("new-folder-name").fill("incoming");
+  await folderPicker.getByTestId("new-folder-name").press("Enter");
+  await expect(folderPicker.getByRole("option", { name: "incoming", exact: true })).toHaveAttribute("aria-selected", "true");
+  await folderPicker.getByRole("button", { name: "Edit path", exact: true }).click();
+  await folderPicker.getByRole("combobox", { name: "Folder path" }).fill(pluginFixture.folder + separator);
+  await folderPicker.getByRole("combobox", { name: "Folder path" }).press("Enter");
   await folderPicker.getByTestId("folder-open").click();
   await expect(folderPicker).toBeHidden();
+  await expect(panel.getByRole("textbox", { name: "Extensions" })).not.toHaveAttribute("aria-invalid", "true");
   await panel.getByRole("textbox", { name: "Extensions" }).fill(".wav, .m4a");
   const folder = panel.getByRole("textbox", { name: "Folder", exact: true });
   const folderPath = await folder.inputValue();
@@ -381,9 +391,32 @@ async (page, { expect, pluginFixture, screenshots, brand }) => {
   await references.fill("{{trigger.name}}");
   await assistantCard.locator(".workflow-input").filter({ has: page.getByRole("textbox", { name: /References/ }) }).getByRole("button", { name: "Choose file" }).click();
   const referencePicker = page.getByRole("dialog", { name: "Choose file" });
+  await expect(referencePicker.getByRole("button", { name: "New folder", exact: true })).toHaveCount(0);
   await referencePicker.getByRole("option", { name: /sample\.wav/ }).click();
   await referencePicker.getByTestId("folder-open").click();
   await expect(references).toHaveValue("{{trigger.name}}\n" + pluginFixture.folder + separator + "sample.wav");
+  // The save window changes only the path: the value in the name stays, and no file is made.
+  const outputPath = assistantCard.getByRole("textbox", { name: "Output path" });
+  const chooseOutput = assistantCard.getByRole("button", { name: "Choose…", exact: true });
+  await outputPath.fill(pluginFixture.folder + separator + "{{trigger.name}}-summary.md");
+  await chooseOutput.click();
+  const outputWindow = page.getByRole("dialog", { name: "Output path", exact: true });
+  const outputName = outputWindow.getByTestId("new-file-name");
+  await expect(outputName).toHaveValue("{{trigger.name}}-summary.md");
+  await expect(outputWindow.getByTestId("new-file-directory")).toHaveAttribute("title", pluginFixture.folder);
+  await outputWindow.getByRole("button", { name: "Up", exact: true }).click();
+  const outputParent = pluginFixture.folder.slice(0, pluginFixture.folder.lastIndexOf(separator));
+  await expect(outputWindow.getByTestId("new-file-directory")).toHaveAttribute("title", outputParent);
+  await outputName.press("Enter");
+  await expect(outputWindow).toBeHidden();
+  await expect(outputPath).toHaveValue(outputParent + separator + "{{trigger.name}}-summary.md");
+  await expect(chooseOutput).toBeFocused();
+  // An existing file can be the output, as a run writes over it.
+  await outputPath.fill(pluginFixture.folder + separator);
+  await chooseOutput.click();
+  await outputWindow.getByRole("option", { name: "meeting-notes.md", exact: true }).click();
+  await outputWindow.getByRole("button", { name: "Select", exact: true }).click();
+  await expect(outputPath).toHaveValue(pluginFixture.folder + separator + "meeting-notes.md");
   await assistantCard.getByRole("button", { name: "Remove step" }).press("Enter");
   await panel.getByRole("button", { name: "Back to Flows" }).click();
   const discard = page.getByRole("dialog", { name: `Discard changes to “${buildName}”?`, exact: true });
