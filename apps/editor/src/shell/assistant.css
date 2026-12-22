@@ -38,8 +38,8 @@
 .assistant-steps p, .assistant-steps pre { white-space: pre-wrap; overflow-wrap: anywhere; margin-top: var(--space-1); }
 .assistant-provider-status { overflow-wrap: anywhere; }
 .assistant-provider-status > p { margin: 0 0 var(--space-2); }
-/* The action is not destructive; keep its label out of the error tone. */
-.assistant-provider-status > button { color: var(--id-color-text); }
+/* The actions are not destructive and not muted: keep their labels out of the line's tone. A filled step keeps its own label color. */
+.assistant-provider-status > button:not(.bg-primary) { color: var(--id-color-text); }
 /* A chosen provider's setup line: its name, state and next step on their own row below the choices. */
 .assistant-controls > .assistant-provider-status[data-tone="info"] { display: flex; flex-basis: 100%; flex-wrap: wrap; align-items: center; gap: var(--space-1) var(--space-2); padding: 0; }
 .assistant-provider-status[data-tone="info"] > .shared-row { flex-basis: 100%; }
@@ -219,3 +219,5 @@ body:has(.assistant-panel--overlay:not([hidden])) .notification-center { visibil
 .assistant-steps summary > .screen-status { flex: none; }
 
 .assistant-steps pre { font-family: var(--font-family-mono); background: var(--id-color-surface-muted); padding: var(--space-2); max-height: 24rem; overflow: auto; }
+/* A provider choice names the provider and the one line that tells it apart. */
+.assistant-choice-option { display: grid; gap: var(--space-1); min-width: 0; }

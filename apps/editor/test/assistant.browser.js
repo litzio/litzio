@@ -291,7 +291,7 @@ async (page, { closeSettingsDialog, expect, openPath, openDocument, reloadDocume
     for (const value of values) { if (value.control) { expect(value.border).toBeGreaterThanOrEqual(1); expect(value.boundary, JSON.stringify(value)).toBeGreaterThanOrEqual(3); } expect(value.alpha).toBe(1); expect(value.text).toBeGreaterThanOrEqual(4.5); }
   };
   await panel.getByRole('button', {name: 'AI provider settings', exact: true}).click();
-  await expect(page.getByRole('menu', {name: 'AI provider settings', exact: true}).getByRole('menuitem')).toHaveText(['Codex', 'GitHub Copilot', 'Ollama']);
+  await expect(page.getByRole('menu', {name: 'AI provider settings', exact: true}).getByRole('menuitem')).toHaveText([/^GitHub Copilot/, /^Codex/, /^Ollama/]);
   await page.keyboard.press('Escape');
   await panel.getByRole('button', {name: 'Close assistant', exact: true}).click();
   await page.getByRole('button', {name: 'Settings', exact: true}).click();
@@ -1644,25 +1644,20 @@ async (page, { closeSettingsDialog, expect, openPath, openDocument, reloadDocume
     await providerRecheckGate;
     await route.fulfill({ json: { provider: 'copilot', copilot: copilotOptions, models: [replacement], updatedAt: 1793590000001 } });
   });
-  await page.route('**/api/assistant/diagnostics?provider=codex&cache=revalidate', async route => {
-    await providerRecheckGate;
-    await route.fulfill({ json: { provider: 'codex', connected: true, account: null, checkedAt: 1793590000001 } });
-  });
-  const codexRow = settingsModal.getByRole('button', { name: 'Codex models', exact: true }).locator('xpath=ancestor::*[contains(concat(" ", normalize-space(@class), " "), " shared-row ")]');
+  // #2724: Settings keeps the default provider's last healthy check; only the panel checks again here.
+  const copilotRow = settingsModal.getByRole('button', { name: 'Copilot models', exact: true }).locator('xpath=ancestor::*[contains(concat(" ", normalize-space(@class), " "), " shared-row ")]');
   const defaultModel = settingsModal.getByLabel('Model', { exact: true });
   try {
     await page.getByRole('button', { name: /^Assistant(?: — |$)/ }).first().click();
     await expect(message).toBeEnabled();
     await page.getByRole('button', { name: 'Settings', exact: true }).click();
     await settingsModal.getByRole('button', { name: 'Assistant', exact: true }).click();
-    await expect(codexRow).toContainText('Available');
+    await expect(copilotRow).toContainText('Available');
     await expect(defaultModel).toHaveValue(settings.model);
     await settingsModal.getByLabel('AI default language', { exact: true }).selectOption('ko');
   } finally { releaseProviderRecheck(); }
-  await expect(codexRow).toContainText('Login required');
   await expect(settingsModal.getByLabel('AI default language', { exact: true })).toHaveValue('ko');
   await expect(defaultModel).toHaveValue(settings.model);
-  await expect(defaultModel.locator('option[value="replacement"]')).toHaveCount(1);
   await closeSettingsDialog(page);
   await expect(panel.getByText('Choose a model and reasoning effort from the available list.', { exact: true })).toBeVisible();
   await panel.getByRole('button', { name: 'Model settings', exact: true }).click();

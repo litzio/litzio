@@ -21,7 +21,7 @@ function cliRequest(client: HostClient) {
 }
 
 /** What stops the provider, from the checks already made; the Host's own reason stays in the tooltip. */
-function setupStep({ readiness, details }: Partial<ProviderStatus>): { label: MessageKey; tone?: "progress" | "error"; action?: boolean; update?: boolean; address?: boolean } {
+export function setupStep({ readiness, details }: Partial<ProviderStatus>): { label: MessageKey; tone?: "progress" | "error"; action?: boolean; update?: boolean; address?: boolean } {
   const unavailable = readiness?.ollama?.unavailable;
   if (unavailable === "unreachable") return { label: "Server connection required", address: true };
   if (unavailable === "no-models") return { label: "No models" };
@@ -29,16 +29,19 @@ function setupStep({ readiness, details }: Partial<ProviderStatus>): { label: Me
   if (unavailable === "cli-missing" || details?.path === null) return { label: "Install required", action: true };
   if (readiness && needsDetails(readiness) && details === undefined) return { label: "Checking…", tone: "progress" };
   if (/Codex .+ or later is required\./.test(details?.error ?? readiness?.error ?? "")) return { label: "Update required", action: true, update: true };
+  // A check that ran out of time is slow, not refused.
+  if (readiness?.timedOut) return { label: "Slow to respond" };
   return { label: "Unavailable", tone: "error" };
 }
 
 /**
- * The panel's line for a chosen provider that is not ready: its state and the next step, with the same install and
- * sign-in parts as Assistant settings. A finished run re-reads only this provider; settings open on its diagnostics.
+ * The line for a chosen provider that is not ready, in the panel and in Settings' first setup: its state and the next
+ * step, with the same install and sign-in parts as the diagnostics. A finished run re-reads only this provider.
+ * `attached` sits under the provider's own row: it leaves out the name and fills the one next step.
  */
-export function AssistantProviderSetup({ client, provider, status, reason, onSettings, settingsDisabled, onRecheck }: {
+export function AssistantProviderSetup({ client, provider, status, reason, onSettings, settingsDisabled, onRecheck, attached = false }: {
   client: HostClient; provider: AiProvider; status?: ProviderStatus; reason: string;
-  onSettings(provider: AiProvider): void; settingsDisabled?: boolean; onRecheck(): void;
+  onSettings(provider: AiProvider): void; settingsDisabled?: boolean; onRecheck(): void; attached?: boolean;
 }) {
   const request = useMemo(() => cliRequest(client), [client]);
   const cli = providerCli(provider);
@@ -50,23 +53,14 @@ export function AssistantProviderSetup({ client, provider, status, reason, onSet
   const running = run.update?.status === "running";
   const detail = i18n.t(reason, { defaultValue: reason });
   return <InPlaceStatus className="assistant-provider-status" data-testid="assistant-provider-setup">
-    <span className="type-item-name">{providerLabel(provider)}</span>
+    {attached ? null : <span className="type-item-name">{providerLabel(provider)}</span>}
     <Tooltip><TooltipTrigger render={<span tabIndex={0} aria-description={detail} />}>
       <Status variant="plain" tone={step.tone ?? "warning"} label={i18n.t(step.label)} />
     </TooltipTrigger><TooltipContent>{detail}</TooltipContent></Tooltip>
     {step.action || running ? <CliActionButton provider={cli} diagnostics={status?.details ?? status?.readiness} run={run.update} start={run.start} cancel={run.cancel}
-      terminal={terminal} terminalOpened={terminalOpened} offerUpdate={!!step.update} /> : null}
+      terminal={terminal} terminalOpened={terminalOpened} offerUpdate={!!step.update} primary={attached} /> : null}
     <Button type="button" size="sm" variant="outline" disabled={settingsDisabled} onClick={() => onSettings(provider)}>{i18n.t(step.address ? "Set address" : "Diagnostics")}</Button>
     <CliDeviceCode run={run.update} />
     <CliUpdateResult update={run.update} problem={problem || run.problem} output={false} />
-  </InPlaceStatus>;
-}
-
-/** After the panel saw the provider not ready and then ready, while no default provider is set: offer it as the default. */
-export function AssistantProviderReady({ provider, disabled, onUseDefault }: { provider: AiProvider; disabled: boolean; onUseDefault(): void }) {
-  return <InPlaceStatus className="assistant-provider-status" data-testid="assistant-provider-ready">
-    <span className="type-item-name">{providerLabel(provider)}</span>
-    <Status variant="plain" tone="ok" label={i18n.t("Ready to use")} />
-    <Button type="button" size="sm" variant="outline" disabled={disabled} onClick={onUseDefault}>{i18n.t("Use as default")}</Button>
   </InPlaceStatus>;
 }

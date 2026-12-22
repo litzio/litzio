@@ -15,6 +15,11 @@ import { i18n } from "../i18n.ts";
 export const pathName = (path: string) => path.replace(/[\\/]+$/, "").split(/[\\/]/).at(-1) || path;
 /** Product names, not translated; a stored record without a provider is Codex. */
 export const providerLabel = (provider: AiProvider | undefined) => provider === "copilot" ? "GitHub Copilot" : provider === "ollama" ? "Ollama" : "Codex";
+/** The order a person chooses a provider in, in Settings and the panel. */
+export const PROVIDER_CHOICES: readonly AiProvider[] = ["copilot", "codex", "ollama"];
+/** One line that tells the providers apart where a person chooses one. */
+export const providerDescription = (provider: AiProvider) => i18n.t(provider === "copilot" ? "Uses your GitHub account."
+  : provider === "codex" ? "Uses your ChatGPT account." : "Uses models pulled into Ollama. For advanced users.");
 
 const STATE_LABEL = { waiting: "Needs your attention", failed: "Failed", working: "Working…", unread: "Completed (unread)" } as const;
 export const conversationStateLabel = (state: ConversationState) => i18n.t(STATE_LABEL[state]);

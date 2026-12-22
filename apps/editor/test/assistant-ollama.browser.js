@@ -49,14 +49,19 @@ async (page, { closeSettingsDialog, expect, screenshots, brand }) => {
   await page.getByRole('navigation', { name: '설정 분류' }).getByRole('button', { name: '비서', exact: true }).click();
 
   // Three provider rows of the same parts; the removed Copilot model source and its address row are gone.
+  // #2724: the default provider's row first; the others fold under one group and Ollama is not checked until opened.
   const rows = ['Codex 모델', 'Copilot 모델', 'Ollama 모델'].map(name => dialog.getByRole('button', { name, exact: true }));
+  await expect(rows[0]).toBeVisible();
+  await expect(rows[2]).toBeHidden();
+  await dialog.getByRole('button', { name: '다른 AI 연결', exact: true }).click();
   for (const row of rows) await expect(row).toBeVisible();
   await expect(rows[2]).toHaveText(/Ollama/);
   await expect(dialog.getByLabel('Copilot 모델 출처', { exact: true })).toHaveCount(0);
   await expect(dialog.getByTestId('ollama-url')).toHaveCount(0);
   const ollamaRow = rows[2].locator('xpath=ancestor::*[contains(concat(" ", normalize-space(@class), " "), " shared-row ")]');
-  await expect(ollamaRow).toContainText('사용 가능');
-  await expect(dialog.getByLabel('기본 AI 공급자', { exact: true }).locator('option')).toHaveText(['미지정', 'Codex', 'GitHub Copilot', 'Ollama']);
+  await expect(ollamaRow).not.toContainText('사용 가능');
+  expect(diagnosticReads).toBe(0);
+  await expect(dialog.getByLabel('기본 AI 공급자', { exact: true }).locator('option')).toHaveText(['미지정', 'GitHub Copilot', 'Codex', 'Ollama']);
   await capture('settings-1440-light-ko');
 
   // Diagnostics: address, connection with the installed model count, how it runs, and the Copilot CLI that runs it.
@@ -128,8 +133,9 @@ async (page, { closeSettingsDialog, expect, screenshots, brand }) => {
   await expect(connection.locator('dd')).toHaveText('연결됨 · 모델 2개');
   // The settings row shows the same reason in its status tooltip.
   await dialog.getByRole('button', { name: '← 비서', exact: true }).click();
-  await expect(ollamaRow).toContainText('사용 불가');
-  await ollamaRow.getByText('사용 불가', { exact: true }).hover();
+  // #2724: a missing CLI is neutral, not unavailable.
+  await expect(ollamaRow).toContainText('설치 안 됨');
+  await ollamaRow.getByText('설치 안 됨', { exact: true }).hover();
   await expect(page.locator('[data-slot=tooltip-content][data-open]')).toContainText('Copilot CLI가 설치돼 있지 않습니다.');
   cliMissing = false;
 
@@ -163,7 +169,7 @@ async (page, { closeSettingsDialog, expect, screenshots, brand }) => {
   await page.getByRole('menuitem', { name: 'Codex', exact: true }).click();
   await expect(choice).toHaveText('Codex');
   await choice.click();
-  await expect(page.getByRole('menuitem')).toHaveText(['Codex', 'GitHub Copilot', 'Ollama']);
+  await expect(page.getByRole('menuitem')).toHaveText([/^GitHub Copilot/, /^Codex/, /^Ollama/]);
   if (screenshots) await page.screenshot({ path: 'tmp/1917/composer-providers-1440-light-ko.png' });
   await page.getByRole('menuitem', { name: 'Ollama', exact: true }).click();
   await expect(choice).toHaveText('Ollama');
@@ -206,7 +212,11 @@ async (page, { closeSettingsDialog, expect, screenshots, brand }) => {
     await page.getByRole('navigation', { name: '설정 분류' }).getByRole('button', { name: '비서', exact: true }).click();
     await page.screenshot({ path: 'tmp/1917/settings-panel-1920-light-ko.png' });
     await page.setViewportSize({ width: 1440, height: 1000 });
+    await closeSettingsDialog(page);
     await panel.getByRole('button', { name: '비서 닫기', exact: true }).click();
+    await page.getByRole('button', { name: '설정', exact: true }).click();
+    await page.getByRole('navigation', { name: '설정 분류' }).getByRole('button', { name: '비서', exact: true }).click();
+    await dialog.getByRole('button', { name: '다른 AI 연결', exact: true }).click();
     await page.evaluate(() => { document.documentElement.dataset.theme = 'dark'; document.documentElement.style.colorScheme = 'dark'; });
     await ollamaRow.getByRole('button', { name: '진단', exact: true }).click();
     await capture('diagnostics-1440-dark-ko');

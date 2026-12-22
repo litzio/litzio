@@ -81,8 +81,9 @@ export function useCliUpdate(provider: ProviderCli, request: Request, finished: 
  * Copilot has the one device flow and always offers the terminal.
  * `offerUpdate={false}` (the Assistant panel's setup line) shows only a first-use step or the run, never [Update].
  */
-export function CliActionButton({ provider, diagnostics, run, start, cancel, terminal, terminalOpened, offerUpdate = true }: { provider: ProviderCli; diagnostics?: AssistantDiagnostics; run?: ProviderUpdate;
-  start(action: ProviderCliAction, deviceCode?: boolean): void; cancel(): void; terminal(): void; terminalOpened: boolean; offerUpdate?: boolean }) {
+/** `primary` fills the install or sign-in button where it is the screen's one next step. */
+export function CliActionButton({ provider, diagnostics, run, start, cancel, terminal, terminalOpened, offerUpdate = true, primary = false }: { provider: ProviderCli; diagnostics?: AssistantDiagnostics; run?: ProviderUpdate;
+  start(action: ProviderCliAction, deviceCode?: boolean): void; cancel(): void; terminal(): void; terminalOpened: boolean; offerUpdate?: boolean; primary?: boolean }) {
   const running = run?.status === "running" ? run.action ?? "update" : undefined;
   // The wait and its [Cancel] wrap together, so [Cancel] never reads as a label of the next value.
   if (running === "login") {
@@ -94,12 +95,12 @@ export function CliActionButton({ provider, diagnostics, run, start, cancel, ter
     </span>;
   }
   if (running === "install" || !running && diagnostics?.installable) return <Tooltip><TooltipTrigger render={<span />}>
-    <Button variant="outline" size="sm" data-testid="assistant-cli-install" disabled={!!running} onClick={() => start("install")}>{i18n.t(running ? "Installing…" : "Install")}</Button>
+    <Button variant={primary ? "default" : "outline"} size="sm" data-testid="assistant-cli-install" disabled={!!running} onClick={() => start("install")}>{i18n.t(running ? "Installing…" : "Install")}</Button>
   </TooltipTrigger><TooltipContent>{i18n.t("Runs {{command}} on the Host.", { command: installCommand(provider) })}</TooltipContent></Tooltip>;
   if (!running && diagnostics?.account === null) {
     const failed = run?.action === "login" && run.status === "failed" && !run.cancelled, command = `${provider} login`;
     return <>
-      <Button variant="outline" size="sm" data-testid="assistant-cli-login" onClick={() => start("login")}>{i18n.t("Sign in")}</Button>
+      <Button variant={primary ? "default" : "outline"} size="sm" data-testid="assistant-cli-login" onClick={() => start("login")}>{i18n.t("Sign in")}</Button>
       {provider === "codex" ? <Tooltip><TooltipTrigger render={<Button variant="outline" size="sm" data-testid="assistant-cli-login-device" onClick={() => start("login", true)} />}>{i18n.t("Sign in with a device code")}</TooltipTrigger>
         <TooltipContent>{i18n.t("For when the browser sign-in does not work: enter a one-time code on the sign-in page.")}</TooltipContent></Tooltip> : null}
       {terminalOpened ? <span className="type-helper">{i18n.t("After signing in in the terminal, run diagnostics again.")}</span>

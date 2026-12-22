@@ -129,7 +129,11 @@ async (page, { expect, screenshots, brand, closeSettingsDialog }) => {
   // #2415 Copilot: missing → [Install] → [Sign in] → waiting for approval → connected (then [Update] as above).
   const setup = async name => { if (screenshots) { await page.mouse.move(0, 999); await page.getByTestId('settings-dialog').screenshot({ path: `tmp/2415/${name}.png` }); } };
   await page.getByRole('button', { name: '← 비서', exact: true }).click();
-  // The settings' background check already found it missing: the list row offers the same first step.
+  // #2724: Copilot is not the default, so it is not checked until opened; then its list row offers the same first step.
+  await page.getByRole('button', { name: '다른 AI 연결', exact: true }).click();
+  await expect(page.getByTestId('assistant-cli-install')).toHaveCount(0);
+  await page.getByRole('button', { name: 'Copilot 모델', exact: true }).click();
+  await page.keyboard.press('Escape');
   await expect(page.getByTestId('assistant-cli-install')).toHaveText('설치');
   await setup('list-missing-1440-light-ko');
   await page.getByTestId('settings-dialog').getByRole('button', { name: '진단', exact: true }).nth(1).click();
