@@ -21,13 +21,20 @@ const PROVIDERS: Record<ProviderCli, { repository: string }> = {
   copilot: { repository: "github/copilot-cli" },
 };
 
+/**
+ * The tag in the redirect of the repository's latest-release web address. Unlike the REST API, this is not held to
+ * the unauthenticated per-IP request limit; the redirect is not followed. Test and isolated Hosts point the same
+ * GitHub override as plugin sources at a fake, and then nothing goes to github.com.
+ */
 async function latestRelease(provider: ProviderCli): Promise<string> {
-  // Test and isolated Hosts point the same GitHub API override as plugin sources at a fake.
-  const api = process.env.LITZIO_GITHUB_API_URL || "https://api.github.com";
-  const response = await fetch(`${api}/repos/${PROVIDERS[provider].repository}/releases/latest`, { headers: { Accept: "application/vnd.github+json", "User-Agent": "cli-version-check" }, signal: AbortSignal.timeout(5_000) });
-  if (!response.ok) throw new Error(`HTTP ${response.status}`);
-  const version = semver(((await response.json()) as { tag_name?: unknown }).tag_name);
-  if (!version) throw new Error("No release version.");
+  const origin = process.env.LITZIO_GITHUB_API_URL || "https://github.com";
+  const releases = new URL(`${origin}/${PROVIDERS[provider].repository}/releases/`);
+  const response = await fetch(new URL("latest", releases), { method: "HEAD", redirect: "manual", headers: { "User-Agent": "cli-version-check" }, signal: AbortSignal.timeout(5_000) });
+  // Without a formal release the address redirects to the release list: only a tag of this repository counts.
+  const target = response.status >= 300 && response.status < 400 ? new URL(response.headers.get("location") ?? "", releases) : undefined;
+  const tag = target?.origin === releases.origin && target.pathname.startsWith(`${releases.pathname}tag/`) ? decodeURIComponent(target.pathname.slice(releases.pathname.length + 4)) : undefined;
+  const version = semver(tag);
+  if (!version) throw new Error(`No release tag (HTTP ${response.status}).`);
   return version.join(".");
 }
 
