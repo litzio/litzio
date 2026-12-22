@@ -23,6 +23,7 @@ import { fakeProviderCli, settled, useReleaseSource } from "./helpers/provider-c
 import { repeatLog } from "../server/daemon-log.ts";
 import { CLI_ENDED, executableCandidates, findExecutable, installedCli, savedWindowsPath } from "../server/provider-executable.ts";
 import { ProviderUpdates } from "../server/provider-updates.ts";
+import { codexSignIn } from "../server/codex-login.ts";
 import { FakeGitHub } from "./fake-github.ts";
 import { ollamaAddress } from "../server/provider-daemon-log.ts";
 
@@ -2067,6 +2068,14 @@ test("a provider CLI that does not run is passed over for the next one; only whe
   await assert.rejects(quiet.connect(), (error: Error) => error.message === CLI_ENDED);
   await quiet.close();
   assert.ok(lines.some(line => line.includes("stage=initialize")) && !lines.join("\n").includes("MARKER-2725"), lines.join("\n"));
+  // A sign-in whose app-server ends before it is ready keeps only the general sentence: update checks and notifications read its run.
+  const endedApp = new CodexAppServer(root, { bin: process.execPath, args: ["-e", "console.error('Error: MARKER-2725 login refused'); process.exitCode = 1"] });
+  const signIn = new ProviderUpdates(() => [process.execPath], { signIn: { codex: options => codexSignIn(endedApp, options) } });
+  closing.push(() => endedApp.close(), () => signIn.close());
+  signIn.start("codex", async () => false, { action: "login" });
+  while (signIn.state("codex").status === "running") await new Promise(resolve => setTimeout(resolve, 20));
+  assert.deepEqual([signIn.state("codex").status, signIn.state("codex").error], ["failed", CLI_ENDED]);
+  await assert.rejects(endedApp.connect(), (error: Error) => error.message === "Error: MARKER-2725 login refused", "diagnostics still read the reason");
 
   // Codex shares the search and the judgement.
   const codex = fakeProviderCli(path.join(root, "codex"), { version: "0.150.0" }, "codex");

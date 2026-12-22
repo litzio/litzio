@@ -100,6 +100,10 @@ const REASON_LIMIT = 300;
 export const CLI_BROKEN = "The CLI on the Host does not run. Install it again.";
 /** A launch failure without a reason from the CLI says what to do next. */
 export const CLI_ENDED = "The CLI ended before it was ready. Run diagnostics again, and install it again if this keeps happening.";
+/** A launch that ended before it was ready, with the CLI's own reason when it gave one (`cliReason`). */
+export function launchEnded(text: string, details: object) { return Object.assign(new Error(text || CLI_ENDED), details, text ? { cliReason: true } : {}); }
+/** What a run's result keeps of an error: the CLI's own reason is read only in the response that asked for it. */
+export function runError(error: Error) { return (error as { cliReason?: boolean }).cliReason ? CLI_ENDED : error.message; }
 /**
  * Follows a provider process's standard error for the reason a person reads when it ends before it is ready: its last
  * lines, short. Not UTF-8 (cmd writes its own errors in the console code page) gives none. The reason goes only into

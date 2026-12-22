@@ -360,7 +360,8 @@ async (page, { expect, screenshots, brand, closeSettingsDialog }) => {
       '설치가 손상됨', 'Host의 CLI가 실행되지 않습니다. 다시 설치하세요.'],
     policy: [{ path: 'C:\\Example\\VS Code\\bin\\copilot-shim\\copilot.exe', version: null, connected: false, error: 'GitHub Copilot CLI is turned off by the CopilotCliCommand policy.', versionStatus: 'unknown', updateUnavailable: 'policy' },
       '정책으로 차단됨', '관리자 정책(CopilotCliCommand)이 Copilot CLI 사용을 허용하지 않습니다.'],
-    slow: [{ path: 'C:\\Example\\bin\\copilot.exe', version: null, connected: false, timedOut: true, error: 'Copilot ACP request timed out.', versionStatus: 'unknown', updateUnavailable: 'slow' },
+    // Only the version check ran out of time; the connection failed on its own.
+    slow: [{ path: 'C:\\Example\\bin\\copilot.exe', version: null, connected: false, error: 'Copilot ACP stream closed.', versionStatus: 'unknown', updateUnavailable: 'slow' },
       '응답 지연', 'CLI가 5초 안에 응답하지 않아 버전을 읽지 못했습니다. 다시 진단하세요.'],
   };
   const stateShot = async (name, element) => {

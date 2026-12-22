@@ -1,8 +1,8 @@
 import { spawn, execFile, type ChildProcessWithoutNullStreams } from "node:child_process";
 import { StringDecoder } from "node:string_decoder";
-import { PROVIDER_WINGET_PACKAGES, type ProviderCli, type ProviderCliAction, type ProviderUpdate, type ProviderVersion } from "../shared/assistant.ts";
+import { CLI_POLICY as POLICY, PROVIDER_WINGET_PACKAGES, type ProviderCli, type ProviderCliAction, type ProviderUpdate, type ProviderVersion } from "../shared/assistant.ts";
 import { stopAgentProcess } from "./codex-app-server.ts";
-import { blockedByPolicy, findExecutable, installedCli, runCli, vsCodeCopilotShim } from "./provider-executable.ts";
+import { blockedByPolicy, findExecutable, installedCli, runCli, runError, vsCodeCopilotShim } from "./provider-executable.ts";
 
 /** Adjustable: a stalled CLI update, installation or sign-in is ended and reported as failed. */
 const PROVIDER_UPDATE_TIMEOUT_MS = 10 * 60_000;
@@ -53,7 +53,6 @@ async function listsUpdate(bin: string): Promise<boolean> {
   return output !== undefined && /^\s+update\s/m.test(output);
 }
 /** VS Code's launcher refused by policy: the Host neither offers nor runs another installation. */
-const POLICY = "An administrator policy (CopilotCliCommand) does not allow the Copilot CLI.";
 
 /**
  * A run the Host starts for an executable: its own update, its installation or the provider's sign-in. `deviceCode`
@@ -149,7 +148,7 @@ export class ProviderUpdates {
     void (async () => {
       let succeeded = false;
       try { succeeded = await this.run(state, request); if (await finished(succeeded)) state.deferred = true; }
-      catch (error) { state.error ??= (error as Error).message; }
+      catch (error) { state.error ??= runError(error as Error); }
       finally { state.finishedAt = Date.now(); state.status = succeeded ? "succeeded" : "failed"; }
     })();
     return this.state(provider, action === "login");
@@ -199,7 +198,7 @@ export class ProviderUpdates {
   private explain(state: ProviderUpdate, timeoutMs: number, error?: Error) {
     if (state.timedOut) state.error = `The run did not finish within ${Math.round(timeoutMs / 1000)} seconds.`;
     else if (this.closed) state.error = "The Host closed during the run.";
-    else if (error && !state.cancelled) state.error = error.message;
+    else if (error && !state.cancelled) state.error = runError(error);
   }
   /** A sign-in over the provider's own connection, with the time limit, cancel and Host shutdown of a process run. */
   private async connectionSignIn(state: ProviderUpdate, signIn: ProviderSignIn, deviceCode: boolean): Promise<boolean> {

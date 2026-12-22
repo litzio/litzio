@@ -129,6 +129,8 @@ export type ProviderVersion = { versionStatus?: "current" | "available" | "unkno
 /** What a provider CLI run does: the executable's own update, its installation, or the provider's sign-in. */
 export type ProviderCliAction = "update" | "install" | "login";
 /** The winget package the Host installs for each executable; the screen shows the same command to run by hand. */
+/** Why installation is refused when VS Code's Copilot launcher answers that policy turned the command off. */
+export const CLI_POLICY = "An administrator policy (CopilotCliCommand) does not allow the Copilot CLI.";
 export const PROVIDER_WINGET_PACKAGES: Record<ProviderCli, string> = { codex: "OpenAI.Codex", copilot: "GitHub.Copilot" };
 /** Daemon-memory state of a provider CLI run; one run per executable at a time, whatever its action. */
 export type ProviderUpdate = { provider: ProviderCli; action?: ProviderCliAction; status: "idle" | "running" | "succeeded" | "failed";

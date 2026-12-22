@@ -33,7 +33,7 @@ export function setupStep({ readiness, details }: Partial<ProviderStatus>): { la
   if (readiness && needsDetails(readiness) && details === undefined) return { label: "Checking…", tone: "progress" };
   if (/Codex .+ or later is required\./.test(details?.error ?? readiness?.error ?? "")) return { label: "Update required", action: true, update: true };
   // A check that ran out of time is slow, not refused.
-  if (readiness?.timedOut) return { label: "Slow to respond" };
+  if (readiness?.timedOut || details?.updateUnavailable === "slow") return { label: "Slow to respond" };
   return { label: "Unavailable", tone: "error" };
 }
 

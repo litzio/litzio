@@ -4,7 +4,7 @@ import { EventEmitter } from "node:events";
 import { ClientSideConnection, ndJsonStream, PROTOCOL_VERSION, type RequestPermissionRequest, type RequestPermissionResponse, type NewSessionResponse, type SessionConfigOption } from "@agentclientprotocol/sdk";
 import type { AiCopilotOptions } from "../shared/assistant.ts";
 import { stopAgentProcess, stoppedByHost } from "./codex-app-server.ts";
-import { CLI_BROKEN, CLI_ENDED, executableCandidates, failureReason, findExecutable, installedCli } from "./provider-executable.ts";
+import { CLI_BROKEN, executableCandidates, failureReason, findExecutable, installedCli, launchEnded } from "./provider-executable.ts";
 import { launch, modelToken, ollamaAddress, processLog, type Launch, type ProviderDaemonLog } from "./provider-daemon-log.ts";
 
 /** Concrete Copilot stdio connection, following Paseo's copilot --acp integration. */
@@ -125,7 +125,7 @@ export class CopilotAcp extends EventEmitter {
       // The CLI ended before it was ready (not slow, not its own error response): what it wrote last, or what to do next.
       if (error.timedOut || error.providerCode !== undefined) throw error;
       const text = await reason();
-      throw child.pid === undefined || child.exitCode !== null || child.signalCode !== null ? Object.assign(new Error(text || CLI_ENDED), { exited: true }) : error;
+      throw child.pid === undefined || child.exitCode !== null || child.signalCode !== null ? launchEnded(text, { exited: true }) : error;
     });
     if (this.child !== child) throw new Error("Copilot ACP disconnected during initialization.");
     if (!this.options.probe) this.version = state.version = response.agentInfo?.version ?? null;
