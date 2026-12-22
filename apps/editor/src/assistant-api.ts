@@ -1,6 +1,23 @@
 import { ASSISTANT_TRANSPORT_LIMITS } from "../shared/assistant-limits.ts";
 import type { HostClient } from "./host-client.ts";
-import { ASSISTANT, type AssistantConversation, type AiProvider } from "../shared/assistant.ts";
+import { ASSISTANT, type AssistantConversation, type AiProvider, type AssistantSettings } from "../shared/assistant.ts";
+
+/**
+ * The first default provider, or a change made before there is one (the Ollama address), saved only while the Host
+ * still has none and over the Host's current settings, so a default another window or the CLI set first is never
+ * replaced and the other settings stay. `saved` is false then.
+ */
+export async function saveFirstDefault(client: HostClient, choice: Partial<AssistantSettings>) {
+  const read = async (init?: RequestInit) => {
+    const response = await client.request(ASSISTANT.settingsRoute, init);
+    const value = await response.json().catch(() => ({}));
+    if (!response.ok) throw new Error(value.error ?? "Could not save Assistant settings.");
+    return value as AssistantSettings;
+  };
+  const current = await read();
+  if (current.provider) return { settings: current, saved: false };
+  return { settings: await read({ method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ...current, ...choice }) }), saved: true };
+}
 
 export async function observeAssistantProvider<T>(
   request: (url: string) => Promise<T>, route: string, provider: AiProvider, update: (value: T) => void,

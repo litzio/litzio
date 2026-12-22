@@ -1,4 +1,4 @@
-import { chmodSync, readFileSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { ProviderUpdates } from "../../server/provider-updates.ts";
@@ -32,6 +32,8 @@ export function fakeProviderCli(root: string, state: FakeCliState) {
     /** Fixture arguments for `bin`. cmd gets a .cmd launcher's arguments as written, so paths are quoted here; the product's own have no spaces. */
     args: (...args: string[]) => process.platform === "win32" ? args.map(arg => `"${arg}"`) : args,
     read,
+    /** The CLI's runs so far, by first argument: `--version`, `--help`, a provider command or the fixture it starts. */
+    runs: () => existsSync(`${file}.runs`) ? readFileSync(`${file}.runs`, "utf8").split("\n").filter(Boolean) : [],
     write: (next: Partial<FakeCliState>) => {
       const updated = { ...read(), ...next };
       writeFileSync(file, JSON.stringify(updated));

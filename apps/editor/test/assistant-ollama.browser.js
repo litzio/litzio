@@ -17,6 +17,7 @@ async (page, { closeSettingsDialog, expect, screenshots, brand }) => {
     ].map(model => ({ ...model, id: model.model, displayName: model.model, description: '' })) },
   };
   let ollama = 'ok', cliMissing = false, diagnosticReads = 0;
+  const providerReads = [];
   const cli = { path: 'C:\\Example\\bin\\copilot.exe', version: '1.0.114', versionStatus: 'current', latestVersion: '1.0.114', latestCheckedAt: 1793590000000 };
   const copilotCli = () => cliMissing ? { path: null, version: null, versionStatus: 'unknown', updateUnavailable: 'missing' } : cli;
   const diagnostics = provider => provider === 'ollama' ? {
@@ -32,10 +33,11 @@ async (page, { closeSettingsDialog, expect, screenshots, brand }) => {
     if (route.request().method() === 'PUT') { settings = route.request().postDataJSON(); writes.push(settings); }
     return route.fulfill({ json: settings });
   });
-  await page.route('**/api/assistant/models*', route => route.fulfill({ json: catalogs[provider(route)] }));
+  await page.route('**/api/assistant/models*', route => { providerReads.push(route.request().url()); return route.fulfill({ json: catalogs[provider(route)] }); });
   await page.route('**/api/assistant/environment*', route => route.fulfill({ json: { cwd: 'C:\\Example\\assistant', instructions: 'C:\\Example\\assistant\\AGENTS.md', skills: [] } }));
   await page.route('**/api/assistant/diagnostics*', route => {
     if (provider(route) === 'ollama' && !route.request().url().includes('cache=prefer')) diagnosticReads++;
+    providerReads.push(route.request().url());
     return route.fulfill({ json: diagnostics(provider(route)) });
   });
   await page.route('**/api/assistant/provider-update*', route => route.fulfill({ json: { provider: provider(route) === 'codex' ? 'codex' : 'copilot', status: 'idle', output: '' } }));
@@ -49,14 +51,19 @@ async (page, { closeSettingsDialog, expect, screenshots, brand }) => {
   await page.getByRole('navigation', { name: '설정 분류' }).getByRole('button', { name: '비서', exact: true }).click();
 
   // Three provider rows of the same parts; the removed Copilot model source and its address row are gone.
+  // #2724: the default provider's row first; the others fold under one group and Ollama is not checked until opened.
   const rows = ['Codex 모델', 'Copilot 모델', 'Ollama 모델'].map(name => dialog.getByRole('button', { name, exact: true }));
+  await expect(rows[0]).toBeVisible();
+  await expect(rows[2]).toBeHidden();
+  await dialog.getByRole('button', { name: '다른 AI 연결', exact: true }).click();
   for (const row of rows) await expect(row).toBeVisible();
   await expect(rows[2]).toHaveText(/Ollama/);
   await expect(dialog.getByLabel('Copilot 모델 출처', { exact: true })).toHaveCount(0);
   await expect(dialog.getByTestId('ollama-url')).toHaveCount(0);
   const ollamaRow = rows[2].locator('xpath=ancestor::*[contains(concat(" ", normalize-space(@class), " "), " shared-row ")]');
-  await expect(ollamaRow).toContainText('사용 가능');
-  await expect(dialog.getByLabel('기본 AI 공급자', { exact: true }).locator('option')).toHaveText(['미지정', 'Codex', 'GitHub Copilot', 'Ollama']);
+  await expect(ollamaRow).not.toContainText('사용 가능');
+  expect(diagnosticReads).toBe(0);
+  await expect(dialog.getByLabel('기본 AI 공급자', { exact: true }).locator('option')).toHaveText(['미지정', 'GitHub Copilot', 'Codex', 'Ollama']);
   await capture('settings-1440-light-ko');
 
   // Diagnostics: address, connection with the installed model count, how it runs, and the Copilot CLI that runs it.
@@ -128,10 +135,55 @@ async (page, { closeSettingsDialog, expect, screenshots, brand }) => {
   await expect(connection.locator('dd')).toHaveText('연결됨 · 모델 2개');
   // The settings row shows the same reason in its status tooltip.
   await dialog.getByRole('button', { name: '← 비서', exact: true }).click();
-  await expect(ollamaRow).toContainText('사용 불가');
-  await ollamaRow.getByText('사용 불가', { exact: true }).hover();
+  // #2724: a missing CLI is neutral, not unavailable.
+  await expect(ollamaRow).toContainText('설치 안 됨');
+  await ollamaRow.getByText('설치 안 됨', { exact: true }).hover();
   await expect(page.locator('[data-slot=tooltip-content][data-open]')).toContainText('Copilot CLI가 설치돼 있지 않습니다.');
   cliMissing = false;
+
+  // #2724: back to no default, the question checks nothing, not even a provider opened before that was not healthy.
+  ollama = 'unreachable';
+  const defaultChoice = dialog.getByLabel('기본 AI 공급자', { exact: true });
+  const question = dialog.getByText('어떤 AI를 사용할까요?', { exact: true });
+  const pick = name => dialog.getByRole('button', { name: `${name} 선택`, exact: true });
+  const readsBeforeUnset = providerReads.length;
+  await defaultChoice.selectOption('');
+  await expect(question).toBeVisible();
+  // Choosing Codex reads Codex: an Ollama read on the way back to the question would come before it.
+  await pick('Codex').click();
+  await expect.poll(() => settings.provider).toBe('codex');
+  expect(providerReads.slice(readsBeforeUnset).filter(url => url.includes('provider=ollama'))).toEqual([]);
+  // The address saved in the first setup goes over the Host's latest settings: a default and a permission another
+  // window saved meanwhile stay, and this screen takes them.
+  await defaultChoice.selectOption('');
+  await expect(question).toBeVisible();
+  await pick('Ollama').click();
+  const firstAddress = dialog.getByTestId('ollama-url');
+  await expect(firstAddress).toBeVisible();
+  const writesBeforeAddress = writes.length, addressBefore = settings.ollamaUrl;
+  settings = { ...settings, provider: 'copilot', model: 'auto', reasoningEffort: 'medium', permissionMode: 'read-only' };
+  await firstAddress.fill('http://127.0.0.1:11600');
+  const answered = page.waitForResponse(response => response.url().includes('/api/assistant/settings'));
+  await firstAddress.press('Enter');
+  await answered;
+  expect(settings).toMatchObject({ provider: 'copilot', permissionMode: 'read-only', ollamaUrl: addressBefore });
+  await expect(defaultChoice).toHaveValue('copilot');
+  await expect(question).toHaveCount(0);
+  expect(writes.length).toBe(writesBeforeAddress);
+  // Still no default: only the address changes, over a permission another window changed.
+  await defaultChoice.selectOption('');
+  await expect(question).toBeVisible();
+  await pick('Ollama').click();
+  await expect(firstAddress).toBeVisible();
+  settings = { ...settings, permissionMode: 'opened-folders' };
+  await firstAddress.fill('http://127.0.0.1:11600');
+  await firstAddress.press('Enter');
+  await expect.poll(() => settings.ollamaUrl).toBe('http://127.0.0.1:11600');
+  expect(settings).toMatchObject({ provider: '', permissionMode: 'opened-folders' });
+  settings = { ...settings, permissionMode: 'full-access' };
+  await pick('Codex').click();
+  await expect.poll(() => settings.provider).toBe('codex');
+  ollama = 'ok';
 
   // The composer offers Ollama third; choosing it lists Ollama's models.
   await closeSettingsDialog(page);
@@ -163,8 +215,22 @@ async (page, { closeSettingsDialog, expect, screenshots, brand }) => {
   await page.getByRole('menuitem', { name: 'Codex', exact: true }).click();
   await expect(choice).toHaveText('Codex');
   await choice.click();
-  await expect(page.getByRole('menuitem')).toHaveText(['Codex', 'GitHub Copilot', 'Ollama']);
-  if (screenshots) await page.screenshot({ path: 'tmp/1917/composer-providers-1440-light-ko.png' });
+  await expect(page.getByRole('menuitem')).toHaveText([/^GitHub Copilot/, /^Codex/, /^Ollama/]);
+  if (screenshots) {
+    // #2724: the panel's provider list with each provider's description, light and dark, and in the narrow window.
+    const theme = value => page.evaluate(next => { document.documentElement.dataset.theme = next; document.documentElement.style.colorScheme = next; }, value);
+    for (const [name, width, height, mode] of [['1440-light', 1440, 1000, 'light'], ['1440-dark', 1440, 1000, 'dark'], ['640-dark', 640, 900, 'dark']]) {
+      await page.keyboard.press('Escape');
+      await page.setViewportSize({ width, height }); await theme(mode);
+      await choice.click();
+      await expect(page.getByRole('menuitem')).toHaveCount(3);
+      await page.mouse.move(0, 0);
+      await page.screenshot({ path: `tmp/2724/panel-providers-${name}-ko.png` });
+    }
+    await page.keyboard.press('Escape');
+    await page.setViewportSize({ width: 1440, height: 1000 }); await theme('light');
+    await choice.click();
+  }
   await page.getByRole('menuitem', { name: 'Ollama', exact: true }).click();
   await expect(choice).toHaveText('Ollama');
   await expect(panel.getByRole('button', { name: '모델 설정', exact: true })).toHaveText('sample-toggle');
@@ -206,7 +272,11 @@ async (page, { closeSettingsDialog, expect, screenshots, brand }) => {
     await page.getByRole('navigation', { name: '설정 분류' }).getByRole('button', { name: '비서', exact: true }).click();
     await page.screenshot({ path: 'tmp/1917/settings-panel-1920-light-ko.png' });
     await page.setViewportSize({ width: 1440, height: 1000 });
+    await closeSettingsDialog(page);
     await panel.getByRole('button', { name: '비서 닫기', exact: true }).click();
+    await page.getByRole('button', { name: '설정', exact: true }).click();
+    await page.getByRole('navigation', { name: '설정 분류' }).getByRole('button', { name: '비서', exact: true }).click();
+    await dialog.getByRole('button', { name: '다른 AI 연결', exact: true }).click();
     await page.evaluate(() => { document.documentElement.dataset.theme = 'dark'; document.documentElement.style.colorScheme = 'dark'; });
     await ollamaRow.getByRole('button', { name: '진단', exact: true }).click();
     await capture('diagnostics-1440-dark-ko');

@@ -944,6 +944,70 @@ test("the panel prepares the real ACP session, and sending and reading during a 
   await check(() => rmSync(skill), 1);
 });
 
+test("Settings check a provider once: a healthy result answers later entries without a CLI run until something changes it", { timeout: 60_000 }, async t => {
+  // #2724: process counts come from the fake CLI's own record of its runs.
+  const root = mkdtempSync(path.join(tmpdir(), "assistant-checks-")), log = path.join(root, "acp.jsonl");
+  mkdirSync(path.join(root, "copilot"));
+  const copilot = fakeProviderCli(path.join(root, "copilot"), { version: "1.0.124" });
+  const agent = new ProviderConnections(path.join(root, "assistant"), undefined, { bin: copilot.bin, args: copilot.args(fileURLToPath(new URL("./fixtures/copilot-acp.mjs", import.meta.url)), log) });
+  useReleaseSource(agent, { latest: async () => "1.0.124" });
+  const file = path.join(root, "settings.json");
+  writeFileSync(file, JSON.stringify({ provider: "copilot", model: "auto", reasoningEffort: "medium", permissionMode: "full-access" }));
+  const host = createAssistantHost(null, file, { agent });
+  t.after(async () => { await host.close(); removeTestDirectory(root); });
+  const check = () => host.invoke("assistantDiagnostics", { provider: "copilot", summary: "readiness", cache: "healthy" });
+  const diagnose = (summary?: string, cache?: string) => host.invoke("assistantDiagnostics", { provider: "copilot", ...(summary ? { summary } : {}), ...(cache ? { cache } : {}) });
+  const runs = () => copilot.runs().map(run => run.startsWith("--") ? run : "fixture");
+  const requests = () => readFileSync(log, "utf8").split("\n").filter(line => line.includes('"method"')).length;
+  // Two entries during the first check share it; the Copilot connection is its one process.
+  const [first, joined] = await Promise.all([check(), check()]);
+  assert.deepEqual([first.connected, first.error, joined.checkedAt], [true, undefined, first.checkedAt]);
+  assert.deepEqual(runs(), ["fixture"]);
+  // A later entry, however late, takes the healthy result: no CLI run and no provider request.
+  const asked = requests();
+  const clock = t.mock.method(Date, "now", () => first.checkedAt + 60_000);
+  try { assert.equal((await check()).checkedAt, first.checkedAt); } finally { clock.mock.restore(); }
+  assert.deepEqual([runs().length, requests()], [1, asked]);
+
+  // The diagnostics come in parts from one round: the installation, its connection, then the complete result.
+  const installation = await diagnose("installation", "healthy");
+  assert.deepEqual([installation.summary, installation.version, installation.connected], ["installation", "codex-cli 1.0.124", false]);
+  const [connection, complete] = await Promise.all([diagnose("connection", "current"), diagnose(undefined, "current")]);
+  assert.deepEqual([connection.summary, connection.connected], ["connection", true]);
+  assert.deepEqual([complete.summary, complete.connected, complete.versionStatus], [undefined, true, "current"]);
+  // The version once, the separate probe connection, and the update command's help: three runs for the whole diagnostics.
+  assert.deepEqual(runs().slice(1).sort(), ["--help", "--version", "fixture"]);
+  // Opening the diagnostics again takes that healthy result, whichever part is asked for.
+  assert.equal((await diagnose("installation", "healthy")).checkedAt, complete.checkedAt);
+  assert.equal(runs().length, 4);
+
+  // Running the diagnostics again is a new check, and the next entry checks again too.
+  await diagnose("installation");
+  await diagnose(undefined, "current");
+  const afterRerun = await check();
+  assert.ok(afterRerun.checkedAt > first.checkedAt);
+  // A send the provider refuses for its own reason ends the healthy result as well.
+  const sent = await host.invoke("assistantConversation", { provider: "copilot", model: "auto", reasoningEffort: "medium", action: "send", message: "AUTH REQUIRED", folders: [] });
+  for (const deadline = Date.now() + 10_000; (await host.invoke("assistantConversations", { id: sent.id })).turns.at(-1).status !== "failed";) {
+    if (Date.now() > deadline) assert.fail("The refused turn did not fail.");
+    await new Promise(resolve => setTimeout(resolve, 20));
+  }
+  const afterRefusal = await check();
+  assert.ok(afterRefusal.checkedAt > afterRerun.checkedAt);
+  // So does a lost connection: the next entry starts the provider again.
+  const pid = readFileSync(log, "utf8").split("\n").filter(line => line.includes('"pid"')).map(line => JSON.parse(line).pid)[0];
+  const before = runs().length;
+  process.kill(pid);
+  let afterLoss = afterRefusal;
+  for (const deadline = Date.now() + 10_000; afterLoss.checkedAt === afterRefusal.checkedAt;) {
+    if (Date.now() > deadline) assert.fail("A lost connection left the healthy result.");
+    await new Promise(resolve => setTimeout(resolve, 100));
+    afterLoss = await check();
+  }
+  assert.equal(afterLoss.connected, true);
+  assert.equal(runs().length, before + 1);
+});
+
 test("unavailable provider rejects new work with a reason; settings do not close admitted conversations", async t => {
   const root = mkdtempSync(path.join(tmpdir(), "litzio-ai-lifetime-"));
   const log = path.join(root, "provider.jsonl");

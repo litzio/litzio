@@ -112,7 +112,20 @@ async (page, { closeSettingsDialog, expect, openPath, assistantFixture, screensh
   }
   finally { releaseDiagnostics(); diagnosticGate = undefined; }
   await expect(page.getByRole('button', { name: 'Codex models', exact: true }).locator('xpath=ancestor::*[contains(concat(" ", normalize-space(@class), " "), " shared-row ")]')).toContainText('Available');
-  await expect(page.getByRole('button', { name: 'Copilot models', exact: true }).locator('xpath=ancestor::*[contains(concat(" ", normalize-space(@class), " "), " shared-row ")]')).toContainText('Available');
+  // #2724: entering checks only the default provider; the others fold away and are not checked or marked until opened.
+  const otherProviders = page.getByRole('button', { name: 'Connect another AI', exact: true });
+  await expect(otherProviders).toHaveAttribute('aria-expanded', 'false');
+  await expect(page.getByRole('button', { name: 'Copilot models', exact: true })).toBeHidden();
+  const readsAtEntry = providerReads.length;
+  await otherProviders.click();
+  const copilotRow = page.getByRole('button', { name: 'Copilot models', exact: true }).locator('xpath=ancestor::*[contains(concat(" ", normalize-space(@class), " "), " shared-row ")]');
+  await expect(copilotRow).toBeVisible();
+  await expect(copilotRow).not.toContainText('Available');
+  await page.getByRole('button', { name: 'Copilot models', exact: true }).hover();
+  await expect(page.locator('[data-slot=tooltip-content][data-open]')).toHaveText('You can finish installing and signing in inside the app.');
+  expect(providerReads.slice(readsAtEntry)).toEqual([]);
+  expect(providerReads.filter(url => !url.includes('provider=codex'))).toEqual([]);
+  await otherProviders.click();
   const codexStatus = page.getByRole('button', { name: 'Codex models', exact: true })
     .locator('xpath=ancestor::*[contains(concat(" ", normalize-space(@class), " "), " shared-row ")]').getByText('Available', { exact: true });
   await codexStatus.hover();
@@ -156,7 +169,7 @@ async (page, { closeSettingsDialog, expect, openPath, assistantFixture, screensh
   await page.getByRole('combobox', { name: 'AI default language', exact: true }).selectOption('ja');
   await page.getByLabel('Model', { exact: true }).selectOption('gpt-6-luna');
   await expect(page.getByLabel('Reasoning effort', { exact: true })).toHaveValue('low');
-  await expect(page.getByRole('button', { name: 'Copilot models', exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Codex models', exact: true })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Save Assistant settings', exact: true })).toHaveCount(0);
   expect(settingsWrites.length).toBe(beforeQueue + 1);
   failSave = true; // An older failed snapshot must not leave an error after the queued latest save succeeds.
@@ -180,10 +193,13 @@ async (page, { closeSettingsDialog, expect, openPath, assistantFixture, screensh
   const writesBeforeSwitch = settingsWrites.length;
   await page.keyboard.press('Escape');
   await expect(page.getByTestId('settings-dialog')).toHaveCount(0);
+  const readsBeforeReentry = providerReads.length;
   await page.getByRole('button', { name: 'Settings', exact: true }).click();
   await categories.getByRole('button', { name: 'Assistant', exact: true }).click();
   await expect(page.getByLabel('Reasoning effort',{exact:true})).toHaveValue('high');
   expect(settingsWrites.length).toBe(writesBeforeSwitch);
+  // Coming back takes the Host's last healthy check of the default provider; the Host answers it without a new check.
+  await expect.poll(() => providerReads.slice(readsBeforeReentry).filter(url => url.includes('summary=readiness'))).toEqual([expect.stringContaining('cache=healthy')]);
 
   await expect.poll(() => settings.reasoningEffort).toBe('high');
   expect(settings).toEqual({ provider: 'codex', permissionMode: 'opened-folders', model: 'gpt-6.1-sol', reasoningEffort: 'high', responseLanguage: 'ja' });
@@ -193,7 +209,6 @@ async (page, { closeSettingsDialog, expect, openPath, assistantFixture, screensh
   await page.setViewportSize({ width: 640, height: 1000 });
   await categories.getByRole('button', { name: '비서', exact: true }).click();
   await expect(page.getByRole('button', { name: 'Codex 모델', exact: true }).locator('xpath=ancestor::*[contains(concat(" ", normalize-space(@class), " "), " shared-row ")]')).toContainText('사용 가능');
-  await expect(page.getByRole('button', { name: 'Copilot 모델', exact: true }).locator('xpath=ancestor::*[contains(concat(" ", normalize-space(@class), " "), " shared-row ")]')).toContainText('사용 가능');
   await expect(page.getByLabel('모델', { exact: true })).toHaveValue('gpt-6.1-sol');
   await expect(page.getByLabel('추론 강도', { exact: true })).toHaveValue('high');
   await expect(page.getByLabel('추론 강도', { exact: true }).locator('option')).toHaveText(['보통', '높음']);
@@ -213,25 +228,107 @@ async (page, { closeSettingsDialog, expect, openPath, assistantFixture, screensh
   if (screenshots) await page.screenshot({ path: 'tmp/880-evidence/diagnostics-640-dark-ko.png' });
   await page.getByRole('button', { name: '← 비서', exact: true }).click();
   const defaultProvider = page.getByLabel('기본 AI 공급자', { exact: true });
-  await expect(defaultProvider.locator('option').first()).toHaveText('미지정');
-  await defaultProvider.selectOption('');
-  await expect.poll(() => settings.provider).toBe('');
-  expect([settings.model, settings.reasoningEffort]).toEqual(['', '']);
-  await expect(page.getByLabel('모델', { exact: true })).toHaveCount(0);
-  await expect(page.getByLabel('추론 강도', { exact: true })).toHaveCount(0);
-  // #2713: an available provider can become the default from its row; a provider that cannot list models opens its diagnostics.
-  const providerRow = name => page.getByRole('button', { name, exact: true }).locator('xpath=ancestor::*[contains(concat(" ", normalize-space(@class), " "), " shared-row ")]');
-  await expect(providerRow('Codex 모델').getByRole('button', { name: '기본으로 사용' })).toBeVisible();
-  await page.getByRole('button', { name: 'Copilot 모델', exact: true }).hover();
-  await expect(page.locator('[data-slot=tooltip-content][data-open]')).toHaveText('앱 안에서 설치와 로그인을 마칠 수 있습니다.');
+  // A provider that cannot list models opens its diagnostics instead of becoming the default.
   copilotMissing = true;
   await defaultProvider.selectOption('copilot');
   await expect(page.getByRole('heading', { name: 'Copilot 진단', exact: true })).toBeVisible();
   await expect(page.getByTestId('assistant-cli-install')).toBeVisible();
   await expect(page.getByRole('alert')).toHaveCount(0);
-  expect(settings.provider).toBe('');
+  expect(settings.provider).toBe('codex');
   await page.getByRole('button', { name: '← 비서', exact: true }).click();
-  await expect(defaultProvider).toHaveValue('');
+  await expect(defaultProvider.locator('option').first()).toHaveText('미지정');
+  await expect(defaultProvider.locator('option')).toHaveText(['미지정', 'GitHub Copilot', 'Codex', 'Ollama']);
+  await defaultProvider.selectOption('');
+  await expect.poll(() => settings.provider).toBe('');
+  expect([settings.model, settings.reasoningEffort]).toEqual(['', '']);
+  // #2724: with no default only the question shows. Nothing is checked before a choice, and 미지정 is not saved over again.
+  const question = page.getByRole('heading', { name: '어떤 AI를 사용할까요?', exact: true });
+  await expect(question).toBeVisible();
+  await expect(page.getByLabel('모델', { exact: true })).toHaveCount(0);
+  const readsAtQuestion = providerReads.length, writesAtQuestion = settingsWrites.length;
+  const select = name => page.getByRole('button', { name: `${name} 선택`, exact: true });
+  // Evidence only: the same state at the owner's widths and both themes, then back to 640 dark.
+  const shots = async name => {
+    if (!screenshots) return;
+    for (const [width, height, theme] of [[1440, 1000, 'light'], [1440, 1000, 'dark'], [1920, 1080, 'light']]) {
+      await page.setViewportSize({ width, height }); await page.evaluate(value => { document.documentElement.dataset.theme = value; }, theme);
+      await page.mouse.move(0, 0); await page.screenshot({ path: `tmp/2724/${name}-${width}-${theme}-ko.png` });
+    }
+    await page.evaluate(() => { document.documentElement.dataset.theme = 'dark'; }); await page.setViewportSize({ width: 640, height: 1000 });
+  };
+  await expect(select('GitHub Copilot')).toBeVisible();
+  expect(await page.locator('.settings-content').evaluate(element => element.scrollWidth <= element.clientWidth)).toBe(true);
+  if (screenshots) await page.screenshot({ path: 'tmp/2724/choose-640-dark-ko.png' });
+  await shots('choose');
+  expect(providerReads.slice(readsAtQuestion)).toEqual([]);
+  // Only the chosen provider is checked; its next step continues under its row.
+  await select('GitHub Copilot').focus();
+  await page.keyboard.press('Enter');
+  const step = page.getByTestId('assistant-first-setup-step');
+  await expect(step).toContainText('설치 필요');
+  await expect(step.getByTestId('assistant-cli-install')).toBeVisible();
+  await expect(step).not.toContainText('GitHub Copilot');
+  await expect(step).toBeFocused();
+  expect(providerReads.slice(readsAtQuestion).filter(url => !url.includes('provider=copilot'))).toEqual([]);
+  expect(providerReads.slice(readsAtQuestion).length).toBeGreaterThan(0);
+  if (screenshots) await page.screenshot({ path: 'tmp/2724/install-640-dark-ko.png' });
+  await shots('install');
+  // Leaving before it is ready saves nothing; coming back asks again.
+  await closeSettingsDialog(page);
+  await page.getByRole('button', { name: '설정', exact: true }).click();
+  await categories.getByRole('button', { name: '비서', exact: true }).click();
+  await expect(question).toBeVisible();
+  await expect(step).toHaveCount(0);
+  expect(settingsWrites.length).toBe(writesAtQuestion);
+  // A later choice makes the earlier reply stale: only the last chosen provider is saved, with its first model.
+  copilotMissing = false;
+  let releaseChoice;
+  diagnosticGate = new Promise(resolve => { releaseChoice = resolve; });
+  await select('GitHub Copilot').click();
+  await expect(step).toContainText('확인 중');
+  await select('Codex').click();
+  releaseChoice(); diagnosticGate = undefined;
+  await expect.poll(() => settings.provider).toBe('codex');
+  expect(settingsWrites.slice(writesAtQuestion).map(write => write.provider)).toEqual(['codex']);
+  expect(settings).toEqual({ provider: 'codex', permissionMode: 'opened-folders', model: 'gpt-6.1-sol', reasoningEffort: 'medium', responseLanguage: 'ja' });
+  // The question gives way to the usual screen, with focus on the new default's line.
+  await expect(page.getByRole('button', { name: 'Codex 모델', exact: true })).toBeFocused();
+  await expect(question).toHaveCount(0);
+  if (screenshots) await page.screenshot({ path: 'tmp/2724/default-640-dark-ko.png' });
+  await shots('default');
+  if (screenshots) {
+    await page.getByRole('button', { name: '다른 AI 연결', exact: true }).click();
+    await shots('others-open');
+    await page.getByRole('button', { name: '다른 AI 연결', exact: true }).click();
+    await page.getByRole('button', { name: 'Codex 모델', exact: true }).focus();
+  }
+  await expect(page.getByRole('button', { name: 'Codex 모델', exact: true })).toBeFocused();
+  // A default saved elsewhere while checking is kept.
+  await defaultProvider.selectOption('');
+  await expect(question).toBeVisible();
+  diagnosticGate = new Promise(resolve => { releaseChoice = resolve; });
+  await select('Codex').click();
+  const writesBeforeOther = settingsWrites.length;
+  settings = { ...settings, provider: 'copilot', model: 'auto', reasoningEffort: 'medium' };
+  releaseChoice(); diagnosticGate = undefined;
+  await expect(defaultProvider).toHaveValue('copilot');
+  expect(settingsWrites.length).toBe(writesBeforeOther);
+  expect(settings.provider).toBe('copilot');
+  // A failed save stays on the question, says so, and the same choice can be tried again.
+  await defaultProvider.selectOption('');
+  await expect(question).toBeVisible();
+  failSave = true;
+  await select('Codex').focus();
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('alert')).toHaveText('비서 설정을 저장하지 못했습니다.');
+  await expect(question).toBeVisible();
+  await expect(select('Codex')).toBeFocused();
+  expect(settings.provider).toBe('');
+  await page.keyboard.press('Enter');
+  await expect.poll(() => settings.provider).toBe('codex');
+  await expect(page.getByRole('alert')).toHaveCount(0);
+  await defaultProvider.selectOption('');
+  await expect.poll(() => settings.provider).toBe('');
   await closeSettingsDialog(page);
   const beforeOpen = refreshes;
   await assistantToggle.click();
@@ -244,54 +341,104 @@ async (page, { closeSettingsDialog, expect, openPath, assistantFixture, screensh
   // #2713: the panel keeps a provider that is not ready, shows its next step and reads no other provider.
   const panel = page.getByTestId('assistant-panel'), setupLine = panel.locator('.assistant-provider-status');
   const providerChoice = panel.getByRole('button', { name: 'AI 공급자 설정' });
-  await choose.click();
-  await page.getByRole('menuitem', { name: 'Codex' }).click();
-  await expect(page.getByRole('button', { name: '메시지 보내기' })).toBeEnabled();
-  await page.getByRole('button', { name: '새 대화', exact: true }).click();
-  await expect(choose).toBeVisible();
-  expect(settings.provider).toBe('');
+  copilotMissing = true;
   const readsBeforeChoice = providerReads.length;
   await choose.click();
-  await page.getByRole('menuitem', { name: 'GitHub Copilot' }).click();
+  // #2724: the same order and descriptions as Settings' question.
+  await expect(page.getByRole('menuitem')).toHaveText([/^GitHub Copilot\s*GitHub 계정으로 사용합니다\.$/, /^Codex\s*ChatGPT 계정으로 사용합니다\.$/, /^Ollama\s*Ollama에 받아 둔 모델을 사용합니다\. 고급 사용자용입니다\.$/]);
+  await expect(page.getByRole('menuitem', { name: 'Ollama', exact: true })).toHaveAccessibleDescription('Ollama에 받아 둔 모델을 사용합니다. 고급 사용자용입니다.');
+  await page.getByRole('menuitem', { name: 'GitHub Copilot', exact: true }).click();
   await expect(providerChoice).toHaveText('GitHub Copilot');
   await expect(setupLine).toContainText('GitHub Copilot');
   await expect(setupLine).toContainText('설치 필요');
   await expect(setupLine.getByTestId('assistant-cli-install')).toBeVisible();
   await expect(page.getByRole('button', { name: '메시지 보내기' })).toBeDisabled();
   await expect(panel.getByRole('button', { name: '모델 설정' })).toHaveCount(0);
-  if (screenshots) await page.screenshot({ path: 'tmp/2713/install-640-dark-ko.png' });
+  if (screenshots) { await page.mouse.move(0, 0); await page.screenshot({ path: 'tmp/2724/panel-install-640-dark-ko.png' }); }
   // Its diagnostics open directly, without the Settings check of every provider.
   await setupLine.getByRole('button', { name: '진단', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Copilot 진단', exact: true })).toBeVisible();
   await closeSettingsDialog(page);
   expect(providerReads.slice(readsBeforeChoice).filter(url => !url.includes('provider=copilot'))).toEqual([]);
-  await setupLine.getByTestId('assistant-cli-install').click();
-  await expect(setupLine.getByTestId('assistant-cli-install')).toHaveText('설치 중…');
-  copilotMissing = false;
-  copilotRun = { ...copilotRun, status: 'succeeded', finishedAt: Date.now(), exitCode: 0 };
-  // Ready again: only that provider is read again, the draft stays and nothing is sent.
-  await expect(setupLine).toContainText('준비 완료');
-  await expect(panel.getByRole('button', { name: '모델 설정' })).toHaveText('Auto');
-  await expect(page.locator('.assistant-panel textarea')).toHaveValue('질문');
-  await expect(page.getByRole('button', { name: '메시지 보내기' })).toBeEnabled();
-  expect(providerReads.slice(readsBeforeChoice).filter(url => !url.includes('provider=copilot'))).toEqual([]);
-  if (screenshots) await page.screenshot({ path: 'tmp/2713/ready-640-dark-ko.png' });
-  expect(settings.provider).toBe('');
-  // Saving the default keeps this draft's own choices: the permission chosen here is not reset to the default.
+  // The draft's own permission is not the default's and the first default does not reset it.
   const permission = panel.getByRole('button', { name: '권한 모드 설정' });
   await expect(permission).toHaveText('즐겨찾기 폴더만');
   await permission.click();
   await page.getByRole('menuitem', { name: '읽기 전용' }).click();
   const reread = page.waitForResponse(response => response.url().includes('/api/assistant/settings') && response.request().method() === 'GET');
-  await setupLine.getByRole('button', { name: '기본으로 사용' }).click();
+  await setupLine.getByTestId('assistant-cli-install').click();
+  await expect(setupLine.getByTestId('assistant-cli-install')).toHaveText('설치 중…');
+  copilotMissing = false;
+  copilotRun = { ...copilotRun, status: 'succeeded', finishedAt: Date.now(), exitCode: 0 };
+  // Ready again: only that provider is read again, it becomes the default by itself, the draft stays and nothing is sent.
   await expect.poll(() => settings.provider).toBe('copilot');
   expect(settings.model).toBe('auto');
   expect(settings.permissionMode).toBe('opened-folders');
   await expect(setupLine).toHaveCount(0);
+  await expect(panel.getByRole('button', { name: '모델 설정' })).toHaveText('Auto');
   await expect(page.locator('.assistant-panel textarea')).toHaveValue('질문');
+  await expect(page.getByRole('button', { name: '메시지 보내기' })).toBeEnabled();
+  expect(providerReads.slice(readsBeforeChoice).filter(url => !url.includes('provider=copilot'))).toEqual([]);
   await reread;
   await expect(permission).toHaveText('읽기 전용');
   await expect(providerChoice).toHaveText('GitHub Copilot');
+  if (screenshots) { await page.mouse.move(0, 0); await page.screenshot({ path: 'tmp/2724/panel-saved-640-dark-ko.png' }); }
+  // #2724: clearing the default in Settings does not save the panel's provider again, then the first setup sets it back.
+  const clearDefault = async when => {
+    const writes = settingsWrites.length;
+    // Wide enough that the panel sits beside the window's controls instead of over them.
+    await page.setViewportSize({ width: 1440, height: 1000 });
+    await page.getByRole('button', { name: '설정', exact: true }).click();
+    await categories.getByRole('button', { name: '비서', exact: true }).click();
+    await expect(defaultProvider).toHaveValue('copilot');
+    const reread = page.waitForResponse(response => response.url().includes('/api/assistant/settings') && response.request().method() === 'GET');
+    await defaultProvider.selectOption('');
+    await reread;
+    await closeSettingsDialog(page);
+    expect(settings.provider, when).toBe('');
+    // Copilot chosen in the first setup is the next write: a panel save after the reread would come before or beside it.
+    await page.getByRole('button', { name: '설정', exact: true }).click();
+    await categories.getByRole('button', { name: '비서', exact: true }).click();
+    await select('GitHub Copilot').click();
+    await expect.poll(() => settings.provider).toBe('copilot');
+    expect(settingsWrites.slice(writes).map(value => value.provider), when).toEqual(['', 'copilot']);
+    await closeSettingsDialog(page);
+    await page.setViewportSize({ width: 640, height: 1000 });
+  };
+  await clearDefault('after the panel saved its provider');
+  // Once there is a default, another provider chosen in a conversation does not change it.
+  const writesAfterDefault = settingsWrites.length;
+  await providerChoice.click();
+  await page.getByRole('menuitem', { name: 'Codex' }).click();
+  await expect(providerChoice).toHaveText('Codex');
+  await expect(page.getByRole('button', { name: '메시지 보내기' })).toBeEnabled();
+  expect(settingsWrites.length).toBe(writesAfterDefault);
+  expect(settings.provider).toBe('copilot');
+  await clearDefault('with a provider chosen while a default existed');
+  await expect(providerChoice).toHaveText('Codex');
+  // A failed first save from the panel is tried again by choosing the same provider again.
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  await page.getByRole('button', { name: '설정', exact: true }).click();
+  await categories.getByRole('button', { name: '비서', exact: true }).click();
+  const unset = page.waitForResponse(response => response.url().includes('/api/assistant/settings') && response.request().method() === 'GET');
+  await defaultProvider.selectOption('');
+  await unset;
+  await closeSettingsDialog(page);
+  failSave = true;
+  await providerChoice.click();
+  await page.getByRole('menuitem', { name: 'Codex' }).click();
+  await expect(page.getByText('Fixture save failure', { exact: true })).toBeVisible();
+  expect(settings.provider).toBe('');
+  await providerChoice.click();
+  await page.getByRole('menuitem', { name: 'Codex' }).click();
+  await expect.poll(() => settings.provider).toBe('codex');
+  await expect(page.getByText('Fixture save failure', { exact: true })).toHaveCount(0);
+  await page.getByRole('button', { name: '설정', exact: true }).click();
+  await categories.getByRole('button', { name: '비서', exact: true }).click();
+  await defaultProvider.selectOption('copilot');
+  await expect.poll(() => settings.provider).toBe('copilot');
+  await closeSettingsDialog(page);
+  await page.setViewportSize({ width: 640, height: 1000 });
   await page.getByRole('button', { name: '새 대화', exact: true }).click();
   await expect(providerChoice).toHaveText('GitHub Copilot');
   await expect(permission).toHaveText('즐겨찾기 폴더만');
