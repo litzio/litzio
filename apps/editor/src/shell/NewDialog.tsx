@@ -8,9 +8,8 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Input } from "@/components/ui/input.tsx";
 import { isNewItemName } from "../../shared/file-operations.ts";
 import { FieldError } from "../ui/primitives.tsx";
-import { folderName, folderPath, useFolderBrowser } from "./folder-browser.tsx";
-import type { PickerListing } from "./folder-requests.ts";
-import type { FolderPlace } from "../../shared/document-protocol.ts";
+import { getHostClient } from "../host-client.ts";
+import { folderName, folderPath, useFolderBrowser, type FolderBrowserOptions } from "./folder-browser.tsx";
 
 export type NewDestination = { path: string; label: string };
 
@@ -21,8 +20,6 @@ const TEXT = {
   placeholder: "new-document.md",
   invalid: "Enter a file name without a directory path." as const,
 };
-
-const unavailable = () => Promise.reject(new Error("Unavailable"));
 
 type NewDialogProps = {
   /** A plugin file uses the same form with a caller-supplied extension. */
@@ -39,13 +36,7 @@ type NewDialogProps = {
    * Host folders the save window lists, with files, to pick any location without adding it
    * to the Explorer. Required unless the directory is fixed.
    */
-  folders?: {
-    browse(path: string): Promise<PickerListing>;
-    places(): Promise<FolderPlace[]>;
-    restricted?: boolean;
-    allowedRoots?: string[];
-    onCreateFolder?(parent: string, name: string): Promise<string>;
-  };
+  folders?: Pick<FolderBrowserOptions, "client" | "browse" | "places" | "restricted" | "allowedRoots">;
   /** Resolves to an error message, or "" once the item is created (and a document open). */
   onCreate(directory: string, name: string): Promise<string>;
   /** Successful creation hands focus to the new document after the modal closes. */
@@ -77,9 +68,9 @@ export function NewDialog({ newFile, open, busy, favorites, directory, fixedDire
   const invalidName = !isNewItemName(trimmed);
   const browsing = !!folders && !fixedDirectory;
   const browser = useFolderBrowser({
-    open: open && browsing, choose: "folder", showFiles: true, initialPath: directory, recent: [], favorites,
-    restricted: folders?.restricted, allowedRoots: folders?.allowedRoots, browse: folders?.browse ?? unavailable, places: folders?.places ?? unavailable,
-    onCreateFolder: folders?.onCreateFolder, pending: disabled,
+    // Without folders the list stays closed and asks no Host.
+    client: getHostClient(), ...folders,
+    open: open && browsing, choose: "folder", showFiles: true, initialPath: directory, recent: [], favorites, pending: disabled,
     // A file of this kind lends its name; other files and folders keep the typed one.
     onSelect: entry => { setError(""); if (entry && entry.kind !== "folder" && sameExtension(entry.name)) setName(entry.name); },
   });
@@ -100,6 +91,7 @@ export function NewDialog({ newFile, open, busy, favorites, directory, fixedDire
 
   const submit = async (event: FormEvent) => {
     event.preventDefault();
+    event.stopPropagation();
     if (disabled || !location || unreachable) return;
     if (invalidName) {
       setError({ key: TEXT.invalid });

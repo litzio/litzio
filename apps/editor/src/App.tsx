@@ -1,5 +1,5 @@
 import { OpenRefusalDialog, ReloadChangesDialog } from "./shell/DocumentOperationDialogs.tsx";
-import { requestFolder, browseHostFolder, requestCreateFolder, folderPlaces, requestLinkedFile, screenFileExists } from "./shell/folder-requests.ts";
+import { requestFolder, requestCreateFolder, requestLinkedFile, screenFileExists } from "./shell/folder-requests.ts";
 import { fileActionFailure, requestFileAction, requestFileDuplicate, requestSaveAs, requestSaveAsName, saveFirstRefusal, trashedPaths } from "./shell/file-actions.ts";
 import { ScreenBoundary } from "./views/PluginScreenCode.tsx";
 import { PluginIcon } from "./PluginIcon.tsx";
@@ -758,8 +758,6 @@ function EditorApp() {
   const shownOutline = useRef(outlineStore);
   if (documentPanelOpen) shownOutline.current = document ? outlineStore : undefined;
   const imageClient = imageChoice?.client ?? getHostClient();
-  const browseImages = useCallback((path: string) => browseHostFolder(path, "image", imageClient), [imageClient]);
-  const imagePlaces = useCallback(() => folderPlaces(imageClient), [imageClient]);
   const { openedPath = "", draftActive = false, documentDirty = false, reloadDialog = false } = session ?? {};
   const visibleDocumentPath = openedPath || (!focusOnly ? navigation.groups.map(group =>
     group.active ? sessions.current.get(group.active)?.openedPath : undefined).find(Boolean) : undefined);
@@ -1527,12 +1525,6 @@ function EditorApp() {
   const saveAsRoots = detachedScreenFolders?.roots ?? openedFolderPaths;
   const saveAsFavorites = detachedScreenFolders?.favorites ?? favoriteFolders;
   const saveAsClient = saveAsForm && !saveAsForm.sameFolderOnly ? saveAsForm.client : undefined;
-  const saveAsBrowse = useMemo(() => saveAsClient && {
-    browse: (path: string) => browseHostFolder(path, "all", saveAsClient), places: () => folderPlaces(saveAsClient),
-    restricted: allowedRoots !== undefined, allowedRoots,
-  }, [saveAsClient, allowedRoots]);
-  // New folders go to the form's own Host, as its copy does.
-  const saveAsFolders = saveAsBrowse && { ...saveAsBrowse, onCreateFolder: (parent: string, name: string) => createFolder(parent, name, saveAsClient) };
   const documentHasDrafts = (id: string) => {
     const owner = sessions.current.get(id);
     return Boolean(owner?.documentDirty || owner?.draftActive || owner?.editorRef.current?.hasUnsavedChanges());
@@ -1933,9 +1925,6 @@ function EditorApp() {
     setNewDirectory(root ? newDirectoryIn(root) : "");
     setNewDialog(true);
   }
-  const openFolderBrowse = useCallback((path: string) => browseHostFolder(path), []);
-  const newFileBrowse = useCallback((path: string) => browseHostFolder(path, "all"), []);
-  const openFolderPlaces = useCallback(() => folderPlaces(), []);
   async function continueSession(shouldSave: boolean): Promise<void> {
     if (!continuation || continuationRunning.current || busy) return;
     if (continuation.kind === "screen") {
@@ -2012,17 +2001,6 @@ function EditorApp() {
       // Responses can overlap; advance the list before another completion or render.
       recentFoldersRef.current = rememberRecentFolder(listed.root, recentFoldersRef.current);
       setRecentFolders(recentFoldersRef.current);
-      return "";
-    } catch (cause) {
-      return messageOf(cause);
-    }
-  }
-
-  /** Creates a folder; nothing about the open document changes. */
-  async function createFolder(parent: string, name: string, client?: HostClient): Promise<string> {
-    try {
-      await requestCreateFolder(parent, name, client);
-      folders.refresh(parent);
       return "";
     } catch (cause) {
       return messageOf(cause);
@@ -2742,7 +2720,6 @@ function EditorApp() {
                   newFileLocation={{
                     favorites: detachedScreenFolders?.favorites ?? favoriteFolders,
                     directory: detachedScreenFolders ? detachedScreenFolders.directory : screenNewDirectory,
-                    onCreateFolder: (parent, name) => createFolder(parent, name, tab.client),
                   }}
                   onOpenDocument={(path, signal) => detachedToken
                     ? mainWindow()?.litzioMainWindow?.openDocument(detachedToken, window, hostConnection.screenScope(tab.client), path, signal)
@@ -2865,17 +2842,15 @@ function EditorApp() {
         onClose={() => setRecoveryReview(null)} />
       <FolderDialog
         open={folderDialog}
+        client={getHostClient()}
         initialPath={folders.rootOf(openedPath) ?? folders.roots.at(-1) ?? splitDocumentPath(openedPath).directory}
         recent={visibleRecent}
         restricted={allowedRoots !== undefined}
         allowedRoots={allowedRoots}
-        browse={openFolderBrowse}
-        places={openFolderPlaces}
         onOpen={openFolder}
         onClosed={() => {
           if (pendingFolderFocus.current) setFolderFocus(pendingFolderFocus.current);
         }}
-        onCreateFolder={createFolder}
         returnFocus={dialogReturnFocus}
         preserveOutsideFocus
         finalFocus={() => pendingFolderFocus.current ? false : shellReturnFocus(dialogReturnFocus.current)}
@@ -2883,13 +2858,12 @@ function EditorApp() {
       />
       <HostClientContext.Provider value={imageClient}><FolderDialog
         open={imageChoice !== null}
+        client={imageClient}
         choose="image"
         initialPath={imageChoice ? splitDocumentPath(imageChoice.documentPath).directory : ""}
         recent={visibleRecent}
         restricted={allowedRoots !== undefined}
         allowedRoots={allowedRoots}
-        browse={browseImages}
-        places={imagePlaces}
         onOpen={selectImage}
         returnFocus={imageReturnFocus}
         preserveOutsideFocus
@@ -2900,7 +2874,7 @@ function EditorApp() {
         favorites={saveAsFavorites}
         directory={saveAsForm?.directory ?? ""}
         fixedDirectory={saveAsForm?.sameFolderOnly ? { label: documentLocation(saveAsForm.path, saveAsForm.root).join("/") } : undefined}
-        folders={saveAsFolders}
+        folders={saveAsClient && { client: saveAsClient, restricted: allowedRoots !== undefined, allowedRoots }}
         onCreate={(directory, name) => saveAsForm ? submitSaveAs(saveAsForm, directory, name) : Promise.resolve(i18n.t("Unavailable"))}
         createdFocusTarget={() => savedTabElement(saveAsFocus.current)}
         finalFocus={() => shellReturnFocus(saveAsReturn.current)}
@@ -2918,7 +2892,7 @@ function EditorApp() {
         open={newDialog}
         favorites={favoriteFolders}
         directory={newDirectory}
-        folders={{ browse: newFileBrowse, places: openFolderPlaces, restricted: allowedRoots !== undefined, allowedRoots, onCreateFolder: createFolder }}
+        folders={{ client: getHostClient(), restricted: allowedRoots !== undefined, allowedRoots }}
         busy={busy}
         onCreate={(directory, name) => createFile(childPath(directory, name))}
         createdFocusTarget={() => editorRef.current?.getFocusTarget() ?? null}

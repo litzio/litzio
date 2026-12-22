@@ -13,6 +13,7 @@ import { createAssistantRequest } from "../src/assistant-api.ts";
 import { resolveFigureSource } from "../src/node-views/figure-view.tsx";
 import { saveScreenDocument } from "../src/views/screen-document.ts";
 import { observeScreens } from "../src/views/view-screens.ts";
+import { notifyFolderCreated, onFolderCreated } from "../src/shell/folder-requests.ts";
 
 test("screen polls retain equal observations only within one client and deliver notification changes", () => {
   const client = createHostClient("http://local");
@@ -245,6 +246,25 @@ test("local monitor automatically connects and reconnects using only reads, and 
   t.mock.timers.tick(10000);
   await new Promise<void>(resolve => setImmediate(resolve));
   assert.equal(probes, before);
+});
+
+test("only folders created on the connected Host reach the Explorer", t => {
+  const previous = hostConnection;
+  setHostConnection(createHostConnection(createHostClient("http://local.example")));
+  const window = Object.getOwnPropertyDescriptor(globalThis, "window");
+  Object.defineProperty(globalThis, "window", { configurable: true, value: new EventTarget() });
+  t.after(() => {
+    setHostConnection(previous);
+    if (window) Object.defineProperty(globalThis, "window", window);
+    else Reflect.deleteProperty(globalThis, "window");
+  });
+  const parents: string[] = [];
+  const stop = onFolderCreated(parent => parents.push(parent));
+  notifyFolderCreated("/other", createHostClient("http://other.example"));
+  notifyFolderCreated("/local", createHostClient("http://local.example"));
+  stop();
+  notifyFolderCreated("/closed", createHostClient("http://local.example"));
+  assert.deepEqual(parents, ["/local"]);
 });
 
 test("Desktop observes the local Host without remote registrations and recovers a failed startup observation", async t => {

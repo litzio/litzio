@@ -13,7 +13,7 @@ export function unquotePath(value: string): string {
 /** One name appended to a Host folder path; the Host still resolves and validates the address. */
 export function childPath(directory: string, name: string): string {
   const separator = directory.includes("\\") ? "\\" : "/";
-  return directory + (/[\/]$/.test(directory) ? "" : separator) + name;
+  return directory + (/[\\/]$/.test(directory) ? "" : separator) + name;
 }
 
 /**

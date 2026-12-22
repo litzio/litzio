@@ -1,4 +1,5 @@
-import { withMetadata, type PickerListing } from "./folder-requests.ts";
+import { browseHostFolder, folderPlaces, notifyFolderCreated, requestCreateFolder, withMetadata, type PickerListing } from "./folder-requests.ts";
+import { sameHostAddress, type HostClient } from "../host-client.ts";
 import { useMessageState } from "../ui-message.ts";
 import { i18n } from "../i18n.ts";
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
@@ -15,6 +16,8 @@ export type FolderBrowserChoice = "folder" | "image" | "pdf" | "document" | "fil
 
 export type FolderBrowserOptions = {
   open: boolean;
+  /** The one Host this window lists, starts from and creates folders on. */
+  client: HostClient;
   /** File modes list only the chosen kind beside folders; folder mode lists folders. */
   choose?: FolderBrowserChoice;
   /** Folder mode also lists the other entries, quieter than folders and never a target. */
@@ -22,16 +25,17 @@ export type FolderBrowserOptions = {
   /** Where browsing starts. */
   initialPath: string;
   initialFile?: string;
+  /** Navigation stays within the caller's folders: no path editing and no New folder. */
   browseOnly?: boolean;
   recent: string[];
   /** Opened folder roots, listed above the starting places. */
   favorites?: { path: string; label: string }[];
   restricted?: boolean;
   allowedRoots?: string[];
-  browse(path: string): Promise<PickerListing>;
-  places(): Promise<FolderPlace[]>;
-  /** Creates a folder inside `parent`; resolves to an error message, or "" once it exists. Absent, there is no New folder. */
-  onCreateFolder?(parent: string, name: string): Promise<string>;
+  /** Narrows what the Host listing shows. Absent, `choose` decides. */
+  browse?(path: string, client: HostClient): Promise<PickerListing>;
+  /** Narrows the starting places. */
+  places?(client: HostClient): Promise<FolderPlace[]>;
   /** The owner's pending work, which holds the location and selection. */
   pending?: boolean;
   /** The user moved to another folder or selected another row (undefined: none). */
@@ -57,9 +61,16 @@ export const folderName = (folder: string) => splitDocumentPath(folder.replace(/
 /**
  * Host folder browsing shared by the folder picker and the save window: a browsed location, single
  * selection, optional address draft and New folder. The caller owns the frame and what confirmation does.
+ * New folder follows what is chosen, not the caller: a folder, or the place of a new file, has it.
  */
-export function useFolderBrowser({ open, choose = "folder", showFiles = false, initialPath, initialFile, browseOnly, recent, favorites, restricted, allowedRoots, browse, places, onCreateFolder, pending = false, onSelect, onEnterFile, onReset }: FolderBrowserOptions) {
+export function useFolderBrowser({ open, client: currentClient, choose = "folder", showFiles = false, initialPath, initialFile, browseOnly, recent, favorites, restricted, allowedRoots, browse, places, pending = false, onSelect, onEnterFile, onReset }: FolderBrowserOptions) {
   const createErrorId = useId();
+  // A reconnect to the same Host keeps this opening's location; another Host starts it over.
+  const openingClient = useRef(currentClient);
+  if (!open || !sameHostAddress(openingClient.current, currentClient)) openingClient.current = currentClient;
+  const client = openingClient.current;
+  const canCreateFolder = choose === "folder" && !browseOnly;
+  const files = choose === "image" || choose === "pdf" ? choose : choose === "file" || showFiles ? "all" : undefined;
   const [input, setInput] = useState("");
   const [selected, setSelected] = useState<string>();
   const [editing, setEditing] = useState(false);
@@ -148,12 +159,12 @@ export function useFolderBrowser({ open, choose = "folder", showFiles = false, i
     setNewName("");
     setCreateError("");
     onReset?.();
-    void places().then(
+    void (places ?? folderPlaces)(client).then(
       next => { if (active) setPlaceList(next); },
       () => { if (active) setPlaceList([]); },
     );
     return () => { active = false; };
-  }, [open, initialPath, initialFile, places]);
+  }, [open, initialPath, initialFile, places, client]);
 
   // The listing follows the folder part of the path; a slower earlier answer never replaces it.
   // A caller may build the same allowed roots again on each render. That is not another listing.
@@ -170,7 +181,7 @@ export function useFolderBrowser({ open, choose = "folder", showFiles = false, i
     const controller = new AbortController();
     const { signal } = controller;
     setListing({ directory });
-    browse(directory).then(
+    (browse ? browse(directory, client) : browseHostFolder(directory, files, client)).then(
       next => {
         if (signal.aborted) return;
         setListing({ directory, result: next });
@@ -181,7 +192,7 @@ export function useFolderBrowser({ open, choose = "folder", showFiles = false, i
       (cause: unknown) => { if (!signal.aborted) setListing({ directory, error: cause instanceof Error ? cause.message : String(cause) }); },
     );
     return () => controller.abort();
-  }, [open, directory, browse, restricted, allowedKey, refresh]);
+  }, [open, directory, browse, client, files, restricted, allowedKey, refresh]);
 
   useLayoutEffect(() => {
     if (activeIndex < 0 || !list.current) return;
@@ -227,7 +238,9 @@ export function useFolderBrowser({ open, choose = "folder", showFiles = false, i
 
   const createFolder = async (event: FormEvent) => {
     event.preventDefault();
-    if (!result || busy || !onCreateFolder) return;
+    // React bubbles a submit out of the dialog's portal, into a form around the caller.
+    event.stopPropagation();
+    if (!result || busy) return;
     const name = newName.trim();
     if (!name || name === "." || name === ".." || /[\\/]/.test(name)) {
       setCreateError({ key: "Enter a folder name without a directory path." });
@@ -235,11 +248,15 @@ export function useFolderBrowser({ open, choose = "folder", showFiles = false, i
     }
     const startedIn = opening.current;
     setCreatePending(true);
-    const message = await onCreateFolder(result.path, name);
+    let failure: Error | undefined;
+    try {
+      await requestCreateFolder(result.path, name, client);
+      notifyFolderCreated(result.path, client);
+    } catch (cause) { failure = cause instanceof Error ? cause : new Error(String(cause)); }
     if (startedIn !== opening.current) return;
     setCreatePending(false);
-    setCreateError(message);
-    if (message) return;
+    setCreateError(failure ?? "");
+    if (failure) return;
     setCreating(false);
     setNewName("");
     setSelected(childPath(result.path, name)); onSelect?.(undefined); setRefresh(value => value + 1); list.current?.focus();
@@ -311,7 +328,7 @@ export function useFolderBrowser({ open, choose = "folder", showFiles = false, i
           {!browseOnly && <Button variant="ghost" size="sm" className="folder-picker-address" aria-label={i18n.t("Edit path")} disabled={busy} onClick={editPath} />}
         </>}
       </div>
-      {onCreateFolder ? <Button ref={newFolderButton} variant="ghost" size="sm" title={result ? i18n.t("New folder in {{path}}", { path: result.path }) : undefined} disabled={!result || busy} onClick={() => { setCreating(true); setCreateError(""); }}><FolderPlus />{i18n.t("New folder")}</Button> : null}
+      {canCreateFolder ? <Button ref={newFolderButton} variant="ghost" size="sm" title={result ? i18n.t("New folder in {{path}}", { path: result.path }) : undefined} disabled={!result || busy} onClick={() => { setCreating(true); setCreateError(""); }}><FolderPlus />{i18n.t("New folder")}</Button> : null}
     </div>
     <div className="folder-picker-body">
       <aside className="folder-picker-sidebar">

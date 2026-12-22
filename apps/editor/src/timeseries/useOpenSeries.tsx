@@ -71,11 +71,11 @@ export function useOpenSeries({ roots, disabled, latestViewTabs, activate, creat
         const reason = saved.reason === "reader-changed" ? i18n.t("Reader changed") :
           saved.reason === "source-changed" ? i18n.t("Log changed") :
           saved.reason ? i18n.t("Definition changed or unavailable") : "";
-        show(<FolderDialog open choose="file" selectOnly browseOnly extensions={[extension]}
+        show(<FolderDialog open client={client} choose="file" selectOnly browseOnly extensions={[extension]}
           title={[i18n.t("Choose definition file"), file.name, reason].filter(Boolean).join(" · ")}
           initialFile={selected} initialPath={directory} recent={[]}
           places={async () => roots.map(path => ({ kind: "root" as const, name: splitDocumentPath(path).name, path }))}
-          browse={async path => {
+          browse={async (path, client) => {
             const listing = await browseHostFolder(path, "all", client);
             return { ...listing, entries: listing.entries.filter(e => e.kind === "folder" ||
               fileActionMatchDepth({ extensions: [extension] }, e.path)) };

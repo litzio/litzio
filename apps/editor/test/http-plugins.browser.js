@@ -125,6 +125,25 @@ async (page, { closeSettingsDialog, expect, pluginFixture, screenshots, openFold
       const choose = dialog.getByRole("button", { name: "Choose…", exact: true });
       await choose.click();
       const picker = page.getByRole("dialog", { name: "Choose folder", exact: true });
+      // An empty folder for a new source can be made here. Escape while naming leaves both dialogs open.
+      await picker.getByRole("button", { name: "Edit path", exact: true }).click();
+      await picker.getByTestId("folder-path").fill(directory);
+      await picker.getByTestId("folder-path").press("Enter");
+      await picker.getByRole("button", { name: "Up", exact: true }).click();
+      const newFolder = picker.getByRole("button", { name: "New folder", exact: true });
+      const newFolderName = picker.getByTestId("new-folder-name");
+      await newFolder.click();
+      await newFolderName.fill("picked-source");
+      await newFolderName.press("Escape");
+      await expect(newFolderName).toHaveCount(0);
+      await newFolder.click();
+      await newFolderName.fill("picked-source");
+      await newFolderName.press("Enter");
+      await expect(picker.getByRole("option", { name: "picked-source", exact: true })).toHaveAttribute("aria-selected", "true");
+      await picker.getByTestId("folder-open").click();
+      await expect(picker).toBeHidden();
+      await expect(input).toHaveValue(/[\\/]picked-source$/);
+      await choose.click();
       await picker.getByRole("button", { name: "Edit path", exact: true }).click();
       await picker.getByTestId("folder-path").fill(directory);
       await picker.getByTestId("folder-path").press("Enter");

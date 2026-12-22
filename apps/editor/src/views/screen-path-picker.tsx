@@ -16,7 +16,6 @@ type Choice = { id: number; input: ScreenPickPathInput; controller: AbortControl
 export type ScreenNewFileLocation = {
   favorites: NewDestination[];
   directory?: string;
-  onCreateFolder?(parent: string, name: string): Promise<string>;
 };
 
 export function useScreenPathPicker(client: HostClient, roots: string[], lifetime: React.RefObject<AbortController | null>, location?: ScreenNewFileLocation) {
@@ -78,10 +77,10 @@ function ScreenNewFileDialog({ choice, input, client, location }: { choice: Choi
   const picked = useRef<string | null>(null);
   const directory = input.initialPath!;
   const { signal } = choice.controller;
-  const browse = useCallback((path: string) => browseHostFolder(path, "all", client, signal), [client, signal]);
-  const places = useCallback(() => folderPlaces(client, signal), [client, signal]);
+  const browse = useCallback((path: string, client: HostClient) => browseHostFolder(path, "all", client, signal), [signal]);
+  const places = useCallback((client: HostClient) => folderPlaces(client, signal), [signal]);
   return <HostClientContext.Provider value={client}><NewDialog newFile={input} open={open} busy={false} favorites={location?.favorites ?? []} directory={directory}
-    folders={{ browse, places, onCreateFolder: location?.onCreateFolder }}
+    folders={{ client, browse, places }}
     finalFocus={() => choice.returnFocus?.isConnected ? choice.returnFocus : true}
     onCreate={async (folder, name) => {
       try {
@@ -112,7 +111,7 @@ function ScreenNewFileDialog({ choice, input, client, location }: { choice: Choi
 function ScreenPathDialog({ choice, input, client }: { choice: Choice; input: Exclude<ScreenPickPathInput, {kind: "newFile"}>; client: HostClient }) {
   const { signal } = choice.controller;
   const assertCurrent = () => { signal.throwIfAborted(); client.assertCurrent(); };
-  const browse = useMemo(() => async (path: string): Promise<FolderBrowseResponse> => {
+  const browse = useMemo(() => async (path: string, client: HostClient): Promise<FolderBrowseResponse> => {
     assertCurrent();
     const reply = await browseHostFolder(path, input.kind === "file" ? "all" : input.kind === "pdf" ? "pdf" : undefined, client, signal);
     assertCurrent();
@@ -120,16 +119,16 @@ function ScreenPathDialog({ choice, input, client }: { choice: Choice; input: Ex
     const { extensions } = input;
     return { ...reply, entries: reply.entries.filter(entry => entry.kind === "folder" || extensions.some(extension => entry.name.toLowerCase().endsWith(extension.toLowerCase()))) };
   }, [input, client, signal]);
-  const places = useCallback(() => folderPlaces(client, signal), [client, signal]);
+  const places = useCallback((client: HostClient) => folderPlaces(client, signal), [signal]);
   const select = async (path: string) => {
-    const listing = await browse(input.kind === "folder" ? path : splitDocumentPath(path).directory);
+    const listing = await browse(input.kind === "folder" ? path : splitDocumentPath(path).directory, client);
     assertCurrent();
     const entry = listing.entries.find(entry => entry.path === path);
     if (input.kind !== "folder" && (!entry || entry.kind === "folder" || (input.kind !== "file" && !(input.kind === "pdf" ? /\.pdf$/i : /\.md$/i).test(path)))) throw new Error(i18n.t("Unavailable"));
     choice.finish(input.kind === "folder" ? listing.path : entry!.path);
     return "";
   };
-  return <HostClientContext.Provider value={client}><FolderDialog open selectOnly choose={input.kind} extensions={input.kind === "file" ? input.extensions : undefined} initialPath={input.initialPath!}
+  return <HostClientContext.Provider value={client}><FolderDialog open client={client} selectOnly choose={input.kind} extensions={input.kind === "file" ? input.extensions : undefined} initialPath={input.initialPath!}
     title={i18n.t(input.kind === "folder" ? "Choose folder" : input.kind === "pdf" ? "Choose PDF" : input.kind === "file" ? "Choose file" : "Choose document")}
     description={i18n.t("Choose a path on the Host. This does not open another folder.")}
     recent={[]} browse={browse} places={places}

@@ -194,8 +194,18 @@ async (page, { expect, pluginFixture, screenshots, brand }) => {
   const folderPicker = page.getByRole("dialog", { name: "Choose folder", exact: true });
   await folderPicker.getByRole("button", { name: "Edit path", exact: true }).click();
   await folderPicker.getByRole("combobox", { name: "Folder path" }).fill(pluginFixture.folder + separator);
+  await folderPicker.getByRole("combobox", { name: "Folder path" }).press("Enter");
+  // Making a folder submits a form inside the editor's own form; the unfinished flow must stay open.
+  await folderPicker.getByRole("button", { name: "New folder", exact: true }).click();
+  await folderPicker.getByTestId("new-folder-name").fill("incoming");
+  await folderPicker.getByTestId("new-folder-name").press("Enter");
+  await expect(folderPicker.getByRole("option", { name: "incoming", exact: true })).toHaveAttribute("aria-selected", "true");
+  await folderPicker.getByRole("button", { name: "Edit path", exact: true }).click();
+  await folderPicker.getByRole("combobox", { name: "Folder path" }).fill(pluginFixture.folder + separator);
+  await folderPicker.getByRole("combobox", { name: "Folder path" }).press("Enter");
   await folderPicker.getByTestId("folder-open").click();
   await expect(folderPicker).toBeHidden();
+  await expect(panel.getByRole("textbox", { name: "Extensions" })).not.toHaveAttribute("aria-invalid", "true");
   await panel.getByRole("textbox", { name: "Extensions" }).fill(".wav, .m4a");
   const folder = panel.getByRole("textbox", { name: "Folder", exact: true });
   const folderPath = await folder.inputValue();
@@ -381,6 +391,7 @@ async (page, { expect, pluginFixture, screenshots, brand }) => {
   await references.fill("{{trigger.name}}");
   await assistantCard.locator(".workflow-input").filter({ has: page.getByRole("textbox", { name: /References/ }) }).getByRole("button", { name: "Choose file" }).click();
   const referencePicker = page.getByRole("dialog", { name: "Choose file" });
+  await expect(referencePicker.getByRole("button", { name: "New folder", exact: true })).toHaveCount(0);
   await referencePicker.getByRole("option", { name: /sample\.wav/ }).click();
   await referencePicker.getByTestId("folder-open").click();
   await expect(references).toHaveValue("{{trigger.name}}\n" + pluginFixture.folder + separator + "sample.wav");
