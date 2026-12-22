@@ -395,13 +395,13 @@ async (page, { closeSettingsDialog, expect, openPath, assistantFixture, screensh
     await defaultProvider.selectOption('');
     await reread;
     await closeSettingsDialog(page);
-    await page.waitForTimeout(500);
-    expect(settingsWrites.length, when).toBe(writes + 1);
     expect(settings.provider, when).toBe('');
+    // Copilot chosen in the first setup is the next write: a panel save after the reread would come before or beside it.
     await page.getByRole('button', { name: '설정', exact: true }).click();
     await categories.getByRole('button', { name: '비서', exact: true }).click();
     await select('GitHub Copilot').click();
     await expect.poll(() => settings.provider).toBe('copilot');
+    expect(settingsWrites.slice(writes).map(value => value.provider), when).toEqual(['', 'copilot']);
     await closeSettingsDialog(page);
     await page.setViewportSize({ width: 640, height: 1000 });
   };

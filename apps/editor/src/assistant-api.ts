@@ -3,10 +3,11 @@ import type { HostClient } from "./host-client.ts";
 import { ASSISTANT, type AssistantConversation, type AiProvider, type AssistantSettings } from "../shared/assistant.ts";
 
 /**
- * The first default provider, saved only while the Host still has none and over the Host's current settings, so a
- * default another window or the CLI set first is never replaced and the other settings stay. `saved` is false then.
+ * The first default provider, or a change made before there is one (the Ollama address), saved only while the Host
+ * still has none and over the Host's current settings, so a default another window or the CLI set first is never
+ * replaced and the other settings stay. `saved` is false then.
  */
-export async function saveFirstDefault(client: HostClient, choice: Pick<AssistantSettings, "provider" | "model" | "reasoningEffort">) {
+export async function saveFirstDefault(client: HostClient, choice: Partial<AssistantSettings>) {
   const read = async (init?: RequestInit) => {
     const response = await client.request(ASSISTANT.settingsRoute, init);
     const value = await response.json().catch(() => ({}));

@@ -230,7 +230,8 @@ export function AssistantSettings({ onSaved, providerReadRevision, provider: tar
     const saveOllamaUrl = async (next: AssistantSettings) => {
       setSelectingProvider(true);
       try {
-        await save(next);
+        if (latest.current?.provider !== "") await save(next);
+        else if (!await saveBeforeDefault({ ollamaUrl: next.ollamaUrl })) return;
         if (!alive.current) return;
         if (latest.current?.provider === "" && choice === "ollama") void confirmChoice("ollama", true);
         else { void loadDiagnostics("ollama", true).catch(report); if (opened.current.has("ollama") || latest.current?.provider === "ollama") void check("ollama"); }
@@ -243,6 +244,27 @@ export function AssistantSettings({ onSaved, providerReadRevision, provider: tar
         if (current.provider === "ollama" && first && !catalog.models.some(item => item.model === current.model)) save({ ...current, model: first.model, reasoningEffort: first.defaultReasoningEffort });
       } catch (error) { report(error as Error); }
       finally { if (alive.current) setSelectingProvider(false); }
+    };
+    /**
+     * Without a default, a change goes over the Host's latest settings in the same queue. A default another window saved
+     * meanwhile becomes this screen's, and the change and the first setup's own save stop. False when nothing was saved.
+     */
+    const saveBeforeDefault = async (change: Partial<AssistantSettings>) => {
+      setProblem("");
+      const saving = queue.current.then(() => saveFirstDefault(client, change));
+      queue.current = saving.then(() => undefined, () => undefined);
+      try {
+        const result = await saving;
+        if (!alive.current) return false;
+        if (result.saved) onSaved();
+        adopt(result.settings);
+        if (result.saved) return true;
+        choiceRound.current++; setChoice(undefined); setInspecting(result.settings.provider || inspecting);
+        return false;
+      } catch {
+        if (alive.current) setProblem(t("Could not save Assistant settings."));
+        return false;
+      }
     };
     const commitOllamaUrl = () => {
       const current = latest.current; if (!current || ollamaDraft === undefined) return;
@@ -265,7 +287,9 @@ export function AssistantSettings({ onSaved, providerReadRevision, provider: tar
     useEffect(() => {
       if (savedProvider === undefined) return;
       if (!overview) { void loadDiagnostics(target!).catch(report); return; }
-      if (savedProvider) { void check(savedProvider); void loadModels(savedProvider).catch(report); }
+      // Back to the question: the providers opened before are not checked again.
+      if (!savedProvider) { opened.current.clear(); return; }
+      void check(savedProvider); void loadModels(savedProvider).catch(report);
       for (const provider of opened.current) if (provider !== savedProvider) void check(provider);
     }, [savedProvider, providerReadRevision, overview]);
     // The first setup ends on the default provider's line, so keyboard focus is not lost with the choices.
