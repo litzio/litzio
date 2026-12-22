@@ -52,7 +52,6 @@ async function listsUpdate(bin: string): Promise<boolean> {
   const { output } = await runCli(bin, ["--help"]);
   return output !== undefined && /^\s+update\s/m.test(output);
 }
-/** VS Code's launcher refused by policy: the Host neither offers nor runs another installation. */
 
 /**
  * A run the Host starts for an executable: its own update, its installation or the provider's sign-in. `deviceCode`
