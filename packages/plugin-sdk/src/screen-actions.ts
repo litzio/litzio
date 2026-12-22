@@ -6,7 +6,7 @@ export type ScreenConfirmInput = { title: string; message?: string; confirmLabel
 /** Opens or activates a screen tab. With ifAbsent, an existing tab is left alone and the call returns true.
  * With preserveFocus, opens a new tab only in another group and keeps the caller's tab and focus. */
 export type ScreenOpenScreen = (id: string, options?: { beside?: boolean; file?: string; ifAbsent?: boolean; preserveFocus?: boolean }) => boolean;
-/** Reports the one file this screen works on; null clears it. Accepts an absolute Host path, inside the opened folders or not. */
+/** Reports the one file this screen works on; null clears it. Accepts an absolute Host path, inside the opened folders or not (outside them, SDK 0.62+). */
 export type ScreenSetCurrentFile = (path: string | null) => void;
 /** Latest observed revision of the current file. A null revision means the file could not be read. */
 export type ScreenFileRevision = Readonly<{ path: string; revision: string | null }>;
