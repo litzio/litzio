@@ -1,7 +1,9 @@
-async (page, {brand, expect, screenshots, openFolderPicker, openPath, pluginFixture, withBlockHover, enableFolderTrash, clickAndWaitForPageClose}) => {
+async (page, {expect, screenshots, openPath, pluginFixture, withBlockHover}) => {
   const images = [{key:'chart',mime:'image/png',base64:'iVBORw0KGgoAAAANSUhEUgAABkAAAAEsCAIAAAAU/+hfAAAIVElEQVR4nO3YMREAIBDAsJeIMOQgEAesdMhdBHTurH0AAAAAIGu+FwAAAADAg4EFAAAAQJqBBQAAAECagQUAAABAmoEFAAAAQJqBBQAAAECagQUAAABAmoEFAAAAQJqBBQAAAECagQUAAABAmoEFAAAAQJqBBQAAAECagQUAAABAmoEFAAAAQJqBBQAAAECagQUAAABAmoEFAAAAQJqBBQAAAECagQUAAABAmoEFAAAAQJqBBQAAAECagQUAAABAmoEFAAAAQJqBBQAAAECagQUAAABAmoEFAAAAQJqBBQAAAECagQUAAABAmoEFAAAAQJqBBQAAAECagQUAAABAmoEFAAAAQJqBBQAAAECagQUAAABAmoEFAAAAQJqBBQAAAECagQUAAABAmoEFAAAAQJqBBQAAAECagQUAAABAmoEFAAAAQJqBBQAAAECagQUAAABAmoEFAAAAQJqBBQAAAECagQUAAABAmoEFAAAAQJqBBQAAAECagQUAAABAmoEFAAAAQJqBBQAAAECagQUAAABAmoEFAAAAQJqBBQAAAECagQUAAABAmoEFAAAAQJqBBQAAAECagQUAAABAmoEFAAAAQJqBBQAAAECagQUAAABAmoEFAAAAQJqBBQAAAECagQUAAABAmoEFAAAAQJqBBQAAAECagQUAAABAmoEFAAAAQJqBBQAAAECagQUAAABAmoEFAAAAQJqBBQAAAECagQUAAABAmoEFAAAAQJqBBQAAAECagQUAAABAmoEFAAAAQJqBBQAAAECagQUAAABAmoEFAAAAQJqBBQAAAECagQUAAABAmoEFAAAAQJqBBQAAAECagQUAAABAmoEFAAAAQJqBBQAAAECagQUAAABAmoEFAAAAQJqBBQAAAECagQUAAABAmoEFAAAAQJqBBQAAAECagQUAAABAmoEFAAAAQJqBBQAAAECagQUAAABAmoEFAAAAQJqBBQAAAECagQUAAABAmoEFAAAAQJqBBQAAAECagQUAAABAmoEFAAAAQJqBBQAAAECagQUAAABAmoEFAAAAQJqBBQAAAECagQUAAABAmoEFAAAAQJqBBQAAAECagQUAAABAmoEFAAAAQJqBBQAAAECagQUAAABAmoEFAAAAQJqBBQAAAECagQUAAABAmoEFAAAAQJqBBQAAAECagQUAAABAmoEFAAAAQJqBBQAAAECagQUAAABAmoEFAAAAQJqBBQAAAECagQUAAABAmoEFAAAAQJqBBQAAAECagQUAAABAmoEFAAAAQJqBBQAAAECagQUAAABAmoEFAAAAQJqBBQAAAECagQUAAABAmoEFAAAAQJqBBQAAAECagQUAAABAmoEFAAAAQJqBBQAAAECagQUAAABAmoEFAAAAQJqBBQAAAECagQUAAABAmoEFAAAAQJqBBQAAAECagQUAAABAmoEFAAAAQJqBBQAAAECagQUAAABAmoEFAAAAQJqBBQAAAECagQUAAABAmoEFAAAAQJqBBQAAAECagQUAAABAmoEFAAAAQJqBBQAAAECagQUAAABAmoEFAAAAQJqBBQAAAECagQUAAABAmoEFAAAAQJqBBQAAAECagQUAAABAmoEFAAAAQJqBBQAAAECagQUAAABAmoEFAAAAQJqBBQAAAECagQUAAABAmoEFAAAAQJqBBQAAAECagQUAAABAmoEFAAAAQJqBBQAAAECagQUAAABAmoEFAAAAQJqBBQAAAECagQUAAABAmoEFAAAAQJqBBQAAAECagQUAAABAmoEFAAAAQJqBBQAAAECagQUAAABAmoEFAAAAQJqBBQAAAECagQUAAABAmoEFAAAAQJqBBQAAAECagQUAAABAmoEFAAAAQJqBBQAAAECagQUAAABAmoEFAAAAQJqBBQAAAECagQUAAABAmoEFAAAAQJqBBQAAAECagQUAAABAmoEFAAAAQJqBBQAAAECagQUAAABAmoEFAAAAQJqBBQAAAECagQUAAABAmoEFAAAAQJqBBQAAAECagQUAAABAmoEFAAAAQJqBBQAAAECagQUAAABAmoEFAAAAQJqBBQAAAECagQUAAABAmoEFAAAAQJqBBQAAAECagQUAAABAmoEFAAAAQJqBBQAAAECagQUAAABAmoEFAAAAQJqBBQAAAECagQUAAABAmoEFAAAAQJqBBQAAAECagQUAAABAmoEFAAAAQJqBBQAAAECagQUAAABAmoEFAAAAQJqBBQAAAECagQUAAABAmoEFAAAAQJqBBQAAAECagQUAAABAmoEFAAAAQJqBBQAAAECagQUAAABAmoEFAAAAQJqBBQAAAECagQUAAABAmoEFAAAAQJqBBQAAAECagQUAAABAmoEFAAAAQJqBBQAAAECagQUAAABAmoEFAAAAQJqBBQAAAECagQUAAABAmoEFAAAAQJqBBQAAAECagQUAAABAmoEFAAAAQJqBBQAAAECagQUAAABAmoEFAAAAQJqBBQAAAECagQUAAABAmoEFAAAAQJqBBQAAAECagQUAAABAmoEFAAAAQJqBBQAAAECagQUAAABAmoEFAAAAQJqBBQAAAECagQUAAABAmoEFAAAAQJqBBQAAAECagQUAAABAmoEFAAAAQJqBBQAAAECagQUAAABAmoEFAAAAQJqBBQAAAECagQUAAABAmoEFAAAAQJqBBQAAAECagQUAAABAmoEFAAAAQJqBBQAAAECagQUAAABAmoEFAAAAQJqBBQAAAECagQUAAABAmoEFAAAAQJqBBQAAAECagQUAAABAmoEFAAAAQJqBBQAAAECagQUAAABAmoEFAAAAQJqBBQAAAECagQUAAABAmoEFAAAAQNoFRm1br2cB3d0AAAAASUVORK5CYII='},{key:'tall',mime:'image/png',base64:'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'}];
   const complexLatex = String.raw`\begin{aligned}\frac{\sum_{i=1}^{n} i^2}{\sqrt{1+x^2}} &= \left(\frac{x+1}{x-1}\right)^2 \\ \int_0^1 \frac{t^2}{1+t^4}\,dt &= \frac{\pi}{4} \\ A &= \begin{pmatrix}1&2\\3&4\end{pmatrix}\end{aligned}`;
   let crash = false, cleanup = false, enabled = true, revision = 1, calls = 0;
+  // The window reads the catalog every two seconds; a change made in Settings announces itself with this event.
+  const refreshScreens = () => page.evaluate(() => window.dispatchEvent(new Event('plugins-changed')));
   let sharedMode = false;
   const sharedCode = () => `export default function(React){return function Screen({ui}) {
     const [narrow,setNarrow]=React.useState(false);
@@ -17,80 +19,6 @@ async (page, {brand, expect, screenshots, openFolderPicker, openPath, pluginFixt
   let frameMode = false;
   const frameCode = () => `export default function(React){return function Screen({ui}) {const [step,setStep]=React.useState(0);return React.createElement(ui.ScreenLayout,{width:'narrow',description:'Convert source PDFs into readable results.',status:React.createElement(ui.Status,{tone:step===1?'progress':'ok',label:step===1?'Converting':'Service connected'}),actions:step>0&&React.createElement(ui.Button,{variant:step===2?'default':'outline',onClick:()=>setStep(step===1?2:0)},step===1?'Finish conversion':'Convert another PDF')},React.createElement(ui.Steps,{steps:['Choose files','Convert','Result'],current:step}),step===0?React.createElement(ui.EmptyState,{title:'Choose PDFs to convert',description:'Choose a source inside the opened folder.',action:React.createElement(ui.Button,{variant:'default',onClick:()=>setStep(1)},'Choose PDF')}):step===1?React.createElement(ui.Progress,{value:0.65,label:'Converting source.pdf — 27 of 42 pages'}):React.createElement(ui.SummaryCard,{label:'Converted documents',value:2,description:'Results are ready to inspect.'}),React.createElement('details',null,React.createElement('summary',null,'Source details'),...Array.from({length:60},(_,i)=>React.createElement('p',{key:i},'Source details '+(i+1)))));}}`;
   let probeMode = true;
-  let unsavedMode = true;
-  let watchFiles = false;
-  const revisionCode = `export default function Screen({React,ui,invoke,storage,channel,fileOpen,setCurrentFile,currentFileRevision}) {
-    const h = React.createElement;
-    const [file,setFile] = React.useState(fileOpen?.path);
-    const [loaded,setLoaded] = React.useState();
-    const [saving,setSaving] = React.useState(false);
-    const [revisionBeforeSave,setRevisionBeforeSave] = React.useState();
-    const [viewRange,setViewRange] = React.useState();
-    const [signals,setSignals] = React.useState(0);
-    React.useEffect(() => {
-      let active = true;
-      const read = () => storage.get('view-range').then(range => { if (active) setViewRange(range ?? 'Default'); });
-      const stop = channel.subscribe(message => {
-        if (message?.type !== 'view-changed') return;
-        setSignals(count => count + 1);
-        void read();
-      });
-      void read();
-      return () => { active = false; stop(); };
-    }, [storage,channel]);
-    React.useEffect(() => {
-      if (!file) return;
-      let active = true;
-      invoke('read-measurement',{file}).then(revision => { if (active) setLoaded(revision); });
-      return () => { active = false; };
-    }, [file]);
-    const observed = currentFileRevision?.path === file ? currentFileRevision?.revision : undefined;
-    React.useEffect(() => {
-      if (observed !== undefined && observed !== revisionBeforeSave) setRevisionBeforeSave(undefined);
-    }, [observed, revisionBeforeSave]);
-    const status = saving ? 'Saving' : !loaded || observed === undefined ? 'Waiting'
-      : observed === loaded || observed === revisionBeforeSave ? 'Current' : 'Changed';
-    const save = async () => {
-      setSaving(true);
-      try {
-        const revision = await invoke('save-measurement',{file});
-        setRevisionBeforeSave(loaded);
-        setLoaded(revision);
-      }
-      finally { setSaving(false); }
-    };
-    return h(ui.ScreenLayout,null,
-      !file && h(ui.Button,{onClick:()=>{
-        invoke('update-view',{range:'not in report'}).catch(()=>{});
-        throw new Error('Fixture button failure');
-      }},'Trigger measurement errors'),
-      !file && h(ui.Button,{onClick:()=>{ const file = ${JSON.stringify(pluginFixture.measurementPath)}; setCurrentFile(file); setFile(file); }},'Watch measurement'),
-      file && h(ui.Button,{onClick:save},'Save measurement'),
-      h('output',{'aria-label':'Measurement revision','data-revision':observed},status),
-      h('output',{'aria-label':'View range','data-signals':signals},viewRange));
-  }`;
-  const unsavedCode = `export default function(React){return function Screen({ui,language,setUnsaved,pickPath,storage}) {
-    const h = React.createElement;
-    const [label,setLabel] = React.useState('');
-    const [dirty,setDirty] = React.useState(false);
-    const [response,setResponse] = React.useState('none');
-    const saves = {
-      none: undefined,
-      choose: async () => Boolean(await pickPath({kind:'newFile',extension:'.csv',title:'Save measurement',defaultName:'measurement'})),
-      decline: () => false,
-      fail: () => { throw new Error('Measurement could not be saved.'); },
-      succeed: () => true,
-      wait: async () => { await storage.set('measurement',label); return true; },
-    };
-    React.useLayoutEffect(() => { setUnsaved?.(dirty,{save:saves[response]}); });
-    const fieldName = language === 'ko' ? '측정 이름' : 'Measurement name';
-    return h(ui.ScreenLayout,null,
-      h('label',null,fieldName,h(ui.Input,{value:label,'data-reports-unsaved':typeof setUnsaved === 'function',onChange:event=>{setLabel(event.target.value);setDirty(true);}})),
-      label && h(ui.Select,{label:'Save response',value:response,
-        options:[['none','No save'],['choose','Choose location'],['decline','Decline'],['fail','Fail'],['succeed','Succeed'],['wait','Wait for storage']].map(([value,label])=>({value,label})),
-        onValueChange:setResponse}),
-      h(ui.Button,{onClick:()=>setDirty(false)},language === 'ko' ? '변경 표시 지우기' : 'Clear unsaved state'));
-  }}`;
   let probeDocumentPath;
   let shortcutDocumentPath;
   const probeCode = () => `export default function(React){return function Screen({ui,openDocument}) {
@@ -182,12 +110,10 @@ async (page, {brand, expect, screenshots, openFolderPicker, openPath, pluginFixt
         React.createElement(ui.Button,{onClick:()=>run(openDocument({path}))},'Open existing'),
         React.createElement(ui.Button,{onClick:()=>run(firstSave.current({name:'screen-child.md',folder:path || undefined,authoring:{title:'Child result',inputs:[{key:'child',blocks:[{kind:'paragraph',text:'Created in a selected subfolder.'}]}]},open:true}))},'Save child')),
       React.createElement('details',null,React.createElement('summary',null,'Details'),React.createElement('output',null,result)));}}`;
-  const screenCatalogRoute = route => watchFiles ? route.fallback() : route.fulfill({json:{screens:enabled ? [{
+  await page.route('**/api/plugin-screens', route => route.fulfill({json:{screens:enabled ? [{
     plugin:'fixture.code',id:'main',entry:'screen.jsx',title:'Measurements',icon:'ChartColumn',primary:true,
-    code:unsavedMode ? unsavedCode : code(),codeRevision:String(revision),
-    ...(unsavedMode ? {fileActions:[{id:'review',label:'Review measurement',screenId:'main',extensions:['.csv'],openByDefault:true}]} : {}),
-  }] : [],receipt:{outcome:'success'}}});
-  await page.route('**/api/plugin-screens', screenCatalogRoute);
+    code:code(),codeRevision:String(revision),
+  }] : [],receipt:{outcome:'success'}}}));
   await page.route('**/api/plugins', route => {
     if(route.request().method()!=='POST')return route.continue();
     const body=route.request().postDataJSON(); expect(body.action).toBe('screen-invoke');expect(body.plugin).toBe('fixture.code');expect(body.operation).toBe('fixture.code.measurements');calls++;
@@ -199,518 +125,6 @@ async (page, {brand, expect, screenshots, openFolderPicker, openPath, pluginFixt
   probeDocumentPath = [root,'fixture','a.md'].join(root.includes('\\')?'\\':'/');
   shortcutDocumentPath = [root,'fixture','figure-reference.md'].join(root.includes('\\')?'\\':'/');
   await page.reload();await page.setViewportSize({width:1440,height:1000});
-  {
-    const openMeasurements = page.getByTestId('activity-bar').getByRole('button',{name:'Measurements',exact:true});
-    const closeMeasurements = page.getByRole('button',{name:'Close Measurements',exact:true});
-    const measurementName = page.getByRole('textbox',{name:'Measurement name'});
-    const dirtyScreen = page.getByRole('tab',{name:'Measurements, Unsaved changes',exact:true});
-    const closeConfirmation = page.getByRole('dialog');
-    const discardScreen = page.getByRole('dialog',{name:'Discard changes to “Measurements”?',exact:true}).getByRole('button',{name:'Discard and close',exact:true});
-    const chooseSaveResponse = (response, windowPage = page) =>
-      windowPage.getByRole('combobox',{name:'Save response'}).selectOption({label:response});
-    const saveConfirmation = page.getByRole('dialog',{name:'Save changes to “Measurements”?',exact:true});
-    const saveScreen = saveConfirmation.getByRole('button',{name:'Save',exact:true});
-    const dontSaveScreen = saveConfirmation.getByRole('button',{name:"Don't save",exact:true});
-    const unloadProtected = () => page.evaluate(() => {
-      const event = new Event('beforeunload',{cancelable:true});
-      window.dispatchEvent(event);
-      return event.defaultPrevented;
-    });
-    const preference = (key,value) => page.evaluate(({key,value}) => {
-      localStorage.setItem(key,value);
-      window.dispatchEvent(new StorageEvent('storage',{key,storageArea:localStorage}));
-    }, {key:`${brand.storagePrefix}.${key}`,value});
-    const captureReview = async (action, protectedAction, ready) => {
-      await preference('uiLanguage','ko');
-      for (const theme of ['light','dark']) {
-        await preference('theme',theme);
-        await expect(page.locator('html')).toHaveAttribute('data-theme',theme);
-        await ready();
-        const phase = protectedAction ? 'after' : 'before';
-        await page.screenshot({path:`tmp/screen-unsaved-${action}-${phase}-1440-ko-${theme}.png`,
-          animations:'disabled',mask:[page.locator('.activity-bar-status')]});
-      }
-      await preference('theme','light');
-      await preference('uiLanguage','en');
-    };
-    if (screenshots) {
-      await preference('uiLanguage','ko');
-      await openMeasurements.click();
-      const field = page.getByRole('textbox',{name:'측정 이름'});
-      await field.fill('전압 스윕');
-      const supported = await field.getAttribute('data-reports-unsaved') === 'true';
-      for (const theme of ['light','dark']) {
-        await preference('theme',theme);
-        await expect(page.locator('html')).toHaveAttribute('data-theme',theme);
-        const capture = async state => {
-          await page.mouse.move(1050,350);
-          await page.screenshot({path:`tmp/screen-unsaved-${state}-1440-ko-${theme}.png`,animations:'disabled',mask:[page.locator('.activity-bar-status')]});
-        };
-        await capture(supported ? 'tab' : 'before');
-        if (supported) {
-          await expect(page.getByRole('tab',{name:'Measurements, 저장하지 않은 변경 사항',exact:true})).toBeVisible();
-          await page.getByRole('button',{name:'Measurements 닫기',exact:true}).click();
-          await expect(closeConfirmation.getByRole('button',{name:'버리고 닫기',exact:true})).toBeVisible();
-          await capture('after');
-          await closeConfirmation.getByRole('button',{name:'취소',exact:true}).click();
-          await expect(closeConfirmation).toHaveCount(0);
-        }
-      }
-      await preference('theme','light');
-      await preference('uiLanguage','en');
-      if (supported) await page.getByRole('button',{name:'Clear unsaved state',exact:true}).click();
-      await closeMeasurements.click();
-    }
-    await openMeasurements.click();
-    await measurementName.fill('Voltage sweep');
-    await chooseSaveResponse('Succeed');
-    await chooseSaveResponse('No save');
-    const screenTab = await dirtyScreen.boundingBox();
-    await closeMeasurements.click();
-    await expect(discardScreen).toBeVisible();
-    await expect.poll(async()=>Math.abs((await closeConfirmation.boundingBox()).x-screenTab.x)).toBeLessThan(1);
-    expect((await closeConfirmation.boundingBox()).y).toBeGreaterThan(screenTab.y+screenTab.height);
-    await expect(closeConfirmation.getByRole('button')).toHaveCount(2);
-    await closeConfirmation.getByRole('button',{name:'Cancel',exact:true}).click();
-    await expect(closeMeasurements).toBeFocused();
-    await expect(dirtyScreen).toHaveAttribute('aria-selected','true');
-    await expect(measurementName).toHaveValue('Voltage sweep');
-    await chooseSaveResponse('Succeed');
-    expect(await unloadProtected()).toBe(true);
-    const moveAction = (windowPage, name) => windowPage.getByRole('menuitem',{name,exact:true});
-    const clearEdits = windowPage => windowPage.getByRole('button',{name:'Clear unsaved state',exact:true});
-    const guardMove = async (windowPage, actionName) => {
-      await windowPage.getByRole('tab',{name:'Measurements, Unsaved changes',exact:true}).click({button:'right'});
-      const action = moveAction(windowPage, actionName);
-      await expect(action).toBeVisible();
-      await expect.soft(action).toHaveAttribute('aria-disabled','true',{timeout:1200});
-      await action.hover();
-      await expect.soft(windowPage.getByText('Save or discard changes before moving.',{exact:true})).toBeVisible({timeout:1500});
-      if (screenshots && windowPage === page) {
-        const blocked = await action.getAttribute('aria-disabled') === 'true';
-        await captureReview('move', blocked, async () => {
-          await moveAction(page,'새 창으로 옮기기').hover();
-          if (blocked) await expect(page.getByText('변경을 저장하거나 버린 뒤 옮길 수 있습니다',{exact:true})).toBeVisible();
-        });
-      }
-      await windowPage.keyboard.press('Escape');
-      await windowPage.keyboard.press('Escape');
-      await expect(action).toHaveCount(0);
-    };
-    await guardMove(page, 'Move to new window');
-    // A real drag cannot leave the page; the shell judges the dragend point outside the window frame.
-    const dragOutOfWindow = name => page.getByRole('tab',{name,exact:true}).evaluate(tab => {
-      const dataTransfer = new DataTransfer();
-      tab.dispatchEvent(new DragEvent('dragstart',{bubbles:true,cancelable:true,dataTransfer}));
-      tab.dispatchEvent(new DragEvent('dragend',{bubbles:true,dataTransfer,screenX:window.screenX + window.outerWidth + 40,screenY:window.screenY + 40}));
-    });
-    await dragOutOfWindow('Measurements, Unsaved changes');
-    // This scenario hides floating notifications; the refusal is still registered in the center.
-    await expect(page.locator('.notification-center')).toContainText('Save or discard changes before moving.');
-    await expect(dirtyScreen).toHaveAttribute('aria-selected','true');
-    await closeMeasurements.click();
-    await dontSaveScreen.click();
-    await expect(closeMeasurements).toHaveCount(0);
-    expect(await unloadProtected()).toBe(false);
-
-    await openMeasurements.click();
-    await measurementName.fill('Saved sweep');
-    await clearEdits(page).click();
-    await expect(dirtyScreen).toHaveCount(0);
-    // The child reads the same synthetic screen catalog through the browser context.
-    await page.context().route('**/api/plugin-screens', screenCatalogRoute);
-    try {
-      const popup = page.waitForEvent('popup');
-      await dragOutOfWindow('Measurements');
-      const child = await popup;
-      const childField = child.getByRole('textbox',{name:'Measurement name'});
-      await childField.fill('Detached sweep');
-      await chooseSaveResponse('Choose location',child);
-      await child.getByRole('button',{name:'Close Measurements',exact:true}).click();
-      await child.getByRole('dialog').getByRole('button',{name:'Save',exact:true}).click();
-      const childForm = child.getByRole('dialog',{name:'Save measurement',exact:true});
-      await childForm.getByRole('button',{name:'Edit path',exact:true}).click();
-      await childForm.getByTestId('folder-path').fill(probeDocumentPath.slice(0,-'a.md'.length));
-      await childForm.getByTestId('folder-path').press('Enter');
-      await expect(childForm.getByTestId('new-file-directory')).toHaveAttribute('title', probeDocumentPath.slice(0,-'/a.md'.length));
-      await expect(page.getByTestId('folder')).toHaveCount(0);
-      await childForm.getByRole('button',{name:'Cancel',exact:true}).click();
-      await expect(childForm).toHaveCount(0);
-      await chooseSaveResponse('Succeed',child);
-      await guardMove(child, 'Return to main window');
-      await expect(childField).toHaveValue('Detached sweep');
-      await clearEdits(child).click();
-      await child.getByRole('tab',{name:'Measurements',exact:true}).click({button:'right'});
-      await clickAndWaitForPageClose(moveAction(child,'Return to main window'));
-      await expect(measurementName).toBeVisible();
-    } finally {
-      await page.context().unroute('**/api/plugin-screens', screenCatalogRoute);
-    }
-    await closeMeasurements.click();
-    await expect(closeMeasurements).toHaveCount(0);
-    await expect(closeConfirmation).toHaveCount(0);
-
-    const saveError = page.locator('.notification-center').getByText('Measurement could not be saved.',{exact:true});
-    await openMeasurements.click();
-    await measurementName.fill('Keep on cancel');
-    await chooseSaveResponse('Choose location');
-    await closeMeasurements.click();
-    await expect(saveScreen).toBeVisible();
-    if (screenshots) {
-      await preference('uiLanguage','ko');
-      await expect(page.getByRole('dialog',{name:'“Measurements”의 변경 사항을 저장할까요?',exact:true})).toBeVisible();
-      await page.screenshot({path:'tmp/2388-screen-save-dialog-1440-ko-light.png',animations:'disabled',mask:[page.locator('.activity-bar-status')]});
-      await preference('uiLanguage','en');
-    }
-    await saveScreen.click();
-    const saveLocation = page.getByRole('dialog',{name:'Save measurement',exact:true});
-    await expect(saveLocation).toBeVisible();
-    await saveLocation.getByRole('button',{name:'Cancel',exact:true}).click();
-    await expect(saveConfirmation).toHaveCount(0);
-    await expect(closeMeasurements).toBeFocused();
-    await expect(dirtyScreen).toHaveAttribute('aria-selected','true');
-    await expect(measurementName).toHaveValue('Keep on cancel');
-    await expect(saveError).toHaveCount(0);
-    await chooseSaveResponse('Fail');
-    await closeMeasurements.click();
-    await saveScreen.click();
-    await expect(saveConfirmation).toHaveCount(0);
-    await expect(closeMeasurements).toBeFocused();
-    await expect(saveError).toHaveCount(1);
-    await expect(measurementName).toHaveValue('Keep on cancel');
-    await chooseSaveResponse('Succeed');
-    await closeMeasurements.click();
-    await saveScreen.click();
-    await expect(closeMeasurements).toHaveCount(0);
-
-    await openMeasurements.click();
-    await measurementName.fill('Previous revision');
-    await expect(dirtyScreen).toBeVisible();
-    await closeMeasurements.click();
-    await expect(discardScreen).toBeVisible();
-    revision++;
-    await page.evaluate(() => window.dispatchEvent(new Event('plugins-changed')));
-    await expect(closeConfirmation).toHaveCount(0);
-    await expect(measurementName).toHaveValue('');
-    await expect(dirtyScreen).toHaveCount(0);
-
-    let finishStorage;
-    const storageGate = new Promise(resolve => { finishStorage = resolve; });
-    const holdStorage = async route => {
-      if (route.request().postDataJSON()?.action !== 'screen-storage') return route.fallback();
-      await storageGate;
-      await route.fulfill({json:{receipt:{outcome:'success'}}});
-    };
-    await page.route('**/api/plugins',holdStorage);
-    try {
-      await measurementName.fill('Saving previous revision');
-      await chooseSaveResponse('Wait for storage');
-      await measurementName.fill('Latest draft');
-      await closeMeasurements.click();
-      const saving = page.waitForRequest(request => request.url().endsWith('/api/plugins') &&
-        request.method() === 'POST' && request.postDataJSON()?.action === 'screen-storage');
-      await saveScreen.click();
-      const storage = await saving;
-      expect(storage.postDataJSON().value).toBe('Latest draft');
-      await expect(saveScreen).toBeDisabled();
-      await expect(dontSaveScreen).toBeDisabled();
-      await page.keyboard.press('Escape');
-      await expect(saveConfirmation).toBeVisible();
-      revision++;
-      await page.evaluate(() => window.dispatchEvent(new Event('plugins-changed')));
-      await expect(closeConfirmation).toHaveCount(0);
-      await expect(measurementName).toHaveValue('');
-      await measurementName.fill('Replacement revision');
-      finishStorage();
-      expect((await storage.response()).ok()).toBe(true);
-      await expect(dirtyScreen).toHaveAttribute('aria-selected','true');
-      await expect(measurementName).toHaveValue('Replacement revision');
-    } finally {
-      finishStorage();
-      await page.unroute('**/api/plugins',holdStorage);
-    }
-
-    await measurementName.fill('Review together');
-    await chooseSaveResponse('Decline');
-    await openPath(page,probeDocumentPath);
-    await page.locator('.tiptap:visible').click();
-    await page.keyboard.insertText(' mixed close draft');
-    await openPath(page,shortcutDocumentPath);
-    await page.getByRole('tab',{name:'figure-reference.md',exact:true}).click({button:'right'});
-    await page.getByRole('menuitem',{name:'Close Others',exact:true}).click();
-    await expect(saveConfirmation).toContainText('Measurements');
-    const centered = () => expect.poll(() => closeConfirmation.evaluate(node => {
-      const r = node.getBoundingClientRect();
-      return Math.max(Math.abs(r.x+r.width/2-innerWidth/2),Math.abs(r.y+r.height/2-innerHeight/2));
-    })).toBeLessThan(1);
-    await expect(closeConfirmation).toHaveAccessibleDescription('1 more to review');
-    await centered();
-    await saveScreen.click();
-    await expect(closeConfirmation).toHaveAccessibleName('Save changes to “a.md”?');
-    await centered();
-    await expect(closeConfirmation.getByRole('button',{name:'Save',exact:true})).toBeVisible();
-    if (screenshots) {
-      await preference('uiLanguage','ko');
-      await expect(page.getByRole('dialog',{name:'“a.md”의 변경 사항을 저장할까요?',exact:true})).toBeVisible();
-      await page.screenshot({path:'tmp/2388-document-save-dialog-1440-ko-light.png',animations:'disabled',mask:[page.locator('.activity-bar-status')]});
-      await preference('uiLanguage','en');
-    }
-    await closeConfirmation.getByRole('button',{name:"Don't save",exact:true}).click();
-    await expect(closeConfirmation).toHaveCount(0);
-    await expect(page.getByRole('tab',{name:/^a\.md/})).toHaveCount(0);
-    await expect(dirtyScreen).toHaveAttribute('aria-selected','false');
-    await expect(page.getByRole('tab',{name:'figure-reference.md',exact:true})).toHaveAttribute('aria-selected','true');
-    await closeMeasurements.click();
-    await dontSaveScreen.click();
-    await page.getByRole('button',{name:'Close figure-reference.md',exact:true}).click();
-
-    await enableFolderTrash();
-    const reviewFolder = page.getByRole('treeitem',{name:'unsaved-review',exact:true});
-    await reviewFolder.press('ArrowRight');
-    const reviewFile = page.getByRole('treeitem',{name:'review.csv',exact:true});
-    await reviewFile.dblclick();
-    await measurementName.fill('Keep the review');
-    await chooseSaveResponse('Succeed');
-    const dirtyReview = page.getByRole('tab',{name:'review.csv, Unsaved changes',exact:true});
-    await expect(dirtyReview).toBeVisible();
-    const deleteFromExplorer = async (row, action) => {
-      await row.click({button:'right'});
-      await page.getByRole('menuitem',{name:action,exact:true}).click();
-    };
-    const cancelDelete = async () => {
-      await closeConfirmation.getByRole('button',{name:'Cancel',exact:true}).click();
-      await expect(closeConfirmation).toHaveCount(0);
-    };
-    await deleteFromExplorer(reviewFile,'Delete file…');
-    const discardFile = closeConfirmation.getByRole('button',{name:'Delete and discard changes',exact:true});
-    await expect.soft(discardFile).toBeVisible({timeout:1200});
-    await expect.soft(closeConfirmation).toContainText('Unsaved changes will be discarded.',{timeout:1200});
-    if (screenshots) {
-      const warned = await discardFile.isVisible();
-      await captureReview('delete', warned, () => expect(closeConfirmation.getByRole('button',{
-        name: warned ? '삭제하고 변경 버리기' : '휴지통으로 이동',exact:true,
-      })).toBeVisible());
-    }
-    await cancelDelete();
-    await deleteFromExplorer(reviewFolder,'Delete folder…');
-    const trashFolder = closeConfirmation.getByRole('button',{name:'Move to Trash',exact:true});
-    await trashFolder.click();
-    await expect.soft(trashFolder).toHaveAccessibleDescription(/Save or discard changes in these tabs.*review\.csv/,{timeout:1500});
-    await cancelDelete();
-    await expect(dirtyReview).toBeVisible();
-    await expect(measurementName).toHaveValue('Keep the review');
-    await page.getByRole('button',{name:'Close review.csv',exact:true}).click();
-    await page.getByRole('dialog',{name:'Save changes to “review.csv”?',exact:true})
-      .getByRole('button',{name:"Don't save",exact:true}).click();
-    await expect(dirtyReview).toHaveCount(0);
-    await page.unroute('**/api/folder-trash');
-    await page.unroute('**/api/host-capabilities');
-  }
-  if (!screenshots) {
-    watchFiles = true;
-    const checkScreen = async (capture = false, file) => {
-      const result = await page.request.post(probeOrigin + '/api/plugin-screens', {
-        headers: {Origin:probeOrigin}, data: {action:'check-screen',plugin:'fixture.code', file, ...(capture ? {capture} : {})},
-      });
-      const reply = await result.json();
-      expect(reply).toMatchObject({plugin:'fixture.code',screen:'main',settled:true,
-        receipt:{operation:'plugins.check-screen',version:1,outcome:'success'}});
-      return reply;
-    };
-    expect(pluginFixture.installMeasurementScreen(revisionCode).receipt.outcome).toBe('success');
-    await page.evaluate(() => window.dispatchEvent(new Event('plugins-changed')));
-    let finishSave;
-    const saveReceipt = new Promise(resolve => { finishSave = resolve; });
-    let resumeObservation;
-    const observation = new Promise(resolve => { resumeObservation = resolve; });
-    const holdObservation = async route => { await observation; await route.fallback(); };
-    let saves = 0;
-    const measurementOperations = async route => {
-      const body = route.request().postDataJSON();
-      if (body?.action === 'screen-storage' || body?.operation === 'fixture.code.update-view') return route.continue();
-      if (body?.plugin !== 'fixture.code' || !['fixture.code.read-measurement','fixture.code.save-measurement'].includes(body.operation)) return route.fallback();
-      const saving = body.operation === 'fixture.code.save-measurement';
-      const result = pluginFixture.measurementRevision(body.input.file, saving ? 'time,value\n00:00,' + (41 + ++saves) + '\n' : undefined);
-      if (saving) await saveReceipt;
-      await route.fulfill({json:{result,receipt:{outcome:'success'}}});
-    };
-    await page.route('**/api/plugins', measurementOperations);
-    const status = windowPage => windowPage.getByLabel('Measurement revision');
-    const visibleStatus = windowPage => status(windowPage).filter({visible:true});
-    const row = name => page.getByRole('treeitem',{name,exact:true});
-    try {
-      await page.getByTestId('activity-bar').getByRole('button',{name:'Measurements',exact:true}).click();
-      await page.getByRole('button',{name:'Watch measurement'}).click();
-      await expect(visibleStatus(page)).toHaveText('Current');
-      pluginFixture.measurementRevision(pluginFixture.measurementPath,'time,value\n00:00,18\n');
-      await expect(visibleStatus(page)).toHaveText('Changed');
-      await page.getByRole('button',{name:'Close Measurements',exact:true}).click();
-
-      await row('measurements.CSV').dblclick();
-      await expect(visibleStatus(page)).toHaveText('Current');
-      await row('review.csv').dblclick();
-      await expect(visibleStatus(page)).toHaveText('Current');
-      const reviewPath = await row('review.csv').getAttribute('data-path');
-      const refuseReview = route => {
-        const paths = route.request().url().match(/[?&]paths=([^&]+)/)?.[1];
-        return paths && JSON.parse(decodeURIComponent(paths.replaceAll('+',' '))).includes(reviewPath)
-          ? route.fulfill({status:403,json:{error:'Path is outside the allowed folders.'}})
-          : route.fallback();
-      };
-      await page.route('**/api/folder-version?**', refuseReview);
-      try {
-        await page.waitForResponse(response => response.url().includes('/api/folder-version?') && response.status() === 403);
-        const changed = pluginFixture.measurementRevision(pluginFixture.measurementPath,'time,value\n00:00,24\n');
-        await expect.soft(status(page).filter({visible:false}), 'A refused screen path must leave other screens observable').toHaveAttribute('data-revision',changed);
-      } finally {
-        await page.unroute('**/api/folder-version?**', refuseReview);
-      }
-      await expect(visibleStatus(page)).toHaveText('Current');
-
-      const beforeSave = pluginFixture.measurementRevision(reviewPath);
-      await page.getByRole('button',{name:'Save measurement'}).click();
-      await expect.poll(() => pluginFixture.measurementRevision(reviewPath)).not.toBe(beforeSave);
-      await expect(visibleStatus(page)).toHaveAttribute('data-revision',pluginFixture.measurementRevision(reviewPath));
-      await expect(visibleStatus(page)).toHaveText('Saving');
-      finishSave();
-      await expect(visibleStatus(page)).toHaveText('Current');
-
-      await page.route('**/api/folder-version?**', holdObservation);
-      const previous = pluginFixture.measurementRevision(reviewPath);
-      await page.getByRole('button',{name:'Save measurement'}).click();
-      await expect.poll(() => pluginFixture.measurementRevision(reviewPath)).not.toBe(previous);
-      await expect(visibleStatus(page)).toHaveText('Current');
-      await expect(visibleStatus(page)).toHaveAttribute('data-revision',previous);
-      resumeObservation();
-      await page.unroute('**/api/folder-version?**', holdObservation);
-      await expect(visibleStatus(page)).toHaveAttribute('data-revision',pluginFixture.measurementRevision(reviewPath));
-      await expect(visibleStatus(page)).toHaveText('Current');
-
-      await page.context().route('**/api/plugin-screens', screenCatalogRoute);
-      await page.context().route('**/api/plugins', measurementOperations);
-      await page.getByTestId('activity-bar').getByRole('button',{name:'Measurements',exact:true}).click();
-      await page.getByRole('tab',{name:'Measurements',exact:true}).click({button:'right'});
-      const popup = page.waitForEvent('popup');
-      await page.getByRole('menuitem',{name:'Move to new window',exact:true}).click();
-      const child = await popup;
-      await child.getByRole('button',{name:'Watch measurement'}).click();
-      await expect(visibleStatus(child)).toHaveText('Current');
-      const ranges = windowPage => windowPage.getByLabel('View range', { exact: true });
-      const hiddenRange = ranges(page).filter({visible:false});
-      const activeRange = ranges(page).filter({visible:true});
-      await expect(hiddenRange).toHaveText('Default');
-      await expect(activeRange).toHaveText('Default');
-      await expect(ranges(child)).toHaveText('Default');
-      const folder = page.getByTestId('folder');
-      const rootPath = await folder.getAttribute('data-root');
-      await folder.locator('[data-folder-menu]').click();
-      await page.getByRole('menuitem',{name:'Close folder',exact:true}).click();
-      await expect(folder).toHaveCount(0);
-      // No tree in either window. A refused path must not suppress revisions or signals.
-      await page.route('**/api/folder-version?**', refuseReview);
-      const outside = pluginFixture.measurementRevision(pluginFixture.measurementPath,'time,value\n00:00,29\n');
-      await page.waitForResponse(response => response.url().includes('screenSignals=') && response.status() === 403);
-      await expect(visibleStatus(child)).toHaveAttribute('data-revision',outside);
-      await expect(status(page).filter({visible:false})).toHaveAttribute('data-revision',outside);
-      expect(pluginFixture.updateMeasurementView(32).receipt.outcome).toBe('success');
-      await expect(hiddenRange).toHaveText('32');
-      await expect(activeRange).toHaveText('32');
-      await expect(ranges(child)).toHaveText('32');
-      await expect(hiddenRange).toHaveAttribute('data-signals','1');
-      await expect(activeRange).toHaveAttribute('data-signals','1');
-      await expect(ranges(child)).toHaveAttribute('data-signals','1');
-      await page.unroute('**/api/folder-version?**', refuseReview);
-      // Hold a real revision response until its tab is gone. The next poll must drop that path.
-      const stale = Promise.withResolvers();
-      const poll = /\/api\/folder-version\?.*measurements\.CSV/;
-      await page.route(poll, async route => {
-        pluginFixture.measurementRevision(pluginFixture.measurementPath,'time,value\n00:00,31\n');
-        const response = await route.fetch();
-        stale.resolve({route,response});
-      }, {times:1});
-      const {route,response} = await stale.promise;
-      await page.getByRole('button',{name:'Close measurements.CSV',exact:true}).click();
-      const following = page.waitForRequest(request => request.url().includes('screenSignals='));
-      await route.fulfill({response});
-      expect((await following).url()).not.toContain('measurements.CSV');
-      await expect(status(page)).toHaveCount(1);
-      const next = pluginFixture.measurementRevision(pluginFixture.measurementPath,'time,value\n00:00,32\n');
-      await expect(visibleStatus(child)).toHaveAttribute('data-revision',next);
-      await expect(visibleStatus(child)).toHaveText('Changed');
-      await openFolderPicker(page);
-      await page.getByTestId('folder-path').fill(rootPath);
-      await page.getByTestId('folder-open').click();
-      await row('measurements.CSV').click({button:'right'});
-      await page.getByRole('menuitem',{name:'Rename…',exact:true}).click();
-      const name = page.getByTestId('sidebar').getByRole('textbox',{name:'File name',exact:true});
-      await name.fill('review-renamed');
-      await name.press('Enter');
-      await expect(name).toHaveAccessibleDescription('Return the document to the main window before moving or deleting it.');
-      await name.press('Escape');
-      await child.getByRole('tab',{name:'Measurements',exact:true}).click({button:'right'});
-      await clickAndWaitForPageClose(child.getByRole('menuitem',{name:'Return to main window',exact:true}));
-      await expect(activeRange).toHaveText('32');
-      await page.waitForResponse(response => response.url().includes('screenSignals=') && response.ok());
-      await expect(activeRange).toHaveAttribute('data-signals','0');
-      await page.getByRole('button',{name:'Close Measurements',exact:true}).click();
-      await page.getByRole('button',{name:'Close review.csv',exact:true}).click();
-
-      await openPath(page,probeDocumentPath);
-      const editor = page.locator('.tiptap:visible');
-      await editor.click();
-      await page.keyboard.insertText(' check focus');
-      const first = await checkScreen();
-      expect(first.errors).toEqual([]);
-      await expect(editor).toBeFocused();
-      await page.keyboard.press('Control+z');
-      // Observe the actual uncaught event, suppressing only this fixture's default browser report.
-      await page.evaluate(() => window.addEventListener('error', function expected(event) {
-        if (event.error?.message !== 'Fixture button failure') return;
-        event.preventDefault();
-        window.removeEventListener('error', expected);
-      }));
-      await page.getByRole('button',{name:'Trigger measurement errors'}).click();
-      const again = await checkScreen();
-      expect(again.revision).toBe(first.revision);
-      expect(again.errors).toEqual(expect.arrayContaining([
-        {kind:'uncaught',message:'Fixture button failure'},
-        {kind:'invoke',operation:'update-view',message:expect.stringMatching(/^Invalid operation input/)},
-      ]));
-      expect(JSON.stringify(again)).not.toContain('not in report');
-      expect(pluginFixture.installMeasurementScreen(`export default function Screen({React,fileOpen}) {
-        if (fileOpen) return React.createElement('output',{'aria-label':'Checked file'},fileOpen.path);
-        throw new Error('Fixture screen failure after install');
-      }`).receipt.outcome).toBe('success');
-      const changed = await checkScreen(true);
-      expect(changed.capture.unavailable).toBe('not_desktop');
-      expect(changed.revision).not.toBe(first.revision);
-      expect(changed.errors).toEqual([{kind:'render',message:'Fixture screen failure after install'}]);
-      await page.getByRole('button',{name:'Close Measurements',exact:true}).click();
-      await page.getByRole('button',{name:'Close a.md',exact:true}).click();
-      await page.locator('.sidebar').getByRole('button',{name:'More actions',exact:true}).first().click();
-      await page.getByRole('menuitem',{name:'Close folder',exact:true}).click();
-      await expect(page.locator('.sidebar-folder-header')).toHaveCount(0);
-      const targeted = await checkScreen(false, pluginFixture.measurementPath);
-      expect(targeted.errors).toEqual([]);
-      expect(targeted.capture).toBeUndefined();
-      const checkedFile = page.getByLabel('Checked file',{exact:true});
-      await expect(checkedFile).toBeVisible();
-      await expect(checkedFile).toHaveText(pluginFixture.measurementPath);
-      await page.getByRole('button',{name:'Close measurements.CSV',exact:true}).click();
-    } finally {
-      finishSave();
-      resumeObservation();
-      await page.unroute('**/api/folder-version?**', holdObservation);
-      await page.unroute('**/api/plugins', measurementOperations);
-      await page.context().unroute('**/api/plugins', measurementOperations);
-      await page.context().unroute('**/api/plugin-screens', screenCatalogRoute);
-      pluginFixture.cli(['plugins','unregister','fixture.code']);
-      watchFiles = false;
-    }
-  }
-  unsavedMode = false;
-  revision++;
-  await page.evaluate(() => window.dispatchEvent(new Event('plugins-changed')));
   await openPath(page,probeDocumentPath);
   await page.locator('.tiptap:visible').click(); await page.keyboard.press('Control+End'); await page.keyboard.insertText(' unsaved-screen-fixture');
   const barEntry=page.getByTestId('activity-bar').getByRole('button',{name:'Measurements',exact:true});
@@ -964,7 +378,7 @@ async (page, {brand, expect, screenshots, openFolderPicker, openPath, pluginFixt
   await expect(shortValuePopover).toBeHidden();
   probeMode = false; revision++;
   // Exercise new parts through actual plugin screen module loading and binding.
-  sharedMode=true; revision++;
+  sharedMode=true; revision++; await refreshScreens();
   await barEntry.click();
   await expect(workspace.getByRole('region',{name:'측정 정보',exact:true})).toBeVisible();
   await expect(netPopover).toBeHidden();
@@ -980,7 +394,7 @@ async (page, {brand, expect, screenshots, openFolderPicker, openPath, pluginFixt
   }
   sharedMode=false; revision++;
   // Frame contract: plugin header slots, ordered progress, centered body and sticky title.
-  frameMode=true; revision++;
+  frameMode=true; revision++; await refreshScreens();
   await expect(workspace.locator('.task-header')).toContainText('Service connected');
   // A screen giving only a description keeps working: the text sits behind ⓘ and no details are drawn.
   const about=workspace.locator('.task-header').getByRole('button',{name:'About this screen',exact:true});
@@ -1017,10 +431,10 @@ async (page, {brand, expect, screenshots, openFolderPicker, openPath, pluginFixt
     await workspace.getByRole('button',{name:'Choose PDF',exact:true}).click();
     await page.screenshot({path:`tmp/frame-run-${width}-${theme}.png`,mask:[page.locator('.sidebar')],maskColor:await page.locator('.sidebar').evaluate(n=>getComputedStyle(n).backgroundColor)});
   }
-  frameMode=false;revision++;
+  frameMode=false;revision++;await refreshScreens();
   await expect(workspace.getByRole('button',{name:'Load measurements'})).toBeVisible();
   await page.setViewportSize({width:1440,height:1000});await page.evaluate(()=>document.documentElement.dataset.theme='light');
-  emptyMode=true;revision++;await page.evaluate(()=>window.dispatchEvent(new Event('plugins-changed')));
+  emptyMode=true;revision++;await refreshScreens();
   await expect(workspace.getByRole('heading',{name:'Selected measurement'})).toBeVisible();
   if(screenshots) for(const theme of ['light','dark']) {
     await page.evaluate(t=>document.documentElement.dataset.theme=t,theme);
@@ -1036,7 +450,7 @@ async (page, {brand, expect, screenshots, openFolderPicker, openPath, pluginFixt
   const emptyNotice=workspace.getByRole('status').filter({hasText:'No matching rows.'});
   expect(await emptyNotice.evaluate(n=>n.getBoundingClientRect().width)).toBe(await emptyTable.evaluate(n=>n.getBoundingClientRect().width));
   expect(await workspace.getByRole('heading',{name:'Selected measurement'}).evaluate(n=>Number(getComputedStyle(n).fontWeight)) > await workspace.getByText('Details of the selected measurement.',{exact:true}).evaluate(n=>Number(getComputedStyle(n).fontWeight))).toBe(true);
-  emptyMode=false;revision++;await page.evaluate(()=>window.dispatchEvent(new Event('plugins-changed')));
+  emptyMode=false;revision++;await refreshScreens();
   await expect(workspace.getByRole('button',{name:'Load measurements',exact:true})).toBeVisible();
   await page.evaluate(()=>document.documentElement.dataset.theme='light');
   if(screenshots) {
@@ -1296,7 +710,7 @@ async (page, {brand, expect, screenshots, openFolderPicker, openPath, pluginFixt
   // Native anchoring can conceal a one-shot navigation bug. The component must
   // also follow late layout when its embedding/browser does not anchor scrolling.
   await page.addStyleTag({content:'.screen-document-view-scroll {overflow-anchor:none}'});
-  documentMode=true;revision++;
+  documentMode=true;revision++;await refreshScreens();
   const preview = workspace.getByRole('region',{name:'Document preview content',exact:true});
   await expect(preview).toContainText('Fixed sample block 399');
   const viewLoadMs=Date.now()-viewStarted;
@@ -1734,7 +1148,7 @@ async (page, {brand, expect, screenshots, openFolderPicker, openPath, pluginFixt
   await expect(workspace.locator('output')).toHaveText('Failed');
   await expect(workspace.locator('.screen-document-view')).toContainText('outside the allowed folders');
   await expect(preview).toHaveCount(0);
-  documentMode=false;revision++;
+  documentMode=false;revision++;await refreshScreens();
   await expect(workspace.getByRole('button',{name:'Load measurements',exact:true})).toBeVisible();
 
 
@@ -1747,7 +1161,7 @@ async (page, {brand, expect, screenshots, openFolderPicker, openPath, pluginFixt
   const inRoot=(...parts)=>[root,...parts].join(root.includes('\\')?'\\':'/');
   const childFolder=inRoot('fixture','output');
   const madeFolder=await page.request.post(page.url().split('/').slice(0,3).join('/')+'/api/folder',{headers:{Connection:'close',Origin:page.url().split('/').slice(0,3).join('/')},data:{parent:inRoot('fixture'),name:'output'}});expect(madeFolder.ok()).toBe(true);
-  interactions=true;actionPath=inRoot('fixture','a.md');revision++;
+  interactions=true;actionPath=inRoot('fixture','a.md');revision++;await refreshScreens();
   await expect(workspace.getByRole('button',{name:'Pick pdf',exact:true})).toBeVisible();
   const output=workspace.locator('output'), field=workspace.getByRole('textbox',{name:'Action path'});
   const dialog=page.getByRole('dialog');
@@ -1915,7 +1329,7 @@ async (page, {brand, expect, screenshots, openFolderPicker, openPath, pluginFixt
   await expect(output).toContainText('.md');
   await openPath(page,actionPath);await page.getByTestId('activity-bar').getByRole('button',{name:'Measurements',exact:true}).click();
   await workspace.getByRole('button',{name:'Pick folder',exact:true}).click();await expect(dialog).toBeVisible();
-  revision++;await expect(dialog).toHaveCount(0);await expect(output).toHaveText('Ready');
+  revision++;await refreshScreens();await expect(dialog).toHaveCount(0);await expect(output).toHaveText('Ready');
   let held;let releaseRead;const readReleased=new Promise(resolve=>{releaseRead=resolve;});
   await page.evaluate(()=>{const previous=window.fetch;window.__pickerAborted=false;window.fetch=(url,options)=>{
     if(String(url).includes('/api/folder-browse'))options?.signal?.addEventListener('abort',()=>{window.__pickerAborted=true;},{once:true});return previous(url,options);
@@ -1923,27 +1337,28 @@ async (page, {brand, expect, screenshots, openFolderPicker, openPath, pluginFixt
   await page.route('**/api/folder-browse?*',async route=>{held=route;await readReleased;await route.fulfill({json:{path:root,crumbs:[],entries:[]}});},{times:1});
   await workspace.getByRole('button',{name:'Pick folder',exact:true}).click();await expect(dialog).toBeVisible();
   await expect.poll(()=>Boolean(held)).toBe(true);
-  enabled=false;await expect(dialog).toHaveCount(0);await expect(workspace.getByText('Unavailable',{exact:true})).toBeVisible();
+  enabled=false;await refreshScreens();await expect(dialog).toHaveCount(0);await expect(workspace.getByText('Unavailable',{exact:true})).toBeVisible();
   await expect.poll(()=>page.evaluate(()=>window.__pickerAborted)).toBe(true);releaseRead();
-  enabled=true;interactions=false;revision++;await expect(workspace.getByRole('button',{name:'Load measurements'})).toBeVisible();
+  enabled=true;interactions=false;revision++;await refreshScreens();await expect(workspace.getByRole('button',{name:'Load measurements'})).toBeVisible();
   }
   await workspace.getByRole('button',{name:'Clear measurements',exact:true}).click();
   await expect(page.getByRole('dialog',{name:'Clear measurements?'})).toBeVisible();
-  revision++; await expect(page.getByRole('dialog')).toHaveCount(0);
+  revision++; await refreshScreens(); await expect(page.getByRole('dialog')).toHaveCount(0);
   await expect.poll(()=>page.evaluate(()=>window.__confirmationAborted)).toBe('AbortError');
+  // These three changes are left to the window's own two-second read, as a change made outside this window is.
   crash=true;revision++;
   await expect(workspace).toContainText('Fixture screen failure');
   enabled=false; await expect(workspace.getByText('Unavailable',{exact:true})).toBeVisible();
   enabled=true;crash=false;revision++;await expect(workspace.getByRole('button',{name:'Load measurements'})).toBeVisible();
-  cleanup=true;revision++;await expect(workspace.locator('output[data-revision]')).toHaveAttribute('data-revision',String(revision));
-  enabled=false;await expect(workspace).toContainText('Fixture cleanup failure');
-  enabled=true;cleanup=false;revision++;await expect(workspace.getByRole('button',{name:'Load measurements'})).toBeVisible();
-  cleanup=true;revision++;await expect(workspace.locator('output[data-revision]')).toHaveAttribute('data-revision',String(revision));
-  revision++;await expect(workspace).toContainText('Fixture cleanup failure');
-  cleanup=false;revision++;await expect(workspace.getByRole('button',{name:'Load measurements'})).toBeVisible();
-  cleanup=true;revision++;await expect(workspace.locator('output[data-revision]')).toHaveAttribute('data-revision',String(revision));
+  cleanup=true;revision++;await refreshScreens();await expect(workspace.locator('output[data-revision]')).toHaveAttribute('data-revision',String(revision));
+  enabled=false;await refreshScreens();await expect(workspace).toContainText('Fixture cleanup failure');
+  enabled=true;cleanup=false;revision++;await refreshScreens();await expect(workspace.getByRole('button',{name:'Load measurements'})).toBeVisible();
+  cleanup=true;revision++;await refreshScreens();await expect(workspace.locator('output[data-revision]')).toHaveAttribute('data-revision',String(revision));
+  revision++;await refreshScreens();await expect(workspace).toContainText('Fixture cleanup failure');
+  cleanup=false;revision++;await refreshScreens();await expect(workspace.getByRole('button',{name:'Load measurements'})).toBeVisible();
+  cleanup=true;revision++;await refreshScreens();await expect(workspace.locator('output[data-revision]')).toHaveAttribute('data-revision',String(revision));
   await page.getByRole('button',{name:'Close Measurements',exact:true}).click();
 
   await page.getByRole('tab',{name:'a.md, Unsaved changes',exact:true}).click();await expect(page.locator('.tiptap:visible')).toContainText('unsaved-screen-fixture');await page.locator('.tiptap:visible').click();await page.keyboard.insertText(' still editable');await expect(page.locator('.tiptap:visible')).toContainText('still editable');
-  return {sampleBlocks:saved.document.blocks.length,viewLoadMs,initialHighlightMs,afterImageMs,normalNavigationMs,includesRevisionPolling:true,feedbackGeometry};
+  return {sampleBlocks:saved.document.blocks.length,viewLoadMs,initialHighlightMs,afterImageMs,normalNavigationMs,feedbackGeometry};
 }

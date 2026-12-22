@@ -304,7 +304,7 @@ The `cross-reference` record-removal wait and #407 observation are retained in [
 ```bash
 pnpm --filter @litzio/cli build
 pnpm browser:test http-host
-pnpm browser:test plugin-screen-code
+pnpm browser:test plugin-screen-code plugin-screen-lifecycle
 # CLI 패키징·배포 경계 변경 시 추가 실행
 pnpm --filter @litzio/cli package
 pnpm --filter @litzio/cli test:packaged
@@ -504,7 +504,11 @@ Host·공급자는 finally에서 종료한다. 비정상 강제 종료 시 출�
 
 ### 플러그인 화면 코드 (#1592)
 
-`pnpm browser:test plugin-screen-code`는 production HTTP에서 blob 화면 렌더·공용 부품·작업 호출·오류 경계와 문서 탭의 생존을 확인한다. 화면 미저장 확인의 취소와 값·초점 복귀, 버리고 닫기, 표시 해제·reload, 문서와 화면이 섞인 순차 확인, 창 종료 이벤트 보호를 같은 화면 시나리오에서 검사한다. 양방향 창 이동은 미저장 항목의 비활성과 툴팁, 표시 해제 뒤 실제 이동을 확인한다. 파일 revision 검사는 Node에서 파일을 바꿔 `setCurrentFile`을 호출한 화면, 숨긴 파일별 탭, 떼어낸 창이 자기 파일의 관찰값을 받는지 확인한다. 떼어낸 창에서 고른 파일의 탐색기 이름 변경은 주 창 복귀 안내와 함께 거절되어야 하며, 한 경로의 정책 거절이 같은 창의 정상 파일 관찰을 막지 않는지도 검사한다. 자기 저장은 처리 코드 응답과 파일 관찰 순서가 달라도 외부 변경으로 표시되지 않는지 확인한다. 탐색기는 파일 삭제 경고와 취소, 하위 파일이 열린 미저장 화면 때문에 폴더 삭제가 거절될 때의 입력 보존을 확인한다. `--screenshots`는 1440px 한국어 밝은·어두운 테마의 화면 탭과 닫기 확인을 `tmp/screen-unsaved-*.png`에 촬영한다. 플러그인 Host 단위 검사는 활성 코드 전달·로컬 JSX reload·변환 진단·임의 JSON·React 인스턴스 공유·의존성 없는 bundle 실행을 보호한다. 기존 CLI/Windows packaged 외부 SDK 회귀는 포함된 npm/네이티브 esbuild로 로컬 패키지를 설치·묶고, node_modules를 옮긴 뒤 실행하는 계약도 확인한다.
+`pnpm browser:test plugin-screen-code`는 production HTTP에서 blob 화면 렌더·공용 부품·작업 호출·오류 경계와 문서 탭의 생존, 문서 미리보기, 경로 선택을 확인한다.
+
+`pnpm browser:test plugin-screen-lifecycle`은 production HTTP에서 화면의 저장·닫기·창 이동과 파일 관찰, 화면 점검(`check-screen`)을 확인한다. 화면 미저장 확인의 취소와 값·초점 복귀, 버리고 닫기, 표시 해제·reload, 문서와 화면이 섞인 순차 확인, 창 종료 이벤트 보호를 같은 화면 시나리오에서 검사한다. 양방향 창 이동은 미저장 항목의 비활성과 툴팁, 표시 해제 뒤 실제 이동을 확인한다. 파일 revision 검사는 Node에서 파일을 바꿔 `setCurrentFile`을 호출한 화면, 숨긴 파일별 탭, 떼어낸 창이 자기 파일의 관찰값을 받는지 확인한다. 떼어낸 창에서 고른 파일의 탐색기 이름 변경은 주 창 복귀 안내와 함께 거절되어야 하며, 한 경로의 정책 거절이 같은 창의 정상 파일 관찰을 막지 않는지도 검사한다. 자기 저장은 처리 코드 응답과 파일 관찰 순서가 달라도 외부 변경으로 표시되지 않는지 확인한다. 탐색기는 파일 삭제 경고와 취소, 하위 파일이 열린 미저장 화면 때문에 폴더 삭제가 거절될 때의 입력 보존을 확인한다. `--screenshots`는 1440px 한국어 밝은·어두운 테마의 화면 탭과 닫기 확인을 `tmp/screen-unsaved-*.png`에 촬영한다.
+
+플러그인 Host 단위 검사는 활성 코드 전달·로컬 JSX reload·변환 진단·임의 JSON·React 인스턴스 공유·의존성 없는 bundle 실행을 보호한다. 기존 CLI/Windows packaged 외부 SDK 회귀는 포함된 npm/네이티브 esbuild로 로컬 패키지를 설치·묶고, node_modules를 옮긴 뒤 실행하는 계약도 확인한다.
 
 `pnpm browser:test plugin-screen-connection`은 production HTTP와 Desktop 브리지 대역을 사용한다. 인스턴스 검사를 지원하는 daemon에서 연결 확인이 5초 만에 만료돼도 진행 중인 화면 저장이 실제 영수증을 받고, 같은 주소의 다른 인스턴스가 관측되면 이전 화면이 내려가는지 확인한다. 인스턴스 검사를 지원하지 않는 daemon의 응답을 재현한 뒤에는 연결 확인 만료로 화면이 내려가 같은 주소의 교체 Host에 저장이 전송되지 않는지 확인한다. HTTP 경계 검사는 이전 인스턴스의 저장을 본문 처리 전에 거절하고 파일을 만들지 않는지 확인한다.
 
@@ -530,4 +534,4 @@ offline 설치·shim·Node 문서 명령과 실행 Host의 SDK/화면·두 Root 
 
 ### 단일 Host 연결
 
-`host-client` 검사는 주소에 고정된 문서·asset receipt·비서, 변경된 주소의 기존 Save/rollback 거절, 관측 장애 뒤 쓰기 재전송 없음, 늦은 capability 응답 거부, protocol/product 확인과 read-only monitor 중단을 유지한다. `folder-tree`의 늦은 listing·중첩 병합·접힘 보호는 유지한다. `local-host`, `document-tabs`, `folder-navigation`, `file-actions`, `recovery`, `save-session`, `assistant`, `plugin-screen-code`와 HTTP recovery는 단일 연결 통합을 검사한다. 새 형식에서도 barrier·nonce·clean acknowledgement 검사를 유지한다. `recovery-storage`는 구형 로컬/원격 DB·clean ACK가 새 기록을 읽거나 덮거나 지우지 못함과 원본 불변, 두 창의 지연 첫 기록/rename/delete/폴더 정리를 검사한다. `shell`은 구형 기억 키 보존과 새 path 기억을 검사한다. Windows packaged Desktop은 CI에서만 실행한다.
+`host-client` 검사는 주소에 고정된 문서·asset receipt·비서, 변경된 주소의 기존 Save/rollback 거절, 관측 장애 뒤 쓰기 재전송 없음, 늦은 capability 응답 거부, protocol/product 확인과 read-only monitor 중단을 유지한다. `folder-tree`의 늦은 listing·중첩 병합·접힘 보호는 유지한다. `local-host`, `document-tabs`, `folder-navigation`, `file-actions`, `recovery`, `save-session`, `assistant`, `plugin-screen-code`, `plugin-screen-lifecycle`과 HTTP recovery는 단일 연결 통합을 검사한다. 새 형식에서도 barrier·nonce·clean acknowledgement 검사를 유지한다. `recovery-storage`는 구형 로컬/원격 DB·clean ACK가 새 기록을 읽거나 덮거나 지우지 못함과 원본 불변, 두 창의 지연 첫 기록/rename/delete/폴더 정리를 검사한다. `shell`은 구형 기억 키 보존과 새 path 기억을 검사한다. Windows packaged Desktop은 CI에서만 실행한다.
