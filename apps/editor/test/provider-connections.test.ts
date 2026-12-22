@@ -23,6 +23,7 @@ import { fakeProviderCli, settled, useReleaseSource } from "./helpers/provider-c
 import { repeatLog } from "../server/daemon-log.ts";
 import { findExecutable, savedWindowsPath } from "../server/provider-executable.ts";
 import { ProviderUpdates } from "../server/provider-updates.ts";
+import { FakeGitHub } from "./fake-github.ts";
 import { ollamaAddress } from "../server/provider-daemon-log.ts";
 
 export const fakeServer = fileURLToPath(new URL("./fixtures/codex-app-server.mjs", import.meta.url));
@@ -1050,8 +1051,12 @@ test("provider CLI update runs the executable's own update once at a time, repor
   const cli = fakeProviderCli(root, { version: "0.150.0", update: "hang", next: "0.151.0" });
   const connection = new ProviderConnections(path.join(root, "assistant"), { bin: cli.bin, args: cli.args(fakeServer, log) });
   t.after(async () => { await connection.close(); removeTestDirectory(root); });
-  let releases = 0, release: () => Promise<string> = async () => "0.151.0";
-  useReleaseSource(connection, { latest: () => { releases++; return release(); }, timeoutMs: 1500 });
+  // The latest release is the tag of the web address's redirect, read from a local fake GitHub.
+  const github = new FakeGitHub(), codex = github.repository("openai", "codex"), copilot = github.repository("github", "copilot-cli");
+  codex.release("rust-v0.151.0"); copilot.release("v1.0.129");
+  process.env.LITZIO_GITHUB_API_URL = await github.start();
+  t.after(async () => { delete process.env.LITZIO_GITHUB_API_URL; await github.close(); });
+  useReleaseSource(connection, { timeoutMs: 1500 });
   const pids = () => readFileSync(log, "utf8").split("\n").filter(Boolean).map(line => JSON.parse(line).pid).filter(Boolean);
 
   // Status: newer release, cached; a failed check is unknown, never current; no update command means no check.
@@ -1060,13 +1065,26 @@ test("provider CLI update runs the executable's own update once at a time, repor
   assert.equal((await connection.updates.version("codex", "codex-cli 0.151.0")).versionStatus, "current");
   assert.equal((await connection.updates.version("codex", "codex-cli 0.152.0")).versionStatus, "current", "a build newer than the release is not an update");
   assert.equal((await connection.updates.version("codex", "codex-cli 0.151.0-rc.1")).versionStatus, "unknown", "a pre-release is not compared");
-  assert.equal(releases, 1, "the release read is reused while the screen reopens");
-  release = () => Promise.reject(new Error("offline"));
-  useReleaseSource(connection, { latest: () => { releases++; return release(); }, timeoutMs: 1500 });
-  assert.deepEqual(await connection.updates.version("codex", "codex-cli 0.150.0"), { versionStatus: "unknown" });
+  assert.deepEqual(github.requests, ["/openai/codex/releases/latest"], "the release read is reused while the screen reopens, and the redirect is not followed");
+  const fresh = () => new ProviderUpdates(() => cli.bin);
+  assert.deepEqual((({ versionStatus, latestVersion }) => [versionStatus, latestVersion])(await fresh().version("copilot", "1.0.124")), ["available", "1.0.129"]);
+  copilot.release("v1.0.130-rc.1");
+  assert.deepEqual(await fresh().version("copilot", "1.0.129"), { versionStatus: "unknown" }, "a pre-release tag is not compared");
+  // A redirect that names no tag of this repository, or no redirect at all, is a failed check: unknown, never current.
+  for (const failure of [
+    { status: 302, headers: { Location: `${github.url}/openai/codex/releases` } },
+    { status: 302, headers: { Location: `${github.url}/openai/other/releases/tag/rust-v0.152.0` } },
+    { status: 302, headers: { Location: "https://github.com/openai/codex/releases/tag/rust-v0.152.0" } },
+    { status: 200, body: "<html></html>" },
+  ]) {
+    github.failures.set(/^\/openai\/codex\/releases\/latest$/, failure);
+    assert.deepEqual(await fresh().version("codex", "codex-cli 0.150.0"), { versionStatus: "unknown" }, failure.headers?.Location ?? "no redirect");
+  }
+  github.failures.clear();
   cli.write({ help: false });
-  assert.deepEqual(await connection.updates.version("codex", "codex-cli 0.150.0"), { versionStatus: "unknown", updateUnavailable: "unsupported" });
-  assert.equal(releases, 2);
+  assert.deepEqual(await fresh().version("codex", "codex-cli 0.150.0"), { versionStatus: "unknown", updateUnavailable: "unsupported" });
+  assert.equal(github.requests.length, 7, "no update command means no check");
+  assert.ok(github.requests.every(url => url.endsWith("/releases/latest")), "a redirect target is never requested");
   cli.write({ help: true });
 
   // A stalled update ends at the time limit; a second start for the same provider is refused meanwhile.

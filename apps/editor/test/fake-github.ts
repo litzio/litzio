@@ -11,7 +11,8 @@ type Release = { tag: string; prerelease?: boolean; draft?: boolean };
 type GitFiles = Record<string, string | Buffer>;
 
 /**
- * The subset of the public GitHub REST API the plugin Host reads. Objects use Git's
+ * The subset of the public GitHub REST API the plugin Host reads, and the web address of a repository's
+ * latest release that provider CLI version checks read. Objects use Git's
  * blob/tree hashing, so a folder that did not change keeps its tree SHA across commits.
  */
 export class FakeGitHub {
@@ -110,6 +111,14 @@ export class FakeGitHub {
     const { pathname, searchParams } = new URL(url, "http://fake");
     const parts = pathname.split("/").slice(1).map(decodeURIComponent);
     const missing = { status: 404, body: JSON.stringify({ message: "Not Found" }) };
+    // The web address redirects to the latest formal release's tag, or to the release list without one.
+    if (parts.length === 4 && parts[2] === "releases" && parts[3] === "latest") {
+      const repo = this.repos.get(`${parts[0]}/${parts[1]}`);
+      if (!repo) return missing;
+      const latest = repo.releases.find(release => !release.draft && !release.prerelease);
+      const target = `${this.url}/${parts[0]}/${parts[1]}/releases${latest ? `/tag/${encodeURIComponent(latest.tag)}` : ""}`;
+      return { status: 302, type: "text/html", headers: { Location: target } };
+    }
     if (parts[0] !== "repos") return missing;
     const repo = this.repos.get(`${parts[1]}/${parts[2]}`);
     if (!repo) return missing;
