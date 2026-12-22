@@ -538,7 +538,7 @@ test("Copilot CLI installation and sign-in are Host runs shared by HTTP and the 
   const winget = fakeProviderCli(path.join(root, "winget"), { version: "1", installFrom: copilot.bin, installTo: installed });
   const agent = new ProviderConnections(path.join(root, "assistant"), undefined, { bin: installed, args: [fileURLToPath(new URL("./fixtures/copilot-acp.mjs", import.meta.url)), "", "--fixture-auth-required"] });
   // Found only once installed, as the Host's lookup would.
-  for (const acp of [agent.copilot, agent.ollama]) Object.defineProperty(acp, "executable", { get: () => existsSync(installed) ? installed : null });
+  for (const acp of [agent.copilot, agent.ollama]) acp.candidates = () => existsSync(installed) ? [installed] : [];
   useReleaseSource(agent, { latest: async () => "1.0.124", installer: () => winget.bin, platform: "win32" });
   const host = createAssistantHost(null, path.join(root, "assistant.json"), { agent });
   const server = createServer((req, res) => { void handleDocumentRequest(req, res, () => { res.statusCode = 404; res.end(); }, null, Infinity, undefined, undefined, { assistant: host }); });

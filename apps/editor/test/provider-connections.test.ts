@@ -21,8 +21,9 @@ import type { AddressInfo } from "node:net";
 import { listenForFetch } from "../../../test/helpers/fetch-server.ts";
 import { fakeProviderCli, settled, useReleaseSource } from "./helpers/provider-cli.ts";
 import { repeatLog } from "../server/daemon-log.ts";
-import { findExecutable, savedWindowsPath } from "../server/provider-executable.ts";
+import { CLI_ENDED, executableCandidates, findExecutable, installedCli, savedWindowsPath } from "../server/provider-executable.ts";
 import { ProviderUpdates } from "../server/provider-updates.ts";
+import { codexSignIn } from "../server/codex-login.ts";
 import { FakeGitHub } from "./fake-github.ts";
 import { ollamaAddress } from "../server/provider-daemon-log.ts";
 
@@ -226,7 +227,7 @@ test("Ollama lists its own models, launches its process with the chosen model an
   address = ollama.url; ollama.models.splice(0);
   assert.deepEqual((await connection.diagnostics("ollama")).ollama, { url: ollama.url, models: 0, unavailable: "no-models" });
   ollama.models.push("local-a:4b");
-  t.mock.getter(connection.ollama, "executable", () => null);
+  for (const acp of [connection.copilot, connection.ollama]) t.mock.method(acp, "candidates", () => []);
   const missing = await connection.diagnostics("ollama");
   assert.deepEqual([missing.connected, missing.ollama, missing.path], [false, { url: ollama.url, models: 1, unavailable: "cli-missing" }, null]);
   address = stopped.url;
@@ -998,7 +999,7 @@ test("malformed output, process loss and request timeout reject without replay",
   try {
     await assert.rejects(client.connect(), /could not be executed/);
     await assert.rejects(client.connect(), /could not be executed/);
-    const restored = t.mock.getter(client, "executable", () => process.execPath);
+    const restored = t.mock.method(client, "candidates", () => [process.execPath]);
     await client.connect();
     assert.ok((await client.request("model/list")).data.length);
     restored.mock.restore();
@@ -1060,16 +1061,16 @@ test("provider CLI update runs the executable's own update once at a time, repor
   const pids = () => readFileSync(log, "utf8").split("\n").filter(Boolean).map(line => JSON.parse(line).pid).filter(Boolean);
 
   // Status: newer release, cached; a failed check is unknown, never current; no update command means no check.
-  const available = await connection.updates.version("codex", "codex-cli 0.150.0");
+  const available = await connection.updates.release("codex", "codex-cli 0.150.0");
   assert.deepEqual([available.versionStatus, available.latestVersion, available.updateUnavailable], ["available", "0.151.0", undefined]);
-  assert.equal((await connection.updates.version("codex", "codex-cli 0.151.0")).versionStatus, "current");
-  assert.equal((await connection.updates.version("codex", "codex-cli 0.152.0")).versionStatus, "current", "a build newer than the release is not an update");
-  assert.equal((await connection.updates.version("codex", "codex-cli 0.151.0-rc.1")).versionStatus, "unknown", "a pre-release is not compared");
+  assert.equal((await connection.updates.release("codex", "codex-cli 0.151.0")).versionStatus, "current");
+  assert.equal((await connection.updates.release("codex", "codex-cli 0.152.0")).versionStatus, "current", "a build newer than the release is not an update");
+  assert.equal((await connection.updates.release("codex", "codex-cli 0.151.0-rc.1")).versionStatus, "unknown", "a pre-release is not compared");
   assert.deepEqual(github.requests, ["/openai/codex/releases/latest"], "the release read is reused while the screen reopens, and the redirect is not followed");
-  const fresh = () => new ProviderUpdates(() => cli.bin);
-  assert.deepEqual((({ versionStatus, latestVersion }) => [versionStatus, latestVersion])(await fresh().version("copilot", "1.0.124")), ["available", "1.0.129"]);
+  const fresh = () => new ProviderUpdates(() => [cli.bin]);
+  assert.deepEqual((({ versionStatus, latestVersion }) => [versionStatus, latestVersion])(await fresh().release("copilot", "1.0.124")), ["available", "1.0.129"]);
   copilot.release("v1.0.130-rc.1");
-  assert.deepEqual(await fresh().version("copilot", "1.0.129"), { versionStatus: "unknown" }, "a pre-release tag is not compared");
+  assert.deepEqual(await fresh().release("copilot", "1.0.129"), { versionStatus: "unknown" }, "a pre-release tag is not compared");
   // A redirect that names no tag of this repository, or no redirect at all, is a failed check: unknown, never current.
   for (const failure of [
     { status: 302, headers: { Location: `${github.url}/openai/codex/releases` } },
@@ -1078,11 +1079,11 @@ test("provider CLI update runs the executable's own update once at a time, repor
     { status: 200, body: "<html></html>" },
   ]) {
     github.failures.set(/^\/openai\/codex\/releases\/latest$/, failure);
-    assert.deepEqual(await fresh().version("codex", "codex-cli 0.150.0"), { versionStatus: "unknown" }, failure.headers?.Location ?? "no redirect");
+    assert.deepEqual(await fresh().release("codex", "codex-cli 0.150.0"), { versionStatus: "unknown" }, failure.headers?.Location ?? "no redirect");
   }
   github.failures.clear();
   cli.write({ help: false });
-  assert.deepEqual(await fresh().version("codex", "codex-cli 0.150.0"), { versionStatus: "unknown", updateUnavailable: "unsupported" });
+  assert.deepEqual(await fresh().release("codex", "codex-cli 0.150.0"), { versionStatus: "unknown", updateUnavailable: "unsupported" });
   assert.equal(github.requests.length, 7, "no update command means no check");
   assert.ok(github.requests.every(url => url.endsWith("/releases/latest")), "a redirect target is never requested");
   cli.write({ help: true });
@@ -1138,7 +1139,7 @@ test("the Copilot CLI's installation and sign-in share the executable's one run,
   const installed = path.join(root, "bin", path.basename(copilot.bin));
   const winget = fakeProviderCli(path.join(root, "winget"), { version: "1.12", installFrom: copilot.bin, installTo: installed, install: "fail" });
   let installer: string | null = null, reread = 0;
-  const updates = new ProviderUpdates(() => existsSync(installed) ? installed : null, { installer: () => installer, platform: "win32", latest: async () => "1.0.124" });
+  const updates = new ProviderUpdates(() => existsSync(installed) ? [installed] : [], { installer: () => installer, platform: "win32", latest: async () => "1.0.124" });
   t.after(() => updates.close());
   const run = async (request: Parameters<ProviderUpdates["start"]>[2]) => {
     updates.start("copilot", async () => { reread++; return false; }, request);
@@ -1146,9 +1147,9 @@ test("the Copilot CLI's installation and sign-in share the executable's one run,
     return updates.state("copilot");
   };
 
-  for (const cli of ["copilot", "codex"] as const) assert.deepEqual(await updates.version(cli, null), { versionStatus: "unknown", updateUnavailable: "missing", installable: true });
-  assert.equal((await new ProviderUpdates(() => null, { platform: "linux" }).version("copilot", null)).installable, undefined);
-  assert.throws(() => new ProviderUpdates(() => null, { platform: "linux" }).start("copilot", async () => false, { action: "install" }), /not supported on this Host/);
+  for (const cli of ["copilot", "codex"] as const) assert.deepEqual(await updates.installation(cli), { path: null, version: null, versionStatus: "unknown", updateUnavailable: "missing", installable: true });
+  assert.equal((await new ProviderUpdates(() => [], { platform: "linux" }).installation("copilot")).installable, undefined);
+  assert.throws(() => new ProviderUpdates(() => [], { platform: "linux" }).start("copilot", async () => false, { action: "install" }), /not supported on this Host/);
   // Without winget the run fails with the reason; the screen offers the command to copy.
   assert.deepEqual((({ status, action, error }) => [status, action, error])(await run({ action: "install" })), ["failed", "install", "winget was not found on the Host."]);
   installer = winget.bin;
@@ -1939,7 +1940,7 @@ test("a provider CLI installed after the daemon started is found in the saved Wi
   for (const directory of [daemon, saved, links]) mkdirSync(directory, { recursive: true });
   const env = { PATH: daemon, LOCALAPPDATA: root };
   let savedEntries: string[] = [];
-  const find = () => findExecutable("copilot", env, () => savedEntries);
+  const candidates = () => executableCandidates("copilot", env, () => savedEntries), find = () => findExecutable("copilot", candidates());
   assert.equal(find(), null);
   writeFileSync(path.join(links, "copilot.exe"), "");
   assert.equal(find(), path.join(links, "copilot.exe"), "winget's link folder");
@@ -1956,14 +1957,138 @@ test("a provider CLI installed after the daemon started is found in the saved Wi
   rmSync(path.join(links, "copilot.exe"));
   assert.equal(find(), path.join(shim, "copilot.cmd"), "VS Code's launcher when nothing else is found");
   // Without a terminal the launcher answers 127 when no CLI is behind it: the CLI counts as missing and can be installed.
-  const updates = new ProviderUpdates(() => find(), { platform: "win32", latest: async () => "1.0.124" });
-  assert.deepEqual(await updates.version("copilot", null), { versionStatus: "unknown", updateUnavailable: "missing", installable: true });
+  const updates = new ProviderUpdates(candidates, { platform: "win32", latest: async () => "1.0.124" });
+  assert.deepEqual(await updates.installation("copilot"), { path: path.join(shim, "copilot.cmd"), version: null, versionStatus: "unknown", updateUnavailable: "missing", installable: true });
   writeFileSync(path.join(shim, "copilot.cmd"), "@echo 1.0.124\r\n");
-  assert.equal((await updates.version("copilot", "1.0.124")).updateUnavailable, "unsupported", "a launcher answering a version is used as the CLI");
+  assert.deepEqual(await updates.installation("copilot"), { path: path.join(shim, "copilot.cmd"), version: "1.0.124" }, "a launcher answering a version is used as the CLI");
+  assert.equal((await updates.release("copilot", "1.0.124")).updateUnavailable, "unsupported");
   writeFileSync(path.join(daemon, "copilot.exe"), "");
   assert.equal(find(), path.join(daemon, "copilot.exe"), "the daemon's own PATH comes first");
   // The registry read is real and read-only: the machine PATH always holds System32, saved as %SystemRoot%\system32.
   assert.ok(savedWindowsPath().some(entry => /\\system32\\?$/i.test(entry) && !entry.includes("%")), "saved PATH entries are expanded");
+});
+
+test("a provider CLI that does not run is passed over for the next one; only when none runs is it installed, never past a policy", async t => {
+  const root = mkdtempSync(path.join(tmpdir(), "provider-broken-"));
+  // Every process stops before the folder they run from is removed.
+  const closing: (() => Promise<unknown>)[] = [];
+  t.after(async () => { await Promise.allSettled(closing.map(close => close())); removeTestDirectory(root); });
+  const node = process.execPath, acpFixture = fileURLToPath(new URL("./fixtures/copilot-acp.mjs", import.meta.url));
+  /** A file the Host can find as the `name` CLI: the Windows script `file`, or a shell script elsewhere. */
+  const cliFile = (directory: string, file: string, windows: string, posix: string, name = "copilot") => {
+    mkdirSync(directory, { recursive: true });
+    const bin = path.join(directory, process.platform === "win32" ? file : name);
+    writeFileSync(bin, process.platform === "win32" ? windows : `#!/bin/sh\n${posix}`);
+    if (process.platform !== "win32") chmodSync(bin, 0o755);
+    return bin;
+  };
+  // npm's wrapper after its package was removed, and after Node.js was removed.
+  const npmWithoutPackage = (directory: string, name?: string) => cliFile(directory, `${name ?? "copilot"}.cmd`, `@"${node}" "%~dp0node_modules\\@github\\copilot\\npm-loader.js" %*\r\n`,
+    `exec "${node}" "$(dirname "$0")/node_modules/@github/copilot/npm-loader.js" "$@"\n`, name);
+  const noPackage = npmWithoutPackage(path.join(root, "npm"));
+  const noNode = cliFile(path.join(root, "npm-no-node"), "copilot.cmd", `@"%~dp0node.exe" "%~dp0node_modules\\@github\\copilot\\npm-loader.js" %*\r\n`,
+    `exec "$(dirname "$0")/node" "$(dirname "$0")/node_modules/@github/copilot/npm-loader.js" "$@"\n`);
+  // An older VS Code wrapper asks whether to install; with its input closed it declines and exits 0 without a version.
+  const prompt = cliFile(path.join(root, "vscode-legacy"), "copilot.bat", `@echo off\r\necho Cannot find GitHub Copilot CLI\r\nset /p answer=Install GitHub Copilot CLI? (y/N) \r\nif /i "%answer%"=="y" exit /b 1\r\nexit /b 0\r\n`,
+    `echo "Cannot find GitHub Copilot CLI"\nprintf 'Install GitHub Copilot CLI? (y/N) '\nread answer\n[ "$answer" = y ] && exit 1\nexit 0\n`);
+  // VS Code's launcher without a CLI behind it: 10 when the CopilotCliCommand policy turned the command off, 127 otherwise.
+  const launcher = (folder: string, code: number) => cliFile(path.join(root, folder, "bin", "copilot-shim"), "copilot.cmd", `@echo GitHub Copilot CLI is unavailable. 1>&2\r\n@exit /b ${code}\r\n`, `echo "GitHub Copilot CLI is unavailable." >&2\nexit ${code}\n`);
+  const policy = launcher("policy", 10), missing = launcher("missing", 127);
+  for (const folder of ["good", "winget", "links", "codex"]) mkdirSync(path.join(root, folder));
+  const good = fakeProviderCli(path.join(root, "good"), { version: "1.0.124" }, "copilot");
+  const links = path.join(root, "links"), installed = path.join(links, path.basename(good.bin));
+  const winget = fakeProviderCli(path.join(root, "winget"), { version: "1.12", installFrom: good.bin, installTo: installed });
+  let files: string[] = [];
+  const candidates = () => executableCandidates("copilot", { PATH: files.map(file => path.dirname(file)).join(path.delimiter) }, () => []);
+  const updates = new ProviderUpdates(candidates, { platform: "win32", installer: () => winget.bin, latest: async () => "1.0.124" });
+  closing.push(() => updates.close());
+  const versions = () => good.runs().filter(run => run === "--version").length;
+
+  // Each file that cannot run is passed over for the healthy CLI behind it, and every run then uses that CLI.
+  for (const broken of [noPackage, noNode, prompt]) {
+    files = [broken, good.bin];
+    const before = versions();
+    assert.deepEqual(await updates.installation("copilot"), { path: good.bin, version: "codex-cli 1.0.124" }, path.basename(path.dirname(broken)));
+    assert.deepEqual([versions() - before, findExecutable("copilot", candidates())], [1, good.bin]);
+  }
+  // Nothing runs: the installation is broken and can be installed, also when VS Code's launcher has no CLI either.
+  files = [noPackage, noNode, prompt];
+  const broken = { path: noPackage, version: null, versionStatus: "unknown", updateUnavailable: "broken", installable: true };
+  assert.deepEqual(await updates.installation("copilot"), broken);
+  assert.deepEqual(await updates.installation("copilot"), broken, "diagnostics judge every candidate again");
+  files.push(missing);
+  assert.deepEqual(await updates.installation("copilot"), broken);
+  // VS Code's launcher refused by policy: no installation is offered or run, whatever is in front of it.
+  files = [noPackage, policy];
+  assert.deepEqual(await updates.installation("copilot"), { path: policy, version: null, versionStatus: "unknown", updateUnavailable: "policy" });
+  assert.throws(() => updates.start("copilot", async () => false, { action: "install" }), /administrator policy/);
+  // Installed behind the broken file, the new CLI is the one used.
+  files = [noPackage, installed];
+  updates.start("copilot", async () => false, { action: "install" });
+  while (updates.state("copilot").status === "running") await new Promise(resolve => setTimeout(resolve, 20));
+  assert.equal(updates.state("copilot").status, "succeeded");
+  assert.deepEqual(await updates.installation("copilot"), { path: installed, version: "codex-cli 1.0.124" });
+
+  // A CLI that does not answer in time is slow, not broken: the search stops there and keeps using it.
+  const slow = cliFile(path.join(root, "slow"), "copilot.cmd", `@"${node}" -e "setTimeout(() => console.log('1.0.124'), 2000)"\r\n`, `exec "${node}" -e "setTimeout(() => console.log('1.0.124'), 2000)"\n`);
+  const before = versions();
+  assert.deepEqual(await installedCli([slow, good.bin], { timeoutMs: 300 }), { path: slow, version: null, problem: "slow" });
+  assert.deepEqual([findExecutable("copilot", [slow, good.bin]), versions() - before], [slow, 0]);
+
+  // A conversation launches the first CLI at once; only when it ends before it is ready is it checked and passed over.
+  // Diagnostics agree, and a healthy first CLI costs no more processes than before.
+  const ended = npmWithoutPackage(path.join(root, "npm-2"));
+  files = [ended, good.bin];
+  const connection = new ProviderConnections(path.join(root, "assistant"), undefined, { candidates, args: good.args(acpFixture, path.join(root, "acp.jsonl")) });
+  closing.push(() => connection.close());
+  useReleaseSource(connection, { latest: async () => "1.0.124" });
+  let runs = good.runs().length;
+  await connection.copilot.catalog();
+  assert.deepEqual(good.runs().slice(runs), [acpFixture], "the healthy CLI launched once, without a version check");
+  runs = good.runs().length;
+  const diagnostics = await connection.diagnostics("copilot");
+  assert.deepEqual([diagnostics.path, diagnostics.connected, good.runs().slice(runs).sort()], [good.bin, true, ["--help", "--version", acpFixture].sort()]);
+  files = [good.bin, ended];
+  await connection.copilot.restart();
+  runs = good.runs().length;
+  await connection.copilot.catalog();
+  assert.deepEqual(good.runs().slice(runs), [acpFixture]);
+
+  // A CLI that runs but ends before it is ready is not broken: the screen reads its own reason, the daemon log never does.
+  const lines: string[] = [];
+  const log = { report: (_group: string, key: string, message?: string) => { lines.push(key, message ?? ""); } };
+  const refusing = cliFile(path.join(root, "refusing"), "copilot.cmd", `@echo off\r\nif "%~1"=="--version" (\r\necho 1.0.124\r\nexit /b 0\r\n)\r\necho Error: MARKER-2725 sign-in refused 1>&2\r\nexit /b 1\r\n`,
+    `if [ "$1" = "--version" ]; then echo 1.0.124; exit 0; fi\necho "Error: MARKER-2725 sign-in refused" >&2\nexit 1\n`);
+  const refused = new CopilotAcp(root, { candidates: () => [refusing], log });
+  await assert.rejects(refused.connect(), (error: Error) => error.message === "Error: MARKER-2725 sign-in refused");
+  await refused.close();
+  assert.equal(findExecutable("copilot", [refusing]), refusing);
+  writeFileSync(refusing, process.platform === "win32" ? `@echo off\r\nif "%~1"=="--version" (\r\necho 1.0.124\r\nexit /b 0\r\n)\r\nexit /b 1\r\n` : `#!/bin/sh\nif [ "$1" = "--version" ]; then echo 1.0.124; exit 0; fi\nexit 1\n`);
+  const quiet = new CopilotAcp(root, { candidates: () => [refusing], log });
+  await assert.rejects(quiet.connect(), (error: Error) => error.message === CLI_ENDED);
+  await quiet.close();
+  assert.ok(lines.some(line => line.includes("stage=initialize")) && !lines.join("\n").includes("MARKER-2725"), lines.join("\n"));
+  // A sign-in whose app-server ends before it is ready keeps only the general sentence: update checks and notifications read its run.
+  const endedApp = new CodexAppServer(root, { bin: process.execPath, args: ["-e", "console.error('Error: MARKER-2725 login refused'); process.exitCode = 1"] });
+  const signIn = new ProviderUpdates(() => [process.execPath], { signIn: { codex: options => codexSignIn(endedApp, options) } });
+  closing.push(() => endedApp.close(), () => signIn.close());
+  signIn.start("codex", async () => false, { action: "login" });
+  while (signIn.state("codex").status === "running") await new Promise(resolve => setTimeout(resolve, 20));
+  assert.deepEqual([signIn.state("codex").status, signIn.state("codex").error], ["failed", CLI_ENDED]);
+  await assert.rejects(endedApp.connect(), (error: Error) => error.message === "Error: MARKER-2725 login refused", "diagnostics still read the reason");
+
+  // Codex shares the search and the judgement.
+  const codex = fakeProviderCli(path.join(root, "codex"), { version: "0.150.0" }, "codex");
+  const codexEnded = npmWithoutPackage(path.join(root, "codex-npm"), "codex");
+  const app = new CodexAppServer(root, { candidates: () => [codexEnded, codex.bin], args: codex.args(fakeServer, path.join(root, "codex.jsonl")) });
+  closing.push(() => app.close());
+  await app.connect();
+  assert.equal(app.executable, codex.bin);
+
+  // A repaired file is used again at the next check.
+  copyFileSync(good.bin, noPackage);
+  files = [noPackage, good.bin];
+  assert.equal((await updates.installation("copilot")).path, noPackage);
 });
 
 test("a Copilot disconnect cleans up only its own conversations while a Codex turn keeps running", async t => {
@@ -2060,7 +2185,8 @@ test("Copilot exit before initialization and a rejected session recover on the n
   t.after(async () => { await connection.close(); removeTestDirectory(root); });
   connection.environment();
   const lines = daemonLines(connection);
-  await assert.rejects(connection.copilot.connect(), /Copilot ACP (exited|stream closed)/);
+  // The fixture leaves no standard error: the person reads what to do next; the daemon log keeps the exit.
+  await assert.rejects(connection.copilot.connect(), (error: Error) => error.message === CLI_ENDED);
   const client = await connection.copilot.connect();
   assert.deepEqual(lines.map(line => line.replace(/ elapsedMs=\d+$/, "").replace(/ version=\S+/, "")), [
     "provider process failed provider=copilot engine=acp role=main stage=initialize error=exited exitCode=3",

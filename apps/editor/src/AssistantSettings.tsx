@@ -3,7 +3,7 @@ import { Row, Section } from "./components/ui/row.tsx";
 import { Status } from "./components/ui/status.tsx";
 import { Tooltip, TooltipTrigger, TooltipContent } from "./components/ui/tooltip.tsx";
 import { AssistantAccount, AssistantRateLimits } from "./AssistantAccountUsage.tsx";
-import { CliActionButton, CliDeviceCode, CliUpdateResult, CliVersionStatus, useCliUpdate } from "./AssistantCliUpdate.tsx";
+import { CLI_PROBLEMS, CliActionButton, CliDeviceCode, CliUpdateResult, CliVersionStatus, useCliUpdate } from "./AssistantCliUpdate.tsx";
 import { useHostClient } from "./host-context.tsx";
 import { saveFirstDefault } from "./assistant-api.ts";
 import { Fragment, useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from "react";
@@ -338,6 +338,7 @@ export function AssistantSettings({ onSaved, providerReadRevision, provider: tar
     // Phases arrive in order: values the screen has not received yet read "Checking…", never "Unavailable".
     const installed = !!phase, linked = phase === "connection" || phase === "full", complete = phase === "full";
     const pendingLabel = t("Checking…");
+    const cliProblem = diagnostics?.version ? undefined : diagnostics?.updateUnavailable;
     const ollamaCliError = ollama && diagnostics && linked
       ? diagnostics.path === null ? t("Copilot CLI is not installed. Ollama runs through the Copilot CLI.")
         : ollamaModelCount > 0 ? diagnostics.error : undefined
@@ -409,7 +410,8 @@ export function AssistantSettings({ onSaved, providerReadRevision, provider: tar
           {ollama ? <>{ollamaAddress}
             {row(t("Connection"), !linked ? pendingLabel : ollamaModelCount > 0 ? i18n.t("Connected · Models: {{count}}", { count: ollamaModelCount }) : <DiagnosticStatus label={t(diagnostics?.timedOut ? "Slow to respond" : "Unavailable")} reason={diagnostics?.error ? unavailableReason(diagnostics) : undefined} tone={diagnostics?.timedOut ? "warning" : "error"} />)}
             {row(t("Runtime"), t("Runs through the Copilot CLI"))}</> : null}
-          {row(`${copilot || ollama ? "Copilot" : "Codex"} CLI`, <><DiagnosticStatus label={diagnostics?.version ?? (!installed ? pendingLabel : t(diagnostics?.path === null ? "Not installed" : "Unavailable"))} reason={ollamaCliError} />{complete ? <CliVersionStatus diagnostics={diagnostics} /> : null}
+          {row(`${copilot || ollama ? "Copilot" : "Codex"} CLI`, <><DiagnosticStatus label={diagnostics?.version ?? (!installed ? pendingLabel : t(cliProblem === "broken" ? "Installation damaged" : cliProblem === "policy" ? "Blocked by policy" : cliProblem === "slow" ? "Slow to respond" : diagnostics?.path === null || cliProblem === "missing" ? "Not installed" : "Unavailable"))}
+            reason={ollamaCliError ?? (cliProblem && cliProblem !== "missing" && cliProblem !== "unsupported" ? t(CLI_PROBLEMS[cliProblem]) : undefined)} tone={cliProblem === "broken" || cliProblem === "slow" ? "warning" : "error"} />{complete ? <CliVersionStatus diagnostics={diagnostics} /> : null}
             {complete || diagnostics?.installable || cliUpdate.update?.status === "running" ? <CliActionButton terminal={terminal(providerCli(inspecting))} terminalOpened={terminalOpened === providerCli(inspecting)} provider={providerCli(inspecting)} diagnostics={diagnostics} run={cliUpdate.update} start={cliUpdate.start} cancel={cliUpdate.cancel} /> : null}</>)}
           {row(t("Location"), installed ? <code>{diagnostics?.path ?? "—"}</code> : pendingLabel)}
           <CliDeviceCode run={cliUpdate.update} />

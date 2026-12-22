@@ -7,7 +7,7 @@ import { Tooltip, TooltipTrigger, TooltipContent } from "./components/ui/tooltip
 import { CopyButton } from "./components/CopyButton.tsx";
 import { openExternalLink } from "./link-opening.ts";
 import { i18n } from "./i18n.ts";
-import { ASSISTANT, PROVIDER_WINGET_PACKAGES, type ProviderCli, type ProviderCliAction, type AssistantDiagnostics, type ProviderUpdate } from "../shared/assistant.ts";
+import { ASSISTANT, CLI_POLICY, PROVIDER_WINGET_PACKAGES, type ProviderCli, type ProviderCliAction, type AssistantDiagnostics, type ProviderUpdate } from "../shared/assistant.ts";
 
 type Request = <T>(route: string, method?: string, body?: unknown) => Promise<T>;
 const POLL_MS = 1000;
@@ -15,10 +15,19 @@ const POLL_MS = 1000;
 const installCommand = (provider: ProviderCli) => `winget install --id ${PROVIDER_WINGET_PACKAGES[provider]}`;
 const ROUTES: Record<ProviderCliAction, string> = { update: ASSISTANT.providerUpdateRoute, install: ASSISTANT.providerInstallRoute, login: ASSISTANT.providerLoginRoute };
 
+/** Why the CLI's own update cannot run, as the Host reported it. */
+export const CLI_PROBLEMS = {
+  missing: "The CLI was not found on the Host.",
+  broken: "The CLI on the Host does not run. Install it again.",
+  policy: "An administrator policy (CopilotCliCommand) does not allow the Copilot CLI.",
+  slow: "The CLI did not answer within 5 seconds, so its version could not be read. Run diagnostics again.",
+  unsupported: "This CLI version has no update command. Update it the way you installed it.",
+} as const satisfies Record<NonNullable<AssistantDiagnostics["updateUnavailable"]>, string>;
+
 /** Latest-release status beside the installed version; the Host owns the comparison. */
 export function CliVersionStatus({ diagnostics }: { diagnostics?: AssistantDiagnostics }) {
-  // A missing CLI has no version to compare; its line offers the install or the reason instead.
-  if (!diagnostics?.versionStatus || diagnostics.updateUnavailable === "missing") return null;
+  // Without a CLI that answers its version there is nothing to compare; its line offers the install or the reason instead.
+  if (!diagnostics?.versionStatus || diagnostics.updateUnavailable && diagnostics.updateUnavailable !== "unsupported") return null;
   const status = diagnostics.versionStatus;
   const checked = diagnostics.latestCheckedAt ? new Date(diagnostics.latestCheckedAt).toLocaleString() : "";
   return <Tooltip><TooltipTrigger render={<span tabIndex={0} data-testid="assistant-cli-version-status" />}>
@@ -124,8 +133,7 @@ export function CliDeviceCode({ run }: { run?: ProviderUpdate }) {
 }
 
 function CliUpdateButton({ provider, diagnostics, running, start }: { provider: ProviderCli; diagnostics?: AssistantDiagnostics; running: boolean; start(): void }) {
-  const reason = diagnostics?.updateUnavailable === "missing" ? i18n.t("The CLI was not found on the Host.")
-    : diagnostics?.updateUnavailable === "unsupported" ? i18n.t("This CLI version has no update command. Update it the way you installed it.")
+  const reason = diagnostics?.updateUnavailable ? i18n.t(CLI_PROBLEMS[diagnostics.updateUnavailable])
     // The screen only: the Host operation and CLI still run the CLI's own update when it is current.
     : diagnostics?.versionStatus === "current" ? i18n.t("Already up to date.") : undefined;
   const command = provider === "copilot" ? "copilot update" : "codex update";
@@ -153,8 +161,8 @@ export function CliUpdateResult({ update, problem, output: showOutput = true }: 
   useNotifications(message ? [{ id: `assistant-cli-update:${occurrence}:${message}`, testId: "assistant-cli-update-result", message,
     severity: !problem && update?.status === "succeeded" ? "info" : "error" }] : []);
   if (problem || update?.status === "idle") return null;
-  // Without a Host install, the person runs the command themselves.
-  const manual = update?.action === "install" && update.status === "failed" ? <Row kind="fact" label={i18n.t("Install manually")} testId="assistant-cli-install-command"><span className="agent-cli-device-code">
+  // Without a Host install, the person runs the command themselves; not past an administrator policy.
+  const manual = update?.action === "install" && update.status === "failed" && update.error !== CLI_POLICY ? <Row kind="fact" label={i18n.t("Install manually")} testId="assistant-cli-install-command"><span className="agent-cli-device-code">
     <code>{installCommand(update.provider)}</code><CopyButton text={installCommand(update.provider)} label={i18n.t("Copy command")} iconOnly />
   </span></Row> : null;
   if (!update?.output || !showOutput) return manual;

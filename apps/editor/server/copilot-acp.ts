@@ -1,10 +1,10 @@
-import { spawn, execFile, type ChildProcessWithoutNullStreams } from "node:child_process";
+import { spawn, type ChildProcessWithoutNullStreams } from "node:child_process";
 import { Readable, Writable } from "node:stream";
 import { EventEmitter } from "node:events";
 import { ClientSideConnection, ndJsonStream, PROTOCOL_VERSION, type RequestPermissionRequest, type RequestPermissionResponse, type NewSessionResponse, type SessionConfigOption } from "@agentclientprotocol/sdk";
 import type { AiCopilotOptions } from "../shared/assistant.ts";
 import { stopAgentProcess, stoppedByHost } from "./codex-app-server.ts";
-import { findExecutable } from "./provider-executable.ts";
+import { CLI_BROKEN, executableCandidates, failureReason, findExecutable, installedCli, launchEnded } from "./provider-executable.ts";
 import { launch, modelToken, ollamaAddress, processLog, type Launch, type ProviderDaemonLog } from "./provider-daemon-log.ts";
 
 /** Concrete Copilot stdio connection, following Paseo's copilot --acp integration. */
@@ -29,16 +29,15 @@ export class CopilotAcp extends EventEmitter {
    * `local`: the Ollama connection, which only ever launches with an Ollama model (never the GitHub account).
    * `log`: the Host's daemon log; `busy`: whether a turn of this connection is in progress; `probe`: a diagnostic process,
    * with `installed` the version diagnostics already read (then the probe does not run `--version` again).
+   * `bin` or `candidates`: the executables to use instead of the Host's search.
    */
-  constructor(readonly cwd: string, private options: { bin?: string; args?: string[]; timeoutMs?: number; env?: () => NodeJS.ProcessEnv; local?: boolean; log?: ProviderDaemonLog; busy?: () => boolean; probe?: boolean; installed?: string | null } = {}) { super(); }
+  constructor(readonly cwd: string, private options: { bin?: string; candidates?: () => Iterable<string>; args?: string[]; timeoutMs?: number; env?: () => NodeJS.ProcessEnv; local?: boolean; log?: ProviderDaemonLog; busy?: () => boolean; probe?: boolean; installed?: string | null } = {}) { super(); }
   private get processLog() { return processLog(this.options.log, this.options.local ? "ollama" : "copilot", this.options.probe ? "probe" : "main"); }
-  get executable() { return this.options.bin ?? findExecutable("copilot"); }
+  /** The Copilot CLIs this connection may run, in the Host's search order. */
+  candidates(): Iterable<string> { return this.options.candidates?.() ?? (this.options.bin ? [this.options.bin] : executableCandidates("copilot")); }
+  get executable() { return findExecutable("copilot", this.candidates()); }
   /** First line only: later lines are the CLI's own update hint, which diagnostics show as a status. */
-  installedVersion(): Promise<string | null> {
-    const bin = this.executable; if (!bin) return Promise.resolve(null);
-    const shell = process.platform === "win32" && /\.(cmd|bat)$/i.test(bin);
-    return new Promise(resolve => execFile(shell ? `"${bin}"` : bin, ["--version"], { shell, windowsHide: true, timeout: 5000 }, (error, out) => resolve(error ? null : out.trim().split(/\r?\n/)[0]!)));
-  }
+  async installedVersion(): Promise<string | null> { return (await installedCli(this.candidates())).version; }
   async connect() {
     await this.stopping;
     if (this.closed) return Promise.reject(new Error("Copilot ACP is closed."));
@@ -54,8 +53,24 @@ export class CopilotAcp extends EventEmitter {
       return connection;
     } catch (error) { log.failed(state, error); throw error; }
   }
+  /**
+   * Launches the first usable candidate at once. Only when it ends before it is ready does its `--version` tell whether
+   * it is broken; then the next candidate is launched.
+   */
   private async launch(state: Launch) {
-    const bin = state.bin = this.executable; if (!bin) throw Object.assign(new Error("Copilot CLI is unavailable on the Host."), { unavailable: "cli-missing" });
+    // A candidate launched once is not launched again in the same launch, even if a check meanwhile judged it again.
+    const tried = new Set<string>();
+    for (;;) {
+      // No candidate left: none was found, or every one found does not run.
+      const bin = state.bin = this.executable; if (!bin) throw Object.assign(new Error([...this.candidates()].length ? CLI_BROKEN : "Copilot CLI is unavailable on the Host."), { unavailable: "cli-missing" });
+      try { return await this.start(state, bin); }
+      catch (error) {
+        if (tried.has(bin) || !(error as { exited?: boolean }).exited || this.closed || (await installedCli([bin])).problem !== "broken") throw error;
+        tried.add(bin);
+      }
+    }
+  }
+  private async start(state: Launch, bin: string) {
     if (this.options.local && !this.ollama) throw new Error("No Ollama model is chosen for this connection.");
     const shell = process.platform === "win32" && /\.(cmd|bat)$/i.test(bin), command = shell ? `"${bin}"` : bin;
     // Only Settings asks for the CLI's version banner. ACP identifies the running process itself.
@@ -65,7 +80,7 @@ export class CopilotAcp extends EventEmitter {
     const child = state.child = spawn(command, [...(this.options.args ?? []), "--acp", "--allow-tool=litzio_host", ...(this.reasoningEffort ? ["--reasoning-effort", this.reasoningEffort] : [])],
       { cwd: this.cwd, env: copilotEnvironment(this.options.env?.() ?? process.env, this.ollama), shell, windowsHide: true, detached: process.platform !== "win32", stdio: ["pipe", "pipe", "pipe"] });
     this.child = child;
-    child.stderr.on("data", () => {});
+    const reason = failureReason(child);
     // SDK 0.17's NDJSON reader does not catch input read errors. End its input
     // after reporting the Node pipe error below, so transport loss is recoverable.
     const reader = (Readable.toWeb(child.stdout) as unknown as ReadableStream<Uint8Array>).getReader();
@@ -106,7 +121,12 @@ export class CopilotAcp extends EventEmitter {
     child.once("close", (code, signal) => disconnected(`Copilot ACP exited (code ${code}, signal ${signal}).`));
     void connection.closed.then(() => disconnected(`Copilot ACP stream closed (code ${child.exitCode}, signal ${child.signalCode}).`));
     state.stage = "initialize";
-    const response = await this.call(() => connection.initialize({ protocolVersion: PROTOCOL_VERSION, clientCapabilities: {}, clientInfo: { name: "Litzio", version: "0.0.0" } }));
+    const response = await this.call(() => connection.initialize({ protocolVersion: PROTOCOL_VERSION, clientCapabilities: {}, clientInfo: { name: "Litzio", version: "0.0.0" } })).catch(async error => {
+      // The CLI ended before it was ready (not slow, not its own error response): what it wrote last, or what to do next.
+      if (error.timedOut || error.providerCode !== undefined) throw error;
+      const text = await reason();
+      throw child.pid === undefined || child.exitCode !== null || child.signalCode !== null ? launchEnded(text, { exited: true }) : error;
+    });
     if (this.child !== child) throw new Error("Copilot ACP disconnected during initialization.");
     if (!this.options.probe) this.version = state.version = response.agentInfo?.version ?? null;
     this.loadSession = response.agentCapabilities?.loadSession ?? false;

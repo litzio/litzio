@@ -352,4 +352,52 @@ async (page, { expect, screenshots, brand, closeSettingsDialog }) => {
   await line.getByTestId('assistant-cli-login-terminal').click();
   await expect(line).toContainText('터미널에서 로그인을 마친 뒤 다시 진단하세요.');
   expect(codexStarts.slice(-3)).toEqual(['install', 'login', 'terminal']);
+
+  // #2725: no Copilot CLI that runs ([Install]), VS Code's launcher refused by policy (no step) and a version that did not
+  // answer in time: the same state on the panel line and in the Copilot diagnostics it opens. Capture only: 1440, both themes.
+  const states = {
+    broken: [{ path: 'C:\\Example\\npm\\copilot.cmd', version: null, connected: false, error: 'The CLI on the Host does not run. Install it again.', versionStatus: 'unknown', updateUnavailable: 'broken', installable: true },
+      '설치가 손상됨', 'Host의 CLI가 실행되지 않습니다. 다시 설치하세요.'],
+    policy: [{ path: 'C:\\Example\\VS Code\\bin\\copilot-shim\\copilot.exe', version: null, connected: false, error: 'GitHub Copilot CLI is turned off by the CopilotCliCommand policy.', versionStatus: 'unknown', updateUnavailable: 'policy' },
+      '정책으로 차단됨', '관리자 정책(CopilotCliCommand)이 Copilot CLI 사용을 허용하지 않습니다.'],
+    // Only the version check ran out of time; the connection failed on its own.
+    slow: [{ path: 'C:\\Example\\bin\\copilot.exe', version: null, connected: false, error: 'Copilot ACP stream closed.', versionStatus: 'unknown', updateUnavailable: 'slow' },
+      '응답 지연', 'CLI가 5초 안에 응답하지 않아 버전을 읽지 못했습니다. 다시 진단하세요.'],
+  };
+  const stateShot = async (name, element) => {
+    if (!screenshots) return;
+    for (const theme of ['light', 'dark']) {
+      await page.evaluate(value => { document.documentElement.dataset.theme = value; document.documentElement.style.colorScheme = value; }, theme);
+      await page.mouse.move(0, 999);
+      await element.screenshot({ path: `tmp/2725/${name}-1440-${theme}-ko.png` });
+    }
+    await page.evaluate(() => { document.documentElement.dataset.theme = 'light'; document.documentElement.style.colorScheme = 'light'; });
+  };
+  // As the Host answers: the model list of a provider without a usable CLI fails with its reason.
+  await page.route('**/api/assistant/models*', route => route.request().url().includes('provider=copilot') ? route.fulfill({ status: 503, json: { error: copilot.error } }) : route.fallback());
+  const panel = page.getByTestId('assistant-panel'), chooseProvider = async name => {
+    await panel.getByRole('button', { name: 'AI 공급자 설정' }).click();
+    await page.getByRole('menuitem', { name, exact: true }).click();
+  };
+  for (const [name, [state, label, reason]] of Object.entries(states)) {
+    copilot = state;
+    // Choosing GitHub Copilot again after another provider checks it again.
+    await chooseProvider('Codex');
+    await chooseProvider('GitHub Copilot');
+    await expect(line).toContainText(label);
+    await expect(line.getByTestId('assistant-cli-install')).toHaveCount(name === 'broken' ? 1 : 0);
+    await stateShot(`panel-${name}`, panel);
+    await line.getByRole('button', { name: '진단', exact: true }).click();
+    await expect(page.getByRole('heading', { name: 'Copilot 진단', exact: true })).toBeVisible();
+    const cli = dialog.getByText(label, { exact: true }).first();
+    await expect(cli).toBeVisible();
+    await expect(dialog.getByTestId('assistant-cli-install')).toHaveCount(name === 'broken' ? 1 : 0);
+    if (name !== 'broken') await expect(dialog.getByTestId('assistant-cli-update')).toBeDisabled();
+    await expect(dialog.getByTestId('assistant-cli-version-status')).toHaveCount(0);
+    await page.mouse.move(0, 999);
+    await cli.hover();
+    await expect(page.locator('[data-slot=tooltip-content][data-open]')).toHaveText(reason);
+    await stateShot(`diagnostics-${name}`, dialog);
+    await closeSettingsDialog(page);
+  }
 }

@@ -61,7 +61,7 @@ export class ProviderConnections {
       if (method === "account/updated" || method === "account/rateLimits/updated") this.invalidateUsage();
     });
     this.client.on("disconnected", () => this.invalidateUsage());
-    this.updates = new ProviderUpdates(cli => cli === "copilot" ? this.copilot.executable : this.client.executable, { signIn: this.signIns });
+    this.updates = new ProviderUpdates(cli => cli === "copilot" ? this.copilot.candidates() : this.client.candidates(), { signIn: this.signIns });
   }
   /** The ACP connection a provider's conversations use. */
   acp(provider: AiProvider): CopilotAcp {
@@ -226,22 +226,19 @@ export class ProviderConnections {
     }
   }
   /**
-   * Where the provider's CLI is and its installed version (`--version`), and whether it is missing; no connection and
-   * no release read. Settings shows it before the rest of the diagnostics.
+   * Where the provider's CLI is and its installed version (`--version`), and why none can be used (missing, broken,
+   * refused by policy or slow); no connection and no release read. Settings shows it before the rest of the diagnostics.
    */
   async installation(provider: AiProvider = "codex"): Promise<AssistantDiagnostics> {
     this.environment();
-    const cli = providerCli(provider);
-    const path = cli === "codex" ? this.client.executable : this.acp(provider).executable;
-    const version = cli === "codex" ? await this.client.version() : await this.acp(provider).installedVersion();
-    return { provider, checkedAt: Date.now(), path, version, connected: false, ...await this.updates.missing(cli, version) };
+    return { provider, checkedAt: Date.now(), connected: false, ...await this.updates.installation(providerCli(provider)) };
   }
   /** The connection, account and server state on top of `installation`; the latest-release read stays out. */
   async connection(provider: AiProvider, installation: AssistantDiagnostics): Promise<AssistantDiagnostics> {
     this.environment();
     const { path, version, updateUnavailable, versionStatus, installable } = installation;
     const result: AssistantDiagnostics = { provider, checkedAt: Date.now(), path, version, connected: false,
-      ...(updateUnavailable === "missing" ? { updateUnavailable, versionStatus, ...(installable ? { installable } : {}) } : {}),
+      ...(updateUnavailable ? { updateUnavailable, versionStatus, ...(installable ? { installable } : {}) } : {}),
       ...(storePowerShellOnly() ? { storePowerShellOnly: true } : {}) };
     const failed = (error: unknown) => {
       result.error = String((error as Error).message);
@@ -296,7 +293,7 @@ export class ProviderConnections {
     observe?.(parts);
     const installed = await installation;
     const [connection, release] = await Promise.all([parts.connection,
-      installed.updateUnavailable === "missing" ? undefined : this.updates.release(providerCli(provider), installed.version)]);
+      installed.updateUnavailable ? undefined : this.updates.release(providerCli(provider), installed.version)]);
     return { ...connection, ...release };
   }
   private async mcp() {

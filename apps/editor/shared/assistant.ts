@@ -118,12 +118,21 @@ export function providerHealthy(status: AssistantDiagnostics) {
 }
 /** Installed CLI against its latest public release; a failed or late check is "unknown", never "current". */
 export type ProviderVersion = { versionStatus?: "current" | "available" | "unknown"; latestVersion?: string; latestCheckedAt?: number;
-  /** Why the CLI's own update command cannot run on this Host. */
-  updateUnavailable?: "missing" | "unsupported";
-  /** The CLI is missing and the Host can install it (with winget on Windows). */
+  /**
+   * Why the CLI's own update command cannot run on this Host: no CLI (`missing`), every one found does not run
+   * (`broken`), VS Code's launcher refused by policy (`policy`), the version did not answer in time (`slow`), or no
+   * `update` command (`unsupported`).
+   */
+  updateUnavailable?: "missing" | "broken" | "policy" | "slow" | "unsupported";
+  /** The CLI is missing or broken and the Host can install it (with winget on Windows). */
   installable?: true };
 /** What a provider CLI run does: the executable's own update, its installation, or the provider's sign-in. */
 export type ProviderCliAction = "update" | "install" | "login";
+/**
+ * Why installation is refused when VS Code's Copilot launcher answers that policy turned the command off: the Host
+ * neither offers nor runs another installation, and the screen shows no command to run by hand.
+ */
+export const CLI_POLICY = "An administrator policy (CopilotCliCommand) does not allow the Copilot CLI.";
 /** The winget package the Host installs for each executable; the screen shows the same command to run by hand. */
 export const PROVIDER_WINGET_PACKAGES: Record<ProviderCli, string> = { codex: "OpenAI.Codex", copilot: "GitHub.Copilot" };
 /** Daemon-memory state of a provider CLI run; one run per executable at a time, whatever its action. */
