@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
-import { copyFile, mkdtemp, mkdir, readFile, writeFile, unlink, rm, lstat, readlink } from "node:fs/promises";
+import fs, { copyFile, mkdtemp, mkdir, readFile, writeFile, unlink, rm, lstat, readlink } from "node:fs/promises";
+import { syncBuiltinESMExports } from "node:module";
 import { lstatSync } from "node:fs";
 import { spawnSync } from "node:child_process";
 import os from "node:os";
@@ -57,6 +58,24 @@ test("PATH edits preserve raw unrelated segments/order and recognize quoted, exp
   assert.equal(editUserPath("", bin, false, expand), "");
   assert.equal(editUserPath("", bin, true, expand), bin);
   assert.equal(editUserPath(`${bin};C:\\Other;${bin}`, bin, false, expand), "C:\\Other");
+});
+
+test("CLI status logs only code and syscall when a PATH lookup fails", async t => {
+  await fixture(async ({ integration, data, root }) => {
+    data.machine = path.join(root, "private-folder");
+    const failure = Object.assign(new Error(data.machine), { code: "UNKNOWN", syscall: "lstat", path: data.machine });
+    const logs: string[] = [];
+    const original = fs.lstat;
+    t.mock.method(fs, "lstat", (file: string) => {
+      if (path.dirname(file) === data.machine) throw failure;
+      return original(file);
+    });
+    syncBuiltinESMExports();
+    try {
+      await assert.rejects(integration.state(line => logs.push(line)), error => error === failure);
+      assert.deepEqual(logs, ["CLI status failed: code=UNKNOWN syscall=lstat"]);
+    } finally { t.mock.restoreAll(); syncBuiltinESMExports(); }
+  });
 });
 
 test("off by default; enable/disable preserves registry kind and user files, and is idempotent", async () => {

@@ -119,7 +119,7 @@ function CliSettings({ desktop }: { desktop: DesktopBridge }) {
   useEffect(() => {
     let active = true;
     void desktop.cliIntegration().then(value => { if (active) setState(value); })
-      .catch(error => { if (active) setProblem(String(error)); });
+      .catch(() => { if (active) setProblem(i18n.t("Could not check CLI status.")); });
     return () => { active = false; };
   }, [desktop]);
   const [changed, setChanged] = useState(false);
@@ -127,9 +127,16 @@ function CliSettings({ desktop }: { desktop: DesktopBridge }) {
     setBusy(true); setProblem("");
     try { setState(await (enabled === undefined ? desktop.cliIntegration() : desktop.setCliIntegration(enabled))); setChanged(enabled === true); }
     catch (error) {
-      setProblem(error instanceof Error ? error.message : String(error));
+      if (enabled === undefined) {
+        setState(null);
+        setProblem(i18n.t("Could not check CLI status."));
+        return;
+      }
+      const message = error instanceof Error ? error.message : String(error);
+      setProblem(/-EncodedCommand|CLIXML/i.test(message) ? i18n.t("Could not change CLI settings.")
+        : message.replace(/^Error invoking remote method 'desktop:cli-set': (?:Error: )?/, ""));
       // A failed operation can leave an owned, repairable registration. Reflect its real state.
-      try { setState(await desktop.cliIntegration()); } catch { /* Keep the first actionable error. */ }
+      try { setState(await desktop.cliIntegration()); } catch { setState(null); }
     } finally { setBusy(false); }
   };
   useNotifications([
@@ -140,7 +147,7 @@ function CliSettings({ desktop }: { desktop: DesktopBridge }) {
   ]);
   return <div data-testid="cli-integration" aria-busy={busy}>
     <Row label={i18n.t("Command-line tools (CLI)")} description={<>{i18n.t("Run {{command}} commands without installing Node.js.", { command: brand.cliCommand })}{state?.unsupported ? <p>{i18n.t("Available in the installed Windows app.")}</p> : null}</>}>
-      <span role="status" data-testid="cli-status"><Status variant="plain" tone={!state ? "progress" : state.status === "installed" ? "ok" : state.status === "broken" ? "error" : "neutral"} label={!state ? i18n.t("Loading…") : state.status === "installed" ? i18n.t("On") : state.status === "broken" ? i18n.t("CLI path is broken") : i18n.t("CLI off")} /></span>
+      <span role="status" data-testid="cli-status"><Status variant="plain" tone={!state ? problem ? "error" : "progress" : state.status === "installed" ? "ok" : state.status === "broken" ? "error" : "neutral"} label={!state ? i18n.t(problem ? "Check failed" : "Loading…") : state.status === "installed" ? i18n.t("On") : state.status === "broken" ? i18n.t("CLI path is broken") : i18n.t("CLI off")} /></span>
       <div className="settings-actions" title={i18n.t("PATH changes apply to new terminals.")}>
       {state ? <>
         {state.status !== "installed" ? <Button size="sm" variant="outline" disabled={busy || state.unsupported || !!state.conflict}

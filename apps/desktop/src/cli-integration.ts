@@ -105,7 +105,17 @@ export class CliIntegration {
     return undefined;
   }
 
-  async state(): Promise<CliIntegrationState> {
+  async state(log?: (message: string) => void): Promise<CliIntegrationState> {
+    try { return await this.readState(); }
+    catch (error) {
+      const failure = error as (NodeJS.ErrnoException & { cliFailureLogged?: boolean }) | null;
+      // A filesystem error's message and path can contain a private PATH entry.
+      if (!failure?.cliFailureLogged) log?.(`CLI status failed: code=${failure?.code ?? "unknown"} syscall=${failure?.syscall ?? "unknown"}`);
+      throw error;
+    }
+  }
+
+  private async readState(): Promise<CliIntegrationState> {
     const snapshot = await this.environment.read();
     const registered = editUserPath(snapshot.user.value, this.bin, false, this.environment.expand) !== snapshot.user.value;
     let owner: Ownership | null;

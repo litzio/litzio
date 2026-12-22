@@ -493,7 +493,7 @@ function registerIpc(): void {
   handle("desktop:info", () => info());
   handle("desktop:launch-at-login", login.read);
   handle("desktop:set-launch-at-login", login.write);
-  handle("desktop:cli-state", () => cliIntegration?.state() ?? { status: "off", unsupported: true });
+  handle("desktop:cli-state", () => cliIntegration?.state(log) ?? { status: "off", unsupported: true });
   handle("desktop:cli-set", (enabled) => {
     if (typeof enabled !== "boolean") throw new Error("Invalid CLI integration choice.");
     if (!cliIntegration) throw new Error("CLI integration is available in the installed Windows app.");
@@ -788,7 +788,7 @@ if (login.removing) {
     const target = `http://127.0.0.1:${daemonPort(daemon.channel)}`;
     protocol.handle("litzio", request => bundledUiResponse(path.join(appRoot, "ui"), request, target));
     if (app.isPackaged && process.platform === "win32" && process.env.LOCALAPPDATA) {
-      cliIntegration = new CliIntegration(process.execPath, process.env.LOCALAPPDATA, windowsEnvironment());
+      cliIntegration = new CliIntegration(process.execPath, process.env.LOCALAPPDATA, windowsEnvironment(log));
     }
     const { autoUpdater } = electronUpdater;
     if (__LITZIO_REQUIRE_SIGNED_UPDATES__ && autoUpdater instanceof electronUpdater.NsisUpdater) {

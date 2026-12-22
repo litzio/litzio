@@ -255,6 +255,11 @@ state is Off; neither setup nor update adds anything to PATH. Enabled reports On
 missing or mismatched owned files, application target or PATH registration report Broken path.
 Broken registrations offer Repair and Turn off. A conflicting external `litzio` command or an
 unowned file is reported without overwriting it. Operations report failures and allow another try.
+A failed status read shows Check failed and offers Refresh status ([light](assets/cli-state-2745/after-light.png), [dark](assets/cli-state-2745/after-dark.png)). Settings reports the failure
+without the IPC wrapper, encoded command or CLIXML. Desktop logs PowerShell failure timing,
+timeout, exit code, signal and sanitized stderr without command or PATH values. Other failed CLI status queries log only the error code and
+system call, never the error message or path. Actionable
+PATH and ownership errors remain visible.
 The UI uses a standalone Row with Status plain and the existing controls, in Korean and English. PATH guidance appears on action hover and immediately after enabling.
 
 The per-user `%LOCALAPPDATA%\litzio\bin` directory contains a marked `litzio.cmd`, ownership

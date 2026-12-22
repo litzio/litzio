@@ -1,4 +1,4 @@
-import { execFile } from "node:child_process";
+import { execFile, type ExecFileException } from "node:child_process";
 import path from "node:path";
 import type { EnvironmentPort, PathSnapshot, RegistryPath } from "./cli-integration.ts";
 
@@ -14,20 +14,43 @@ function Read-Path {
 }
 `;
 
-export async function powershell(script: string, input = ""): Promise<string> {
+type Log = (message: string) => void;
+
+function cliPowerShellError(error: ExecFileException, stderr: string, elapsedMs: number, log: Log): Error {
+  // Never forward execFile's message (encoded script) or arbitrary stderr (possibly PATH data).
+  const guidance = ["User PATH changed; try again.", "Unsupported user PATH registry type."]
+    .find(message => stderr.includes(message));
+  const exception = stderr.match(/CLI exception: [\w.]+ -?\d+/)?.[0];
+  const detail = guidance ?? exception ?? (stderr.trim() === "#< CLIXML" ? "#< CLIXML" : stderr ? "[redacted]" : "");
+  log(`CLI PowerShell failed: timeout=${!!error.killed && error.signal === "SIGTERM"} code=${error.code ?? null} signal=${error.signal ?? null} elapsedMs=${elapsedMs} stderr=${detail}`);
+  return Object.assign(new Error(guidance ?? "Could not access the Windows CLI environment."), { cliFailureLogged: true });
+}
+
+export async function powershell(script: string, input = "", log?: Log): Promise<string> {
+  const started = Date.now();
+  if (log) script = `try {
+${script}
+} catch {
+  $cause = $_.Exception.GetBaseException()
+  [Console]::Error.WriteLine("CLI exception: " + $cause.GetType().FullName + " " + $cause.HResult)
+  throw
+}`;
   const executable = path.join(process.env.SystemRoot ?? "C:\\Windows", "System32", "WindowsPowerShell", "v1.0", "powershell.exe");
   return new Promise((resolve, reject) => {
     const child = execFile(executable, ["-NoLogo", "-NoProfile", "-NonInteractive", "-EncodedCommand",
       Buffer.from(`[Console]::OutputEncoding = [Text.UTF8Encoding]::new($false)\n${script}`, "utf16le").toString("base64")],
     { windowsHide: true, encoding: "utf8", timeout: 15_000 },
-    (error, stdout) => error ? reject(error) : resolve(stdout.trim()));
+    (error, stdout, stderr) => {
+      if (!error) return resolve(stdout.trim());
+      reject(log ? cliPowerShellError(error, stderr, Date.now() - started, log) : error);
+    });
     child.stdin!.on("error", reject);
     child.stdin!.end(input);
   });
 }
 
 /** No registry access occurs until an explicit read/write call. Tests inject another port. */
-export function windowsEnvironment(): EnvironmentPort {
+export function windowsEnvironment(log?: Log): EnvironmentPort {
   return {
     expand: value => value.replace(/%([^%]+)%/g, (whole, name: string) => {
       const key = Object.keys(process.env).find(key => key.toLowerCase() === name.toLowerCase());
@@ -41,7 +64,7 @@ try {
   finally { $machine.Dispose() }
   @{user=(Read-Path); machine=$machinePath} | ConvertTo-Json -Compress
 } finally { $key.Dispose() }
-`));
+`, "", log));
       return { ...result, inherited: process.env.PATH ?? "" };
     },
     async write(previous: RegistryPath, next: RegistryPath): Promise<void> {
@@ -65,7 +88,7 @@ public static class LitzioEnvironment {
 '@
 $result = [UIntPtr]::Zero
 [void][LitzioEnvironment]::SendMessageTimeout([IntPtr]0xffff, 0x001a, [UIntPtr]::Zero, 'Environment', 2, 5000, [ref]$result)
-`, data);
+`, data, log);
     },
   };
 }
