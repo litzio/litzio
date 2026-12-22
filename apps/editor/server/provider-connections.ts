@@ -26,9 +26,9 @@ export function assistantDirectory() {
 }
 /** ACP's error code for a request that needs a signed-in account. */
 export const ACP_AUTH_REQUIRED = -32000;
-/** Provider connections share the official Assistant Host's daemon lifetime. */
 /** The diagnostics in progress, part by part. */
 export type DiagnosticsParts = Record<"installation" | "connection", Promise<AssistantDiagnostics>>;
+/** Provider connections share the official Assistant Host's daemon lifetime. */
 export class ProviderConnections {
   readonly client: CodexAppServer;
   /** ACP connections, one Copilot CLI process each: the GitHub account and Ollama. A process starts only when used. */

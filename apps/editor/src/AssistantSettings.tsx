@@ -193,6 +193,11 @@ export function AssistantSettings({ onSaved, providerReadRevision, provider: tar
         setProblem(t("Could not save Assistant settings.")); setChoice(undefined); retry.current = provider;
       }
     };
+    // Back from the chosen provider's diagnostics: it may have become ready there.
+    const backToSettings = () => {
+      setView("settings"); setOverview(true);
+      if (choice && savedProvider === "") void confirmChoice(choice);
+    };
     const choose = (provider: AiProvider) => {
       // The pressed [Select] gives way to the step under its row; keyboard focus follows it there.
       focusStep.current = !!chooser.current?.contains(document.activeElement);
@@ -263,8 +268,6 @@ export function AssistantSettings({ onSaved, providerReadRevision, provider: tar
       if (savedProvider) { void check(savedProvider); void loadModels(savedProvider).catch(report); }
       for (const provider of opened.current) if (provider !== savedProvider) void check(provider);
     }, [savedProvider, providerReadRevision, overview]);
-    // Back from the chosen provider's diagnostics: it may have become ready there.
-    useEffect(() => { if (view === "settings" && choice && savedProvider === "") void confirmChoice(choice); }, [view]);
     // The first setup ends on the default provider's line, so keyboard focus is not lost with the choices.
     useLayoutEffect(() => {
       if (!focusDefault.current || !savedProvider) return;
@@ -324,7 +327,6 @@ export function AssistantSettings({ onSaved, providerReadRevision, provider: tar
       const selected = defaultModels?.models.find(item => item.model === name); if (!settings || !selected) return;
       save({ ...settings, model: name, reasoningEffort: selected.supportedReasoningEfforts.some(item => item.reasoningEffort === settings.reasoningEffort) ? settings.reasoningEffort : selected.defaultReasoningEffort });
     };
-    /** The provider's check, or its complete diagnostics when only those were read. */
     /** The provider's latest check: complete diagnostics replace Settings' own check when they arrive. */
     const checked = (provider: AiProvider): SettingsCheck | undefined => checks[provider]
       ?? (phases[provider] === "full" && connections[provider] ? { provider, readiness: connections[provider], details: connections[provider] } : undefined);
@@ -376,7 +378,7 @@ export function AssistantSettings({ onSaved, providerReadRevision, provider: tar
     const chosenReason = chosen?.readiness ? providerIssue(chosen.readiness) || chosen.readiness.error || "" : chosen?.error ?? "";
     return <section className="agent-settings" aria-label={t("Assistant")}>
       {view === "diagnostics" ? <>
-        <div><Button variant="ghost" onClick={() => { setView("settings"); setOverview(true); }}>← {t("Assistant")}</Button></div>
+        <div><Button variant="ghost" onClick={backToSettings}>← {t("Assistant")}</Button></div>
         <div className="agent-heading"><h3 className="settings-heading">{t(ollama ? "Ollama diagnostics" : copilot ? "Copilot diagnostics" : "Codex diagnostics")}</h3><Button variant="outline" title={ollama ? t("Start Ollama on the Host and pull a model, then run diagnostics again.") : copilot ? t("Sign in with Copilot CLI on the Host. Connection does not verify model access or quota.") : undefined} disabled={loading} onClick={() => void refresh()}>{t("Run diagnostics")}</Button></div>
         <p className="type-helper">{t("Last checked")}: {date(diagnostics?.checkedAt)}</p>
         <div className="agent-diagnostics">
