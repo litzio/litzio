@@ -649,7 +649,7 @@ export async function activate(context){
     let result;
     const folderAliasRoot = path.join(fileActionsRoot, "trash-alias");
     const enableFolderTrash = async () => {
-      const screenReview = name === "plugin-screen-code";
+      const screenReview = name === "plugin-screen-lifecycle";
       const root = screenReview ? pluginFolder : fileActionsRoot;
       const folder = screenReview ? "unsaved-review" : "trash-target";
       const target = path.join(root, folder);

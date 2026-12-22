@@ -82,9 +82,12 @@ const EXPECTED_CONSOLE_ERRORS: Record<string, ExpectedConsoleErrorRule[]> = {
     {status:503, pathname:"/api/document-compare", minimum:1, description:"an explicitly refused Visual request explains fallback to Source"},
     {status:409, pathname:"/api/document", minimum:1, description:"comparison preserves the acknowledged revision and Save still conflicts"},
   ],
-  "plugin-screen-code": [
-      {status:403,pathname:"/api/folder-version",minimum:0,description:"the screen revision scenario waits for the injected policy refusal"},
+  "plugin-screen-lifecycle": [
+    {status:403,pathname:"/api/folder-version",minimum:0,description:"the screen revision checks wait for the injected policy refusal"},
     {status:400,pathname:"/api/folder-trash",minimum:1,maximum:1,description:"a folder containing a dirty screen file is refused"},
+    {pathname:"",text:"Fixture screen failure after install",minimum:1,description:"the screen check reports a render error caught by its boundary"},
+  ],
+  "plugin-screen-code": [
     {status:403,pathname:"/api/document",minimum:2,maximum:2,description:"opening refusal remains separate from a successful document creation, and a document view path outside the Host roots shows the Host refusal"},
     {status:403,pathname:"/api/folder-browse",minimum:2,maximum:2,description:"the Host refuses typed and initial folders outside its roots"},
     {status:400,pathname:"/api/folder-browse",minimum:1,maximum:1,description:"a stale file-picker listing fails after a newer listing succeeds"},
