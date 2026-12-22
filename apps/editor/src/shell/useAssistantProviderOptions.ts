@@ -29,9 +29,11 @@ export type ProviderStatus = { provider: AiProvider; readiness?: AssistantDiagno
  * may lack its CLI does the panel read that one provider's diagnostics, for the step that installs it.
  * Drop replies for an earlier provider, read revision or opening.
  */
-export function useAssistantProviderOptions({ request, open, ready, provider, providerReadRevision, onModels }: {
+export function useAssistantProviderOptions({ request, open, ready, provider, providerReadRevision, onModels, onReady }: {
   request: Request; open: boolean; ready: boolean; provider: AiProvider | ""; providerReadRevision: number;
   onModels(value: AiModels): void;
+  /** The readiness check found `provider` ready. */
+  onReady(provider: AiProvider): void;
 }) {
   const [catalog, setModels] = useState<AiModels>();
   const [modelProblem, setModelProblem] = useState("");
@@ -60,6 +62,7 @@ export function useAssistantProviderOptions({ request, open, ready, provider, pr
       const issue = providerIssue(value);
       if (!issue) {
         setProviderProblem(""); setStatus(undefined); setConfirmed(provider);
+        onReady(provider);
         return;
       }
       notReady(issue, value);

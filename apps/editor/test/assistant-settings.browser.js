@@ -383,6 +383,29 @@ async (page, { closeSettingsDialog, expect, openPath, assistantFixture, screensh
   await expect(permission).toHaveText('읽기 전용');
   await expect(providerChoice).toHaveText('GitHub Copilot');
   if (screenshots) { await page.mouse.move(0, 0); await page.screenshot({ path: 'tmp/2724/panel-saved-640-dark-ko.png' }); }
+  // #2724: clearing the default in Settings does not save the panel's provider again, then the first setup sets it back.
+  const clearDefault = async when => {
+    const writes = settingsWrites.length;
+    // Wide enough that the panel sits beside the window's controls instead of over them.
+    await page.setViewportSize({ width: 1440, height: 1000 });
+    await page.getByRole('button', { name: '설정', exact: true }).click();
+    await categories.getByRole('button', { name: '비서', exact: true }).click();
+    await expect(defaultProvider).toHaveValue('copilot');
+    const reread = page.waitForResponse(response => response.url().includes('/api/assistant/settings') && response.request().method() === 'GET');
+    await defaultProvider.selectOption('');
+    await reread;
+    await closeSettingsDialog(page);
+    await page.waitForTimeout(500);
+    expect(settingsWrites.length, when).toBe(writes + 1);
+    expect(settings.provider, when).toBe('');
+    await page.getByRole('button', { name: '설정', exact: true }).click();
+    await categories.getByRole('button', { name: '비서', exact: true }).click();
+    await select('GitHub Copilot').click();
+    await expect.poll(() => settings.provider).toBe('copilot');
+    await closeSettingsDialog(page);
+    await page.setViewportSize({ width: 640, height: 1000 });
+  };
+  await clearDefault('after the panel saved its provider');
   // Once there is a default, another provider chosen in a conversation does not change it.
   const writesAfterDefault = settingsWrites.length;
   await providerChoice.click();
@@ -391,6 +414,31 @@ async (page, { closeSettingsDialog, expect, openPath, assistantFixture, screensh
   await expect(page.getByRole('button', { name: '메시지 보내기' })).toBeEnabled();
   expect(settingsWrites.length).toBe(writesAfterDefault);
   expect(settings.provider).toBe('copilot');
+  await clearDefault('with a provider chosen while a default existed');
+  await expect(providerChoice).toHaveText('Codex');
+  // A failed first save from the panel is tried again by choosing the same provider again.
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  await page.getByRole('button', { name: '설정', exact: true }).click();
+  await categories.getByRole('button', { name: '비서', exact: true }).click();
+  const unset = page.waitForResponse(response => response.url().includes('/api/assistant/settings') && response.request().method() === 'GET');
+  await defaultProvider.selectOption('');
+  await unset;
+  await closeSettingsDialog(page);
+  failSave = true;
+  await providerChoice.click();
+  await page.getByRole('menuitem', { name: 'Codex' }).click();
+  await expect(page.getByText('Fixture save failure', { exact: true })).toBeVisible();
+  expect(settings.provider).toBe('');
+  await providerChoice.click();
+  await page.getByRole('menuitem', { name: 'Codex' }).click();
+  await expect.poll(() => settings.provider).toBe('codex');
+  await expect(page.getByText('Fixture save failure', { exact: true })).toHaveCount(0);
+  await page.getByRole('button', { name: '설정', exact: true }).click();
+  await categories.getByRole('button', { name: '비서', exact: true }).click();
+  await defaultProvider.selectOption('copilot');
+  await expect.poll(() => settings.provider).toBe('copilot');
+  await closeSettingsDialog(page);
+  await page.setViewportSize({ width: 640, height: 1000 });
   await page.getByRole('button', { name: '새 대화', exact: true }).click();
   await expect(providerChoice).toHaveText('GitHub Copilot');
   await expect(permission).toHaveText('즐겨찾기 폴더만');

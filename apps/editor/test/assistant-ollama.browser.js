@@ -170,7 +170,21 @@ async (page, { closeSettingsDialog, expect, screenshots, brand }) => {
   await expect(choice).toHaveText('Codex');
   await choice.click();
   await expect(page.getByRole('menuitem')).toHaveText([/^GitHub Copilot/, /^Codex/, /^Ollama/]);
-  if (screenshots) await page.screenshot({ path: 'tmp/1917/composer-providers-1440-light-ko.png' });
+  if (screenshots) {
+    // #2724: the panel's provider list with each provider's description, light and dark, and in the narrow window.
+    const theme = value => page.evaluate(next => { document.documentElement.dataset.theme = next; document.documentElement.style.colorScheme = next; }, value);
+    for (const [name, width, height, mode] of [['1440-light', 1440, 1000, 'light'], ['1440-dark', 1440, 1000, 'dark'], ['640-dark', 640, 900, 'dark']]) {
+      await page.keyboard.press('Escape');
+      await page.setViewportSize({ width, height }); await theme(mode);
+      await choice.click();
+      await expect(page.getByRole('menuitem')).toHaveCount(3);
+      await page.mouse.move(0, 0);
+      await page.screenshot({ path: `tmp/2724/panel-providers-${name}-ko.png` });
+    }
+    await page.keyboard.press('Escape');
+    await page.setViewportSize({ width: 1440, height: 1000 }); await theme('light');
+    await choice.click();
+  }
   await page.getByRole('menuitem', { name: 'Ollama', exact: true }).click();
   await expect(choice).toHaveText('Ollama');
   await expect(panel.getByRole('button', { name: '모델 설정', exact: true })).toHaveText('sample-toggle');

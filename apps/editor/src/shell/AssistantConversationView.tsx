@@ -85,7 +85,7 @@ export function useAssistantConversationView({ client, request, list, open, conv
   const problemId = useId();
   const sendControl = useRef<HTMLButtonElement>(null);
   const providerControl = useRef<HTMLButtonElement>(null);
-  /** The provider the person chose in this view's provider choice. */
+  /** The provider the person chose in this view's provider choice while there was no default, until it is saved. */
   const chosen = useRef<AiProvider>(undefined);
   const [actionPending, setPending] = useState(false);
   const [uploadingImages, setUploadingImages] = useState(false);
@@ -100,7 +100,7 @@ export function useAssistantConversationView({ client, request, list, open, conv
   const awaitingReceipt = unresolved.some(value => value.receipt.status === "pending");
   const pending = actionPending || uploadingImages || (!owner && awaitingReceipt);
   const { models, setModels, providerProblem, modelProblem, clearProviderProblem, providerStatus, providerConfirmed } = useAssistantProviderOptions({
-    request, open, ready: ready && !target && !navigating, provider, providerReadRevision, onModels: catalogArrived });
+    request, open, ready: ready && !target && !navigating, provider, providerReadRevision, onModels: catalogArrived, onReady: ready => offerFirstDefault(ready) });
   const [choicesOpen, setChoicesOpen] = useState<string | null>(null);
   if (!open && choicesOpen !== null) setChoicesOpen(null);
   const { transcript, transcriptContent, away, unread, jumpToBottom, readPosition, holdDisclosure, followLayout, releaseOnWheel } =
@@ -302,20 +302,34 @@ export function useAssistantConversationView({ client, request, list, open, conv
   };
   /**
    * Without a default provider, the provider the person chose here becomes the default once it is ready, with this
-   * view's model and reasoning effort; the view's own choices and draft stay. A later choice makes the save stale.
+   * view's model and reasoning effort (the first model's before its list arrives); the view's own choices and draft
+   * stay. A later choice makes the save stale. Replies call this after later renders, so it reads `firstDefaultView`.
    */
-  const firstDefault = providerConfirmed && settings?.provider === "" && !conversation && !target && !!provider && chosen.current === provider && !!model;
+  const firstDefaultView = useRef({ settings, conversation, target, provider, model, effort: effectiveEffort, onSettingsSaved });
+  firstDefaultView.current = { settings, conversation, target, provider, model, effort: effectiveEffort, onSettingsSaved };
   const savingDefault = useRef(false);
-  useEffect(() => {
-    if (!firstDefault || !provider || savingDefault.current) return;
-    let current = true;
+  const offerFirstDefault = (ready: AiProvider) => {
+    const view = firstDefaultView.current;
+    if (chosen.current !== ready || view.settings?.provider !== "" || view.conversation || view.target || savingDefault.current) return;
     savingDefault.current = true;
-    void saveFirstDefault(client, { provider, model, reasoningEffort: effectiveEffort }).then(result => {
-      if (result.saved) onSettingsSaved();
-    }, (error: Error) => { if (current) showProblem(providerControl.current, error.message); })
+    const shown = view.provider === ready && view.model ? { model: view.model, reasoningEffort: view.effort } : undefined;
+    void (shown ? Promise.resolve(shown) : request<AiModels>(`${ASSISTANT.modelsRoute}?provider=${ready}&cache=prefer`).then(catalog => {
+      const first = catalog.models[0];
+      if (!first) throw new Error("Could not save Assistant settings.");
+      return { model: first.model, reasoningEffort: first.defaultReasoningEffort };
+    })).then(choice => chosen.current === ready ? saveFirstDefault(client, { provider: ready, ...choice }) : undefined).then(result => {
+      if (!result) return;
+      if (chosen.current === ready) chosen.current = undefined;
+      if (result.saved) firstDefaultView.current.onSettingsSaved();
+    }, (error: Error) => { if (chosen.current === ready) showProblem(providerControl.current, error.message); })
       .finally(() => { savingDefault.current = false; });
-    return () => { current = false; };
-  }, [firstDefault, provider, model]);
+  };
+  /** The person chose `selected` in this view; choosing the ready provider again retries a failed save. */
+  const chooseProvider = (selected: AiProvider) => {
+    chosen.current = settings?.provider === "" ? selected : undefined;
+    if (selected !== provider || !providerConfirmed) return;
+    setProblem(""); offerFirstDefault(selected);
+  };
   const usage = conversation?.tokenUsage, percent = usage?.limit ? Math.min(100, Math.round(usage.used / usage.limit * 100)) : null;
   const submitAnswer = (question: AssistantUserInput, answers: AssistantUserInputAnswers, control: HTMLElement | null) => run(async () => { await answer(conversation!.id, question, answers); }, control);
   const retrySubmission = (value: AssistantLocalSubmission, control: HTMLElement, sendAsNew = false) => run(isCurrent => retry(value, sendAsNew, isCurrent), control);
@@ -324,7 +338,7 @@ export function useAssistantConversationView({ client, request, list, open, conv
     ready, setup, target, owner, canSend, modelProblem, awaitingReceipt, pending, busy, conversation, status, run, setProblem, showProblem, answer, problemId, problemControl, errorNotice, errorAnchor, resumeProblem, providerNotice,
     providerStatus, providerProblem, onProviderRecheck,
     newConversation, releaseConversation, resumeHistory, renameHistory, archiveHistory, archiveUnavailable,
-    comparing: !!changeComparison, choicesOpen, setChoicesOpen, onSettings, settingsDisabled, chosen,
+    comparing: !!changeComparison, choicesOpen, setChoicesOpen, onSettings, settingsDisabled, chooseProvider,
     // For `AssistantConversationView`.
     conversationId, client, request, fileLimits, open, historyOpen, closeHistory, onOpen, onUndoChange, container, changeFocus, changeComparison, setChangeComparison, imagePreviews,
     transcript, transcriptContent, away, unread, jumpToBottom, readPosition, holdDisclosure, followLayout, releaseOnWheel,
@@ -354,7 +368,7 @@ export function AssistantConversationView({ view, history }: { view: AssistantCo
     conversation, setConversation, ready, enabled, setup, target, canSend, modelProblem, awaitingReceipt, pending, run, draft, input, message, references, changeLabels, unresolved, submitAnswer, retrySubmission, discard,
     send, pasteImages, uploadingImages, models, setModels, catalogModel, provider, providerControl, leaveSubmissionScope, switchProvider, active, acp, copilot,
     effortHelp, currentEffortHelp, efforts, effectiveEffort, effortLabel, model, setModel, effort, setEffort, permissionMode, setPermissionMode, settings, mode, setMode,
-    choicesOpen, setChoicesOpen, providerNotice, onSettings, settingsDisabled, providerStatus, providerProblem, onProviderRecheck, chosen,
+    choicesOpen, setChoicesOpen, providerNotice, onSettings, settingsDisabled, providerStatus, providerProblem, onProviderRecheck, chooseProvider,
     fileButton, filePicked, choosingFile, setChoosingFile, fileStart, browseFiles, fileRoots, chooseFile, usage, percent, sendControl, showStop, composerAction } = view;
   const panel = container;
   // Reaching the bottom removes the jump, also while it has focus; the composer is its next Tab stop.
@@ -458,7 +472,7 @@ export function AssistantConversationView({ view, history }: { view: AssistantCo
           onSelect={selection => {
             // The choice holds whether or not the provider is ready; its model list and readiness follow.
             const selected = selection as AiProvider;
-            chosen.current = selected;
+            chooseProvider(selected);
             if (selected === provider) return;
             leaveSubmissionScope(); switchProvider(selected);
             draft.closeMention(); closeHistory();
