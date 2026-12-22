@@ -144,7 +144,6 @@ export const NOTIFICATION_SCENARIOS = [
   "http-host",
   "ui-gallery",
   "desktop-updates",
-  "save-before-update",
   "reveal-folder",
   "color-mode",
   "image-assets",
