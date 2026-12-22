@@ -75,12 +75,20 @@ export class ProviderUpdates {
 
   private get installs() { return (this.options.platform ?? process.platform) === "win32"; }
   async version(provider: ProviderCli, installed: string | null): Promise<ProviderVersion> {
+    return await this.missing(provider, installed) ?? this.release(provider, installed);
+  }
+  /** The CLI is not installed: no version to compare, and the Host may install it. Otherwise nothing. */
+  async missing(provider: ProviderCli, installed: string | null): Promise<ProviderVersion | undefined> {
     const bin = this.executable(provider);
     // VS Code's launcher alone is not an installed CLI when it answers that none was found.
     if (!bin || installed === null && await shimWithoutCli(bin)) return { versionStatus: "unknown", updateUnavailable: "missing", ...(this.installs ? { installable: true } : {}) };
+  }
+  /** An installed CLI against its latest public release. */
+  async release(provider: ProviderCli, installed: string | null): Promise<ProviderVersion> {
+    const bin = this.executable(provider);
     // The comparison serves the update command; without one, no release request is made.
-    if (!await listsUpdate(bin)) return { versionStatus: "unknown", updateUnavailable: "unsupported" };
-    const release = await this.release(provider);
+    if (!bin || !await listsUpdate(bin)) return { versionStatus: "unknown", updateUnavailable: "unsupported" };
+    const release = await this.latest(provider);
     const current = semver(installed), latest = semver(release?.version);
     const newer = current && latest ? latest.findIndex((part, index) => part !== current[index]) : -1;
     return {
@@ -88,7 +96,7 @@ export class ProviderUpdates {
       ...(release ? { latestVersion: release.version, latestCheckedAt: release.checkedAt } : {}),
     };
   }
-  private async release(provider: ProviderCli) {
+  private async latest(provider: ProviderCli) {
     const cached = this.releases.get(provider);
     if (cached && Date.now() - cached.checkedAt < LATEST_RELEASE_CACHE_MS) return cached;
     try {

@@ -46,7 +46,8 @@ export async function ollamaModels(url: string): Promise<string[]> {
   try { response = await fetch(`${url}/api/tags`, { signal: AbortSignal.timeout(5_000) }); }
   catch (error) {
     const cause = (error as Error & { cause?: { code?: string; message?: string } }).cause;
-    throw new Error(`Ollama is unavailable at ${url} (${cause?.code ?? cause?.message ?? (error as Error).message}). Start Ollama on the Host or check the Ollama address.`);
+    throw Object.assign(new Error(`Ollama is unavailable at ${url} (${cause?.code ?? cause?.message ?? (error as Error).message}). Start Ollama on the Host or check the Ollama address.`),
+      (error as Error).name === "TimeoutError" ? { timedOut: true } : {});
   }
   if (!response.ok) throw new Error(`Ollama at ${url} returned HTTP ${response.status} for its model list.`);
   const value = await response.json().catch(() => undefined) as { models?: { name?: unknown }[] } | undefined;

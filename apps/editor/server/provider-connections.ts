@@ -27,6 +27,8 @@ export function assistantDirectory() {
 /** ACP's error code for a request that needs a signed-in account. */
 export const ACP_AUTH_REQUIRED = -32000;
 /** Provider connections share the official Assistant Host's daemon lifetime. */
+/** The diagnostics in progress, part by part. */
+export type DiagnosticsParts = Record<"installation" | "connection", Promise<AssistantDiagnostics>>;
 export class ProviderConnections {
   readonly client: CodexAppServer;
   /** ACP connections, one Copilot CLI process each: the GitHub account and Ollama. A process starts only when used. */
@@ -223,55 +225,79 @@ export class ProviderConnections {
       throw error;
     }
   }
-  async diagnostics(provider: AiProvider = "codex"): Promise<AssistantDiagnostics> {
-    if (provider === "ollama") return this.ollamaDiagnostics();
+  /**
+   * Where the provider's CLI is and its installed version (`--version`), and whether it is missing; no connection and
+   * no release read. Settings shows it before the rest of the diagnostics.
+   */
+  async installation(provider: AiProvider = "codex"): Promise<AssistantDiagnostics> {
+    this.environment();
+    const cli = providerCli(provider);
+    const path = cli === "codex" ? this.client.executable : this.acp(provider).executable;
+    const version = cli === "codex" ? await this.client.version() : await this.acp(provider).installedVersion();
+    return { provider, checkedAt: Date.now(), path, version, connected: false, ...await this.updates.missing(cli, version) };
+  }
+  /** The connection, account and server state on top of `installation`; the latest-release read stays out. */
+  async connection(provider: AiProvider, installation: AssistantDiagnostics): Promise<AssistantDiagnostics> {
+    this.environment();
+    const { path, version, updateUnavailable, versionStatus, installable } = installation;
+    const result: AssistantDiagnostics = { provider, checkedAt: Date.now(), path, version, connected: false,
+      ...(updateUnavailable === "missing" ? { updateUnavailable, versionStatus, ...(installable ? { installable } : {}) } : {}),
+      ...(storePowerShellOnly() ? { storePowerShellOnly: true } : {}) };
+    const failed = (error: unknown) => {
+      result.error = String((error as Error).message);
+      if ((error as { timedOut?: boolean }).timedOut) result.timedOut = true;
+    };
+    if (provider === "ollama") {
+      const url = this.ollamaUrl(), acp = this.ollama, ollama: NonNullable<AssistantDiagnostics["ollama"]> = { url, models: null };
+      result.ollama = ollama;
+      try {
+        const models = await ollamaModels(url);
+        ollama.models = models.length;
+        if (!models.length) { ollama.unavailable = "no-models"; throw new Error(`No models are installed in Ollama at ${url}.`); }
+        if (!acp.executable) { ollama.unavailable = "cli-missing"; throw new Error("Copilot CLI is unavailable on the Host."); }
+        await acp.diagnose((await this.ollamaCatalog(url, models)).launch, version); result.connected = true;
+      } catch (error) {
+        if (ollama.models === null) ollama.unavailable = "unreachable";
+        failed(error);
+      }
+      return result;
+    }
     if (provider === "copilot") {
-      this.environment();
-      const acp = this.acp(provider);
-      const result: AssistantDiagnostics = { provider, checkedAt: Date.now(), path: acp.executable, version: null, connected: false, ...(storePowerShellOnly() ? { storePowerShellOnly: true } : {}) };
-      try { result.version = await acp.diagnose(); result.connected = true; } catch (error) {
-        result.error = (error as Error).message;
+      try { await this.copilot.diagnose(undefined, version); result.connected = true; } catch (error) {
+        failed(error);
         // ACP's auth_required: the CLI runs, but no GitHub account is signed in.
         if ((error as { providerCode?: unknown }).providerCode === ACP_AUTH_REQUIRED) {
           result.account = null;
           if (process.platform === "win32") result.terminalLogin = true;
         }
       }
-      result.version ??= await acp.installedVersion();
-      return Object.assign(result, await this.updates.version("copilot", result.version));
+      return result;
     }
-    this.environment();
-    const result: AssistantDiagnostics = { provider: "codex", checkedAt: Date.now(), path: this.client.executable, version: await this.client.version(), connected: false, ...(storePowerShellOnly() ? { storePowerShellOnly: true } : {}) };
-    const version = this.updates.version("codex", result.version);
     try { await this.client.connect(); result.connected = true; }
-    catch (error) { result.error = String((error as Error).message); return Object.assign(result, await version); }
+    catch (error) { failed(error); return result; }
     const [usage, mcp] = await Promise.all([
       this.accountUsage(true), Promise.allSettled([this.mcp()]).then(([result]) => result),
     ]);
-    Object.assign(result, usage, await version);
+    Object.assign(result, usage);
     // No account is signed in: Windows can open a console for `codex login` when the in-app sign-in does not work.
     if (usage.account === null && process.platform === "win32") result.terminalLogin = true;
     if (mcp.status === "fulfilled") result.mcp = mcp.value; else result.mcpError = mcp.reason.message;
     return result;
   }
-  /** Ollama is usable when it is reachable, has a model and the Copilot CLI that runs it is installed; no GitHub sign-in. */
-  private async ollamaDiagnostics(): Promise<AssistantDiagnostics> {
-    this.environment();
-    const url = this.ollamaUrl(), acp = this.ollama, ollama: NonNullable<AssistantDiagnostics["ollama"]> = { url, models: null };
-    const result: AssistantDiagnostics = { provider: "ollama", checkedAt: Date.now(), path: acp.executable, version: null, connected: false, ollama, ...(storePowerShellOnly() ? { storePowerShellOnly: true } : {}) };
-    try {
-      const models = await ollamaModels(url);
-      ollama.models = models.length;
-      if (!models.length) { ollama.unavailable = "no-models"; throw new Error(`No models are installed in Ollama at ${url}.`); }
-      if (!acp.executable) { ollama.unavailable = "cli-missing"; throw new Error("Copilot CLI is unavailable on the Host."); }
-      result.version = await acp.diagnose((await this.ollamaCatalog(url, models)).launch); result.connected = true;
-    } catch (error) {
-      if (ollama.models === null) ollama.unavailable = "unreachable";
-      result.error = (error as Error).message;
-    }
-    // The installed version does not depend on Ollama being reachable.
-    result.version ??= await acp.installedVersion();
-    return Object.assign(result, await this.updates.version("copilot", result.version));
+  /**
+   * The complete diagnostics: `installation`, then `connection` beside the latest-release read, so the release read
+   * never holds up the connection. `observe` receives the two parts as they start, for a screen that shows them early.
+   * Ollama is usable when it is reachable, has a model and the Copilot CLI that runs it is installed; no GitHub sign-in.
+   */
+  async diagnostics(provider: AiProvider = "codex", observe?: (parts: DiagnosticsParts) => void): Promise<AssistantDiagnostics> {
+    const installation = this.installation(provider);
+    const parts = { installation, connection: installation.then(value => this.connection(provider, value)) };
+    void parts.connection.catch(() => {});
+    observe?.(parts);
+    const installed = await installation;
+    const [connection, release] = await Promise.all([parts.connection,
+      installed.updateUnavailable === "missing" ? undefined : this.updates.release(providerCli(provider), installed.version)]);
+    return { ...connection, ...release };
   }
   private async mcp() {
     const servers: NonNullable<AssistantDiagnostics["mcp"]> = []; let cursor: string | null = null;

@@ -123,7 +123,7 @@ export class CodexAppServer extends EventEmitter {
     if (!this.child || this.child.exitCode !== null) return Promise.reject(new Error("Codex app-server is not running."));
     const id = ++this.nextId;
     return new Promise((resolve, reject) => {
-      const timer = setTimeout(() => { this.pending.delete(id); reject(new Error(`Codex request timed out: ${method}`)); }, this.options.timeoutMs ?? 15000);
+      const timer = setTimeout(() => { this.pending.delete(id); reject(Object.assign(new Error(`Codex request timed out: ${method}`), { timedOut: true })); }, this.options.timeoutMs ?? 15000);
       this.pending.set(id, { resolve, reject, timer }); this.write({ id, method, params });
     });
   }

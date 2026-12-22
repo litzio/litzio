@@ -107,7 +107,15 @@ export type AssistantDiagnostics = {
   }[];
   mcp?: { name: string; status: string; authStatus: string }[];
   terminalLogin?: true;
+  /** The check ended at its time limit: slow to answer rather than refused. */
+  timedOut?: true;
+  /** A part of the diagnostics the settings screen shows first; a complete or remembered result has none. */
+  summary?: "installation" | "connection";
 } & ProviderVersion;
+/** A check found the provider usable: connected, without an error, and Codex with a signed-in account. */
+export function providerHealthy(status: AssistantDiagnostics) {
+  return status.connected && !status.error && (status.provider !== "codex" || !!status.account);
+}
 /** Installed CLI against its latest public release; a failed or late check is "unknown", never "current". */
 export type ProviderVersion = { versionStatus?: "current" | "available" | "unknown"; latestVersion?: string; latestCheckedAt?: number;
   /** Why the CLI's own update command cannot run on this Host. */

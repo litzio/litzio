@@ -27,9 +27,10 @@ export class CopilotAcp extends EventEmitter {
   readonly sessions = new Map<string, NewSessionResponse>();
   /**
    * `local`: the Ollama connection, which only ever launches with an Ollama model (never the GitHub account).
-   * `log`: the Host's daemon log; `busy`: whether a turn of this connection is in progress; `probe`: a diagnostic process.
+   * `log`: the Host's daemon log; `busy`: whether a turn of this connection is in progress; `probe`: a diagnostic process,
+   * with `installed` the version diagnostics already read (then the probe does not run `--version` again).
    */
-  constructor(readonly cwd: string, private options: { bin?: string; args?: string[]; timeoutMs?: number; env?: () => NodeJS.ProcessEnv; local?: boolean; log?: ProviderDaemonLog; busy?: () => boolean; probe?: boolean } = {}) { super(); }
+  constructor(readonly cwd: string, private options: { bin?: string; args?: string[]; timeoutMs?: number; env?: () => NodeJS.ProcessEnv; local?: boolean; log?: ProviderDaemonLog; busy?: () => boolean; probe?: boolean; installed?: string | null } = {}) { super(); }
   private get processLog() { return processLog(this.options.log, this.options.local ? "ollama" : "copilot", this.options.probe ? "probe" : "main"); }
   get executable() { return this.options.bin ?? findExecutable("copilot"); }
   /** First line only: later lines are the CLI's own update hint, which diagnostics show as a status. */
@@ -58,7 +59,7 @@ export class CopilotAcp extends EventEmitter {
     if (this.options.local && !this.ollama) throw new Error("No Ollama model is chosen for this connection.");
     const shell = process.platform === "win32" && /\.(cmd|bat)$/i.test(bin), command = shell ? `"${bin}"` : bin;
     // Only Settings asks for the CLI's version banner. ACP identifies the running process itself.
-    if (this.options.probe) this.version = state.version = await this.installedVersion();
+    if (this.options.probe) this.version = state.version = this.options.installed !== undefined ? this.options.installed : await this.installedVersion();
     state.stage = "spawn";
     if (this.closed) throw new Error("Copilot ACP is closed.");
     const child = state.child = spawn(command, [...(this.options.args ?? []), "--acp", "--allow-tool=litzio_host", ...(this.reasoningEffort ? ["--reasoning-effort", this.reasoningEffort] : [])],
@@ -196,7 +197,7 @@ export class CopilotAcp extends EventEmitter {
     try {
       return await Promise.race([disconnected, operation(), new Promise<never>((_, reject) => {
         timer = setTimeout(() => {
-          reject(new Error("Copilot ACP request timed out."));
+          reject(Object.assign(new Error("Copilot ACP request timed out."), { timedOut: true }));
           // Late creation/load leaves session ownership uncertain. Retire the
           // transport, including other active turns, without replaying work.
           if (discardOnTimeout) this.retire(this.child);
@@ -213,8 +214,8 @@ export class CopilotAcp extends EventEmitter {
     }
     finally { clearTimeout(timer); this.off("disconnected", onDisconnect); }
   }
-  /** Independent probe: diagnostics must never disconnect an admitted turn. */
-  diagnose(ollama?: CopilotOllama): Promise<string | null> {
+  /** Independent probe: diagnostics must never disconnect an admitted turn. `installed`: the version already read. */
+  diagnose(ollama?: CopilotOllama, installed?: string | null): Promise<string | null> {
     if (this.closed) return Promise.reject(new Error("Copilot ACP is closed."));
     if (this.diagnosis && sameOllama(this.diagnosis.ollama, ollama)) return this.diagnosis;
     const previous = this.diagnosis;
@@ -223,7 +224,7 @@ export class CopilotAcp extends EventEmitter {
       try { await this.cleanup; }
       finally { this.cleanup = undefined; }
       if (this.closed) throw new Error("Copilot ACP is closed.");
-      const probe = this.diagnostic = new CopilotAcp(this.cwd, { ...this.options, probe: true, busy: undefined });
+      const probe = this.diagnostic = new CopilotAcp(this.cwd, { ...this.options, probe: true, busy: undefined, ...(installed !== undefined ? { installed } : {}) });
       probe.prepare(this.reasoningEffort, ollama);
       try { await probe.catalog(); return probe.version; }
       finally {

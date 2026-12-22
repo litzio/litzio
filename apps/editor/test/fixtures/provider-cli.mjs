@@ -2,11 +2,13 @@
 // arguments run the given provider fixture. The state file holds { version, help, update: "ok" | "slow" | "fail" | "hang",
 // next, updates, pid, install: "ok" | "fail", installFrom, installTo, args, login: "fail", approved }.
 import { spawn } from "node:child_process";
-import { copyFileSync, readFileSync, writeFileSync } from "node:fs";
+import { appendFileSync, copyFileSync, readFileSync, writeFileSync } from "node:fs";
 
 const [encodedStateFile, command, ...rest] = process.argv.slice(2);
 const stateFile = Buffer.from(encodedStateFile, "base64url").toString();
 const state = JSON.parse(readFileSync(stateFile, "utf8"));
+// Every run of the CLI, for tests that count the processes a screen costs.
+appendFileSync(stateFile + ".runs", `${command ?? ""}\n`);
 if (command === "--version") process.stdout.write(`codex-cli ${state.version}\n`);
 else if (command === "--help") process.stdout.write(`Usage: cli [OPTIONS]\n\nCommands:\n  exec    Run\n${state.help === false ? "" : "  update  Update to the latest version\n"}`);
 else if (command === "update") {

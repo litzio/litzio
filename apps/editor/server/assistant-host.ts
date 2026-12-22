@@ -3,10 +3,10 @@ import { ASSISTANT_TRANSPORT_LIMITS } from "../shared/assistant-limits.ts";
 import type { PluginService } from "./plugin-service.ts";
 import { hostPaths, type HostRun } from "./host-paths.ts";
 import { type FileAccess, LOCAL_FILE_ACCESS } from "./file-access.ts";
-import { ASSISTANT, DEFAULT_OLLAMA_URL, PROVIDER_CLIS, isAiProvider, type AiProvider, type AssistantDiagnostics, type AssistantConversationInput, type AssistantWorkflowOrigin, type ProviderCli } from "../shared/assistant.ts";
+import { ASSISTANT, DEFAULT_OLLAMA_URL, PROVIDER_CLIS, isAiProvider, providerHealthy, type AiProvider, type AssistantDiagnostics, type AssistantConversationInput, type AssistantWorkflowOrigin, type ProviderCli } from "../shared/assistant.ts";
 import type { WorkflowAssistantStep } from "../shared/workflows.ts";
 import { createAssistantSettings, checkedAssistantSettings } from "./assistant-settings.ts";
-import { ACP_AUTH_REQUIRED, ProviderConnections } from "./provider-connections.ts";
+import { ACP_AUTH_REQUIRED, ProviderConnections, type DiagnosticsParts } from "./provider-connections.ts";
 import type { ProviderCliRequest } from "./provider-updates.ts";
 import { AI_PROVIDERS, providerCli, providerEngine } from "./provider-engine.ts";
 import { AssistantConversations, AssistantModelUnavailable, conversationForDisplay } from "./assistant-conversations.ts";
@@ -21,8 +21,14 @@ export function createAssistantHost(access: FileAccess = LOCAL_FILE_ACCESS, sett
   const plugins = options?.plugins;
   let closed = false, closing: Promise<void> | undefined;
   let agent = options?.agent;
+  let watched: ProviderConnections | undefined;
   const providerConnection = () => {
     if (!agent) agent = new ProviderConnections(paths.assistant, undefined, undefined, options?.run, options?.origin);
+    if (watched !== agent) {
+      watched = agent;
+      // A lost connection is checked again at the next entry: its remembered checks no longer stand.
+      for (const [provider, connection] of [["codex", agent.client], ["copilot", agent.copilot], ["ollama", agent.ollama]] as const) connection?.on?.("disconnected", () => { lostConnections.add(provider); forgetChecks(provider); });
+    }
     // The Ollama address is read when an Ollama process launches, never pushed into a running one.
     agent.ollamaUrl = () => settings().ollamaUrl ?? DEFAULT_OLLAMA_URL;
     agent.pluginAuthoring = !!plugins;
@@ -36,20 +42,42 @@ export function createAssistantHost(access: FileAccess = LOCAL_FILE_ACCESS, sett
     if (closed) throw new Error("The Assistant Host is closing.");
     return providerConnection().models(selected, { settings: settings(), force, prepare: () => history().prepareSession(selected) });
   });
+  /** Providers whose connection was lost since their last check. */
+  const lostConnections = new Set<AiProvider>();
+  /** The parts of the diagnostics in progress, which Settings shows before the complete result. */
+  const rounds = new Map<AiProvider, DiagnosticsParts>();
   const readDiagnostics = providerReads(async selected => {
     if (closed) throw new Error("The Assistant Host is closing.");
-    return providerConnection().diagnostics(selected);
-  });
+    rounds.delete(selected);
+    const value = await providerConnection().diagnostics(selected, parts => rounds.set(selected, parts));
+    // Settings' check and the diagnostics speak for the same provider: a problem found by one ends the other's healthy result.
+    if (!providerHealthy(value)) readReadiness.drop(selected);
+    return value;
+  }, providerHealthy);
+  /**
+   * A part of the diagnostics. A healthy remembered result answers for every part (`cache=healthy`); `cache=current`
+   * joins the diagnostics in progress or returns the last result; otherwise it joins or starts the diagnostics.
+   */
+  const diagnosticsPart = async (selected: AiProvider, part: "installation" | "connection", cache?: string): Promise<AssistantDiagnostics> => {
+    const remembered = cache === "healthy" ? readDiagnostics.healthy(selected) : undefined;
+    if (remembered) return remembered;
+    if (cache === "current" && !readDiagnostics.pending(selected)) return readDiagnostics.read(selected, "current");
+    if (cache !== "current") void readDiagnostics.read(selected).catch(() => {});
+    const round = rounds.get(selected);
+    return { ...await (round ? round[part] : readDiagnostics.read(selected, "current")), summary: part };
+  };
   // Panel reads share the real connection with the model list; only Settings needs a full diagnostic.
   const readiness = async (selected: AiProvider) => {
     const connection = providerConnection();
     const result: AssistantDiagnostics = { provider: selected, checkedAt: Date.now(), connected: false, path: null, version: null };
     try {
       if (selected === "codex") result.account = await connection.signedIn();
-      else await readModels.read(selected, "revalidate");
+      // After a lost connection the list read just before it says nothing about the provider now.
+      else await readModels.read(selected, lostConnections.delete(selected) ? undefined : "revalidate");
       result.connected = true;
     } catch (error) {
       result.error = (error as Error).message;
+      if ((error as { timedOut?: boolean }).timedOut) result.timedOut = true;
       if (selected === "copilot" && (error as { providerCode?: number }).providerCode === ACP_AUTH_REQUIRED) result.account = null;
       if (selected === "ollama") {
         const { unavailable } = error as { unavailable?: "no-models" | "unreachable" | "cli-missing" };
@@ -60,10 +88,20 @@ export function createAssistantHost(access: FileAccess = LOCAL_FILE_ACCESS, sett
     if (result.account === null && process.platform === "win32") result.terminalLogin = true;
     return result;
   };
+  /** Settings reuse a healthy readiness until something invalidates it; the panel's own reads refresh it. */
+  const readReadiness = providerReads(async selected => {
+    const value = await readiness(selected);
+    if (!providerHealthy(value)) readDiagnostics.drop(selected);
+    return value;
+  }, providerHealthy);
+  function forgetChecks(selected: AiProvider) {
+    readReadiness.forget(selected);
+    readDiagnostics.forget(selected);
+  }
   const recheckProvider = (selected: AiProvider) => {
     if (closed) return;
     readModels.invalidate(selected);
-    readDiagnostics.forget(selected);
+    forgetChecks(selected);
   };
   let conversations: AssistantConversations | undefined;
   let mcpBase: string | undefined;
@@ -95,6 +133,7 @@ export function createAssistantHost(access: FileAccess = LOCAL_FILE_ACCESS, sett
       // A sign-in concerns the account's own provider; Ollama runs the Copilot CLI without one.
       for (const value of AI_PROVIDERS) if (request.action === "login" ? value === selected : providerCli(value) === selected) {
         readModels.forget(value);
+        readReadiness.forget(value);
         readDiagnostics.invalidate(value);
       }
     }, request);
@@ -112,7 +151,10 @@ export function createAssistantHost(access: FileAccess = LOCAL_FILE_ACCESS, sett
     assistantDiagnostics: async (args?: { provider?: AiProvider; summary?: string; cache?: string }) => {
       const selected = provider(args);
       const connection = providerConnection();
-      if (args?.summary === "readiness") return readiness(selected);
+      if (args?.summary === "readiness") return readReadiness.read(selected, args.cache === "healthy" ? "healthy" : undefined);
+      // Running the diagnostics again is a new check of the provider: Settings' remembered check does not outlive it.
+      if (!args?.cache && (args?.summary === undefined || args.summary === "installation")) readReadiness.drop(selected);
+      if (args?.summary === "installation" || args?.summary === "connection") return diagnosticsPart(selected, args.summary, args.cache);
       if (args?.summary !== "account-usage") return readDiagnostics.read(selected, args?.cache);
       if (selected !== "codex") return { provider: selected, checkedAt: Date.now() };
       const value = await connection.accountUsage();
@@ -236,7 +278,7 @@ export function createAssistantHost(access: FileAccess = LOCAL_FILE_ACCESS, sett
     if (closed) throw new Error("The Assistant Host is closing.");
     if (current?.provider && selected !== current.provider) conversations?.expireProviderQuestions(current.provider);
     const saved = configure(next);
-    if (addressChanged) { readModels.forget("ollama"); readDiagnostics.forget("ollama"); }
+    if (addressChanged) { readModels.forget("ollama"); forgetChecks("ollama"); }
     return saved;
   };
   const invoke = async (operation: string, args: any = {}): Promise<any> => {
