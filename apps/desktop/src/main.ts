@@ -788,7 +788,7 @@ if (login.removing) {
     const target = `http://127.0.0.1:${daemonPort(daemon.channel)}`;
     protocol.handle("litzio", request => bundledUiResponse(path.join(appRoot, "ui"), request, target));
     if (app.isPackaged && process.platform === "win32" && process.env.LOCALAPPDATA) {
-      cliIntegration = new CliIntegration(process.execPath, process.env.LOCALAPPDATA, windowsEnvironment());
+      cliIntegration = new CliIntegration(process.execPath, process.env.LOCALAPPDATA, windowsEnvironment(log));
     }
     const { autoUpdater } = electronUpdater;
     if (__LITZIO_REQUIRE_SIGNED_UPDATES__ && autoUpdater instanceof electronUpdater.NsisUpdater) {

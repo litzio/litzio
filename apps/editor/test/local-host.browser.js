@@ -16,7 +16,10 @@ async (page, { closeSettingsDialog, expect, clickAndWaitForPageClose, screenshot
     window.litzioDesktop={hostConnection:connection,reconnectDaemon:connection,startup:async()=>({}),
       setTheme:async()=>true,setWindowBackground:async()=>{},reportPendingWork:pending=>{window.pendingWork=pending;},info:async()=>({version,channel:'beta',updatesSupported:false,update:{phase:'idle'},seenUpdate:null}),
       launchAtLogin:async()=>null,
-      daemonInfo:async()=>({state:'running',url:location.origin,launcher:'desktop',productVersion:version,protocolVersion:'1',pid:1,startedAt:'2026-11-18T00:00:00Z',daemonHome:'daemon-home',executable:'litzio',roots:[],nonLoopback:false}),cliIntegration:async()=>({status:'off'}),
+      daemonInfo:async()=>({state:'running',url:location.origin,launcher:'desktop',productVersion:version,protocolVersion:'1',pid:1,startedAt:'2026-11-18T00:00:00Z',daemonHome:'daemon-home',executable:'litzio',roots:[],nonLoopback:false}),cliIntegration:async()=>{
+        if (!window.cliRead) { await new Promise(resolve=>window.failCli=resolve); throw new Error('Error invoking remote method desktop:cli-state: powershell.exe -EncodedCommand '+ 'QUJD'.repeat(60)+' #< CLIXML'); }
+        return {status:'off'};
+      },
       onUpdateState:()=>()=>{},onRestartCheck:check=>{window.restartCheck=check;return ()=>{delete window.restartCheck;};}};
   },{version:health.productVersion,prefix:brand.storagePrefix});
   await page.reload();
@@ -58,6 +61,16 @@ async (page, { closeSettingsDialog, expect, clickAndWaitForPageClose, screenshot
   await capture('settings');
   // The account row's former hover explanation lives with the background service facts.
   await page.getByTestId('settings-dialog').getByRole('button',{name:'About & updates',exact:true}).click();
+  const cliStatus = page.getByTestId('cli-status');
+  const refresh = page.getByRole('button',{name:'Refresh status',exact:true});
+  await expect(cliStatus).toHaveText('Loading…');
+  await page.evaluate(()=>window.failCli());
+  await expect(cliStatus).toHaveText('Check failed');
+  await expect(page.getByTestId('cli-problem')).toHaveText('Could not check CLI status.');
+  await page.evaluate(()=>window.cliRead=true);
+  await refresh.click();
+  await expect(cliStatus).toHaveText('Off');
+  await expect(refresh).toHaveCount(0);
   const runAs=page.getByTestId('settings-dialog').locator('dl').filter({has:page.getByText('Run as',{exact:true})});
   await expect(runAs).toContainText('Fixture account');
   await expect(runAs).toContainText("This Host performs file operations and assistant execution with this account's permissions.");
