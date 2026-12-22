@@ -1,7 +1,7 @@
 # Folder picker v1
 
 - Status: Implemented
-- Last verified: 2026-12-19. Browser check that the Assistant file picker keeps its listing and selection when the window regains focus.
+- Last verified: 2026-12-22. Browser check of the save window for new document, Save as and plugin new file, including a restricted Host.
 - Scope: Host folder, Assistant attachment, plugin path, new document, Save as location and Figure image selection in the shared FolderDialog.
 - Authority: [ADR-0009](../adr/0009-multiple-opened-folders.md), [Editor shell](editor-ux-shell-v1.md), [Host boundary](filesystem-host-boundary-v1.md).
 
@@ -19,12 +19,28 @@ Browser and Desktop use the same Dialog, Button and Input components, Lucide ico
 - Back/Forward keep dialog-local history. Up and breadcrumbs navigate within the Host/root boundary. Alt+Left/Right/Up are equivalent. Backspace in the list goes to the parent.
 - The [time series definition picker](timeseries-viewer-v1.md) starts with a matching candidate selected when available. It limits navigation to opened folders and hides path editing, including Ctrl+L.
 - The [Assistant](main-agent-v1.md) uses file mode. Full access starts in the active file's directory when available and offers Host places even with no opened folders. Favorite folders only and Read-only limit browsing to opened folders and disable Add file when none are open. Confirmation checks the listing again on the same Host. Picking a file leaves the sidebar unchanged.
-- [New document](editor-ux-shell-v1.md#new-document-entry-553), [plugin new file](plugin-screens-v1.md#새-파일-위치와-이름-2098) and [Save as](editor-ux-shell-v1.md#save-as-775) use folder mode from **Choose…**, starting at the form's location or Host places when unset. New document and plugin new file also offer New folder. Confirmation only sets the form's location; it does not open the folder in Explorer or change recent folders.
+- [New document](editor-ux-shell-v1.md#new-document-entry-553), [plugin new file](plugin-screens-v1.md#새-파일-위치와-이름-2098) and [Save as](editor-ux-shell-v1.md#save-as-775) show the same list inside one [save window](#save-window-2728).
 - In pickers with path editing, click the empty address area or press Ctrl+L to edit the path. Typed prefixes filter candidates; Up/Down and Tab/Right retain completion. Escape cancels address editing and returns to the list without closing the dialog. Enter navigates to a typed folder, or resolves a pasted file path to its containing folder and selects the file. Quoted paths are accepted. A folder path can still be opened directly once its listing resolves. Partial or nonexistent draft names have no footer target and disable confirmation; Enter still navigates and reports invalid paths in the list.
 - Initial focus is the list. Focus is drawn on the active row, independently of selection, rather than around the entire list. Its single-selection listbox uses aria-activedescendant, arrow keys, Home/End, type-ahead and Enter. Metadata does not introduce interactive cells, so a grid's two-dimensional keyboard model is unnecessary. Tab follows navigation, places, list and footer controls. Column buttons sort name/date/size with aria-sort; folders always precede files. Sorting is local to one opening.
 - New folder, where available, accepts a name in a row inside the list. While creation is pending, the current location and selection are held, and confirmation and dismissal are blocked. Only the opening that started creation applies the response. Success refreshes that location and selects the created folder without entering it. Escape first cancels naming. A rejected name stays in the input and its error attaches to that input. A failed Open or Select attaches to the confirmation button. Portable-name and overwrite rules remain in the Host contract.
 - Reading, empty-folder and failure states for the current directory appear in the list area. A response for a previous directory is ignored. If a typed prefix matches no candidates, the list reports **No matches**. In folder mode, a folder that holds only files reports that it has no subfolders; the empty-folder message is reserved for a folder with no entries. Capture: [before](assets/folder-settings-text-1789/before-folder-1440-light-ko.png) / [after](assets/folder-settings-text-1789/after-folder-1440-light-ko.png). Out-of-root path errors remain visible. Cancel and dialog Escape leave the document/sidebar unchanged and restore the invoking control's focus. Pending operations prevent duplicate submission.
 - Folder access, non-overlapping opened roots, restoration and recent preferences retain [the shell contract](editor-ux-shell-v1.md#non-overlapping-opened-folders-702) and ADR-0009. This is interface navigation; no Core operation or CLI command is introduced.
+
+<a id="save-window-2728"></a>
+
+## Save window
+
+New document, Save as and plugin new file use one save window: the folder list above, and the name, location and actions below ([#2728](https://github.com/litzio/litzio/issues/2728)). Its list, navigation bar, starting places, keyboard and New folder are the same parts as the folder picker. The left column starts with **Favorites**, the caller's opened folder roots, above the Host starting places. A restricted Host shows only its allowed roots and keeps the same navigation boundary and out-of-root message as the folder picker.
+
+- Initial focus is the name input. The window starts in the form's folder, or at Host places when there is none.
+- The file goes into the folder selected with one click, or into the folder being viewed when none is selected. **Location** below the list always names that folder (full path in `title`). Before the first listing arrives, the window can still create in its starting folder with Enter. With no starting folder, creation waits for a folder. When the viewed folder cannot be listed, such as one outside the Host boundary, creation is off. While the path is being edited, the location is the folder the list shows for the typed path, even before Enter; while that folder is being read or cannot be read, there is no location and creation is off.
+- Files are listed in muted text. Clicking a file with the form's extension puts its name in the name input. Other files leave the name unchanged. An existing name is still refused by the Host with its error on the name input; nothing is overwritten.
+- List Enter or double-click enters a folder. On a file it does nothing; Enter in the name input creates.
+- Escape while naming a new folder or editing the path cancels only that. Otherwise Escape and Cancel close the window.
+- New folder is available in all three cases and creates on the Host of the form's client. Creating or selecting a folder changes neither favorites nor recent folders.
+- Save as for a document that must stay in its folder keeps the small form with a fixed location ([Save as](editor-ux-shell-v1.md#save-as-775)).
+
+Synthetic folders, 1440px: [1920 light](assets/save-window-2728/new-1920-light.png), [folder selected](assets/save-window-2728/folder-selected-1440-light.png), [name conflict light](assets/save-window-2728/conflict-1440-light.png) / [dark](assets/save-window-2728/conflict-1440-dark.png), [Save as](assets/save-window-2728/save-as-1440-light.png), [plugin new file with other files](assets/save-window-2728/plugin-circuit-1440-light.png). New document and plugin new file in both themes and 640px are in [plugin screens](plugin-screens-v1.md#새-파일-위치와-이름-2098).
 
 <a id="active-image-preview-480"></a>
 

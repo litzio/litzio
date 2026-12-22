@@ -70,9 +70,24 @@ async (page, { activeDocument, closeSettingsDialog, expect, fileActionsRoot, ope
   await page.keyboard.press("Control+Slash");
   await page.getByRole("combobox").fill("> Save as");
   await page.getByRole("option", { name: "Save as…", exact: true }).click();
-  await expect(location).toHaveValue(root);
-  await location.selectOption(root + separator + "nested");
-  await dialog.getByTestId("new-file-name").fill("reference-copy");
+  await expect(location).toHaveAttribute("title", root);
+  // A file of the same kind lends its name; another kind is only shown. Neither overwrites.
+  const saveName = dialog.getByTestId("new-file-name");
+  const option = name => dialog.getByRole("option", { name, exact: true });
+  await expect(saveName).toHaveValue("ref (사본).md");
+  await option("notes.txt").click();
+  await expect(saveName).toHaveValue("ref (사본).md");
+  await option("a.md").click();
+  await expect(saveName).toHaveValue("a.md");
+  await expect(location).toHaveAttribute("title", root);
+  await dialog.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(saveName).toHaveAccessibleDescription(/already exists/);
+  await expect(saveName).toBeFocused();
+  // One press on a folder makes it the location without entering it; the typed name stays.
+  await option("nested").click();
+  await expect(location).toHaveAttribute("title", root + separator + "nested");
+  await expect(saveName).toHaveValue("a.md");
+  await saveName.fill("reference-copy");
   await dialog.getByRole("button", { name: "Save", exact: true }).click();
   await dialog.waitFor({ state: "hidden" });
   const copy = tab("reference-copy.md");
@@ -97,14 +112,15 @@ async (page, { activeDocument, closeSettingsDialog, expect, fileActionsRoot, ope
   const childDialog = child.getByRole("dialog", { name: "Save as…", exact: true });
   const childLocation = childDialog.getByTestId("new-file-directory");
   const nested = root + separator + "nested";
-  await childLocation.selectOption(nested);
+  await childDialog.getByRole("option", { name: "nested", exact: true }).click();
+  await expect(childLocation).toHaveAttribute("title", nested);
   await page.bringToFront();
   const folder = page.getByTestId("folder").filter({ has: row("ref.md") });
   await folder.getByRole("button", { name: "More actions", exact: true }).click();
   await page.getByRole("menuitem", { name: "Close folder", exact: true }).click();
   await expect(row("ref.md")).toHaveCount(0);
   await child.bringToFront();
-  await expect(childLocation).toHaveValue(nested);
+  await expect(childLocation).toHaveAttribute("title", nested);
   await childDialog.getByTestId("new-file-name").fill("check-location");
   const savedPath = target => target.waitForResponse(response => response.url().includes("/api/file-save-as") && response.request().method() === "POST")
     .then(response => response.json()).then(result => result.path);
@@ -116,22 +132,23 @@ async (page, { activeDocument, closeSettingsDialog, expect, fileActionsRoot, ope
   await expect(checked).toHaveAttribute("aria-selected", "true");
   await expect(childTab).toBeVisible();
 
-  // Without opened folders, Save as starts in the file's own folder and Choose… picks another Host folder.
+  // Without opened folders, Save as starts in the file's own folder and browses any Host folder.
+  // A folder made there, on the form's Host, is selected and receives the copy.
   await page.bringToFront();
   await checked.click({ button: "right" });
   await page.getByRole("menuitem", { name: "Save as…", exact: true }).click();
-  await expect(location).toHaveValue(nested + separator);
-  await dialog.getByRole("button", { name: "Choose…", exact: true }).click();
-  const chooser = page.getByRole("dialog", { name: "Choose folder", exact: true });
-  await chooser.getByRole("button", { name: "Edit path", exact: true }).click();
-  await chooser.getByTestId("folder-path").fill(root);
-  await chooser.getByTestId("folder-open").click();
-  await chooser.waitFor({ state: "hidden" });
-  await expect(location).toHaveValue(root);
-  await dialog.getByTestId("new-file-name").fill("picked-copy");
+  await expect(location).toHaveAttribute("title", nested);
+  await dialog.getByRole("button", { name: "Up", exact: true }).click();
+  await expect(location).toHaveAttribute("title", root);
+  await dialog.getByRole("button", { name: "New folder", exact: true }).click();
+  await dialog.getByTestId("new-folder-name").fill("picked");
+  await dialog.getByTestId("new-folder-name").press("Enter");
+  await expect(option("picked")).toHaveAttribute("aria-selected", "true");
+  await expect(location).toHaveAttribute("title", root + separator + "picked");
+  await saveName.fill("picked-copy");
   const pickedSave = savedPath(page);
-  await dialog.getByRole("button", { name: "Save", exact: true }).click();
-  expect(await pickedSave).toBe(root + separator + "picked-copy.md");
+  await saveName.press("Enter");
+  expect(await pickedSave).toBe(root + separator + "picked" + separator + "picked-copy.md");
   await dialog.waitFor({ state: "hidden" });
   const picked = tab("picked-copy.md");
   await expect(picked).toHaveAttribute("aria-selected", "true");

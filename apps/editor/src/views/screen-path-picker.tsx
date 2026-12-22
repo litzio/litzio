@@ -14,7 +14,7 @@ type Choice = { id: number; input: ScreenPickPathInput; controller: AbortControl
   finish(path: string | null, error?: unknown): void };
 
 export type ScreenNewFileLocation = {
-  destinations: NewDestination[];
+  favorites: NewDestination[];
   directory?: string;
   onCreateFolder?(parent: string, name: string): Promise<string>;
 };
@@ -78,10 +78,10 @@ function ScreenNewFileDialog({ choice, input, client, location }: { choice: Choi
   const picked = useRef<string | null>(null);
   const directory = input.initialPath!;
   const { signal } = choice.controller;
-  const browse = useCallback((path: string) => browseHostFolder(path, undefined, client, signal), [client, signal]);
+  const browse = useCallback((path: string) => browseHostFolder(path, "all", client, signal), [client, signal]);
   const places = useCallback(() => folderPlaces(client, signal), [client, signal]);
-  return <HostClientContext.Provider value={client}><NewDialog newFile={input} open={open} busy={false} destinations={location?.destinations ?? []} directory={directory}
-    chooseFolder={{ browse, places, onCreateFolder: location?.onCreateFolder }}
+  return <HostClientContext.Provider value={client}><NewDialog newFile={input} open={open} busy={false} favorites={location?.favorites ?? []} directory={directory}
+    folders={{ browse, places, onCreateFolder: location?.onCreateFolder }}
     finalFocus={() => choice.returnFocus?.isConnected ? choice.returnFocus : true}
     onCreate={async (folder, name) => {
       try {

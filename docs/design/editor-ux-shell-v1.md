@@ -1,7 +1,7 @@
 # Editor UX Shell v1
 
 - Status: Implemented
-- Last verified: 2026-12-18 — #2662의 파일 탐색기 대상 검사를 Desktop 단위 시험으로, 문서 탭과 탐색기 행의 요청을 브라우저의 대체 브리지로 확인했다. 트리 간 파일 이동·거절, 사본의 그림 표시와 폴더 삭제 확인은 `file-move`·`save-as`·`file-actions`로 검증했다. 실제 Windows 탐색기 실행과 다른 Shell 계약 전체의 실행은 확인하지 않았다.
+- Last verified: 2026-12-22 — #2728의 새 문서·다른 이름으로 저장 창을 `new-document`·`save-as`·`command-center`·`folder-memory-restoration` 브라우저 시험으로 확인했다. 2026-12-18 — #2662의 파일 탐색기 대상 검사를 Desktop 단위 시험으로, 문서 탭과 탐색기 행의 요청을 브라우저의 대체 브리지로 확인했다. 트리 간 파일 이동·거절, 사본의 그림 표시와 폴더 삭제 확인은 `file-move`·`save-as`·`file-actions`로 검증했다. 실제 Windows 탐색기 실행과 다른 Shell 계약 전체의 실행은 확인하지 않았다.
 
 - Scope: existing Editor interactions. [Visual Language](editor-visual-language-v1.md) and [Layout Rules v1](editor-layout-rules-v1.md) define presentation and geometry.
 
@@ -180,16 +180,15 @@ The tab context menu groups Open to the right and Move to other group separately
 The document must have a saved file. It need not be inside an opened folder. Unsaved edits
 and unapplied drafts disable the action with guidance on hover and keyboard focus.
 To preserve the original, the guidance directs users to make a copy before editing.
-The [location and name form](plugin-screens-v1.md#새-파일-위치와-이름-2098) starts in
+The [save window](folder-picker-v1.md#save-window-2728) starts in
 the source folder with the first available copy name and the original extension.
-The location list offers the source folder and the opened folders as suggestions.
-**Choose…** opens the shared [folder picker](folder-picker-v1.md) to pick another Host folder
+Its Favorites list the opened folders, and any Host folder can be chosen
 without adding it to Explorer. The Host checks the chosen destination against its own path
-policy. Closing a folder while the form is open does not cancel it, and the selected
-location stays listed so the shown folder is the one used. The form reports name conflicts
+policy. Closing a folder while the window is open does not cancel it, and the shown
+location stays the one used. The form reports name conflicts
 and asks for another location or a check of the references if a relative image or file
 link cannot keep its target. The Host checks both document locations independently of favorites.
-For Markdown opened in text mode, the form shows the source folder as a fixed location.
+For Markdown opened in text mode, a small form shows the source folder as a fixed location.
 The copy opens and receives focus in a new tab in
 the source group, or in the main window if the source is detached, whether or not an
 opened folder contains the copy. The source tab
@@ -199,7 +198,7 @@ open the copy in a new file tab for the same plugin screen and focus that tab.
 The original screen tab stays open.
 
 1440px 한국어 밝은 테마의 [탭 메뉴](assets/save-as-775/menu-1440-ko-light.png)와
-[위치·이름 양식](assets/save-as-775/form-1440-ko-light.png).
+[저장 창](assets/save-as-775/form-1440-ko-light.png).
 일반 Markdown의 [고정된 위치](assets/ux-2315/after-02-save-location.png)와
 미저장 탭의 [원본 보존 안내](assets/ux-2315/after-01-save-guidance.png).
 
@@ -750,15 +749,14 @@ same actions; opened folders collect their creation actions in the folder headin
 with Korean and English document/file aliases, available without an open document and disabled
 during pending work or a close confirmation.
 
-The form suggests the current document's folder when it is inside a favorite, otherwise
-the first favorite. **Choose… / 선택…** opens the [Host folder picker](folder-picker-v1.md#behavior)
-at the selected location or, with no suggestion, at Host places. The picker includes
-New folder. Selecting a location leaves Explorer and recent folders unchanged. Cancelling
-the picker keeps the form and name. Creation requires a location and name. Errors leave
-the form open for correction. Cancelling the form returns focus to its invoking control.
+The [save window](folder-picker-v1.md#save-window-2728) starts in the current document's
+folder when it is inside a favorite, otherwise in the first favorite, or at Host places
+with no favorite. Choosing a location leaves Explorer and recent folders unchanged.
+Creation requires a location and name. Errors leave the window open for correction.
+Cancelling returns focus to its invoking control.
 
-The form is titled **New document / 새 문서** and explains
-the `.md` suffix once. All entries reuse Host/Core creation and the existing tab/focus protections;
+The window is titled **New document / 새 문서**; its accessible description explains
+the `.md` suffix. All entries reuse Host/Core creation and the existing tab/focus protections;
 no temporary untitled document, autosave, new semantic operation or CLI command is introduced.
 
 The folder-tree hook owns the live opened list and the preference derived from it. User Open/Close

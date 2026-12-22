@@ -3299,6 +3299,17 @@ body:has(.ui-portal [role="menu"]) :is(.app-titlebar, .top-bar) {
 .folder-picker-footer > button { flex: none; max-width: 45%; }
 .folder-picker-footer > button span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .folder-picker-copy-note { width: 100%; margin: 0;   }
+.folder-picker-option[data-quiet]:not([aria-selected="true"]) { color: var(--id-color-text-muted); }
+/* New document, Save as and a plugin's new file (#2728): the folder picker's list keeps its height above a name row. */
+.new-file-dialog { height: min(calc(var(--layout-folder-picker-height) + var(--size-control) + var(--space-3)), calc(100dvh - var(--space-8))); }
+.new-file-form { display: grid; gap: var(--space-3); min-width: 0; }
+.new-file-name, .new-file-location { display: flex; align-items: center; gap: var(--space-3); min-width: 0; }
+.new-file-name > label { flex: none; }
+.new-file-name > input { flex: 1; min-width: 0; }
+.new-file-location { flex: 1; gap: var(--space-2); }
+.new-file-location > span:first-child { flex: none; }
+.new-file-location > span:last-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.new-file-location > svg { width: var(--size-icon-slot); height: var(--size-icon-slot); flex: none; }
 @media (max-width: 704px) {
   .folder-picker-columns > div, .folder-picker-option { grid-template-columns: minmax(0, 1fr) 5rem; }
   .folder-picker-date, .folder-picker-columns [role="columnheader"]:nth-child(2) { display: none; }

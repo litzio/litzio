@@ -115,7 +115,6 @@ const allowance: Record<string, number> = {
   "shell/DesktopDaemon.tsx": 4,
   "shell/DocumentPanel.tsx": 1,
   "shell/FileActionDialog.tsx": 1,
-  "shell/FolderDialog.tsx": 4,
   // 수정 날짜 정렬 중 목록이 교체되면 이전 Host 조회를 취소하고 새 목록의 날짜를 동기화한다.
   "shell/FolderTree.tsx": 1,
   "shell/HtmlViewer.tsx": 1,
@@ -127,6 +126,8 @@ const allowance: Record<string, number> = {
   // 설정의 저장·복구를 열 때 Host의 시계열 캐시 사용량을 한 번 읽는다. 외부 Host 조회라 렌더 중에 할 수 없고, 다시 읽기는 [비우기] 처리기에서 한다.
   "shell/TimeseriesCacheSettings.tsx": 1,
   "shell/VisualCompare.tsx": 2,
+  // 목록 조회·시작 위치 다시 읽기·경로 조각 스크롤·경로 입력 포커스: FolderDialog와 저장 창이 함께 쓰는 폴더 목록.
+  "shell/folder-browser.tsx": 4,
   "shell/folder-tree.ts": 4,
   // 창을 열린 폴더와 무관하게 Host의 열기 요청 수신자로 등록하는 주기 조회. 외부 Host와의 동기화라 렌더 중에 할 수 없다.
   "shell/open-requests.ts": 1,
