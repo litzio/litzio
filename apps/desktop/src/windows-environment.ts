@@ -23,7 +23,7 @@ function cliPowerShellError(error: ExecFileException, stderr: string, elapsedMs:
   const exception = stderr.match(/CLI exception: [\w.]+ -?\d+/)?.[0];
   const detail = guidance ?? exception ?? (stderr.trim() === "#< CLIXML" ? "#< CLIXML" : stderr ? "[redacted]" : "");
   log(`CLI PowerShell failed: timeout=${!!error.killed && error.signal === "SIGTERM"} code=${error.code ?? null} signal=${error.signal ?? null} elapsedMs=${elapsedMs} stderr=${detail}`);
-  return new Error(guidance ?? "Could not access the Windows CLI environment.");
+  return Object.assign(new Error(guidance ?? "Could not access the Windows CLI environment."), { cliFailureLogged: true });
 }
 
 export async function powershell(script: string, input = "", log?: Log): Promise<string> {

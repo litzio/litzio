@@ -493,7 +493,7 @@ function registerIpc(): void {
   handle("desktop:info", () => info());
   handle("desktop:launch-at-login", login.read);
   handle("desktop:set-launch-at-login", login.write);
-  handle("desktop:cli-state", () => cliIntegration?.state() ?? { status: "off", unsupported: true });
+  handle("desktop:cli-state", () => cliIntegration?.state(log) ?? { status: "off", unsupported: true });
   handle("desktop:cli-set", (enabled) => {
     if (typeof enabled !== "boolean") throw new Error("Invalid CLI integration choice.");
     if (!cliIntegration) throw new Error("CLI integration is available in the installed Windows app.");

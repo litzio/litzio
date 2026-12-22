@@ -3,6 +3,7 @@ import childProcess from "node:child_process";
 import { syncBuiltinESMExports } from "node:module";
 import { PassThrough } from "node:stream";
 import { test } from "node:test";
+import { CliIntegration } from "../src/cli-integration.ts";
 import { windowsEnvironment } from "../src/windows-environment.ts";
 
 test("registry values travel losslessly on stdin, with fixed argv even for long Unicode PATH", async t => {
@@ -34,7 +35,8 @@ test("registry values travel losslessly on stdin, with fixed argv even for long 
 
 test("Desktop CLI logs sanitized PowerShell failures and preserves PATH guidance", async t => {
   const logs: string[] = [];
-  const environment = windowsEnvironment(line => logs.push(line));
+  const log = (line: string) => logs.push(line);
+  const environment = windowsEnvironment(log);
   let failure: Error | null = null;
   let stderr = "#< CLIXML";
   t.mock.method(childProcess, "execFile", (_exe: string, _args: string[], options: { timeout: number }, callback: Function) => {
@@ -49,7 +51,7 @@ test("Desktop CLI logs sanitized PowerShell failures and preserves PATH guidance
     assert.equal(logs.length, 0);
     const command = "Command failed: powershell -EncodedCommand SECRET";
     failure = Object.assign(new Error(command), { killed: true, signal: "SIGTERM", code: null });
-    await assert.rejects(environment.read(), { message: "Could not access the Windows CLI environment." });
+    await assert.rejects(new CliIntegration("app", "data", environment).state(log), { message: "Could not access the Windows CLI environment." });
     assert.match(logs[0]!, /timeout=true code=null signal=SIGTERM elapsedMs=\d+ stderr=#< CLIXML/);
     failure = Object.assign(new Error(command), { code: 1 });
     stderr = 'CLI exception: System.UnauthorizedAccessException -2147024891\nSECRET';
