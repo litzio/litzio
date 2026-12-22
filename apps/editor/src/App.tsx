@@ -145,6 +145,15 @@ type CloseRequest = { id: string; kind: "document"; session: EditorSession }
   | { id: string; kind: "screen"; title: string; lifetime: AbortSignal };
 type ScreenUnsaved = { lifetime: AbortSignal } & NonNullable<Parameters<ScreenSetUnsaved>[1]>;
 
+/** Runs a screen's registered Save once. Unmounting ends the wait, even if the plugin never settles its save. */
+async function saveScreen(lifetime: AbortSignal, save: NonNullable<ScreenUnsaved["save"]>): Promise<boolean> {
+  let abort!: () => void;
+  const unmounted = new Promise<false>(resolve => { abort = () => resolve(false); });
+  lifetime.addEventListener("abort", abort, { once: true });
+  try { return await Promise.race([unmounted, save()]) === true; }
+  finally { lifetime.removeEventListener("abort", abort); }
+}
+
 function viewerPath(tab: ViewTab) {
   return tab.series?.path ?? tab.pdf ?? tab.html;
 }
@@ -1941,20 +1950,14 @@ function EditorApp() {
         return;
       }
       if (!report.save) return;
-      const save = report.save;
       continuationRunning.current = true;
       setContinuationPending(true);
-      // End the close request on unmount, even if the plugin never settles its save.
-      let abort!: () => void;
-      const unmounted = new Promise<false>(resolve => { abort = () => resolve(false); });
-      lifetime.addEventListener("abort", abort, { once: true });
       try {
-        const saved = await Promise.race([unmounted, save()]);
-        if (!lifetime.aborted && saved === true) closeViewTab(tab);
+        const saved = await saveScreen(lifetime, report.save);
+        if (saved && !lifetime.aborted) closeViewTab(tab);
       } catch (cause) {
         if (!lifetime.aborted) setError(messageOf(cause) || { key: "Save failed" });
       } finally {
-        lifetime.removeEventListener("abort", abort);
         advanceCloseRequest();
         setContinuationPending(false);
         continuationRunning.current = false;
