@@ -393,7 +393,7 @@ async (page, {brand, expect, screenshots, openFolderPicker, openPath, pluginFixt
     await page.unroute('**/api/folder-trash');
     await page.unroute('**/api/host-capabilities');
   }
-  if (!screenshots) {
+  {
     watchFiles = true;
     const checkScreen = async (capture = false, file) => {
       const result = await page.request.post(probeOrigin + '/api/plugin-screens', {
