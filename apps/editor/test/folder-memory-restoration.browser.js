@@ -248,7 +248,7 @@ async (page, { openFolderPicker }) => {
   check(await page.evaluate(() => window.folderPreferenceWrites) > 0,
     'An explicit same-list Open did not write the current paths');
 
-  // Nested saved roots are reduced in either order, with no duplicate New destination.
+  // Nested saved roots are reduced in either order, with no duplicate New favorite.
   const nested = [a, 'guides'].join(sep);
   for (const saved of [[a, nested], [nested, a]]) {
     await seed(saved);
@@ -259,11 +259,11 @@ async (page, { openFolderPicker }) => {
     await page.keyboard.press('Control+Slash');
     await page.getByRole('combobox', {name:'Search documents and commands'}).fill('> New document');
     await page.getByRole('option', {name:'New document…', exact:true}).click();
-    const select = page.getByTestId('new-file-directory');
-    await select.selectOption(nested);
-    const options = await select.locator('option').evaluateAll(nodes => nodes.map(node => ({path:node.value, label:node.textContent})));
-    check(new Set(options.map(option => option.path)).size === options.length, 'New destinations must be unique after nested restoration');
-    check(options.find(option => option.path === nested)?.label === ['folder-navigation', 'guides'].join(sep), 'Destination uses its surviving root label');
+    const favorites = page.getByRole('dialog', {name:'New document', exact:true}).getByRole('region', {name:'Favorites', exact:true}).getByRole('button');
+    await favorites.first().waitFor();
+    const options = await favorites.evaluateAll(nodes => nodes.map(node => ({path:node.title, label:node.textContent})));
+    check(options.length === 1 && options[0].path === a, 'New favorites must be the unique surviving roots after nested restoration');
+    check(options[0].label === 'folder-navigation', 'A favorite uses its surviving root label');
     await page.keyboard.press('Escape');
     await page.getByRole('dialog').waitFor({state:'detached'});
     await startOpen(a);

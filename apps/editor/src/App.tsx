@@ -79,7 +79,7 @@ import { DocumentPanel } from "./shell/DocumentPanel.tsx";
 import { DocumentStart } from "./shell/DocumentStart.tsx";
 import productMark from "@brand-icon";
 import { MessageArea } from "./shell/MessageArea.tsx";
-import { newDestinations } from "./shell/new-destinations.ts";
+import { newFavorites } from "./shell/new-destinations.ts";
 import { NewDialog } from "./shell/NewDialog.tsx";
 import { FolderDialog } from "./shell/FolderDialog.tsx";
 import { SettingsDialog, type SettingsCategory } from "./shell/SettingsDialog.tsx";
@@ -631,7 +631,7 @@ function EditorApp() {
   viewTabs.some(tab => !!tab.screen));
   const openedFolderPaths = folders.trees.map(tree => tree.root);
   const screenRoots = detachedScreenFolders?.roots ?? openedFolderPaths;
-  const newLocations = useMemo(() => newDestinations(folders.trees), [folders.trees]);
+  const favoriteFolders = useMemo(() => newFavorites(folders.trees), [folders.trees]);
   const onAssistantTurnFinished = () => {
     folders.checkRevisions();
     for (const { moved, child } of detachedTabs.current.values()) {
@@ -1091,7 +1091,7 @@ function EditorApp() {
           if (!handoff) return;
           item.moved = true;
           rememberDetachedScreen(item.target, true);
-          item.child.litzioChildWindow?.setScreenFolders?.({ roots: openedFolderPaths, destinations: newLocations, directory: screenNewDirectory });
+          item.child.litzioChildWindow?.setScreenFolders?.({ roots: openedFolderPaths, favorites: favoriteFolders, directory: screenNewDirectory });
           setViewTabs(previous => previous.filter(tab => tab.id !== item.tabId));
           navigate({ type: "close", id: item.tabId });
           return handoff;
@@ -1102,7 +1102,7 @@ function EditorApp() {
           return;
         }
         item.moved = true;
-        item.child.litzioChildWindow?.setScreenFolders?.({ roots: openedFolderPaths, destinations: newLocations, directory: screenNewDirectory });
+        item.child.litzioChildWindow?.setScreenFolders?.({ roots: openedFolderPaths, favorites: favoriteFolders, directory: screenNewDirectory });
         sessions.current.get(item.tabId)?.suspendRecovery();
         sessions.current.delete(item.tabId);
         setTabs(previous => previous.filter(tab => tab.id !== item.tabId));
@@ -1196,10 +1196,10 @@ function EditorApp() {
   useLayoutEffect(() => {
     for (const item of detachedTabs.current.values()) {
       if (item.moved && !item.child.closed) {
-        item.child.litzioChildWindow?.setScreenFolders?.({ roots: openedFolderPaths, destinations: newLocations, directory: screenNewDirectory });
+        item.child.litzioChildWindow?.setScreenFolders?.({ roots: openedFolderPaths, favorites: favoriteFolders, directory: screenNewDirectory });
       }
     }
-  }, [newLocations, screenNewDirectory]);
+  }, [favoriteFolders, screenNewDirectory]);
 
   useEffect(() => {
     const token = detachedToken;
@@ -1525,12 +1525,14 @@ function EditorApp() {
     } finally { operationRef.current = false; setFileOperationPending(false); }
   };
   const saveAsRoots = detachedScreenFolders?.roots ?? openedFolderPaths;
-  const saveAsLocations = detachedScreenFolders?.destinations ?? newLocations;
-  const saveAsChooserClient = saveAsForm && !saveAsForm.sameFolderOnly ? saveAsForm.client : undefined;
-  const saveAsChooser = useMemo(() => saveAsChooserClient && {
-    browse: (path: string) => browseHostFolder(path, undefined, saveAsChooserClient), places: () => folderPlaces(saveAsChooserClient),
+  const saveAsFavorites = detachedScreenFolders?.favorites ?? favoriteFolders;
+  const saveAsClient = saveAsForm && !saveAsForm.sameFolderOnly ? saveAsForm.client : undefined;
+  const saveAsBrowse = useMemo(() => saveAsClient && {
+    browse: (path: string) => browseHostFolder(path, "all", saveAsClient), places: () => folderPlaces(saveAsClient),
     restricted: allowedRoots !== undefined, allowedRoots,
-  }, [saveAsChooserClient, allowedRoots]);
+  }, [saveAsClient, allowedRoots]);
+  // New folders go to the form's own Host, as its copy does.
+  const saveAsFolders = saveAsBrowse && { ...saveAsBrowse, onCreateFolder: (parent: string, name: string) => createFolder(parent, name, saveAsClient) };
   const documentHasDrafts = (id: string) => {
     const owner = sessions.current.get(id);
     return Boolean(owner?.documentDirty || owner?.draftActive || owner?.editorRef.current?.hasUnsavedChanges());
@@ -1578,7 +1580,7 @@ function EditorApp() {
       const suggestion = await requestSaveAsName(source.client, root, source.path, source.extension);
       source.client.assertCurrent();
       const directory = splitDocumentPath(source.path).directory.replace(/[\\/]+$/, "");
-      const location = saveAsLocations.find(option => option.path.replace(/[\\/]+$/, "") === directory);
+      const location = saveAsFavorites.find(option => option.path.replace(/[\\/]+$/, "") === directory);
       setSaveAsForm({ ...source, root, directory: location?.path ?? splitDocumentPath(source.path).directory, name: suggestion });
     } catch (cause) {
       setError(messageOf(cause));
@@ -1932,6 +1934,7 @@ function EditorApp() {
     setNewDialog(true);
   }
   const openFolderBrowse = useCallback((path: string) => browseHostFolder(path), []);
+  const newFileBrowse = useCallback((path: string) => browseHostFolder(path, "all"), []);
   const openFolderPlaces = useCallback(() => folderPlaces(), []);
   async function continueSession(shouldSave: boolean): Promise<void> {
     if (!continuation || continuationRunning.current || busy) return;
@@ -2737,7 +2740,7 @@ function EditorApp() {
                   currentFileRevision={tab.currentFileRevision}
                   tabTitle={tab.fileTarget && screenTabTitle(tab)}
                   newFileLocation={{
-                    destinations: detachedScreenFolders?.destinations ?? newLocations,
+                    favorites: detachedScreenFolders?.favorites ?? favoriteFolders,
                     directory: detachedScreenFolders ? detachedScreenFolders.directory : screenNewDirectory,
                     onCreateFolder: (parent, name) => createFolder(parent, name, tab.client),
                   }}
@@ -2894,14 +2897,10 @@ function EditorApp() {
       /></HostClientContext.Provider>
       <NewDialog open={!!saveAsForm} busy={busy}
         newFile={{ extension: saveAsForm?.extension ?? "", defaultName: saveAsForm?.name, title: i18n.t("Save as…"), submitLabel: i18n.t("Save") }}
-        destinations={saveAsForm ? [
-          ...saveAsLocations,
-          ...(!saveAsLocations.some(location => location.path === saveAsForm.directory)
-            ? [{ path: saveAsForm.directory, label: documentLocation(saveAsForm.path, saveAsForm.root).join("/") }] : []),
-        ] : []}
+        favorites={saveAsFavorites}
         directory={saveAsForm?.directory ?? ""}
-        fixedDirectory={saveAsForm?.sameFolderOnly}
-        chooseFolder={saveAsChooser}
+        fixedDirectory={saveAsForm?.sameFolderOnly ? { label: documentLocation(saveAsForm.path, saveAsForm.root).join("/") } : undefined}
+        folders={saveAsFolders}
         onCreate={(directory, name) => saveAsForm ? submitSaveAs(saveAsForm, directory, name) : Promise.resolve(i18n.t("Unavailable"))}
         createdFocusTarget={() => savedTabElement(saveAsFocus.current)}
         finalFocus={() => shellReturnFocus(saveAsReturn.current)}
@@ -2917,9 +2916,9 @@ function EditorApp() {
         onClose={() => { if (!operationRef.current) setSaveAsForm(undefined); }} />
       <NewDialog
         open={newDialog}
-        destinations={newLocations}
+        favorites={favoriteFolders}
         directory={newDirectory}
-        chooseFolder={{ browse: openFolderBrowse, places: openFolderPlaces, restricted: allowedRoots !== undefined, allowedRoots, onCreateFolder: createFolder }}
+        folders={{ browse: newFileBrowse, places: openFolderPlaces, restricted: allowedRoots !== undefined, allowedRoots, onCreateFolder: createFolder }}
         busy={busy}
         onCreate={(directory, name) => createFile(childPath(directory, name))}
         createdFocusTarget={() => editorRef.current?.getFocusTarget() ?? null}

@@ -2,7 +2,7 @@
 
 - Status: Implemented
 - Authority: [ADR-0022](../adr/0022-plugin-screen-code.md), [ADR-0028 §4](../adr/0028-timeseries-open-paths.md#4-모든-플러그인에서-화면은-선택-사항이다), [실행·제작 계약](plugin-stage1-v1.md).
-- Last verified: 2026-12-12 — SDK 신분증 검사와 `plugin-settings-tabs`에서 화면 없는 플러그인의 게시·설치, 설정 스위치와 화면 진입점 제외를 확인했다.
+- Last verified: 2026-12-22 — #2728의 플러그인 새 파일 저장 창을 `vite-plugins`·`plugin-screen-code`로 확인했다. 2026-12-12 — SDK 신분증 검사와 `plugin-settings-tabs`에서 화면 없는 플러그인의 게시·설치, 설정 스위치와 화면 진입점 제외를 확인했다.
 
 화면은 선택 사항이다. [신분증](plugin-stage1-v1.md#신분증)에 `screen`이 없으면 Host는 불러오는 중과 활성화 후 모두 화면 목록에 항목을 만들지 않는다. [설정의 플러그인 카드](assets/screenless-2461.png)와 CLI의 플러그인 목록에는 표시되며 작업 막대·커맨드센터와 알림에는 해당 플러그인의 화면 열기 동작이 없다.
 
@@ -178,7 +178,7 @@ SDK 0.39 이하 Host와 호환하려면 `setUnsaved?.(dirty, { save })`처럼 �
 `fileActions` 선언이 있을 때 탭 메뉴와 활성 탭의 Command Center 명령에 표시한다.
 hover와 키보드 포커스에서 “저장된 내용으로 사본을 만들어 새 탭으로 엽니다”를 안내한다.
 고정 확장자는 이 화면과 일치하는 가장 구체적인 선언을 따른다.
-원본 폴더와 열린 폴더를 위치 후보로 보여 주고 **선택…**으로 다른 Host 폴더를 고를 수 있으며, 원본·대상이 열린 폴더 안에 있지 않아도 된다.
+[저장 창](folder-picker-v1.md#save-window-2728)은 원본 폴더에서 시작하고 열린 폴더를 즐겨찾기로 보여 주며, 다른 Host 폴더도 고를 수 있다. 원본·대상이 열린 폴더 안에 있지 않아도 된다.
 고른 위치는 Host 경로 정책으로 확인하고, 저장본 바이트로 사본을 만든 뒤 기존 파일 동작으로 사본 파일의
 새 화면 탭을 연다. 같은 창에서는 저장 대화상자가 닫힌 뒤 사본 탭을 열고 키보드 초점을 옮긴다.
 떼어낸 화면에서 저장한 사본은 열린 폴더 소속과 관계없이 주 창에 연다.
@@ -419,14 +419,14 @@ UI 갤러리 Screen parts의 Screen path selection은 합성 Host에서 선택 �
 
 `pickPath({kind:"newFile", scope?:"opened"|"host", extension:string, defaultName?:string, initialPath?:string, title?:string}): Promise<{path:string, kind:"newFile"} | null>`의 기본 호출은 SDK 0.30.0 이상에서 쓴다. 플러그인 신분증의 `description`과 배포 안내에 필요한 버전을 표기한다.
 
-- 위치와 이름은 [새 문서와 같은 양식](editor-ux-shell-v1.md#new-document-entry-553)에서 고른다. `initialPath`는 Host 폴더의 절대 경로이며 두 scope에서 모두 우선한다. 빈 문자열, 상대 경로, `.`·`..` 경로 조각은 거부한다. 기본값인 `opened`는 보이는 문서가 즐겨찾기 안에 있으면 그 문서의 폴더를, 아니면 첫 즐겨찾기를 제안한다.
-- ‘선택…’은 현재 위치에서 시작한다. 명시한 경로가 없을 때는 즐겨찾기가 비었거나 `scope:"host"`이면 Host 시작 위치에서 고른다. 어느 경우든 Host 허용 범위를 탐색할 수 있으며, 선택해도 즐겨찾기나 최근 폴더에 추가하지 않는다. 폴더 선택을 취소하면 이름 양식으로 돌아간다. 양식을 취소하면 `null`을 반환한다.
+- 위치와 이름은 새 문서와 같은 [저장 창](folder-picker-v1.md#save-window-2728)에서 고른다. `initialPath`는 Host 폴더의 절대 경로이며 두 scope에서 모두 우선한다. 빈 문자열, 상대 경로, `.`·`..` 경로 조각은 거부한다. 기본값인 `opened`는 보이는 문서가 즐겨찾기 안에 있으면 그 문서의 폴더를, 아니면 첫 즐겨찾기를 제안한다.
+- 명시한 경로나 제안이 없거나 `scope:"host"`이면 Host 시작 위치에서 시작한다. 어느 경우든 Host 허용 범위를 탐색할 수 있으며, 고른 폴더를 즐겨찾기나 최근 폴더에 추가하지 않는다. 같은 확장자의 파일을 누르면 이름 칸에 그 이름이 들어가고, 다른 파일은 이름을 바꾸지 않는다. 창을 취소하면 `null`을 반환한다.
 - `scope:"host"`, 즐겨찾기 밖의 위치 지정, 즐겨찾기 변경 중 선택 유지에 의존하면 신분증과 배포 안내에 SDK 0.62.0 이상을 명시하고 `--min-sdk 0.62.0` 이상으로 게시한다.
 - `title`은 플러그인이 현지화한 한 줄 제목이다. 생략하면 ‘새 파일’을 쓴다. `defaultName`은 처음 표시할 이름이다. `extension`은 점 하나로 시작하고 영문자·숫자·밑줄·하이픈으로 이루어진 접미사다. 이름에 같은 접미사가 있으면 대소문자와 관계없이 한 번만 붙인다. 새 문서 양식과 같은 이름 규칙을 적용한다. `.md`는 `saveDocument`로 만든다.
 - 확인할 때 고정 client로 Host에 경로를 조회한다. 새 문서와 같은 Host 이름 검사로 최종 파일명과 게시용 임시 형제 이름을 확인한다. 이름 오류가 있거나, 이미 파일이나 폴더가 있거나, 위치를 확인할 수 없으면 입력을 유지하고 이름 아래에 오류를 표시한다. 즐겨찾기가 바뀌어도 입력과 선택은 유지한다. 화면을 다시 읽거나 닫거나 client를 교체하면 대기 요청은 `AbortError`로 거부한다.
 - 양식은 경로만 반환하며 파일을 만들거나 예약하지 않는다. 플러그인은 그 경로를 Node 처리 코드에 넘겨 배타적으로 파일을 생성한다. 생성 순간에 이름이 이미 점유됐으면 오류를 알리고 `initialPath`와 `defaultName`을 넣어 다시 호출할 수 있다.
 
-| 양식 | 1440 밝음 | 1440 한국어 어두움 | 640 한국어 어두움 |
+| 저장 창 | 1440 밝음 | 1440 한국어 어두움 | 640 한국어 어두움 |
 | --- | --- | --- | --- |
 | 새 문서 | [밝음](assets/new-file-picker-2098/document-1440-light.png) | [어두움](assets/new-file-picker-2098/document-1440-dark.png) | [좁은 창](assets/new-file-picker-2098/document-640-dark.png) |
 | 합성 회로 | [밝음](assets/new-file-picker-2098/plugin-1440-light.png) | [어두움](assets/new-file-picker-2098/plugin-1440-dark.png) | [좁은 창](assets/new-file-picker-2098/plugin-640-dark.png) |

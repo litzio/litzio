@@ -281,7 +281,7 @@ async (page, { openPath, waitForActivePath, activeDocument, waitForExplorerLayou
     const returnTarget = await page.evaluateHandle(() => document.activeElement);
     await run('New document…', query);
     await page.getByTestId('new-file-name').waitFor();
-    check(await page.getByTestId('new-file-directory').inputValue() === '', 'New needs an explicit location without favorites');
+    check(await page.getByTestId('new-file-directory').getAttribute('title') === '', 'New needs an explicit location without favorites');
     await page.keyboard.press('Escape');
     await page.getByRole('dialog').waitFor({state:'detached'});
     check(await page.evaluate(target => target === document.activeElement, returnTarget), 'New command did not return focus after location cancellation');

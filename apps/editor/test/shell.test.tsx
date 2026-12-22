@@ -1197,7 +1197,7 @@ test("save failures expose a list of navigation targets and collapsed unchanged 
 });
 
 test("New dialog renders nothing while closed", () => {
-  const html = renderToStaticMarkup(<NewDialog open={false} busy={false} destinations={[{ path: String.raw`C:\docs`, label: "docs" }]} directory={String.raw`C:\docs`} onCreate={async () => ""} onClose={noop} />);
+  const html = renderToStaticMarkup(<NewDialog open={false} busy={false} favorites={[{ path: String.raw`C:\docs`, label: "docs" }]} directory={String.raw`C:\docs`} onCreate={async () => ""} onClose={noop} />);
   assert.equal(html, "");
 });
 

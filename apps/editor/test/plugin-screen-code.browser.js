@@ -329,12 +329,10 @@ async (page, {brand, expect, screenshots, openFolderPicker, openPath, pluginFixt
       await child.getByRole('button',{name:'Close Measurements',exact:true}).click();
       await child.getByRole('dialog').getByRole('button',{name:'Save',exact:true}).click();
       const childForm = child.getByRole('dialog',{name:'Save measurement',exact:true});
-      await childForm.getByRole('button',{name:'Choose…'}).click();
-      const childPicker = child.getByRole('dialog',{name:'Choose folder',exact:true});
-      await childPicker.getByRole('button',{name:'Edit path',exact:true}).click();
-      await childPicker.getByTestId('folder-path').fill(probeDocumentPath.slice(0,-'a.md'.length));
-      await childPicker.getByTestId('folder-open').click();
-      await expect(childForm.getByTestId('new-file-directory')).toHaveValue(probeDocumentPath.slice(0,-'/a.md'.length));
+      await childForm.getByRole('button',{name:'Edit path',exact:true}).click();
+      await childForm.getByTestId('folder-path').fill(probeDocumentPath.slice(0,-'a.md'.length));
+      await childForm.getByTestId('folder-path').press('Enter');
+      await expect(childForm.getByTestId('new-file-directory')).toHaveAttribute('title', probeDocumentPath.slice(0,-'/a.md'.length));
       await expect(page.getByTestId('folder')).toHaveCount(0);
       await childForm.getByRole('button',{name:'Cancel',exact:true}).click();
       await expect(childForm).toHaveCount(0);
@@ -1801,7 +1799,7 @@ async (page, {brand, expect, screenshots, openFolderPicker, openPath, pluginFixt
   await dialog.getByTestId('folder-open').click();await expect(output).toHaveText(JSON.stringify({path:inRoot('fixture','measurements.CSV'),kind:'file'}));
   await workspace.getByRole('button',{name:'Host new file'}).click();
   const newFileForm = page.getByRole('dialog',{name:'New file',exact:true});
-  await expect(newFileForm.getByTestId('new-file-directory')).toHaveValue('');
+  await expect(newFileForm.getByTestId('new-file-directory')).toHaveAttribute('title', '');
   await newFileForm.getByRole('button',{name:'Cancel',exact:true}).click();
   await expect(output).toHaveText('null');
   await workspace.getByRole('button',{name:'Pick filtered',exact:true}).click();

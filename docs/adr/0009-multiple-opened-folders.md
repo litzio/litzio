@@ -51,7 +51,7 @@ child-folder expansion and listings remain unremembered. The original decisions 
 
 탐색기 폴더 행에서 만들면 그 폴더에 만든다. 공통 새 문서 양식은 현재 문서가 즐겨찾기 안에 있으면 그 문서의 폴더를, 그 밖에는 첫 즐겨찾기를 제안한다. 플러그인 화면의 `newFile`은 보이는 문서를 기준으로 같은 규칙을 쓰며, 명시한 `initialPath`가 우선한다. `scope:"host"`는 즐겨찾기 제안을 생략한다.
 
-두 양식 모두 제안이 없어도 ‘선택…’으로 Host가 허용한 위치를 고른다. 선택은 즐겨찾기나 최근 폴더를 바꾸지 않는다. 경로 확인은 파일을 예약하지 않으며 실제 생성은 배타적이다. 수동 Host의 `--root`와 운영자의 `allowedRoots`는 계속 적용한다.
+두 양식 모두 제안이 없어도 [저장 창](../design/folder-picker-v1.md#save-window-2728)의 폴더 목록에서 Host가 허용한 위치를 고른다(#2728). 선택은 즐겨찾기나 최근 폴더를 바꾸지 않는다. 경로 확인은 파일을 예약하지 않으며 실제 생성은 배타적이다. 수동 Host의 `--root`와 운영자의 `allowedRoots`는 계속 적용한다.
 
 #### 2026-12-18 개정 · PDF와 시계열 보기 탭 (#2662)
 

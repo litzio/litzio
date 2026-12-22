@@ -10,7 +10,7 @@ import type { NewDestination } from "./NewDialog.tsx";
 
 export type DocumentHandoff = { kind: "document"; snapshot: SessionSnapshot; recoveryId: string };
 export type ScreenHandoff = { kind: "screen"; tab: Omit<ScreenTab, "client"> };
-export type ScreenFolderContext = { roots: string[]; destinations: NewDestination[]; directory?: string };
+export type ScreenFolderContext = { roots: string[]; favorites: NewDestination[]; directory?: string };
 export type DetachedTarget = { kind: "document"; path: string } | ({ kind: "screen" } & ScreenTarget);
 export type DetachedTab = { child: EditorWindow; target: DetachedTarget; tabId: string; moved: boolean; screenClient?: HostClient };
 type Handoff = DocumentHandoff | ScreenHandoff;

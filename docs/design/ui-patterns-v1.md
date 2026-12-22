@@ -238,7 +238,7 @@ ContextMenu 항목 실행 뒤 닫힐 때 focus가 메뉴 안이나 body에 남�
 
 [시계열 정의 파일 선택](timeseries-viewer-v1.md#해석기와-정의-파일)도 U23의 FolderDialog를 사용한다. 열린 폴더의 목록에서 고르고 유효한 후보를 선택한 상태로 시작할 수 있다. `timeseries-readers`에서 목록 Enter와 새 로그의 미리 선택을 확인한다.
 
-[새 문서](editor-ux-shell-v1.md#new-document-entry-553)와 [플러그인 새 파일](plugin-screens-v1.md#새-파일-위치와-이름-2098)은 다른 이름으로 저장과 같은 NewDialog의 위치 선택 상자와 ‘선택…’ Button을 쓴다. U23 FolderDialog에서 고른 위치는 양식에만 반영한다. `new-document`와 `vite-plugins`에서 빈 즐겨찾기와 이름 입력 보존을 확인한다.
+[새 문서](editor-ux-shell-v1.md#new-document-entry-553)와 [플러그인 새 파일](plugin-screens-v1.md#새-파일-위치와-이름-2098)은 다른 이름으로 저장과 같은 NewDialog의 [저장 창](folder-picker-v1.md#save-window-2728)을 쓴다. 폴더 목록은 U23 FolderDialog와 같은 부품이며 고른 위치는 창에만 반영한다. `new-document`와 `vite-plugins`에서 빈 즐겨찾기와 이름 입력 보존을 확인한다.
 
 플러그인 화면의 파일·PDF·문서·폴더 선택도 U23의 기존 FolderDialog를 재사용한다. 목록·이동 줄·시작 위치·선택 footer의 공통 배치와 조작은 [선택 창 계약](folder-picker-v1.md)을 따른다. 기존 파일·폴더의 시작 위치·Host 범위·필터·취소는 [화면 계약](plugin-screens-v1.md#파일폴더-선택과-문서-열기)을 따른다.
 

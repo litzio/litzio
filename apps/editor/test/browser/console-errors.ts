@@ -36,6 +36,7 @@ const EXPECTED_CONSOLE_ERRORS: Record<string, ExpectedConsoleErrorRule[]> = {
     ...(process.platform === "win32" ? [{ status: 400, pathname: "/api/file-target", minimum: 1, maximum: 1,
       description: "An invalid Windows file name keeps the new-file form open" }] : []),
   ],
+  "save-as": [{ status: 400, pathname: "/api/file-save-as", minimum: 1, maximum: 1, description: "a name taken by a pressed file keeps the save window open for another name" }],
   "plugin-file-actions": [{ status: 404, pathname: "/api/file-preview", minimum: 1, maximum: 1,
     queryPath: path.join(REPOSITORY_ROOT, "tmp", "http-host-a", "file-actions", "Preview.pdf"),
     description: "a missing PDF is refused before its tab is recreated" },

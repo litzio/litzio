@@ -33,7 +33,8 @@ async (page, { expect, openFolderPicker } = {}) => {
   await ready();
   const startNew = page.getByTestId('document-start').getByRole('button', {name:'New document…', exact:true});
   await startNew.click();
-  await expect(page.getByTestId('new-file-directory')).toHaveValue('');
+  // Without favorites there is no location until a folder is listed.
+  await expect(page.getByTestId('new-file-directory')).toHaveAttribute('title', '');
   await page.keyboard.press('Escape');
   await page.getByRole('dialog').waitFor({state:'detached'});
   check(await startNew.evaluate(node => node === document.activeElement), 'Cancelled location did not return to New document');
@@ -41,30 +42,41 @@ async (page, { expect, openFolderPicker } = {}) => {
     'Cancelled location opened a folder or document');
   const filesNew = page.getByTestId('sidebar').getByRole('button', {name:'New document…',exact:true});
   await filesNew.click();
-  await expect(page.getByTestId('new-file-directory')).toHaveValue('');
+  await expect(page.getByTestId('new-file-directory')).toHaveAttribute('title', '');
   await page.getByRole('dialog').getByRole('button', {name:'Cancel',exact:true}).click();
   await page.getByRole('dialog').waitFor({state:'detached'});
   check(await filesNew.evaluate(node => node === document.activeElement), 'Explorer New lost focus after cancelling location');
   await filesNew.click();
   const form = page.getByRole('dialog', {name:'New document',exact:true});
   const name = form.getByTestId('new-file-name');
+  const location = form.getByTestId('new-file-directory');
+  const parent = folder.split(sep).slice(0,-1).join(sep);
+  await expect(name).toBeFocused();
   await name.fill('new-document');
   await expect(form.getByRole('button', {name:'Create',exact:true})).toBeDisabled();
-  const choose = form.getByRole('button', {name:'Choose…',exact:true});
-  await choose.click();
-  const picker = page.getByRole('dialog', {name:'Choose folder',exact:true});
-  await picker.getByRole('listbox').waitFor();
+  // Escape while editing the path cancels only the path; the form and its name stay.
+  await form.getByRole('button', {name:'Edit path',exact:true}).click();
+  await form.getByTestId('folder-path').fill(parent + sep);
   await page.keyboard.press('Escape');
-  await expect(choose).toBeFocused();
-  await choose.click();
-  await picker.getByRole('button', {name:'Edit path',exact:true}).click();
-  await picker.getByTestId('folder-path').fill(folder.split(sep).slice(0,-1).join(sep) + sep);
-  await picker.getByRole('button', {name:'New folder', exact:true}).click();
+  await expect(form.getByTestId('folder-path')).toHaveCount(0);
+  await expect(name).toHaveValue('new-document');
+  await expect(location).toHaveAttribute('title', '');
+  await form.getByRole('button', {name:'Edit path',exact:true}).click();
+  await form.getByTestId('folder-path').fill(parent + sep);
+  await form.getByTestId('folder-path').press('Enter');
+  await expect(location).toHaveAttribute('title', parent);
+  // Escape while naming a folder cancels only the folder name.
+  await form.getByRole('button', {name:'New folder', exact:true}).click();
+  await page.getByTestId('new-folder-name').fill('entry-location');
+  await page.keyboard.press('Escape');
+  await expect(page.getByTestId('new-folder-name')).toHaveCount(0);
+  await expect(name).toHaveValue('new-document');
+  await form.getByRole('button', {name:'New folder', exact:true}).click();
   await page.getByTestId('new-folder-name').fill('entry-location');
   await page.getByTestId('new-folder-name').press('Enter');
-  await picker.getByRole('option', {name:'entry-location',exact:true}).and(page.locator('[aria-selected=true]')).waitFor();
-  await page.getByTestId('folder-open').click();
-  await expect(form.getByTestId('new-file-directory')).toHaveValue(folder);
+  // The created folder is selected without entering it, and becomes the location.
+  await form.getByRole('option', {name:'entry-location',exact:true}).and(page.locator('[aria-selected=true]')).waitFor();
+  await expect(location).toHaveAttribute('title', folder);
   await expect(name).toHaveValue('new-document');
   await name.press('Enter');
   await form.waitFor({state:'detached'});
@@ -201,6 +213,11 @@ async (page, { expect, openFolderPicker } = {}) => {
   await editor.locator('p').last().click();
   await page.keyboard.press('End'); await page.keyboard.type(' Kept across New.');
   const diskBeforeNew = (await read()).source;
+  // The suggested location is usable before its listing arrives, as on a slow network folder.
+  let releaseListing;
+  const listingHeld = new Promise(resolve => { releaseListing = resolve; });
+  const slowListing = /\/api\/folder-browse\?/;
+  await page.route(slowListing, async route => { await listingHeld; await route.continue().catch(() => {}); });
   await page.keyboard.press('Control+Slash');
   await page.getByRole('combobox', {name:'Search documents and commands'}).fill('> 새 문서');
   await page.keyboard.press('Enter');
@@ -209,10 +226,13 @@ async (page, { expect, openFolderPicker } = {}) => {
   await newName.waitFor();
   await newName.and(page.locator(':focus')).waitFor({state:'attached', timeout:5000});
   check(await newName.evaluate(el => el === document.activeElement), 'New did not focus the filename');
-  check(await page.getByTestId('new-file-directory').inputValue() === folder, 'New command did not default to the current document folder');
+  check(await page.getByTestId('new-file-directory').getAttribute('title') === folder, 'New command did not default to the current document folder');
+  await expect(page.getByTestId('folder-picker-meta')).toHaveText('Reading…');
   await newName.fill('second-document');
   await page.getByRole('dialog', {name:'New document'}).getByRole('button', {name:'Create',exact:true}).click();
   await page.getByRole('dialog').waitFor({state:'detached'}); await ready();
+  releaseListing();
+  await page.unroute(slowListing);
   check((await page.getByTestId('current-file').getAttribute('title')).endsWith('second-document.md') && await focused(), 'New did not create/focus its tab');
   // Metadata title Enter enters the existing writing paragraph without adding a body heading.
   await page.locator('[data-document-tab][data-active=true]').getByRole('textbox', {name:'Title',exact:true}).click();

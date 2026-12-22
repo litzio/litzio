@@ -1,14 +1,14 @@
 import { useMessageState } from "../ui-message.ts";
 import { useTranslation } from "react-i18next";
 import { i18n } from "../i18n.ts";
-import { useEffect, useId, useRef, useState, type RefObject } from "react";
+import { useEffect, useId, useRef, useState, type FormEvent, type RefObject } from "react";
+import { Folder } from "lucide-react";
 import { Button } from "@/components/ui/button.tsx";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog.tsx";
 import { Input } from "@/components/ui/input.tsx";
 import { isNewItemName } from "../../shared/file-operations.ts";
 import { FieldError } from "../ui/primitives.tsx";
-import { FolderDialog } from "./FolderDialog.tsx";
-import { splitDocumentPath } from "./document-path.ts";
+import { folderName, folderPath, useFolderBrowser } from "./folder-browser.tsx";
 import type { PickerListing } from "./folder-requests.ts";
 import type { FolderPlace } from "../../shared/document-protocol.ts";
 
@@ -22,21 +22,24 @@ const TEXT = {
   invalid: "Enter a file name without a directory path." as const,
 };
 
+const unavailable = () => Promise.reject(new Error("Unavailable"));
+
 type NewDialogProps = {
   /** A plugin file uses the same form with a caller-supplied extension. */
   newFile?: { extension: string; defaultName?: string; title?: string; submitLabel?: string };
   open: boolean;
   busy: boolean;
-  /** Suggested locations, in tree order. */
-  destinations: NewDestination[];
-  /** The destination selected when the dialog opens. */
+  /** Opened folder roots, listed as favorites beside the folder list. */
+  favorites: NewDestination[];
+  /** The suggested location, or "" to start from the Host places. */
   directory: string;
-  fixedDirectory?: boolean;
+  /** The item can only be made in `directory`: the small form shows it as a fixed location. */
+  fixedDirectory?: { label: string };
   /**
-   * Choose… picks any Host folder without adding it to the Explorer, and the
-   * selected location stays listed when it leaves `destinations`, so the shown and used folder match.
+   * Host folders the save window lists, with files, to pick any location without adding it
+   * to the Explorer. Required unless the directory is fixed.
    */
-  chooseFolder?: {
+  folders?: {
     browse(path: string): Promise<PickerListing>;
     places(): Promise<FolderPlace[]>;
     restricted?: boolean;
@@ -53,15 +56,15 @@ type NewDialogProps = {
   onClosed?(): void;
 };
 
-export function NewDialog({ newFile, open, busy, destinations, directory, fixedDirectory, chooseFolder, onCreate, createdFocusTarget, returnFocus, finalFocus, onClose, onClosed }: NewDialogProps) {
+/**
+ * New document, Save as and a plugin's new file: a save window that lists Host folders and files
+ * above the name. A selected folder, else the listed one, is the location shown and used.
+ */
+export function NewDialog({ newFile, open, busy, favorites, directory, fixedDirectory, folders, onCreate, createdFocusTarget, returnFocus, finalFocus, onClose, onClosed }: NewDialogProps) {
   useTranslation();
-  const errorId = useId(), locationId = useId();
+  const errorId = useId(), locationId = useId(), nameId = useId();
   const defaultName = newFile?.defaultName ?? "";
   const [name, setName] = useState(defaultName);
-  const [destination, setDestination] = useState(directory);
-  const [kept, setKept] = useState<NewDestination>();
-  const [choosing, setChoosing] = useState(false);
-  const chooseButton = useRef<HTMLButtonElement>(null);
   const [error, setError] = useMessageState("");
   const [pending, setPending] = useState(false);
   const created = useRef(false);
@@ -69,116 +72,133 @@ export function NewDialog({ newFile, open, busy, destinations, directory, fixedD
   const disabled = busy || pending;
   const trimmed = name.trim();
   const extension = newFile?.extension ?? ".md";
+  const sameExtension = (value: string) => extension ? value.toLowerCase().endsWith(extension.toLowerCase()) : !/\.[^.]+$/.test(value);
   const hasExtension = trimmed.toLowerCase().endsWith(extension.toLowerCase());
   const invalidName = !isNewItemName(trimmed);
+  const browsing = !!folders && !fixedDirectory;
+  const browser = useFolderBrowser({
+    open: open && browsing, choose: "folder", showFiles: true, initialPath: directory, recent: [], favorites,
+    restricted: folders?.restricted, allowedRoots: folders?.allowedRoots, browse: folders?.browse ?? unavailable, places: folders?.places ?? unavailable,
+    onCreateFolder: folders?.onCreateFolder, pending: disabled,
+    // A file of this kind lends its name; other files and folders keep the typed one.
+    onSelect: entry => { setError(""); if (entry && entry.kind !== "folder" && sameExtension(entry.name)) setName(entry.name); },
+  });
+  // Before the first listing arrives, the suggested location is already usable.
+  const location = !browsing ? directory
+    : browser.target?.path ?? browser.here?.result?.path ?? (browser.location ? folderPath(browser.location) : directory);
+  const unreachable = browsing && !browser.target && !!browser.here?.error;
 
   useEffect(() => {
     if (open) {
       created.current = false;
       setName(defaultName);
-      setDestination(directory);
-      setKept(destinations.find(option => option.path === directory)
-        ?? (directory ? { path: directory, label: directory } : undefined));
       setError("");
     }
   }, [open, directory, defaultName]);
-  const selected = destinations.some(option => option.path === destination);
-  const options = chooseFolder && kept?.path === destination && !selected ? [...destinations, kept] : destinations;
+
+  const submit = async (event: FormEvent) => {
+    event.preventDefault();
+    if (disabled || !location || unreachable) return;
+    if (invalidName) {
+      setError({ key: TEXT.invalid });
+      return;
+    }
+    // One leaf name; the Host still resolves and validates the address.
+    const leaf = hasExtension ? newFile && extension ? trimmed.slice(0, -extension.length) + extension : trimmed
+      : trimmed + extension;
+    setPending(true);
+    const message = await onCreate(location, leaf);
+    setPending(false);
+    setError(message);
+    // The field stays focusable while pending, so a correction starts there.
+    if (message) nameField.current?.focus();
+    if (!message) {
+      created.current = true;
+      onClose();
+    }
+  };
+
+  const title = newFile ? newFile.title ?? i18n.t("New file") : TEXT.title;
+  const description = newFile ? extension ? i18n.t("Name your file. The {{extension}} extension is added if omitted.", { extension }) : i18n.t("Enter a file name without a directory path.") : TEXT.description;
+  const nameInput = <Input
+    ref={nameField}
+    id={nameId}
+    data-testid="new-file-name"
+    aria-label={newFile ? i18n.t("New file name") : TEXT.label}
+    aria-invalid={error && invalidName ? true : undefined}
+    aria-describedby={error ? errorId : undefined}
+    className="text-foreground"
+    value={name}
+    onChange={(event) => {
+      setName(event.target.value);
+      setError("");
+    }}
+    placeholder={newFile ? "new-file" + extension : TEXT.placeholder}
+    readOnly={disabled}
+    autoFocus
+  />;
+  const submitButton = <Button type="submit" size="sm" disabled={disabled || !trimmed || !location || unreachable}>{newFile?.submitLabel ?? i18n.t("Create")}</Button>;
 
   return (
-    <Dialog open={open} onOpenChange={(next) => { if (!next) onClose(); }}
-      onOpenChangeComplete={next => { if (!next) onClosed?.(); }}>
+    <Dialog open={open} onOpenChange={(next, details) => {
+      if (next || browser.createPending) return;
+      if (browser.creating && details.reason === "escape-key") browser.cancelCreate(); else onClose();
+    }} onOpenChangeComplete={next => { if (!next) onClosed?.(); }}>
       <DialogContent showCloseButton={false} initialFocus={nameField}
+        className={browsing ? "folder-picker new-file-dialog sm:max-w-[var(--layout-folder-picker-width)]" : undefined}
+        onKeyDown={browsing ? browser.navigationKeys : undefined}
         preserveOutsideFocus={() => !created.current}
         finalFocus={() => created.current && createdFocusTarget ? createdFocusTarget() ?? true : finalFocus?.() ?? returnFocus?.current ?? true}>
-        <form
-          className="grid gap-3"
-          onSubmit={async (event) => {
-            event.preventDefault();
-            if (disabled || !destination) return;
-            if (invalidName) {
-              setError({ key: TEXT.invalid });
-              return;
-            }
-            // One leaf name; the Host still resolves and validates the address.
-            const leaf = hasExtension ? newFile && extension ? trimmed.slice(0, -extension.length) + extension : trimmed
-              : trimmed + extension;
-            setPending(true);
-            const message = await onCreate(fixedDirectory ? directory : destination, leaf);
-            setPending(false);
-            setError(message);
-            if (message && newFile) nameField.current?.focus();
-            if (!message) {
-              created.current = true;
-              onClose();
-            }
-          }}
-        >
+        {browsing ? <>
+          <DialogHeader title={description}>
+            <DialogTitle>{title}</DialogTitle>
+            <DialogDescription className="sr-only">{description}</DialogDescription>
+          </DialogHeader>
+          {browser.view}
+          <form className="new-file-form" onSubmit={event => void submit(event)}>
+            <div className="new-file-name">
+              <label className="type-body" htmlFor={nameId}>{i18n.t("Name")}</label>
+              {nameInput}
+            </div>
+            <FieldError id={errorId} side="top">{error}</FieldError>
+            <div className="folder-picker-footer">
+              <div className="new-file-location" data-testid="new-file-directory" title={location}>
+                <span className="type-value-name">{i18n.t("Location")}</span>
+                {location ? <><Folder aria-hidden="true" /><span className="type-body">{folderName(location)}</span></>
+                  : <span className="type-value-name">{i18n.t("Choose folder")}</span>}
+              </div>
+              <Button type="button" size="sm" variant="outline" onClick={onClose}>{i18n.t("Cancel")}</Button>
+              {submitButton}
+            </div>
+          </form>
+        </> : <form className="grid gap-3" onSubmit={event => void submit(event)}>
           <DialogHeader>
-            <DialogTitle>{newFile ? newFile.title ?? i18n.t("New file") : TEXT.title}</DialogTitle>
-            <DialogDescription>{newFile ? extension ? i18n.t("Name your file. The {{extension}} extension is added if omitted.", { extension }) : i18n.t("Enter a file name without a directory path.") : TEXT.description}</DialogDescription>
+            <DialogTitle>{title}</DialogTitle>
+            <DialogDescription>{description}</DialogDescription>
           </DialogHeader>
           <div className="form-field">
             <span><label htmlFor={locationId}>{i18n.t("Location")}</label></span>
-            <div className="flex min-w-0 gap-[var(--space-2)]">
-              <select
-                id={locationId}
-                className="form-select h-[var(--size-control)] w-full min-w-0 flex-1 rounded-md border border-input bg-background pl-[var(--space-3)] text-sm text-foreground outline-none focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50"
-                data-testid="new-file-directory"
-                title={destination}
-                value={fixedDirectory ? directory : destination}
-                onChange={(event) => {
-                  setDestination(event.target.value);
-                  setKept(options.find(option => option.path === event.target.value));
-                  setError("");
-                }}
-                disabled={disabled || fixedDirectory || !options.length}
-              >
-                {!destination && <option value="" disabled>{i18n.t("Choose folder")}</option>}
-                {options.filter(option => !fixedDirectory || option.path === directory)
-                  .map(option => <option key={option.path} value={option.path}>{option.label}</option>)}
-              </select>
-              {chooseFolder && !fixedDirectory ? <Button ref={chooseButton} type="button" variant="outline"
-                disabled={disabled} onClick={() => setChoosing(true)}>{i18n.t("Choose…")}</Button> : null}
-            </div>
+            <select
+              id={locationId}
+              className="form-select h-[var(--size-control)] w-full min-w-0 flex-1 rounded-md border border-input bg-background pl-[var(--space-3)] text-sm text-foreground outline-none focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50"
+              data-testid="new-file-directory"
+              title={directory}
+              value={directory}
+              disabled
+            >
+              <option value={directory}>{fixedDirectory?.label ?? directory}</option>
+            </select>
           </div>
           <label className="form-field">
             <span>{i18n.t("Name")}</span>
-            <Input
-              ref={nameField}
-              id="new-file-name"
-              data-testid="new-file-name"
-              aria-label={newFile ? i18n.t("New file name") : TEXT.label}
-              aria-invalid={error && invalidName ? true : undefined}
-              aria-describedby={error ? errorId : undefined}
-              className="text-foreground"
-              value={name}
-              onChange={(event) => {
-                setName(event.target.value);
-                setError("");
-              }}
-              placeholder={newFile ? "new-file" + extension : TEXT.placeholder}
-              disabled={!newFile && disabled}
-              readOnly={!!newFile && disabled}
-              autoFocus
-            />
+            {nameInput}
           </label>
           <FieldError id={errorId} side="top">{error}</FieldError>
           <DialogFooter>
             <Button type="button" size="sm" variant="outline" onClick={onClose}>{i18n.t("Cancel")}</Button>
-            <Button type="submit" size="sm" disabled={disabled || !trimmed || !destination}>{newFile?.submitLabel ?? i18n.t("Create")}</Button>
+            {submitButton}
           </DialogFooter>
-        </form>
-        {chooseFolder ? <FolderDialog open={choosing} title={i18n.t("Choose folder")} selectOnly initialPath={destination} recent={[]}
-          onCreateFolder={chooseFolder.onCreateFolder}
-          restricted={chooseFolder.restricted} allowedRoots={chooseFolder.allowedRoots} browse={chooseFolder.browse} places={chooseFolder.places}
-          returnFocus={chooseButton} preserveOutsideFocus onClose={() => setChoosing(false)}
-          onOpen={async folder => {
-            setKept({ path: folder, label: splitDocumentPath(folder.replace(/(?<=.)[\\/]+$/, "")).name || folder });
-            setDestination(folder);
-            setError("");
-            return "";
-          }} /> : null}
+        </form>}
       </DialogContent>
     </Dialog>
   );

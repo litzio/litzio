@@ -17,11 +17,15 @@ export type FolderBrowserOptions = {
   open: boolean;
   /** File modes list only the chosen kind beside folders; folder mode lists folders. */
   choose?: FolderBrowserChoice;
+  /** Folder mode also lists the other entries, quieter than folders and never a target. */
+  showFiles?: boolean;
   /** Where browsing starts. */
   initialPath: string;
   initialFile?: string;
   browseOnly?: boolean;
   recent: string[];
+  /** Opened folder roots, listed above the starting places. */
+  favorites?: { path: string; label: string }[];
   restricted?: boolean;
   allowedRoots?: string[];
   browse(path: string): Promise<PickerListing>;
@@ -54,7 +58,7 @@ export const folderName = (folder: string) => splitDocumentPath(folder.replace(/
  * Host folder browsing shared by the folder picker and the save window: a browsed location, single
  * selection, optional address draft and New folder. The caller owns the frame and what confirmation does.
  */
-export function useFolderBrowser({ open, choose = "folder", initialPath, initialFile, browseOnly, recent, restricted, allowedRoots, browse, places, onCreateFolder, pending = false, onSelect, onEnterFile, onReset }: FolderBrowserOptions) {
+export function useFolderBrowser({ open, choose = "folder", showFiles = false, initialPath, initialFile, browseOnly, recent, favorites, restricted, allowedRoots, browse, places, onCreateFolder, pending = false, onSelect, onEnterFile, onReset }: FolderBrowserOptions) {
   const createErrorId = useId();
   const [input, setInput] = useState("");
   const [selected, setSelected] = useState<string>();
@@ -92,6 +96,7 @@ export function useFolderBrowser({ open, choose = "folder", initialPath, initial
   const image = choose !== "folder";
   const matchesFile = (entry: FolderEntry) => choose === "file" ? entry.kind !== "folder" : pdf ? /\.pdf$/i.test(entry.name) && entry.kind !== "folder"
     : document ? /\.md$/i.test(entry.name) && entry.kind === "document" : entry.kind === "image";
+  const quietFile = (entry: FolderEntry) => showFiles && !image && entry.kind !== "folder";
   // Choosing an image needs an image the listing shows; a typed folder is a place to look.
   const named = partial ? result?.entries.find(entry => entry.name.toLowerCase() === partial) : undefined;
 
@@ -100,14 +105,16 @@ export function useFolderBrowser({ open, choose = "folder", initialPath, initial
   const sizeFormat = useMemo(() => new Intl.NumberFormat(locale, { maximumFractionDigits: 1 }), [locale]);
   const options = useMemo(() => {
     const names = new Intl.Collator(locale, { numeric: true });
-    return (result?.entries.filter(entry => (entry.kind === "folder" || (image && matchesFile(entry))) && entry.name.toLowerCase().startsWith(partial)) ?? []).sort((a, b) => {
+    return (result?.entries.filter(entry => (entry.kind === "folder" || (image && matchesFile(entry)) || quietFile(entry)) && entry.name.toLowerCase().startsWith(partial)) ?? []).sort((a, b) => {
       if ((a.kind === "folder") !== (b.kind === "folder")) return a.kind === "folder" ? -1 : 1;
       const order = sort.key === "name" ? names.compare(a.name, b.name) : sort.key === "size" ? (a.size ?? 0) - (b.size ?? 0) : (a.modifiedAt ?? "").localeCompare(b.modifiedAt ?? "");
       return (sort.descending ? -1 : 1) * order;
     });
-  }, [result, choose, partial, sort, locale]);
+  }, [result, choose, showFiles, partial, sort, locale]);
   const chosen = options.find(entry => entry.path === selected) ??
-    (named && (image ? matchesFile(named) : named.kind === "folder") ? named : undefined);
+    (named && (image ? matchesFile(named) : named.kind === "folder" || quietFile(named)) ? named : undefined);
+  // A quiet file is only shown; its folder stays the target.
+  const target = chosen && !quietFile(chosen) ? chosen : undefined;
   const chosenIndex = chosen ? options.indexOf(chosen) : -1;
   const activeIndex = editing && highlight >= 0 && options[highlight] ? highlight : chosenIndex >= 0 ? chosenIndex : options.length ? 0 : -1;
   const [firstRow, setFirstRow] = useState(0);
@@ -116,10 +123,12 @@ export function useFolderBrowser({ open, choose = "folder", initialPath, initial
   const end = Math.min(start + windowSize, options.length);
   const activeImage = choose === "image" && chosen?.kind === "image" ? chosen : undefined;
   // The committed location, apart from an address draft.
+  const here = listing.directory === location ? listing : undefined;
 
   const crumbs = result?.crumbs ?? [];
   const parent = crumbs.at(-2);
-  const currentPlace = [...crumbs].reverse().find(crumb => placeList.some(place => place.path === crumb.path))?.path;
+  const currentFavorite = [...crumbs].reverse().find(crumb => favorites?.some(place => place.path === crumb.path))?.path;
+  const currentPlace = currentFavorite ? undefined : [...crumbs].reverse().find(crumb => placeList.some(place => place.path === crumb.path))?.path;
 
   // The owner can close the browser even while creation is pending.
   useLayoutEffect(() => {
@@ -253,7 +262,7 @@ export function useFolderBrowser({ open, choose = "folder", initialPath, initial
     } else if (event.key === "Enter") {
       event.preventDefault();
       if (named?.kind === "folder") go(named.path);
-      else if (named && matchesFile(named)) { const file = named; go(result!.path); select(file, -1); }
+      else if (named && (matchesFile(named) || quietFile(named))) { const file = named; go(result!.path); select(file, -1); }
       else go(path);
     } else if (event.key === "Escape") {
       event.preventDefault(); event.stopPropagation(); setEditing(false); setInput(location); setSelected(undefined); list.current?.focus();
@@ -265,7 +274,7 @@ export function useFolderBrowser({ open, choose = "folder", initialPath, initial
 
   const meta = listing.directory === directory && listing.error ? listing.error
     : directory && !result ? i18n.t("Reading…")
-    : result && options.length === 0 ? i18n.t(partial ? "No matches" : !image && result.entries.length ? "No subfolders." : "This folder is empty.")
+    : result && options.length === 0 ? i18n.t(partial ? "No matches" : !image && !showFiles && result.entries.length ? "No subfolders." : "This folder is empty.")
     : "";
   const pathLabel = choose === "image" ? i18n.t("Image path") : image ? i18n.t("File path") : i18n.t("Folder path");
   const listKeys = (event: KeyboardEvent<HTMLUListElement>) => {
@@ -306,6 +315,7 @@ export function useFolderBrowser({ open, choose = "folder", initialPath, initial
     </div>
     <div className="folder-picker-body">
       <aside className="folder-picker-sidebar">
+        {favorites?.length ? <section aria-label={i18n.t("Favorites")}><p className="folder-picker-label">{i18n.t("Favorites")}</p>{favorites.map(place => <Button key={place.path} variant="ghost" size="sm" className="folder-picker-place" title={place.path} aria-description={place.path} aria-current={place.path === currentFavorite ? "location" : undefined} disabled={busy} onClick={() => go(place.path)}><Folder /><span>{place.label}</span></Button>)}</section> : null}
         <section aria-label={i18n.t("Start from")}><p className="folder-picker-label">{i18n.t("Start from")}</p>{placeList.map(place => { const PlaceIcon = PLACE_ICONS[place.kind]; return <Button key={place.path} variant="ghost" size="sm" className="folder-picker-place" title={place.path} aria-description={place.path} aria-current={place.path === currentPlace ? "location" : undefined} disabled={busy} onClick={() => go(place.path)}><PlaceIcon /><span>{place.kind === "home" ? i18n.t("Home") : place.kind === "documents" ? i18n.t("Documents") : place.name}</span></Button>; })}</section>
         {recent.length ? <section aria-label={i18n.t("Recent folders")}><p className="folder-picker-label">{i18n.t("Recent")}</p>{recent.map(folder => <Button key={folder} variant="ghost" size="sm" className="folder-picker-place" title={folder} disabled={busy} onClick={() => go(folder)}><Folder /><span>{folderName(folder)}</span></Button>)}</section> : null}
       </aside>
@@ -324,10 +334,10 @@ export function useFolderBrowser({ open, choose = "folder", initialPath, initial
             <Button type="button" variant="ghost" size="sm" aria-label={i18n.t("Cancel new folder")} disabled={createPending} onClick={cancelCreate}>{i18n.t("Cancel")}</Button>
             <FieldError id={createErrorId} align="end">{createError}</FieldError>
           </form> : null}
-          <ul ref={list} style={{ paddingTop: `calc(${start} * var(--size-control))`, paddingBottom: `calc(${options.length - end} * var(--size-control))` }} id="folder-picker-list" className="folder-picker-list" role="listbox" aria-disabled={busy || undefined} aria-label={choose === "file" ? i18n.t("Folders and files") : document ? i18n.t("Folders and documents") : pdf ? i18n.t("Folders and PDFs") : image ? i18n.t("Folders and images") : i18n.t("Folders")} tabIndex={0} aria-activedescendant={activeIndex >= start && activeIndex < end ? `folder-option-${activeIndex}` : undefined} onKeyDown={listKeys}>
+          <ul ref={list} style={{ paddingTop: `calc(${start} * var(--size-control))`, paddingBottom: `calc(${options.length - end} * var(--size-control))` }} id="folder-picker-list" className="folder-picker-list" role="listbox" aria-disabled={busy || undefined} aria-label={choose === "file" || showFiles ? i18n.t("Folders and files") : document ? i18n.t("Folders and documents") : pdf ? i18n.t("Folders and PDFs") : image ? i18n.t("Folders and images") : i18n.t("Folders")} tabIndex={0} aria-activedescendant={activeIndex >= start && activeIndex < end ? `folder-option-${activeIndex}` : undefined} onKeyDown={listKeys}>
             {options.slice(start, end).map((entry, offset) => {
               const index = start + offset;
-              return <li key={entry.path} aria-posinset={index + 1} aria-setsize={options.length} id={`folder-option-${index}`} role="option" aria-label={entry.name} aria-selected={index === chosenIndex} data-active={index === activeIndex || undefined} className="folder-picker-option" title={entry.path} onClick={() => { if (!busy) { select(entry, index); list.current?.focus(); } }} onDoubleClick={() => enter(entry)}>
+              return <li key={entry.path} aria-posinset={index + 1} aria-setsize={options.length} id={`folder-option-${index}`} role="option" aria-label={entry.name} aria-selected={index === chosenIndex} data-active={index === activeIndex || undefined} data-quiet={quietFile(entry) || undefined} className="folder-picker-option" title={entry.path} onClick={() => { if (!busy) { select(entry, index); list.current?.focus(); } }} onDoubleClick={() => enter(entry)}>
                 <span className="folder-picker-name">{entry.kind === "folder" ? <Folder aria-hidden="true" /> : entry.kind === "image" ? <ImageIcon aria-hidden="true" /> : entry.kind === "document" ? <FileText aria-hidden="true" /> : <File aria-hidden="true" />}<span>{entry.name}</span></span>
                 <span className="folder-picker-date">{entry.modifiedAt ? dateFormat.format(new Date(entry.modifiedAt)) : ""}</span><span className="folder-picker-size">{entry.size === undefined ? "" : entry.size < 1024 ? `${entry.size} B` : `${sizeFormat.format(entry.size / 1024)} KB`}</span>
               </li>;
@@ -340,5 +350,5 @@ export function useFolderBrowser({ open, choose = "folder", initialPath, initial
     </div>
   </>;
 
-  return { view, navigationKeys, busy, createPending, creating, cancelCreate, go, list, editing, partial, result, chosen, location, image };
+  return { view, navigationKeys, busy, createPending, creating, cancelCreate, go, list, editing, partial, result, chosen, target, location, here, image };
 }

@@ -55,10 +55,10 @@ export function FolderDialog({ open, title, description, choose = "folder", exte
     open, choose, initialPath, initialFile, browseOnly, recent, restricted, allowedRoots, browse, places, onCreateFolder, pending,
     onSelect: () => setError(""), onEnterFile: entry => void submit(entry.path), onReset: () => setError(""),
   });
-  const { busy, chosen, result, editing, partial, image } = browser;
+  const { busy, chosen, target: chosenTarget, result, editing, partial, image } = browser;
   const document = choose === "document";
   // A draft prefix is not a target. The current directory is known only after its read completes.
-  const targetPath = chosen?.path ?? (image ? "" : editing ? (!partial ? result?.path ?? "" : "") : result?.path ?? "");
+  const targetPath = chosenTarget?.path ?? (image ? "" : editing ? (!partial ? result?.path ?? "" : "") : result?.path ?? "");
   const ready = !busy && !!result && !!targetPath;
 
   const submit = async (target = targetPath) => {
