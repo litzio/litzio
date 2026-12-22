@@ -124,7 +124,7 @@ PR과 merge queue는 품질과 Linux 단위 시험으로 각각 PR 변경과 합
 | PR | 품질·Linux 단위 시험과 아래 경로 표가 선택한 Editor browser 8분할, Linux HTTP, Windows HTTP host·plugins, Windows Desktop 패키지·제거 |
 | `merge_group` | 품질·Linux 단위 시험과 아래 경로 표가 선택한 Windows 단위 시험 |
 | main push | 같은 SHA의 큐 성공을 확인하면 기본 품질 검사와 캐시 갱신만 실행한다. 확인할 수 없으면 양쪽 이벤트의 제품 검사를 모두 실행한다. |
-| Desktop 릴리스 | 모든 모드에서 공개 Stable 0.0.4 기반 갱신, 같은 소스의 Stable·Beta 설치·갱신, 패키지·전체 제거와 전체 Editor browser 검사를 요구한다. |
+| Desktop 릴리스 | 모든 모드에서 공개 Stable 0.0.5 기반 갱신, 같은 소스의 Stable·Beta 설치·갱신, 패키지·전체 제거와 전체 Editor browser 검사를 요구한다. |
 
 PR에서 Windows CI를 수동 실행하는 workflow_dispatch 경로는 없다.
 
