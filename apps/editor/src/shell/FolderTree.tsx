@@ -11,7 +11,7 @@ import { useTranslation } from "react-i18next";
 import { Menu } from "@base-ui/react/menu";
 import { i18n } from "../i18n.ts";
 import { Fragment, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent } from "react";
-import { Check, Copy, CopyPlus, Link, Pencil, Trash2, ChevronRight, Ellipsis, File, FileArchive, FileAudio, FileChartColumn, FileCode, FileSpreadsheet, FileText, FileType, Folder, FolderOpen, Image as ImageIcon, NotebookText, FolderPlus, Info, PanelRightOpen, Plus, RotateCw, X } from "lucide-react";
+import { Check, Copy, CopyPlus, Link, Pencil, Trash2, ChevronRight, Ellipsis, FileChartColumn, FileText, Folder, FolderOpen, Image as ImageIcon, NotebookText, FolderPlus, Info, PanelRightOpen, Plus, RotateCw, X } from "lucide-react";
 import { viewScreenIcon } from "../views/view-screen-icon.ts";
 import { viewFileActions, type OpenPluginFile } from "../views/view-file-actions.ts";
 import type { ViewScreen } from "../views/view-api.ts";
@@ -20,6 +20,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip
 import { Button } from "@/components/ui/button.tsx";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger, MENU_ITEM_CLASS } from "@/components/ui/dropdown-menu.tsx";
 import { splitDocumentPath } from "./document-path.ts";
+import { fileIconKind, fileIcons } from "./file-icon.ts";
 import { treeKey, visibleTreeItems, type FolderTreeState, type TreeItem } from "./folder-tree.ts";
 import { EXPLORER_SORTS, type ExplorerSort } from "./explorer-sort.ts";
 import type { TabPlacement } from "../document-tabs.ts";
@@ -62,36 +63,7 @@ type FolderTreeProps = {
   onClose(): void;
 };
 
-const fileIcons = {
-  document: NotebookText,
-  pdf: FileType,
-  word: FileText,
-  spreadsheet: FileSpreadsheet,
-  slides: FileChartColumn,
-  audio: FileAudio,
-  image: ImageIcon,
-  code: FileCode,
-  archive: FileArchive,
-  other: File,
-};
-
 const sortLabels = { name: "Name", type: "Type", modifiedAt: "Date modified" } as const;
-
-function fileIconKind(entry: TreeItem["entry"], html: boolean): keyof typeof fileIcons {
-  if (entry.kind === "image") return "image";
-  if (html) return "code";
-  if (!entry.name.includes(".")) return "other";
-  const extension = entry.name.slice(entry.name.lastIndexOf(".") + 1).toLowerCase();
-  if (extension === "md") return "document";
-  if (extension === "pdf") return "pdf";
-  if (/^(docx?|odt|rtf)$/.test(extension)) return "word";
-  if (/^(xlsx?|ods|csv|tsv)$/.test(extension)) return "spreadsheet";
-  if (/^(pptx?|odp)$/.test(extension)) return "slides";
-  if (/^(mp3|m4a|wav|ogg|flac|aac|opus)$/.test(extension)) return "audio";
-  if (/^(css|scss|m?[jt]sx?|json|ya?ml|xml|py|rs|sh|ps1|sql)$/.test(extension)) return "code";
-  if (/^(zip|7z|rar|tar|gz|bz2|xz)$/.test(extension)) return "archive";
-  return "other";
-}
 
 /** Shared folder actions; child rows select only operations supported for their path. */
 export function folderActions(props: Pick<FolderTreeProps, "onCopyPath" | "onOpenFolder" | "onRevealFolder" | "onRefresh" | "onClose"> & {
@@ -320,7 +292,7 @@ export function FolderTree({ onCopyPath, onAddToChat, onFileAction, onDuplicateF
           const draggable = Boolean(onDragFile && !fileActionsDisabled && !folder && !editing);
           const opensInDocument = opensFileTab(entry) || usesPlugin && onOpenPluginFile;
           const description = html ? i18n.t("Read-only HTML preview") : entry.kind === "image" && !usesPlugin ? i18n.t("Read-only image preview") : entry.kind === "file" && !usesPlugin ? i18n.t("This file cannot be edited in {{product}}.") : undefined;
-          const iconKind = folder ? undefined : fileIconKind(entry, html);
+          const iconKind = folder ? undefined : fileIconKind(entry);
           const Icon = iconKind ? fileIcons[iconKind] : expanded ? FolderOpen : Folder;
           const row = (
             <li
