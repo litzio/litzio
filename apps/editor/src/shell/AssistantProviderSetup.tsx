@@ -26,7 +26,10 @@ export function setupStep({ readiness, details }: Partial<ProviderStatus>): { la
   if (unavailable === "unreachable") return { label: "Server connection required", address: true };
   if (unavailable === "no-models") return { label: "No models" };
   if (readiness?.account === null) return { label: "Login required", action: true };
-  if (unavailable === "cli-missing" || details?.path === null) return { label: "Install required", action: true };
+  // Every CLI found does not run: install again. VS Code's launcher refused by policy: nothing to do here.
+  if (details?.updateUnavailable === "policy") return { label: "Blocked by policy", tone: "error" };
+  if (details?.updateUnavailable === "broken") return { label: "Installation damaged", action: true };
+  if (unavailable === "cli-missing" || details?.path === null || details?.updateUnavailable === "missing") return { label: "Install required", action: true };
   if (readiness && needsDetails(readiness) && details === undefined) return { label: "Checking…", tone: "progress" };
   if (/Codex .+ or later is required\./.test(details?.error ?? readiness?.error ?? "")) return { label: "Update required", action: true, update: true };
   // A check that ran out of time is slow, not refused.

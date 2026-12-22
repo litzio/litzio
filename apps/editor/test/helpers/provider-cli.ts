@@ -12,9 +12,9 @@ export type FakeCliState = { version: string; help?: boolean; update?: "ok" | "s
   /** `login` waits until `approved`. */
   login?: "fail"; approved?: boolean };
 
-/** An installed-CLI launcher (a .cmd on Windows) whose behavior the returned state file controls. */
-export function fakeProviderCli(root: string, state: FakeCliState) {
-  const file = path.join(root, "cli-state.json"), bin = path.join(root, process.platform === "win32" ? "provider.cmd" : "provider");
+/** An installed-CLI launcher (a .cmd on Windows) named `name`, whose behavior the returned state file controls. */
+export function fakeProviderCli(root: string, state: FakeCliState, name = "provider") {
+  const file = path.join(root, "cli-state.json"), bin = path.join(root, process.platform === "win32" ? `${name}.cmd` : name);
   writeFileSync(file, JSON.stringify(state));
   // cmd reads a .cmd in its own code page, so the state file's path stays ASCII there.
   const encoded = Buffer.from(file).toString("base64url");
@@ -44,7 +44,7 @@ export function fakeProviderCli(root: string, state: FakeCliState) {
 
 /** Replace the public release source; tests never reach GitHub. */
 export function useReleaseSource(connection: ProviderConnections, options: ConstructorParameters<typeof ProviderUpdates>[1]) {
-  Object.assign(connection, { updates: new ProviderUpdates(provider => provider === "copilot" ? connection.copilot.executable : connection.client.executable, { signIn: connection.signIns, ...options }) });
+  Object.assign(connection, { updates: new ProviderUpdates(provider => provider === "copilot" ? connection.copilot.candidates() : connection.client.candidates(), { signIn: connection.signIns, ...options }) });
 }
 
 export async function settled(connection: ProviderConnections, provider: ProviderCli) {

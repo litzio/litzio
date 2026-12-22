@@ -2,7 +2,7 @@ import { spawn, execFile, type ChildProcessWithoutNullStreams } from "node:child
 import { StringDecoder } from "node:string_decoder";
 import { PROVIDER_WINGET_PACKAGES, type ProviderCli, type ProviderCliAction, type ProviderUpdate, type ProviderVersion } from "../shared/assistant.ts";
 import { stopAgentProcess } from "./codex-app-server.ts";
-import { findExecutable, shimWithoutCli, vsCodeCopilotShim } from "./provider-executable.ts";
+import { blockedByPolicy, findExecutable, installedCli, runCli, vsCodeCopilotShim } from "./provider-executable.ts";
 
 /** Adjustable: a stalled CLI update, installation or sign-in is ended and reported as failed. */
 const PROVIDER_UPDATE_TIMEOUT_MS = 10 * 60_000;
@@ -48,10 +48,12 @@ function launcher(bin: string) {
   return { command: shell ? `"${bin}"` : bin, shell };
 }
 /** Older CLIs without the subcommand still print help; only a listed `update` command counts. */
-function listsUpdate(bin: string): Promise<boolean> {
-  const { command, shell } = launcher(bin);
-  return new Promise(resolve => execFile(command, ["--help"], { shell, windowsHide: true, timeout: 5000 }, (error, out) => resolve(!error && /^\s+update\s/m.test(out))));
+async function listsUpdate(bin: string): Promise<boolean> {
+  const { output } = await runCli(bin, ["--help"]);
+  return output !== undefined && /^\s+update\s/m.test(output);
 }
+/** VS Code's launcher refused by policy: the Host neither offers nor runs another installation. */
+const POLICY = "An administrator policy (CopilotCliCommand) does not allow the Copilot CLI.";
 
 /**
  * A run the Host starts for an executable: its own update, its installation or the provider's sign-in. `deviceCode`
@@ -78,17 +80,19 @@ export class ProviderUpdates {
    * `installer`: the winget the Host installs with; tests and other platforms pass their own. `signIn`: the sign-ins a
    * provider's connection runs itself (Codex, over its app-server); the others run the executable's `login`.
    */
-  constructor(private executable: (provider: ProviderCli) => string | null, private options: { latest?: (provider: ProviderCli) => Promise<string>; timeoutMs?: number; installer?: () => string | null; platform?: NodeJS.Platform; signIn?: Partial<Record<ProviderCli, ProviderSignIn>> } = {}) {}
+  constructor(private candidates: (provider: ProviderCli) => Iterable<string>, private options: { latest?: (provider: ProviderCli) => Promise<string>; timeoutMs?: number; installer?: () => string | null; platform?: NodeJS.Platform; signIn?: Partial<Record<ProviderCli, ProviderSignIn>> } = {}) {}
 
   private get installs() { return (this.options.platform ?? process.platform) === "win32"; }
-  async version(provider: ProviderCli, installed: string | null): Promise<ProviderVersion> {
-    return await this.missing(provider, installed) ?? this.release(provider, installed);
-  }
-  /** The CLI is not installed: no version to compare, and the Host may install it. Otherwise nothing. */
-  async missing(provider: ProviderCli, installed: string | null): Promise<ProviderVersion | undefined> {
-    const bin = this.executable(provider);
-    // VS Code's launcher alone is not an installed CLI when it answers that none was found.
-    if (!bin || installed === null && await shimWithoutCli(bin)) return { versionStatus: "unknown", updateUnavailable: "missing", ...(this.installs ? { installable: true } : {}) };
+  /** The executable every run uses: the same search and the same broken candidates as the connections. */
+  private executable(provider: ProviderCli) { return findExecutable(provider, this.candidates(provider)); }
+  /**
+   * Where the CLI is and its version, every candidate judged again. Without a usable CLI there is no version to compare
+   * and the reason is `updateUnavailable`; the Host may install a missing or broken one, never one refused by policy.
+   */
+  async installation(provider: ProviderCli): Promise<{ path: string | null; version: string | null } & ProviderVersion> {
+    const { path, version, problem } = await installedCli(this.candidates(provider));
+    if (!problem) return { path, version };
+    return { path, version, versionStatus: "unknown", updateUnavailable: problem, ...(this.installs && (problem === "missing" || problem === "broken") ? { installable: true } : {}) };
   }
   /** An installed CLI against its latest public release. */
   async release(provider: ProviderCli, installed: string | null): Promise<ProviderVersion> {
@@ -135,7 +139,9 @@ export class ProviderUpdates {
     if (action === "install" && !this.installs) throw new Error("Installing the CLI is not supported on this Host.");
     const current = this.runs.get(provider);
     if (current?.status === "running") throw new Error(`The ${provider} CLI is busy: its ${current.action ?? "update"} is already running.`);
+    // The last check's findings; a candidate not checked yet is checked when the run starts (`command`).
     const installed = action === "install" ? this.executable(provider) : null;
+    if (installed && blockedByPolicy(installed)) throw new Error(POLICY);
     if (installed && !vsCodeCopilotShim(installed)) throw new Error(`The ${provider} CLI is already installed on the Host.`);
     const state: ProviderUpdate = { provider, action, status: "running", startedAt: Date.now(), output: "" };
     // The last run stays in daemon memory: reopening the screen shows its progress or result.
@@ -175,9 +181,10 @@ export class ProviderUpdates {
   /** The process a run starts; updates and sign-in use the executable diagnostics found, never another one. */
   private async command(state: ProviderUpdate): Promise<{ bin: string; args: string[] } | undefined> {
     if (state.action === "install") {
-      // VS Code's launcher answering with a version has a CLI behind it.
-      const current = this.executable(state.provider);
-      if (current && !await shimWithoutCli(current)) { state.error = `The ${state.provider} CLI is already installed on the Host.`; return; }
+      // Only a missing or broken CLI is installed: a slow one is there, and VS Code's launcher answering with a version has a CLI behind it.
+      const { problem } = await installedCli(this.candidates(state.provider));
+      if (problem === "policy") { state.error = POLICY; return; }
+      if (problem !== "missing" && problem !== "broken") { state.error = `The ${state.provider} CLI is already installed on the Host.`; return; }
       const winget = (this.options.installer ?? (() => findExecutable("winget")))();
       if (!winget) { state.error = "winget was not found on the Host."; return; }
       return { bin: winget, args: wingetArgs(state.provider) };

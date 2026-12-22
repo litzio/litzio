@@ -15,10 +15,19 @@ const POLL_MS = 1000;
 const installCommand = (provider: ProviderCli) => `winget install --id ${PROVIDER_WINGET_PACKAGES[provider]}`;
 const ROUTES: Record<ProviderCliAction, string> = { update: ASSISTANT.providerUpdateRoute, install: ASSISTANT.providerInstallRoute, login: ASSISTANT.providerLoginRoute };
 
+/** Why the CLI's own update cannot run, as the Host reported it. */
+export const CLI_PROBLEMS = {
+  missing: "The CLI was not found on the Host.",
+  broken: "The CLI on the Host does not run. Install it again.",
+  policy: "An administrator policy (CopilotCliCommand) does not allow the Copilot CLI.",
+  slow: "The CLI did not answer within 5 seconds, so its version could not be read. Run diagnostics again.",
+  unsupported: "This CLI version has no update command. Update it the way you installed it.",
+} as const satisfies Record<NonNullable<AssistantDiagnostics["updateUnavailable"]>, string>;
+
 /** Latest-release status beside the installed version; the Host owns the comparison. */
 export function CliVersionStatus({ diagnostics }: { diagnostics?: AssistantDiagnostics }) {
-  // A missing CLI has no version to compare; its line offers the install or the reason instead.
-  if (!diagnostics?.versionStatus || diagnostics.updateUnavailable === "missing") return null;
+  // Without a CLI that answers its version there is nothing to compare; its line offers the install or the reason instead.
+  if (!diagnostics?.versionStatus || diagnostics.updateUnavailable && diagnostics.updateUnavailable !== "unsupported") return null;
   const status = diagnostics.versionStatus;
   const checked = diagnostics.latestCheckedAt ? new Date(diagnostics.latestCheckedAt).toLocaleString() : "";
   return <Tooltip><TooltipTrigger render={<span tabIndex={0} data-testid="assistant-cli-version-status" />}>
@@ -124,8 +133,7 @@ export function CliDeviceCode({ run }: { run?: ProviderUpdate }) {
 }
 
 function CliUpdateButton({ provider, diagnostics, running, start }: { provider: ProviderCli; diagnostics?: AssistantDiagnostics; running: boolean; start(): void }) {
-  const reason = diagnostics?.updateUnavailable === "missing" ? i18n.t("The CLI was not found on the Host.")
-    : diagnostics?.updateUnavailable === "unsupported" ? i18n.t("This CLI version has no update command. Update it the way you installed it.")
+  const reason = diagnostics?.updateUnavailable ? i18n.t(CLI_PROBLEMS[diagnostics.updateUnavailable])
     // The screen only: the Host operation and CLI still run the CLI's own update when it is current.
     : diagnostics?.versionStatus === "current" ? i18n.t("Already up to date.") : undefined;
   const command = provider === "copilot" ? "copilot update" : "codex update";

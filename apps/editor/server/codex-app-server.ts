@@ -1,7 +1,7 @@
-import { spawn, execFile, type ChildProcessWithoutNullStreams } from "node:child_process";
+import { spawn, type ChildProcessWithoutNullStreams } from "node:child_process";
 import { EventEmitter } from "node:events";
 import { StringDecoder } from "node:string_decoder";
-import { findExecutable } from "./provider-executable.ts";
+import { CLI_ENDED, executableCandidates, failureReason, findExecutable, installedCli } from "./provider-executable.ts";
 import { launch, processLog, type Launch, type ProviderDaemonLog } from "./provider-daemon-log.ts";
 
 type Message = { id?: number | string; method?: string; params?: any; result?: any; error?: { code?: number; message: string } };
@@ -33,14 +33,15 @@ export class CodexAppServer extends EventEmitter {
   private closing?: Promise<void>;
   private nextId = 0;
   private pending = new Map<number, { resolve(value: any): void; reject(error: Error): void; timer: ReturnType<typeof setTimeout> }>();
-  /** `log`: the Host's daemon log; `busy`: whether a Codex turn is in progress, for an unexpected exit's line. */
-  constructor(readonly cwd: string, private options: { bin?: string; args?: string[]; timeoutMs?: number; env?: () => NodeJS.ProcessEnv; log?: ProviderDaemonLog; busy?: () => boolean } = {}) { super(); }
-  get executable() { return this.options.bin ?? findExecutable("codex"); }
-  async version(): Promise<string | null> {
-    const bin = this.executable; if (!bin) return null;
-    const cmd = command(bin);
-    return new Promise(resolve => execFile(cmd.bin, ["--version"], { shell: cmd.shell, windowsHide: true, timeout: 5000 }, (error, out) => resolve(error ? null : out.trim())));
-  }
+  /**
+   * `log`: the Host's daemon log; `busy`: whether a Codex turn is in progress, for an unexpected exit's line.
+   * `bin` or `candidates`: the executables to use instead of the Host's search.
+   */
+  constructor(readonly cwd: string, private options: { bin?: string; candidates?: () => Iterable<string>; args?: string[]; timeoutMs?: number; env?: () => NodeJS.ProcessEnv; log?: ProviderDaemonLog; busy?: () => boolean } = {}) { super(); }
+  /** The Codex CLIs this connection may run, in the Host's search order. */
+  candidates(): Iterable<string> { return this.options.candidates?.() ?? (this.options.bin ? [this.options.bin] : executableCandidates("codex")); }
+  get executable() { return findExecutable("codex", this.candidates()); }
+  async version(): Promise<string | null> { return (await installedCli(this.candidates())).version; }
   connect(): Promise<void> {
     if (this.closed) return Promise.reject(new Error("Codex app-server is closed."));
     return this.ready ??= this.initialize().catch(async error => { try { await this.stop(); } finally { this.ready = undefined; } throw error; });
@@ -50,10 +51,12 @@ export class CodexAppServer extends EventEmitter {
     try { await this.launch(state); } catch (error) { log.failed(state, error); throw error; }
     log.started(state);
   }
+  /** The version check that precedes every launch also finds a broken candidate, and the next one is used. */
   private async launch(state: Launch) {
-    const bin = state.bin = this.executable;
+    const found = await installedCli(this.candidates(), { remembered: true });
+    const bin = state.bin = found.path, version = state.version = found.version;
     if (!bin) throw new Error("Codex CLI is unavailable on the Host.");
-    const version = state.version = await this.version();
+    if (found.problem === "slow") throw Object.assign(new Error("Codex CLI did not answer in time."), { timedOut: true });
     if (!version) throw new Error("Codex CLI could not be executed on the Host.");
     const match = version?.match(/(\d+)\.(\d+)\.(\d+)/);
     if (!match || Number(match[1]) === 0 && Number(match[2]) < 141) throw new Error("Codex 0.141.0 or later is required.");
@@ -67,7 +70,7 @@ export class CodexAppServer extends EventEmitter {
     const fail = (error: Error) => { for (const item of this.pending.values()) { clearTimeout(item.timer); item.reject(error); } this.pending.clear(); };
     const decoder = new LineDecoder(message => this.dispatch(message));
     child.stdout.on("data", (chunk: Buffer) => { try { decoder.push(chunk); } catch { fail(new Error("Invalid Codex app-server response.")); void this.close().catch(() => {}); } });
-    child.stderr.on("data", () => {});
+    const reason = failureReason(child);
     child.stdin.on("error", fail); child.on("error", fail);
     child.once("close", () => {
       // Logged before the disconnect fails the conversation's turns.
@@ -75,7 +78,12 @@ export class CodexAppServer extends EventEmitter {
       fail(new Error("Codex app-server exited.")); this.emit("disconnected", "Codex app-server exited."); if (this.child === child) { this.child = undefined; if (initialized) this.ready = undefined; }
     });
     state.stage = "initialize";
-    await this.call("initialize", { clientInfo: { name: "litzio", title: "Litzio", version: "0.0.0" }, capabilities: { experimentalApi: true } });
+    await this.call("initialize", { clientInfo: { name: "litzio", title: "Litzio", version: "0.0.0" }, capabilities: { experimentalApi: true } }).catch(async error => {
+      // The app-server ended before it was ready (not slow, not its own error response): what it wrote last, or what to do next.
+      if (error.timedOut || error.providerCode !== undefined) throw error;
+      const text = await reason();
+      throw child.pid === undefined || child.exitCode !== null || child.signalCode !== null ? Object.assign(new Error(text || CLI_ENDED), { code: error.code, syscall: error.syscall }) : error;
+    });
     this.write({ method: "initialized" });
     initialized = true;
   }

@@ -118,9 +118,13 @@ export function providerHealthy(status: AssistantDiagnostics) {
 }
 /** Installed CLI against its latest public release; a failed or late check is "unknown", never "current". */
 export type ProviderVersion = { versionStatus?: "current" | "available" | "unknown"; latestVersion?: string; latestCheckedAt?: number;
-  /** Why the CLI's own update command cannot run on this Host. */
-  updateUnavailable?: "missing" | "unsupported";
-  /** The CLI is missing and the Host can install it (with winget on Windows). */
+  /**
+   * Why the CLI's own update command cannot run on this Host: no CLI (`missing`), every one found does not run
+   * (`broken`), VS Code's launcher refused by policy (`policy`), the version did not answer in time (`slow`), or no
+   * `update` command (`unsupported`).
+   */
+  updateUnavailable?: "missing" | "broken" | "policy" | "slow" | "unsupported";
+  /** The CLI is missing or broken and the Host can install it (with winget on Windows). */
   installable?: true };
 /** What a provider CLI run does: the executable's own update, its installation, or the provider's sign-in. */
 export type ProviderCliAction = "update" | "install" | "login";
