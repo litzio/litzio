@@ -61,7 +61,6 @@ const demos = [
   ['[data-anatomy]', () => import('./anatomy.js')],
   ['[data-import]', () => import('./import.js')],
   ['[data-sim]', () => import('./sim.js')],
-  ['[data-suite]', () => import('./suite.js')],
   ['[data-strands-finale]', () => import('./strands.js').then(module => ({ init: module.initFinaleStrands }))],
 ];
 const pending = new Map();
@@ -86,17 +85,6 @@ for (const [selector, load] of demos) {
   pending.set(root, load);
   if (demoObserver) demoObserver.observe(root); else start(root);
 }
-
-// The plugin list links straight to a tab of the suite further down.
-document.addEventListener('click', event => {
-  const link = event.target.closest?.('[data-open-suite]');
-  if (!link) return;
-  const suite = document.querySelector('[data-suite]');
-  if (!suite) return;
-  suite.dataset.want = link.dataset.openSuite;
-  start(suite);
-  suite.dispatchEvent(new CustomEvent('suite:open', { detail: link.dataset.openSuite }));
-});
 
 const heroCanvas = document.querySelector('[data-strands]');
 if (heroCanvas) initHeroStrands(heroCanvas);
