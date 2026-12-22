@@ -22,8 +22,8 @@ const TEXT = {
 };
 
 type NewDialogProps = {
-  /** A plugin file uses the same form with a caller-supplied extension. */
-  newFile?: { extension: string; defaultName?: string; title?: string; submitLabel?: string };
+  /** A plugin file uses the same form with a caller-supplied extension. Without one, any file name is used as typed. */
+  newFile?: { extension?: string; defaultName?: string; title?: string; submitLabel?: string };
   open: boolean;
   busy: boolean;
   /** Opened folder roots, listed as favorites beside the folder list. */
@@ -48,7 +48,7 @@ type NewDialogProps = {
 };
 
 /**
- * New document, Save as and a plugin's new file: a save window that lists Host folders and files
+ * New document, Save as, a plugin's new file and a workflow's output path: a save window that lists Host folders and files
  * above the name. A selected folder, else the listed one, is the location shown and used.
  */
 export function NewDialog({ newFile, open, busy, favorites, directory, fixedDirectory, folders, onCreate, createdFocusTarget, returnFocus, finalFocus, onClose, onClosed }: NewDialogProps) {
@@ -62,8 +62,8 @@ export function NewDialog({ newFile, open, busy, favorites, directory, fixedDire
   const nameField = useRef<HTMLInputElement>(null);
   const disabled = busy || pending;
   const trimmed = name.trim();
-  const extension = newFile?.extension ?? ".md";
-  const sameExtension = (value: string) => extension ? value.toLowerCase().endsWith(extension.toLowerCase()) : !/\.[^.]+$/.test(value);
+  const extension = newFile ? newFile.extension ?? "" : ".md";
+  const sameExtension = (value: string) => newFile && newFile.extension === undefined ? true : extension ? value.toLowerCase().endsWith(extension.toLowerCase()) : !/\.[^.]+$/.test(value);
   const hasExtension = trimmed.toLowerCase().endsWith(extension.toLowerCase());
   const invalidName = !isNewItemName(trimmed);
   const browsing = !!folders && !fixedDirectory;

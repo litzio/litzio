@@ -395,6 +395,28 @@ async (page, { expect, pluginFixture, screenshots, brand }) => {
   await referencePicker.getByRole("option", { name: /sample\.wav/ }).click();
   await referencePicker.getByTestId("folder-open").click();
   await expect(references).toHaveValue("{{trigger.name}}\n" + pluginFixture.folder + separator + "sample.wav");
+  // The save window changes only the path: the value in the name stays, and no file is made.
+  const outputPath = assistantCard.getByRole("textbox", { name: "Output path" });
+  const chooseOutput = assistantCard.getByRole("button", { name: "Choose…", exact: true });
+  await outputPath.fill(pluginFixture.folder + separator + "{{trigger.name}}-summary.md");
+  await chooseOutput.click();
+  const outputWindow = page.getByRole("dialog", { name: "Output path", exact: true });
+  const outputName = outputWindow.getByTestId("new-file-name");
+  await expect(outputName).toHaveValue("{{trigger.name}}-summary.md");
+  await expect(outputWindow.getByTestId("new-file-directory")).toHaveAttribute("title", pluginFixture.folder);
+  await outputWindow.getByRole("button", { name: "Up", exact: true }).click();
+  const outputParent = pluginFixture.folder.slice(0, pluginFixture.folder.lastIndexOf(separator));
+  await expect(outputWindow.getByTestId("new-file-directory")).toHaveAttribute("title", outputParent);
+  await outputName.press("Enter");
+  await expect(outputWindow).toBeHidden();
+  await expect(outputPath).toHaveValue(outputParent + separator + "{{trigger.name}}-summary.md");
+  await expect(chooseOutput).toBeFocused();
+  // An existing file can be the output, as a run writes over it.
+  await outputPath.fill(pluginFixture.folder + separator);
+  await chooseOutput.click();
+  await outputWindow.getByRole("option", { name: "meeting-notes.md", exact: true }).click();
+  await outputWindow.getByRole("button", { name: "Select", exact: true }).click();
+  await expect(outputPath).toHaveValue(pluginFixture.folder + separator + "meeting-notes.md");
   await assistantCard.getByRole("button", { name: "Remove step" }).press("Enter");
   await panel.getByRole("button", { name: "Back to Flows" }).click();
   const discard = page.getByRole("dialog", { name: `Discard changes to “${buildName}”?`, exact: true });

@@ -18,6 +18,7 @@ import { handleDocumentRequest } from "../server/document-api.ts";
 import { RootAccess } from "../server/file-access.ts";
 import { DAEMON_PROTOCOL } from "../shared/daemon-version.ts";
 import type { WorkflowRun } from "../shared/workflows.ts";
+import { outputStart } from "../src/workflows/workflow-editor-model.ts";
 import { reportAsCloudEntries } from "./helpers/cloud-entries.ts";
 import { workflowsCli } from "../../../packages/cli/src/workflows.ts";
 
@@ -1408,4 +1409,15 @@ test("CLI workflows commands use the Host operation and exit nonzero on refusal"
   assert.equal(refused.code, 1);
   assert.equal(refused.value.code, "workflow_not_found");
   assert.equal((await cli("start")).value.outcome, "failure");
+});
+
+test("choosing an output path starts at the real folder before a value and keeps values in the name", () => {
+  for (const [output, directory, name] of [
+    ["C:/Reports/{{trigger.name}}-요약.md", "C:/Reports/", "{{trigger.name}}-요약.md"],
+    ["C:\\Reports\\{{trigger.name}}\\요약.md", "C:\\Reports\\", "요약.md"],
+    ["/srv/회의-{{trigger.name}}/a/{{trigger.name}}.md", "/srv/", "{{trigger.name}}.md"],
+    ["{{steps.draft.path}}/요약.md", "", "요약.md"],
+    ["보고서/요약.md", "", "요약.md"],
+    ["", "", ""],
+  ]) assert.deepEqual(outputStart(output!), { directory, name }, output);
 });
