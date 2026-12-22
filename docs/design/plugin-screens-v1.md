@@ -158,6 +158,8 @@ SDK 0.39 이하 Host와 호환하려면 `setUnsaved?.(dirty, { save })`처럼 �
 
 **저장**을 선택하면 리치오가 `save()`를 한 번 호출한다. 저장 위치 선택, 쓰기, 오류 표시, 저장을 마친 뒤의 `setUnsaved(false)`는 화면이 맡는다. 저장이 끝날 때까지 닫기 확인의 동작을 다시 실행할 수 없으며 시간 제한은 없다. `true`를 반환하면 `setUnsaved(false)`를 호출했는지와 관계없이 탭을 닫는다. 저장 위치 선택을 취소했거나 화면에서 실패를 처리했으면 `false`를 반환한다. `false`, 예외, Promise 거절은 취소와 같은 방식으로 탭과 초점을 유지한다. 예외와 거절은 리치오의 알림 센터에 한 번 표시한다. 응답 전에 화면이 내려가면 확인을 정리하고 뒤늦은 응답은 무시한다.
 
+Desktop의 **다시 시작하여 업데이트**에서 [모두 저장하고 업데이트](desktop-distribution-v1.md#save-before-updating-770)를 선택해도 같은 `save()`를 호출한다. 이때는 탭을 닫지 않으므로, `true`를 반환한 뒤에도 미저장 값이 남아 있으면 새 변경으로 보고 다시 시작하지 않는다. 저장 함수가 없는 화면은 탭 이름과 이유만 안내한다. 화면의 탭이 숨어 있어도 `pickPath`의 위치 선택 창은 설정 위에 열린다.
+
 미저장 화면은 변경을 저장하거나 버린 뒤 다른 창으로 옮길 수 있다. 대상 파일을 탐색기에서 삭제하면 기존 변경 버리기 경고를 표시한다. 대상 파일을 담은 폴더는 변경을 저장하거나 버리기 전까지 휴지통으로 이동할 수 없다.
 
 1440px 한국어 화면에서 미저장 탭과 닫기 확인을 볼 수 있다. [밝은 테마 탭](assets/plugin-screen-unsaved-2316/screen-unsaved-tab-1440-ko-light.png) · [저장 함수가 있는 탭의 확인](assets/plugin-screen-unsaved-2388/screen-save-dialog-1440-ko-light.png) · [저장 함수가 없는 탭의 밝은 테마 확인](assets/plugin-screen-unsaved-2316/screen-unsaved-after-1440-ko-light.png) · [어두운 테마 탭](assets/plugin-screen-unsaved-2316/screen-unsaved-tab-1440-ko-dark.png) · [저장 함수가 없는 탭의 어두운 테마 확인](assets/plugin-screen-unsaved-2316/screen-unsaved-after-1440-ko-dark.png)

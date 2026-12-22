@@ -224,7 +224,7 @@ ContextMenu 항목 실행 뒤 닫힐 때 focus가 메뉴 안이나 body에 남�
 
 ## P12 모달·파일·복구·설정 범위
 
-- **현재 기준:** 기존 [UnsavedChangesDialog](../../apps/editor/src/shell/UnsavedChangesDialog.tsx), [DangerConfirmation](../../apps/editor/src/components/ui/danger-confirmation.tsx), 파일 dialog·비교 화면을 유지한다. 제목→대상→설명/문제→명시적 동사 action, 안전한 취소·focus 복귀, busy 중 중복 실행 방지가 기준이다. 앱 설정은 분류 목록과 상세 내용이 있는 큰 공용 Dialog다. file preview·단축키는 읽기 dialog다. U24의 문서·플러그인 미저장 확인은 [확인할 탭 수에 따른 위치](editor-layout-rules-v1.md#tab-close-confirmation-2551)를 쓴다.
+- **현재 기준:** 기존 [UnsavedChangesDialog](../../apps/editor/src/shell/UnsavedChangesDialog.tsx), [DangerConfirmation](../../apps/editor/src/components/ui/danger-confirmation.tsx), 파일 dialog·비교 화면을 유지한다. 제목→대상→설명/문제→명시적 동사 action, 안전한 취소·focus 복귀, busy 중 중복 실행 방지가 기준이다. 앱 설정은 분류 목록과 상세 내용이 있는 큰 공용 Dialog다. file preview·단축키는 읽기 dialog다. U24의 문서·플러그인 미저장 확인은 [확인할 탭 수에 따른 위치](editor-layout-rules-v1.md#tab-close-confirmation-2551)를 쓴다. 업데이트 전 [모두 저장 확인](desktop-distribution-v1.md#save-before-updating-770)은 여러 탭이 대상이므로 창 가운데의 공용 Dialog를 쓴다.
 
 - **닫힘 전환 중 포커스:** 글자 수·단축키·참고문헌 연결, 폴더 열기·이미지 선택·새 문서·새 폴더·플러그인용 새 파일, 문서 열기 거절·다시 불러오기·미저장 확인, 비서 모델 목록·파일 첨부, 복구 기록 삭제 확인과 플러그인 설정·추가·배포처 대화상자는 닫히는 동안 바깥 클릭으로 옮긴 포커스를 유지한다. 바깥으로 포커스를 옮기지 않고 취소하면 각 창의 기존 복귀 위치로 돌아간다. 문서 생성이나 파일 선택 결과가 포커스를 넘기는 경우 각 작업의 인계 규칙을 따른다.
 
