@@ -38,7 +38,7 @@
   --add: #7be0ad;
   --del: #ff9aa5;
   --font-sans: "Litzio Site Sans", "Pretendard Variable", Pretendard, "Noto Sans KR", "Apple SD Gothic Neo", "Malgun Gothic", "Segoe UI", sans-serif;
-  --font-mono: ui-monospace, "Cascadia Mono", "Cascadia Code", Consolas, "D2Coding", monospace;
+  --font-mono: ui-monospace, "Cascadia Mono", "Cascadia Code", Consolas, "SF Mono", Menlo, "DejaVu Sans Mono", "Liberation Mono", "D2Coding", "Litzio Site Sans", monospace;
   --frame: 78rem;
   --gutter: clamp(1.25rem, 5vw, 4.5rem);
   --radius: 14px;
