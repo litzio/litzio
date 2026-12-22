@@ -45,6 +45,29 @@ async (page, { closeSettingsDialog, brand, clickAndWaitForPageClose, expect, plu
   await expect(page.getByTestId("activity-bar").getByRole("button", { name: converter.name, exact: true })).toBeVisible();
   await expect(page.getByTestId("activity-bar").getByRole("button", { name: mail.name, exact: true })).toBeVisible();
 
+  // #2737: a file only one plugin opens by default has the icon its action declares, in Explorer and folder windows.
+  const drawn = icon => new RegExp(`(?:^| )lucide-${icon}(?: |$)`);
+  const expectMessageIcon = async icon => {
+    await expect(message.locator(".sidebar-tree-icon")).toHaveClass(drawn(icon));
+    await page.keyboard.press("Control+/");
+    await page.getByRole("combobox", { name: "Search documents and commands" }).fill(">new document");
+    await page.getByRole("option", { name: "New document…", exact: true }).click();
+    const saveWindow = page.getByRole("dialog", { name: "New document", exact: true });
+    await expect(saveWindow.getByRole("option", { name: "Message.eml", exact: true }).locator("svg")).toHaveClass(drawn(icon));
+    await page.keyboard.press("Escape");
+    await saveWindow.waitFor({ state: "hidden" });
+  };
+  if (!screenshots) {
+    // Two plugins open the message, so neither icon stands for it.
+    await expectMessageIcon("file");
+    // Litzio does not know the converter's icon name: its places keep their default icons.
+    await expect(page.getByTestId("activity-bar").getByRole("button", { name: converter.name, exact: true }).locator("svg")).toHaveClass(drawn("layout-dashboard"));
+    await pdf.click({ button: "right" });
+    await expect(action("Convert document").locator("svg")).toHaveClass(drawn("file-text"));
+    await page.keyboard.press("Escape");
+    await expect(action("Convert document")).toHaveCount(0);
+  }
+
   // A second main window may open another file, but cannot replace the detached file's selection.
   const otherMain = await page.context().newPage();
   await otherMain.setViewportSize({ width: 1440, height: 900 });
@@ -515,6 +538,7 @@ async (page, { closeSettingsDialog, brand, clickAndWaitForPageClose, expect, plu
   await pdf.click();
   await expect(tab("Preview.pdf")).toHaveAttribute("aria-selected", "true");
   expect(cli(["plugins", "file-actions", docx]).fileActions).toEqual([]);
+  await expectMessageIcon("mail-open");
   await tab("Preview.pdf").click();
   await expect(fileMenu("File actions")).toHaveCount(0);
   await proposal.click();
@@ -528,6 +552,7 @@ async (page, { closeSettingsDialog, brand, clickAndWaitForPageClose, expect, plu
 
   expect(cli(["plugins", "unregister", mail.id]).receipt.outcome).toBe("success");
   await expect(page.getByTestId("activity-bar").getByRole("button", { name: mail.name, exact: true })).toHaveCount(0);
+  await expectMessageIcon("file");
   await message.click();
   await expect(chooser("Message.eml")).toBeVisible();
 }

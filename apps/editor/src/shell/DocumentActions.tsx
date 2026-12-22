@@ -10,7 +10,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSepara
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip.tsx";
 import type { DocumentView } from "./TopBar.tsx";
 import type { OpenPluginFile, ViewFileAction } from "../views/view-file-actions.ts";
-import { viewScreenIcon } from "../views/view-screen-icon.ts";
+import { viewFileActionIcon } from "../views/view-screen-icon.ts";
 import { HighlightSetMenu } from "./HighlightSetMenu.tsx";
 
 type PluginFileMenuProps = {
@@ -38,7 +38,7 @@ export function TabFileMenu({ documentPath = "", pluginActions, onOpenPluginFile
       </DropdownMenuItem> : null}
       {(children || onFullscreen) && pluginActions?.length ? <DropdownMenuSeparator /> : null}
       {pluginActions?.map(entry => {
-        const Icon = viewScreenIcon(entry.action.icon);
+        const Icon = viewFileActionIcon(entry.action.icon);
         return <DropdownMenuItem key={entry.key} onClick={() => onOpenPluginFile?.(entry, documentPath)}>
           <Icon aria-hidden="true" />{entry.label}
         </DropdownMenuItem>;

@@ -8,7 +8,7 @@ import { usePluginSources } from "../plugin-source-registry.ts";
 import type { ViewScreen } from "../views/view-api.ts";
 import { defaultViewFileActions, viewFileActions, type ViewFileAction } from "../views/view-file-actions.ts";
 import type { HostClient } from "../host-client.ts";
-import { viewScreenIcon } from "../views/view-screen-icon.ts";
+import { viewFileActionIcon } from "../views/view-screen-icon.ts";
 import { useRef, useState } from "react";
 import { FilePreviewDialog } from "./FilePreviewDialog.tsx";
 
@@ -55,7 +55,7 @@ export function FileOpenDialogs({ dialog, screens, disabled, onOpenPluginFile, o
       </DialogHeader>
       <div className="grid gap-2">
         {choices.map(choice => {
-          const Icon = viewScreenIcon(choice.action.icon);
+          const Icon = viewFileActionIcon(choice.action.icon);
           return <Button key={choice.key} variant="outline" className="h-auto min-h-[var(--size-control)] justify-start whitespace-normal text-left" disabled={disabled || opening}
             onClick={async () => {
               setOpening(true);

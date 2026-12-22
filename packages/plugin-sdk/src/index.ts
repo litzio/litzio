@@ -24,7 +24,7 @@ export { mergeParagraphWithPrevious, splitParagraph, updateHeadingLevel, machine
   updateTableCellBlocks, tableCellAtPath, type TableCellBlock, type ComplexTableInput, type ComplexTableCellInput, type EditableComplexTableCell,
   ADMONITION_VARIANTS, type AdmonitionVariant } from "@litzio/core";
 
-export const SDK_VERSION = "0.62.0";
+export const SDK_VERSION = "0.63.0";
 const id = z.string().regex(/^[a-z][a-z0-9]*(?:[.-][a-z0-9]+)*$/);
 const schema = z.record(z.string(), z.unknown());
 const nonEmptyLine = (value: string) => value.trim().length > 0 && !/[\r\n\v\f\u0085\u2028\u2029]/u.test(value);
@@ -68,7 +68,11 @@ function checkOperationPairs(operations: z.infer<typeof operation>[], ctx: z.Ref
 }
 const skill = z.strictObject({id:z.string().regex(/^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$/),directory:z.string().min(1).refine(v=>!/[\\:\x00?#]/.test(v)&&v.split("/").every(p=>!!p&&p!=="."&&p!==".."),"Skill directory must stay inside package")});
 const secret = z.strictObject({id,title:z.string().min(1),description:z.string().optional(),scope:z.literal("connection"),required:z.boolean().default(false)});
+/** Icon names that Hosts with an SDK before 0.63.0 also accept. */
 export const SCREEN_ICONS = ["LayoutDashboard","Table","ChartColumn","FileText","Folder"] as const;
+/** Only the form of a Lucide component name. Litzio draws the default icon for a name it does not know. */
+const iconName = z.string().regex(/^[A-Z][A-Za-z0-9]*$/, "Expected a Lucide icon name such as CircuitBoard");
+const isIconName = (icon: string) => iconName.safeParse(icon).success;
 const PLUGIN_ICON_MIME_TYPES = { ".svg": "image/svg+xml", ".png": "image/png" } as const;
 /** Shared file-format contract for manifest admission and Host icon loading. */
 export function pluginIconMime(icon: string) {
@@ -98,7 +102,7 @@ const extension = z.string().regex(/^(?:\.[a-z0-9]+)+$/);
 const fileAction = z.strictObject({
   id,
   label: z.string().refine(nonEmptyLine, "Expected a non-empty single-line label").transform(value => value.trim()),
-  icon: z.enum(SCREEN_ICONS).default("FileText"),
+  icon: iconName.default("FileText"),
   extensions: z.array(extension).min(1)
     .refine(values => new Set(values).size === values.length, "Duplicate file extension"),
   screenId: id.default("main"),
@@ -127,7 +131,7 @@ const timeseriesPreset = z.strictObject({
 const additionalScreen = z.strictObject({
   id,
   title,
-  icon: z.enum(SCREEN_ICONS).default("LayoutDashboard"),
+  icon: iconName.default("LayoutDashboard"),
   entry: z.string().min(1),
 });
 const cardSchema = z.strictObject({id,name:z.string().min(1),version:manifestVersion.optional(),repository:githubSource.optional(),description:z.string().optional(),icon:z.string().min(1).default("LayoutDashboard"),entry:z.string().min(1),screen:z.string().min(1).optional(),screens:z.array(additionalScreen).default([]),operations:z.array(operation).default([]),settingsSchema:schema.default({type:"object",additionalProperties:false}),secrets:z.array(secret).default([]),skills:z.array(skill).default([]),healthCheck:id.optional(),timeseriesReaders:z.array(timeseriesReader).default([]),timeseriesPresets:z.array(timeseriesPreset).default([]),fileActions:z.array(fileAction).default([])}).superRefine((card, ctx) => {
@@ -183,9 +187,9 @@ export function screenEntries(screens: readonly { entry: string }[], hostEntry?:
 
 export function validateManifest(input:unknown) {
  const card=cardSchema.parse(input);
- if(!SCREEN_ICONS.includes(card.icon as any)&&(!pluginIconMime(card.icon)||/^(?:[a-z]+:|[/\\])/i.test(card.icon)||card.icon.split(/[/\\]/).includes("..")))throw new Error("Invalid icon path");
+ if(!isIconName(card.icon)&&(!pluginIconMime(card.icon)||/^(?:[a-z]+:|[/\\])/i.test(card.icon)||card.icon.split(/[/\\]/).includes("..")))throw new Error("Invalid icon path");
  const screens = card.screen ? [
-  {id:"main",title:card.name,icon:SCREEN_ICONS.includes(card.icon as any)?card.icon:"LayoutDashboard",entry:card.screen,primary:true},
+  {id:"main",title:card.name,icon:isIconName(card.icon)?card.icon:"LayoutDashboard",entry:card.screen,primary:true},
   ...card.screens.map(screen => ({...screen, primary:false})),
  ] : [];
  for(const file of [card.entry,...screens.map(screen=>screen.entry)]) if(/^(?:[a-z]+:|[/\\])/i.test(file)||file.split(/[/\\]/).includes(".."))throw new Error("Entry must stay inside package");
@@ -202,7 +206,7 @@ export function validateManifest(input:unknown) {
  compileSchema(card.settingsSchema);
  for(const op of card.operations){compileOperationInputSchema(op.inputSchema);compileSchema(op.outputSchema);}
  if(card.healthCheck){const op=card.operations.find(op=>op.id===card.healthCheck);if(!op||op.effect!=="read"||op.scope!=="host"||!compileSchema(op.inputSchema)({}))throw new Error("Health check must be a host read accepting empty input");}
- return {id:card.id,name:card.name,version:card.version,repository:card.repository,description:card.description,entry:card.entry,icon:SCREEN_ICONS.includes(card.icon as any)?undefined:card.icon,settingsSchema:card.settingsSchema,secrets:card.secrets,
+ return {id:card.id,name:card.name,version:card.version,repository:card.repository,description:card.description,entry:card.entry,icon:isIconName(card.icon)?undefined:card.icon,settingsSchema:card.settingsSchema,secrets:card.secrets,
  contributes:{operations:card.operations,healthCheck:card.healthCheck,skills:card.skills,fileActions:card.fileActions,timeseriesReaders:card.timeseriesReaders,timeseriesPresets:card.timeseriesPresets,screens}};
 }
 export type PluginManifest=ReturnType<typeof validateManifest>;

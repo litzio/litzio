@@ -9,7 +9,7 @@ import { WorkflowNotifications } from "./workflows/WorkflowNotifications.tsx";
 import { useWorkflowRuns } from "./workflows/useWorkflowRuns.ts";
 import { captureTooLarge, SCREEN_CHECK_RESULT_ROUTE, type ScreenReply, type ScreenCheck } from "../shared/screen-check.ts";
 import type { PendingScreenCheck } from "./views/screen-diagnostics.ts";
-import { useViewScreens } from "./views/view-screens.ts";
+import { ScreenCatalogContext, useViewScreens } from "./views/view-screens.ts";
 import { viewScreenIcon } from "./views/view-screen-icon.ts";
 import { viewFileActions, type ViewFileAction } from "./views/view-file-actions.ts";
 import { useOpenSeries } from "./timeseries/useOpenSeries.tsx";
@@ -2498,7 +2498,7 @@ function EditorApp() {
     onSettings: (provider?: AiProvider) => openSettings("assistant", globalThis.document.activeElement as HTMLElement, { assistantProvider: provider }),
   };
 
-  return (<>
+  return (<ScreenCatalogContext.Provider value={screenCatalog}>
     <div ref={shell} role={assistantModal ? "dialog" : undefined} aria-modal={assistantModal || undefined}
       aria-label={assistantModal ? i18n.t("Assistant") : undefined} onKeyDown={keepAssistantFocus}
       {...tabDrag.handlers} data-tab-dragging={tabDrag.dragging || undefined}
@@ -2929,5 +2929,5 @@ function EditorApp() {
       fullscreen={fullscreen || detached} onKeyDown={fullscreen || detached ? undefined : moveActivityFocus} documentPanelWidth={documentPanelSize} panelWidth={!detached && assistantOpen
       ? (assistantSize ? `${assistantSize}px` : "var(--layout-assistant-width)")
       : !fullscreen && documentPanelShown && !splitLeftFocus ? "var(--document-panel-effective-width)" : "0px"} />
-  </>);
+  </ScreenCatalogContext.Provider>);
 }

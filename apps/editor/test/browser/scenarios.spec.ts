@@ -248,8 +248,8 @@ for (const name of scenarios) {
     // An existing file outside the HTTP Host's --root folders.
     const fileActionOutsideRoot = path.join(REPOSITORY_ROOT, "package.json");
     const fileActionPlugins = [
-      { id: "fixture.convert", name: "Document tools", label: "Convert document", extensions: [".docx", ".eml", ".pdf", ".md", ".excalidraw.svg"] },
-      { id: "fixture.mail", name: "Mail tools", label: "Inspect message", extensions: [".eml", ".svg"] },
+      { id: "fixture.convert", name: "Document tools", label: "Convert document", icon: "NoSuchIcon", extensions: [".docx", ".eml", ".pdf", ".md", ".excalidraw.svg"] },
+      { id: "fixture.mail", name: "Mail tools", label: "Inspect message", icon: "MailOpen", extensions: [".eml", ".svg"] },
     ].map(plugin => ({ ...plugin, directory: path.join(REPOSITORY_ROOT, "tmp", "http-host-a", plugin.id) }));
     if (name === "workflows") {
       mkdirSync(pluginDirectory, { recursive: true });
@@ -363,7 +363,7 @@ for (const name of scenarios) {
     }
     if (name === "plugin-file-actions" || name === "assistant-result") {
       const plugins = name === "assistant-result" ? fileActionPlugins.slice(0, 1) : fileActionPlugins;
-      for (const { id, name, label, extensions, directory } of plugins) {
+      for (const { id, name, label, icon, extensions, directory } of plugins) {
         mkdirSync(directory, { recursive: true });
         writeFileSync(path.join(directory, "host.mjs"), 'export function activate(){return {operations:{},status:()=>({available:true,message:"Ready"}),dispose(){}}}');
         writeFileSync(path.join(directory, "screen.jsx"), `export default function Screen({ React, ui, fileOpen, setCurrentFile }) {
@@ -378,9 +378,9 @@ for (const name of scenarios) {
             <output title={fileOpen?.path} data-request={fileOpen?.request} data-action={fileOpen?.actionId}>{fileOpen?.path?.split(/[/\\\\]/).at(-1) ?? "No file"}</output></>;
         }`);
         const mailScreen = id === "fixture.mail" ? { id: "message", title: "Message viewer", entry: "screen.jsx" } : undefined;
-        writeCodePluginManifest(directory, { id, name, entry: "host.mjs", screen: "screen.jsx",
+        writeCodePluginManifest(directory, { id, name, icon, entry: "host.mjs", screen: "screen.jsx",
           ...(mailScreen && { screens: [mailScreen] }),
-          fileActions: [{ id: "open", label, extensions, openByDefault: true, screenId: mailScreen?.id }] });
+          fileActions: [{ id: "open", label, icon, extensions, openByDefault: true, screenId: mailScreen?.id }] });
       }
     }
     if (name === "vite-plugins") {

@@ -12,7 +12,7 @@ import { Menu } from "@base-ui/react/menu";
 import { i18n } from "../i18n.ts";
 import { Fragment, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent } from "react";
 import { Check, Copy, CopyPlus, Link, Pencil, Trash2, ChevronRight, Ellipsis, FileChartColumn, FileText, Folder, FolderOpen, Image as ImageIcon, NotebookText, FolderPlus, Info, PanelRightOpen, Plus, RotateCw, X } from "lucide-react";
-import { viewScreenIcon } from "../views/view-screen-icon.ts";
+import { viewFileActionIcon } from "../views/view-screen-icon.ts";
 import { viewFileActions, type OpenPluginFile } from "../views/view-file-actions.ts";
 import type { ViewScreen } from "../views/view-api.ts";
 import { fileDeletion } from "../host-capabilities.ts";
@@ -20,7 +20,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip
 import { Button } from "@/components/ui/button.tsx";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger, MENU_ITEM_CLASS } from "@/components/ui/dropdown-menu.tsx";
 import { splitDocumentPath } from "./document-path.ts";
-import { fileIconKind, fileIcons } from "./file-icon.ts";
+import { fileIconKind, fileIcons, pluginFileIcon } from "./file-icon.ts";
 import { treeKey, visibleTreeItems, type FolderTreeState, type TreeItem } from "./folder-tree.ts";
 import { EXPLORER_SORTS, type ExplorerSort } from "./explorer-sort.ts";
 import type { TabPlacement } from "../document-tabs.ts";
@@ -293,7 +293,7 @@ export function FolderTree({ onCopyPath, onAddToChat, onFileAction, onDuplicateF
           const opensInDocument = opensFileTab(entry) || usesPlugin && onOpenPluginFile;
           const description = html ? i18n.t("Read-only HTML preview") : entry.kind === "image" && !usesPlugin ? i18n.t("Read-only image preview") : entry.kind === "file" && !usesPlugin ? i18n.t("This file cannot be edited in {{product}}.") : undefined;
           const iconKind = folder ? undefined : fileIconKind(entry);
-          const Icon = iconKind ? fileIcons[iconKind] : expanded ? FolderOpen : Folder;
+          const Icon = iconKind ? pluginFileIcon(entry, pluginScreens) ?? fileIcons[iconKind] : expanded ? FolderOpen : Folder;
           const row = (
             <li
               key={entry.path}
@@ -353,7 +353,7 @@ export function FolderTree({ onCopyPath, onAddToChat, onFileAction, onDuplicateF
             ...(!folder && /\.csv$/i.test(entry.path) && onOpenSeries ? [{ id: "reading", group: "plugin", label: i18n.t("Reading settings"),
               icon: <FileChartColumn aria-hidden="true" />, run: () => onOpenSeries(entry.path, tree.root, "settings") }] : []),
             ...pluginActions.map(pluginAction => {
-              const ActionIcon = viewScreenIcon(pluginAction.action.icon);
+              const ActionIcon = viewFileActionIcon(pluginAction.action.icon);
               return { id: pluginAction.key, group: "plugin", label: pluginAction.label, icon: <ActionIcon aria-hidden="true" />,
                 run: () => { onOpenPluginFile?.(pluginAction, entry.path); } };
             }),

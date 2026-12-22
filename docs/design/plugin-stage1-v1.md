@@ -61,6 +61,7 @@
 | 시계열 프리셋 | 0.49.0 | [시계열 프리셋](#시계열-프리셋-2455)을 제공하면 `--min-sdk 0.49.0` 이상으로 게시한다. |
 | 문서 보기의 저장 결과 블록 | 0.17.0 | `onSave`의 `blocks`와 타입 `ScreenDocumentSavedBlock`. [내용 편집](plugin-screens-v1.md#내용-편집)을 따른다. |
 | 문서 보기의 고친 결과 적용 | 0.18.0 | `documentViewChange`와 타입 `ScreenDocumentViewChange`, `ui.DocumentView`의 `apply`·`onApplyStateChange`와 타입 `ScreenDocumentViewApply`·`ScreenDocumentApplyState`. [고친 결과 먼저 보이기](plugin-screens-v1.md#고친-결과-먼저-보이기)를 따른다. |
+| Lucide 전체 아이콘 이름 | 0.63.0 | 플러그인·화면·파일 동작의 `icon`에 `SCREEN_ICONS`의 다섯 이름 밖의 이름을 쓰면 `--min-sdk 0.63.0` 이상으로 게시한다. 이전 SDK의 Host는 그 신분증을 거부한다. [신분증 아이콘](#신분증-아이콘-2737)을 따른다. |
 | 플러그인 새 파일의 Host 위치 선택 | 0.62.0 | `newFile`의 `scope:"host"`, 즐겨찾기 밖의 위치 지정 또는 즐겨찾기 변경 중 선택 유지가 필요하면 `--min-sdk 0.62.0` 이상으로 게시한다. |
 | 열린 폴더 밖의 화면 파일과 문서 보기 | 0.62.0 | `setCurrentFile`, `openScreen`의 `file`, `ui.DocumentView`에 열린 폴더 밖의 경로를 쓰면 `--min-sdk 0.62.0` 이상으로 게시한다. |
 | 열린 폴더 밖의 문서 열기와 저장 위치 | 0.61.0 | `openDocument`나 `saveDocument`의 `folder`에 열린 폴더 밖의 경로를 쓰면 `--min-sdk 0.61.0` 이상으로 게시한다. [화면 계약](plugin-screens-v1.md#파일폴더-선택과-문서-열기)을 따른다. |
@@ -108,7 +109,9 @@ SDK는 신분증을 읽을 때 위 규칙을 검사하고 틀린 칸의 경로(�
 
 흐름 단계로 제공한 시작 작업의 성공 출력은 해당 호출이 새로 만든 작업을 가리켜야 한다. 이미 다른 작업이 실행 중이어서 새 요청을 받을 수 없으면 작업 오류를 반환한다. 다른 작업의 `id`를 성공 출력으로 돌려주면 그 작업이 이 실행의 상태 조회와 취소 대상이 된다.
 
-아이콘은 제공된 이름 또는 artifact 내부 SVG/PNG다(확장자 대소문자 무관, 최대 64 KiB·가로/세로 1–256px). WebP 등 다른 형식은 거부한다. SDK의 공통 형식 정의를 manifest 검증과 Host 로더가 함께 사용한다. host/screen/icon의 절대 경로·URL·상위 탈출을 거부하며 파일은 artifact 안에서 해석한다. 화면 소스와 SDK handler 검증은 설치 시 실행 전에 수행한다. 스키마의 외부 참조·중복 작업/secret/skill ID를 거부한다. SDK는 Editor/React 엔진에 의존하지 않는다.
+<a id="신분증-아이콘-2737"></a>아이콘을 선언하는 세 자리(신분증 최상위, `screens[]`, `fileActions[]`)의 `icon`에는 [Lucide](https://lucide.dev/icons) 아이콘 이름을 컴포넌트 이름 모양(`CircuitBoard`, `AudioWaveform`)으로 쓴다. SDK는 이름의 모양(대문자로 시작하는 영문자·숫자)만 검사하고, Editor가 자신에게 포함된 Lucide에서 모양을 찾는다. Lucide의 옛 이름(`Home`, `BarChart3`)도 찾는다. 모르는 이름은 거부하지 않고 그 자리의 기본 아이콘(파일 동작은 `FileText`, 플러그인과 화면은 `LayoutDashboard`)으로 보인다. `SCREEN_ICONS`의 다섯 이름은 바로 그리고, 나머지 이름은 처음 그릴 때 별도 묶음을 한 번 읽는 동안 기본 아이콘을 보인다.
+
+신분증 최상위의 `icon`에는 이름 대신 artifact 내부 SVG/PNG 경로도 쓸 수 있다(확장자 대소문자 무관, 최대 64 KiB·가로/세로 1–256px). WebP 등 다른 형식은 거부한다. SDK의 공통 형식 정의를 manifest 검증과 Host 로더가 함께 사용한다. host/screen/icon의 절대 경로·URL·상위 탈출을 거부하며 파일은 artifact 안에서 해석한다. 화면 소스와 SDK handler 검증은 설치 시 실행 전에 수행한다. 스키마의 외부 참조·중복 작업/secret/skill ID를 거부한다. SDK는 Editor/React 엔진에 의존하지 않는다.
 
 ### 시계열 해석기 (#2467)
 
@@ -160,7 +163,7 @@ SDK의 `timeseriesPresetSchema`와 `TimeseriesPreset`이 배치 형식을 정의
 ```
 
 - `id`는 기존 ID 형식을 따르고 플러그인 안에서 유일하다. `label`은 양끝 공백을 제거한 뒤 비어 있지 않은 한 줄 문자열이다.
-- `icon`은 SDK의 `SCREEN_ICONS` 이름이며 기본값은 `FileText`다. `screenId`는 대표 화면 `main` 또는 같은 신분증의 `screens[].id`를 가리키며, 생략하면 `main`이다. 선언되지 않은 화면 ID는 신분증 검증에서 거부한다. SDK 0.45.0 미만을 포함한 Host는 추가 화면을 가리키는 신분증을 거부하므로, 해당 플러그인은 `--min-sdk 0.45.0` 이상으로 게시한다.
+- `icon`은 [Lucide 아이콘 이름](#신분증-아이콘-2737)이며 기본값은 `FileText`다. 메뉴뿐 아니라 이 동작으로 기본 열리는 파일의 [탐색기 아이콘](editor-ux-shell-v1.md#explorer-file-type-icons)에도 쓴다. `screenId`는 대표 화면 `main` 또는 같은 신분증의 `screens[].id`를 가리키며, 생략하면 `main`이다. 선언되지 않은 화면 ID는 신분증 검증에서 거부한다. SDK 0.45.0 미만을 포함한 Host는 추가 화면을 가리키는 신분증을 거부하므로, 해당 플러그인은 `--min-sdk 0.45.0` 이상으로 게시한다.
 - `extensions`는 점으로 시작하는 소문자 ASCII 영숫자 구간을 하나 이상 이은 확장자(예: `.pdf`, `.excalidraw.svg`)를 하나 이상 담는다. 두 구간 이상의 복합 확장자는 SDK 0.32.0 이상을 포함한 Litzio가 필요하다. 중복 값과 알 수 없는 필드는 검증에서 거절한다. 확장자 앞에 비어 있지 않은 파일 이름이 있고 파일 끝이 일치하면 대소문자 구분 없이 일치로 본다.
 - `openByDefault`는 기본값이 `false`다. `true`를 지정하면 리치오의 기본 탭(문서·텍스트·PDF·HTML)이 없는 파일의 기본 열기 후보가 되며, 여러 후보가 일치하면 점 구간이 가장 많은 구체적 확장자 후보가 우선한다. 읽기 전용 이미지 미리보기만 있는 이미지 파일(`.svg`, `.png` 등)에서는 복합 확장자(점 구간 2개 이상) 후보만 이미지 미리보기보다 우선하고 단일 확장자 후보는 기존 이미지 미리보기를 유지한다. 한 플러그인은 화면을 통틀어 확장자마다 기본 열기 후보를 하나만 선언할 수 있다. [탐색기와 탭의 파일 동작](editor-ux-shell-v1.md#plugin-file-actions-2018)을 따른다.
 
