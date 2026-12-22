@@ -817,7 +817,8 @@ pending work across all documents. Keep editing leaves every session intact; nat
 Save all and keeps existing recovery records. Its warning explains that unapplied drafts and changes
 after the last successful recovery record may be lost. This differs from the single-tab Close dialog
 and its explicit record deletion. Update restart checks aggregate every session's pending work
-without adding a dialog to the timed handshake.
+without adding a dialog to the timed handshake. Before that handshake, the update action can
+[save every unsaved tab](desktop-distribution-v1.md#save-before-updating-770) through each session's existing Save.
 
 External changes (#969) are detected in two ways: opened-folder version requests batch
 byte revisions for open documents inside that root, without additional periodic requests;

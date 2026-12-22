@@ -84,6 +84,7 @@ import { NewDialog } from "./shell/NewDialog.tsx";
 import { FolderDialog } from "./shell/FolderDialog.tsx";
 import { SettingsDialog, type SettingsCategory } from "./shell/SettingsDialog.tsx";
 import { UnsavedChangesDialog } from "./shell/UnsavedChangesDialog.tsx";
+import { SaveBeforeUpdateDialog, type UnsavedTab } from "./shell/SaveBeforeUpdateDialog.tsx";
 import type { DuplicateFileHandler, FileActionHandler } from "./shell/FileActionDialog.tsx";
 import type { CreateExplorerItem } from "./shell/ExplorerNameInput.tsx";
 import { ImageRenameCancelled, type ImageRenamer } from "./image-rename.ts";
@@ -144,6 +145,15 @@ type SaveAsForm = SaveAsSource & { root: string; directory: string; name: string
 type CloseRequest = { id: string; kind: "document"; session: EditorSession }
   | { id: string; kind: "screen"; title: string; lifetime: AbortSignal };
 type ScreenUnsaved = { lifetime: AbortSignal } & NonNullable<Parameters<ScreenSetUnsaved>[1]>;
+
+/** Runs a screen's registered Save once. Unmounting ends the wait, even if the plugin never settles its save. */
+async function saveScreen(lifetime: AbortSignal, save: NonNullable<ScreenUnsaved["save"]>): Promise<boolean> {
+  let abort!: () => void;
+  const unmounted = new Promise<false>(resolve => { abort = () => resolve(false); });
+  lifetime.addEventListener("abort", abort, { once: true });
+  try { return await Promise.race([unmounted, save()]) === true; }
+  finally { lifetime.removeEventListener("abort", abort); }
+}
 
 function viewerPath(tab: ViewTab) {
   return tab.series?.path ?? tab.pdf ?? tab.html;
@@ -1941,20 +1951,14 @@ function EditorApp() {
         return;
       }
       if (!report.save) return;
-      const save = report.save;
       continuationRunning.current = true;
       setContinuationPending(true);
-      // End the close request on unmount, even if the plugin never settles its save.
-      let abort!: () => void;
-      const unmounted = new Promise<false>(resolve => { abort = () => resolve(false); });
-      lifetime.addEventListener("abort", abort, { once: true });
       try {
-        const saved = await Promise.race([unmounted, save()]);
-        if (!lifetime.aborted && saved === true) closeViewTab(tab);
+        const saved = await saveScreen(lifetime, report.save);
+        if (saved && !lifetime.aborted) closeViewTab(tab);
       } catch (cause) {
         if (!lifetime.aborted) setError(messageOf(cause) || { key: "Save failed" });
       } finally {
-        lifetime.removeEventListener("abort", abort);
         advanceCloseRequest();
         setContinuationPending(false);
         continuationRunning.current = false;
@@ -2190,11 +2194,71 @@ function EditorApp() {
   const desktopInfo = useSyncExternalStore(
     desktopRuntime?.subscribe ?? (desktop && detachedScreen ? monitorDetachedScreenHost : noSubscription), readDesktopInfo, readDesktopInfo);
 
-  /** Resolves to why the app did not restart, or "" when it is restarting to install. */
-  async function installUpdate(): Promise<string> {
+  /** Every tab with unsaved work, in tab order, then the tabs in other windows. */
+  function unsavedTabs(): UnsavedTab[] {
+    const documentNames = tabNames(tabs);
+    const here = navigation.groups.flatMap(group => group.tabs).flatMap((id): UnsavedTab[] => {
+      const report = screenUnsavedRef.current.get(id);
+      if (report) return [{
+        id, name: taskTabs.find(tab => tab.id === id)?.title ?? "",
+        blocked: report.save ? undefined : i18n.t("This screen cannot be saved from here. Save or discard its changes in the tab."),
+        async save() {
+          try {
+            if (report.save && await saveScreen(report.lifetime, report.save)) return "";
+          } catch (cause) { return messageOf(cause) || i18n.t("Save failed"); }
+          return i18n.t("Saving did not finish. Check the tab.");
+        },
+      }];
+      const owner = sessions.current.get(id);
+      const editor = owner?.editorRef.current;
+      if (!owner || !editor?.hasUnsavedChanges()) return [];
+      return [{
+        id, name: documentNames[tabs.findIndex(tab => tab.id === id)] ?? splitDocumentPath(owner.openedPath).name,
+        blocked: owner.draftActive || !editor.hasDocumentChanges() ? i18n.t("Apply or cancel the open edits in the tab.")
+          : owner.kind === "native" && owner.view === "read" ? i18n.t("Switch to Edit to save.") : undefined,
+        async save() {
+          if (await owner.save()) return "";
+          // The session reports its error when it renders.
+          flushSync(refreshShell);
+          return sessions.current.get(id)?.error || i18n.t("Save failed");
+        },
+      }];
+    });
+    const elsewhere = [...detachedTabs.current].flatMap(([token, { child, target }]): UnsavedTab[] => {
+      const work = childPendingWork(child);
+      if (!work) return [];
+      const screen = target.kind === "screen" ? screens.find(screen => screen.plugin === target.plugin && screen.id === target.screenId) : undefined;
+      const file = target.kind === "screen" ? target.file?.path : target.path;
+      const fileName = file && splitDocumentPath(file).name;
+      return [{
+        id: token, name: screen && fileName ? screenFileTabTitle(screen, fileName) : screen?.title ?? fileName ?? "",
+        blocked: i18n.t("Open in another window. {{reason}}", { reason: work }), save: async () => work,
+      }];
+    });
+    return [...here, ...elsewhere];
+  }
+
+  const [updateReview, setUpdateReview] = useState<{ close(problem: string): void } | null>(null);
+
+  async function restartToUpdate(): Promise<string> {
     if (!desktop) return "";
+    // Commit what the saves just changed, including effects where screens report it, before Desktop asks.
+    flushSync(refreshShell);
     const result = await desktop.installUpdate();
     return result.ok ? "" : result.reason;
+  }
+
+  /** Resolves to why the app did not restart, or "" when it is restarting to install or the user cancelled. */
+  async function installUpdate(): Promise<string> {
+    if (awaitingRestore() || operationRef.current) return restartToUpdate();
+    // Work in progress refuses without a question; it finishes on its own.
+    for (const [id, owner] of sessions.current) {
+      const reason = owner.pendingWork();
+      if (!reason || !owner.busyRef.current && owner.editorRef.current?.hasUnsavedChanges()) continue;
+      return i18n.t("“{{name}}”: {{reason}}", { name: tabNames(tabs)[tabs.findIndex(tab => tab.id === id)] ?? splitDocumentPath(owner.openedPath).name, reason });
+    }
+    if (!unsavedTabs().length) return restartToUpdate();
+    return new Promise(resolve => setUpdateReview({ close(problem) { setUpdateReview(null); resolve(problem); } }));
   }
 
   const unseenUpdate = unseenUpdateVersion(desktopInfo);
@@ -2792,6 +2856,8 @@ function EditorApp() {
         info={desktopInfo}
         onInfo={info => desktopRuntime?.setInfo(info)}
         onInstall={installUpdate}
+        updateReview={updateReview && <SaveBeforeUpdateDialog unsavedTabs={unsavedTabs} restart={restartToUpdate}
+          onSaveFailed={id => activateTab(id)} onClose={updateReview.close} />}
       />
       {seriesDialog}
       {fileOpenDialog ? <FileOpenDialogs dialog={fileOpenDialog} screens={screens} disabled={busy || Boolean(continuation)}

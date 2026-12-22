@@ -181,6 +181,8 @@ type SettingsDialogProps = {
   onInfo(info: DesktopInfo): void;
   /** Restart to install; resolves to why not, or "" when the app is restarting. */
   onInstall(): Promise<string>;
+  /** Confirmation opened by onInstall. It is nested so that Escape in it keeps Settings open. */
+  updateReview?: ReactNode;
 };
 
 export function SettingsDialog({ open, onClose, finalFocus, ...settings }: SettingsDialogProps & {
@@ -205,7 +207,7 @@ export function SettingsDialog({ open, onClose, finalFocus, ...settings }: Setti
 }
 
 /** Shared local recovery settings; About and update controls require the Desktop bridge. */
-function SettingsBody({ categoryControl, onAssistantSaved, assistantProviderRevision, assistantProvider, theme, themeProblem, onThemeChange, highlightUpdate = false, category, onCategoryChange, browseOfficialPlugins, desktop, info, onInfo, onInstall, recoveryCount = 0, recoveryProblem: storageProblem, onClearRecovery }: SettingsDialogProps & { categoryControl: React.RefObject<HTMLButtonElement | null> }) {
+function SettingsBody({ categoryControl, onAssistantSaved, assistantProviderRevision, assistantProvider, theme, themeProblem, onThemeChange, highlightUpdate = false, category, onCategoryChange, browseOfficialPlugins, desktop, info, onInfo, onInstall, updateReview, recoveryCount = 0, recoveryProblem: storageProblem, onClearRecovery }: SettingsDialogProps & { categoryControl: React.RefObject<HTMLButtonElement | null> }) {
   useTranslation();
   const [clearConfirm, setClearConfirm] = useState(false);
   const clearButton = useRef<HTMLButtonElement>(null);
@@ -407,6 +409,7 @@ function SettingsBody({ categoryControl, onAssistantSaved, assistantProviderRevi
                 options={CHANNELS} onChange={value => run(async () => onInfo(await desktop.setChannel(value as ReleaseChannel)))} />
               </Section>
               <CliSettings desktop={desktop} />
+              {updateReview}
             </>
           ) : category === "about" && desktop ? <p className="settings-status">{i18n.t("Loading…")}</p> : null}
         </div>
