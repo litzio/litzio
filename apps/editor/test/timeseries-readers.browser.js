@@ -126,8 +126,30 @@ async (page, { expect, openFolderPicker, screenshots, pluginFixture }) => {
     const hidden = page.getByRole("checkbox", { name: "Hidden empty signals (198)" });
     await expect(hidden).toBeChecked();
     await expect(page.getByText("Group 3", { exact: true })).toHaveCount(0);
+    // Groups keep their fold through selection, graph, filter, order and search changes.
+    const first = page.getByRole("checkbox", { name: "Sensor 1", exact: true });
+    const last = page.getByRole("checkbox", { name: "Sensor 200", exact: true });
+    const lastGroup = page.getByText("Group 200", { exact: true });
+    const kept = async () => {
+      await expect(last).toBeVisible();
+      await expect(first).toBeHidden();
+    };
+    await expect(first).toBeChecked();
+    await expect(last).toBeHidden();
+    await page.getByText("Auxiliary", { exact: true }).click();
+    await lastGroup.click();
+    await last.check();
+    await last.uncheck();
+    await kept();
+    await button("Add graph").click();
+    await expect(page.getByText("Add to graph 2", { exact: true })).toBeVisible();
+    await kept();
+    await button("Graph 1").click();
+    await expect(page.getByText("Add to graph 1", { exact: true })).toBeVisible();
+    await kept();
     await hidden.uncheck();
     await button("Sort by signal name").click();
+    await kept();
     await search.fill("Group");
     const headings = page.locator(".series-list summary");
     await expect(headings.first()).toHaveText("Group 3");
@@ -143,8 +165,12 @@ async (page, { expect, openFolderPicker, screenshots, pluginFixture }) => {
     await sensor.click();
     await expect(sensor).toHaveCount(0);
     await expect(hidden).toBeChecked();
+    await search.fill("");
+    await kept();
+    await lastGroup.click();
+    await expect(last).toBeHidden();
     await search.fill("200 sensor");
-    await expect(page.getByRole("checkbox", { name: "Sensor 200" })).toBeVisible();
+    await expect(last).toBeVisible();
     // The tag appears before the debounced view. Keep the reader registered until the query
     // succeeds and close the recording to stop conversion polling before teardown.
     const view = page.waitForResponse(response => {
@@ -155,6 +181,9 @@ async (page, { expect, openFolderPicker, screenshots, pluginFixture }) => {
     await search.press("Enter");
     await expect(button("Remove Sensor 200")).toBeVisible();
     expect((await view).ok()).toBeTruthy();
+    await search.fill("");
+    await expect(last).toBeChecked();
+    await kept();
     await button("Close " + recording).click();
     await expect(page.getByRole("tabpanel", { name: recording })).toHaveCount(0);
   } finally {

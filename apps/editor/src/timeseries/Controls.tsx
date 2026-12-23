@@ -192,6 +192,7 @@ export function Signals({
   path,
   groups,
   displayNames,
+  graph,
   chosen,
   foldable,
   toggle,
@@ -199,6 +200,8 @@ export function Signals({
 }: {
   displayNames: Preset["displayNames"];
   groups: import("./api.ts").Info["groups"];
+  /** The graph that chosen belongs to, when the same list serves several graphs. */
+  graph?: number;
   chosen: string[];
   path?: string;
   foldable: { constants: ReadonlySet<string>; empty: ReadonlySet<string>; hasEmpty?: boolean };
@@ -210,6 +213,19 @@ export function Signals({
   const [order, setOrder] = useSignalPreference(path && "order");
   const [empty, setEmpty] = useSignalPreference(path && "empty");
   const [hide, setHide] = useState(true);
+  const [folds, setFolds] = useState<ReadonlyMap<number, boolean>>(new Map());
+  const [seen, setSeen] = useState<{ graph?: number; chosen: string[] }>({ graph, chosen: [] });
+  if (seen.graph !== graph || seen.chosen !== chosen) {
+    // Newly selected signals open their group. Switching graphs leaves groups the user folded.
+    const added = new Set(chosen.filter(name => !seen.chosen.includes(name)));
+    const next = new Map(folds);
+    groups.forEach(({ signals }, index) => {
+      if ((seen.graph === graph || !next.has(index)) && signals.some(signal => added.has(signal.name))) next.set(index, true);
+    });
+    setSeen({ graph, chosen });
+    setFolds(next);
+  }
+  const unfolded = (index: number) => folds.get(index) ?? groups.length <= 10;
   const alphabetical = order === "name";
   const hideEmpty = !!path && empty !== "show";
   const search = filter.trim().toLowerCase();
@@ -311,7 +327,12 @@ export function Signals({
       <div className="series-list" key={grouped && search ? "search" : "all"}>
         {!matches.length && <span className="type-helper">{i18n.t("No matches")}</span>}
         {!grouped ? matches.map(row) : visible.map(({ index, label, names }) =>
-          <details key={index} open={!!search || groups.length <= 10 || names.some(name => chosen.includes(name))}>
+          <details key={index} open={!!search || unfolded(index)}
+            onToggle={event => {
+              const { open } = event.currentTarget;
+              // Folding search results is temporary.
+              if (!search && open !== unfolded(index)) setFolds(previous => new Map(previous).set(index, open));
+            }}>
             <summary className="cursor-pointer truncate py-1 font-medium" title={label}>{label}</summary>
             {names.map(row)}
           </details>)}
