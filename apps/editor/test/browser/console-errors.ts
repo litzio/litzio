@@ -89,7 +89,7 @@ const EXPECTED_CONSOLE_ERRORS: Record<string, ExpectedConsoleErrorRule[]> = {
   ],
   "plugin-screen-code": [
     {status:403,pathname:"/api/document",minimum:2,maximum:2,description:"opening refusal remains separate from a successful document creation, and a document view path outside the Host roots shows the Host refusal"},
-    {status:403,pathname:"/api/folder-browse",minimum:2,maximum:2,description:"the Host refuses typed and initial folders outside its roots"},
+    {status:403,pathname:"/api/folder-browse",minimum:1,maximum:1,description:"the Host refuses an initial folder outside its roots; a typed one is not requested"},
     {status:400,pathname:"/api/folder-browse",minimum:1,maximum:1,description:"a stale file-picker listing fails after a newer listing succeeds"},
     {status:503,pathname:"/api/folder-browse",minimum:1,description:"the active picker listing shows the read failure in the dialog"},
     {status:400,pathname:"/api/document",minimum:2,description:"duplicate screen document name and missing preview document are rejected without replacing tabs"},

@@ -1301,7 +1301,7 @@ async (page, {expect, screenshots, openPath, pluginFixture, withBlockHover}) => 
   await workspace.getByRole('button',{name:'Save child',exact:true}).click();
   await expect(output).toContainText('Choose a folder');
   await workspace.getByRole('button',{name:'Pick file',exact:true}).click();
-  await dialog.locator('.folder-picker-place').first().click();
+  await dialog.getByRole('region',{name:'Start from',exact:true}).getByRole('button').first().click();
   await fixtureFolder.dblclick();
   await measurements.dblclick();
   await expect(output).toHaveText(JSON.stringify({path:inRoot('fixture','measurements.CSV'),kind:'file'}));
@@ -1309,7 +1309,7 @@ async (page, {expect, screenshots, openPath, pluginFixture, withBlockHover}) => 
   await workspace.getByRole('button',{name:'Invalid scope'}).click();
   await expect(output).toHaveText('Error: Choose opened or host scope.');
   await workspace.getByRole('button',{name:'Host folder'}).click();
-  await dialog.locator('.folder-picker-place').first().click();
+  await dialog.getByRole('region',{name:'Start from',exact:true}).getByRole('button').first().click();
   await dialog.getByRole('option',{name:'fixture',exact:true}).dblclick();
   await dialog.getByRole('option',{name:'output',exact:true}).click();
   await dialog.getByTestId('folder-open').click();
