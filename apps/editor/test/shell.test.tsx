@@ -1218,6 +1218,11 @@ test("a folder window lists the favorites and recent folders of its own Host", a
   for (const choose of ["folder", "file", "image", "pdf", "document"] as const) assert.deepEqual(places({ choose }), both, choose);
   assert.deepEqual(places({ showFiles: true }), both, "save window");
   assert.deepEqual(places({ client: at("http://b") }), [], "another Host");
+  // An opened folder is also the latest recent one. It shows once, and again as recent after it leaves the favorites.
+  const opened = { ...folders, recent: ["/work/plans", "/work/archive"] };
+  assert.deepEqual(places({}, opened), both, "favorite and recent");
+  assert.deepEqual(places({}, { ...opened, recent: ["/work/plans"] }), ["Favorites", "/work/plans"], "only favorites are recent");
+  assert.deepEqual(places({}, { ...opened, favorites: [] }), ["Recent folders", "/work/plans", "/work/archive"], "favorite removed");
   // A narrowed window lists its own folders as starting places only.
   assert.deepEqual(places({ choose: "file", limitedTo: ["/work/plans"] }), []);
   assert.deepEqual(places({ choose: "file", browseOnly: true }), []);

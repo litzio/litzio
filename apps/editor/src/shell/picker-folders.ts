@@ -1,4 +1,4 @@
-import { createContext, useContext } from "react";
+import { createContext, useContext, useMemo } from "react";
 import type { HostClient } from "../host-client.ts";
 import type { FolderTreeState } from "./folder-tree.ts";
 import { splitDocumentPath } from "./document-path.ts";
@@ -18,11 +18,15 @@ export type PickerFolders = {
 export const PickerFoldersContext = createContext<PickerFolders | undefined>(undefined);
 const NO_FOLDERS: Omit<PickerFolders, "host"> = { favorites: [], recent: [] };
 
-/** The lists for a window on `client`; none when they belong to another Host. */
+/** The lists for a window on `client`; none when they belong to another Host. A favorite is not repeated as recent. */
 export function usePickerFolders(open: boolean, client: HostClient): Omit<PickerFolders, "host"> {
   const folders = useContext(PickerFoldersContext);
   if (open && !folders) throw new Error("A folder window needs PickerFoldersContext.");
-  return folders?.host === client.url("/") ? folders : NO_FOLDERS;
+  return useMemo(() => {
+    if (folders?.host !== client.url("/")) return NO_FOLDERS;
+    const favorites = new Set(folders.favorites.map(favorite => favorite.path));
+    return { ...folders, recent: folders.recent.filter(folder => !favorites.has(folder)) };
+  }, [folders, client]);
 }
 
 /** Unique opened folder roots, in opened order, named by their folder. */
