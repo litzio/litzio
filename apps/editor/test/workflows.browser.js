@@ -1,4 +1,4 @@
-async (page, { expect, pluginFixture, screenshots, brand }) => {
+async (page, { expect, openFolderPicker, pluginFixture, screenshots, brand }) => {
   if (!screenshots) {
     expect(await page.evaluate(() => Intl.DateTimeFormat().resolvedOptions().timeZone)).toBe("UTC");
     // Earlier scenarios can move the persistent context's clock.
@@ -395,6 +395,11 @@ async (page, { expect, pluginFixture, screenshots, brand }) => {
   await referencePicker.getByRole("option", { name: /sample\.wav/ }).click();
   await referencePicker.getByTestId("folder-open").click();
   await expect(references).toHaveValue("{{trigger.name}}\n" + pluginFixture.folder + separator + "sample.wav");
+  // The editor passes no folder lists. The save window shows the opened folder by itself.
+  await openFolderPicker(page);
+  await page.getByTestId("folder-path").fill(pluginFixture.folder + separator);
+  await page.getByTestId("folder-open").click();
+  await expect(page.getByTestId("sidebar").getByTestId("folder")).toHaveCount(1);
   // The save window changes only the path: the value in the name stays, and no file is made.
   const outputPath = assistantCard.getByRole("textbox", { name: "Output path" });
   const chooseOutput = assistantCard.getByRole("button", { name: "Choose…", exact: true });
@@ -406,6 +411,10 @@ async (page, { expect, pluginFixture, screenshots, brand }) => {
   await expect(outputWindow.getByTestId("new-file-directory")).toHaveAttribute("title", pluginFixture.folder);
   await outputWindow.getByRole("button", { name: "Up", exact: true }).click();
   const outputParent = pluginFixture.folder.slice(0, pluginFixture.folder.lastIndexOf(separator));
+  await expect(outputWindow.getByTestId("new-file-directory")).toHaveAttribute("title", outputParent);
+  await outputWindow.getByRole("region", { name: "Favorites", exact: true }).getByRole("button").click();
+  await expect(outputWindow.getByTestId("new-file-directory")).toHaveAttribute("title", pluginFixture.folder);
+  await outputWindow.getByRole("button", { name: "Up", exact: true }).click();
   await expect(outputWindow.getByTestId("new-file-directory")).toHaveAttribute("title", outputParent);
   await outputName.press("Enter");
   await expect(outputWindow).toBeHidden();

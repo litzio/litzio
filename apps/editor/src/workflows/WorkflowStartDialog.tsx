@@ -59,7 +59,7 @@ export function WorkflowStartDialog({ workflow, client, opener, pending, start, 
         <FieldError anchor={submit} id={errorId}>{problem}</FieldError>
       </form>
       <FolderDialog open={picking} client={client} choose="file" selectOnly title={i18n.t("Choose file")} initialPath={file ? splitDocumentPath(file).directory : ""}
-        recent={[]} returnFocus={choose} onClose={() => setPicking(false)} onOpen={async path => {
+        returnFocus={choose} onClose={() => setPicking(false)} onOpen={async path => {
           setValues(previous => {
             const next = new Map(previous).set("file", path);
             if (workflow.triggerInputs.includes("name")) {

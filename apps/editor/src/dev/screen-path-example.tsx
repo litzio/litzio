@@ -1,6 +1,7 @@
 import { useTranslation } from "react-i18next";
 import { useRef, useState } from "react";
 import { useScreenPathPicker } from "../views/screen-path-picker.tsx";
+import { PickerFoldersContext, pickerFavorites } from "../shell/picker-folders.ts";
 import type { HostClient } from "../host-client.ts";
 import { Button } from "../components/ui/button.tsx";
 
@@ -37,5 +38,6 @@ export function ScreenPathExample() {
       <Button variant="outline" disabled={!!roots.length} onClick={() => choose("folder", ["/example"])}>Pick while adding a favorite</Button>
       <Button variant="outline" disabled={roots[0] !== "/example"} onClick={() => choose("folder", ["/"])}>Pick while opening the parent</Button>
       <Button variant="outline" disabled={roots[0] === "/example"} onClick={() => setRoots(["/example"])}>Restore example folder</Button></div>
-    <details hidden={!result}><summary>{t("Details")}</summary><output>{result}</output></details>{dialog}</section>;
+    <details hidden={!result}><summary>{t("Details")}</summary><output>{result}</output></details>
+    <PickerFoldersContext.Provider value={{host: client.url("/"), favorites: pickerFavorites(roots.map(root => ({root}))), recent: []}}>{dialog}</PickerFoldersContext.Provider></section>;
 }

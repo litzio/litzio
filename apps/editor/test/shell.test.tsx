@@ -9,7 +9,7 @@ import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { captureScreen } from "../src/views/screen-capture.ts";
 import { ScreenDiagnostics } from "../src/views/screen-diagnostics.ts";
-import { getHostClient } from "../src/host-client.ts";
+import { getHostClient, type HostClient } from "../src/host-client.ts";
 import { buttonStatusOf, conversationState, mostUrgent, mostUrgentStatus, switchableConversations, windowButtonStatus } from "../src/shell/useAssistantConversationList.ts";
 import { assistantNotifications } from "../src/shell/assistant-notifications.ts";
 import { currentOutlineTick, outlineRanges } from "../src/shell/TranscriptOutline.tsx";
@@ -38,6 +38,8 @@ import { NotificationCenter } from "../src/components/ui/notification-center.tsx
 import { SaveDisplayError } from "../src/save-error.ts";
 import { SaveContentError } from "../shared/save-error.ts";
 import { NewDialog } from "../src/shell/NewDialog.tsx";
+import { useFolderBrowser, type FolderBrowserOptions } from "../src/shell/folder-browser.tsx";
+import { PickerFoldersContext, pickerFavorites, type PickerFolders } from "../src/shell/picker-folders.ts";
 import { Sidebar } from "../src/shell/Sidebar.tsx";
 import { ActivityBar, activityOrder } from "../src/shell/ActivityBar.tsx";
 import { DocumentActions } from "../src/shell/DocumentActions.tsx";
@@ -1197,8 +1199,34 @@ test("save failures expose a list of navigation targets and collapsed unchanged 
 });
 
 test("New dialog renders nothing while closed", () => {
-  const html = renderToStaticMarkup(<NewDialog open={false} busy={false} favorites={[{ path: String.raw`C:\docs`, label: "docs" }]} directory={String.raw`C:\docs`} onCreate={async () => ""} onClose={noop} />);
+  const html = renderToStaticMarkup(<NewDialog open={false} busy={false} directory={String.raw`C:\docs`} onCreate={async () => ""} onClose={noop} />);
   assert.equal(html, "");
+});
+
+test("a folder window lists the favorites and recent folders of its own Host", async () => {
+  await i18n.changeLanguage("en");
+  const at = (origin: string): HostClient => ({ url: path => origin + path, crossOrigin: undefined, assertCurrent() {}, request: async () => { throw new Error("unused"); } });
+  const folders: PickerFolders = { host: at("http://a").url("/"), favorites: pickerFavorites([{ root: "/work/plans" }, { root: "/work/plans" }]), recent: ["/work/archive"] };
+  function Column(options: Partial<FolderBrowserOptions>) {
+    return useFolderBrowser({ open: true, client: at("http://a"), initialPath: "", ...options }).view;
+  }
+  const places = (options: Partial<FolderBrowserOptions> = {}, provided: PickerFolders | undefined = folders) => {
+    const html = renderToStaticMarkup(<PickerFoldersContext.Provider value={provided}><Column {...options} /></PickerFoldersContext.Provider>);
+    return [...html.matchAll(/<section aria-label="([^"]+)"| title="([^"]+)"/g)].map(match => match[1] ?? match[2]);
+  };
+  const both = ["Favorites", "/work/plans", "Recent folders", "/work/archive"];
+  for (const choose of ["folder", "file", "image", "pdf", "document"] as const) assert.deepEqual(places({ choose }), both, choose);
+  assert.deepEqual(places({ showFiles: true }), both, "save window");
+  assert.deepEqual(places({ client: at("http://b") }), [], "another Host");
+  // An opened folder is also the latest recent one. It shows once, and again as recent after it leaves the favorites.
+  const opened = { ...folders, recent: ["/work/plans", "/work/archive"] };
+  assert.deepEqual(places({}, opened), both, "favorite and recent");
+  assert.deepEqual(places({}, { ...opened, recent: ["/work/plans"] }), ["Favorites", "/work/plans"], "only favorites are recent");
+  assert.deepEqual(places({}, { ...opened, favorites: [] }), ["Recent folders", "/work/plans", "/work/archive"], "favorite removed");
+  // A narrowed window lists its own folders as starting places only.
+  assert.deepEqual(places({ choose: "file", limitedTo: ["/work/plans"] }), []);
+  assert.deepEqual(places({ choose: "file", browseOnly: true }), []);
+  assert.throws(() => renderToStaticMarkup(<Column />), /PickerFoldersContext/);
 });
 
 test("command menu exposes disabled actions and an empty state", () => {

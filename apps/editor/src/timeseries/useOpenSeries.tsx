@@ -73,7 +73,7 @@ export function useOpenSeries({ roots, disabled, latestViewTabs, activate, creat
           saved.reason ? i18n.t("Definition changed or unavailable") : "";
         show(<FolderDialog open client={client} choose="file" selectOnly browseOnly extensions={[extension]}
           title={[i18n.t("Choose definition file"), file.name, reason].filter(Boolean).join(" · ")}
-          initialFile={selected} initialPath={directory} recent={[]}
+          initialFile={selected} initialPath={directory}
           places={async () => roots.map(path => ({ kind: "root" as const, name: splitDocumentPath(path).name, path }))}
           browse={async (path, client) => {
             const listing = await browseHostFolder(path, "all", client);

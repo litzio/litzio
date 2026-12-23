@@ -514,7 +514,7 @@ export function AssistantConversationView({ view, history }: { view: AssistantCo
         </TooltipTrigger><TooltipContent>{showStop ? composerAction : i18n.t("{{action}} (Enter) · New line Shift+Enter", { action: composerAction })}</TooltipContent></Tooltip>
       </div>
     </form>
-    <FolderDialog open={choosingFile} client={client} choose="file" selectOnly title={i18n.t("Add file")} initialPath={fileStart} recent={[]} allowedRoots={fileLimits}
+    <FolderDialog open={choosingFile} client={client} choose="file" selectOnly title={i18n.t("Add file")} initialPath={fileStart} limitedTo={fileLimits}
       browse={browseFiles} places={fileRoots} onOpen={chooseFile} onClose={() => setChoosingFile(false)}
       preserveOutsideFocus={() => !filePicked.current}
       finalFocus={() => (filePicked.current ? input.current : fileButton.current) ?? true} />

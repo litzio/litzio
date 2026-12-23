@@ -79,7 +79,7 @@ import { DocumentPanel } from "./shell/DocumentPanel.tsx";
 import { DocumentStart } from "./shell/DocumentStart.tsx";
 import productMark from "@brand-icon";
 import { MessageArea } from "./shell/MessageArea.tsx";
-import { newFavorites } from "./shell/new-destinations.ts";
+import { PickerFoldersContext, pickerFavorites, type PickerFolders } from "./shell/picker-folders.ts";
 import { NewDialog } from "./shell/NewDialog.tsx";
 import { FolderDialog } from "./shell/FolderDialog.tsx";
 import { SettingsDialog, type SettingsCategory } from "./shell/SettingsDialog.tsx";
@@ -250,7 +250,7 @@ function EditorApp() {
   const [recentFolders, setRecentFolders] = useState(readRecentFolders);
   const recentFoldersRef = useRef(recentFolders);
   const [allowedRoots, setAllowedRoots] = useState<string[] | undefined>(undefined);
-  const visibleRecent = visibleRecentFolders(recentFolders, allowedRoots);
+  const visibleRecent = useMemo(() => visibleRecentFolders(recentFolders, allowedRoots), [recentFolders, allowedRoots]);
   const [newDialog, setNewDialog] = useState(false);
   const [saveAsForm, setSaveAsForm] = useState<SaveAsForm>();
   const saveAsReturn = useRef<HTMLElement | null>(null);
@@ -641,7 +641,11 @@ function EditorApp() {
   viewTabs.some(tab => !!tab.screen));
   const openedFolderPaths = folders.trees.map(tree => tree.root);
   const screenRoots = detachedScreenFolders?.roots ?? openedFolderPaths;
-  const favoriteFolders = useMemo(() => newFavorites(folders.trees), [folders.trees]);
+  const favoriteFolders = useMemo(() => pickerFavorites(folders.trees), [folders.trees]);
+  const hostUrl = getHostClient().url("/");
+  const windowPickerFolders = useMemo<PickerFolders>(() => ({ host: hostUrl, favorites: favoriteFolders, recent: visibleRecent, allowedRoots }),
+    [hostUrl, favoriteFolders, visibleRecent, allowedRoots]);
+  const pickerFolders = detachedScreenFolders?.picker ?? windowPickerFolders;
   const onAssistantTurnFinished = () => {
     folders.checkRevisions();
     for (const { moved, child } of detachedTabs.current.values()) {
@@ -773,6 +777,8 @@ function EditorApp() {
     group.active ? sessions.current.get(group.active)?.openedPath : undefined).find(Boolean) : undefined);
   const screenNewDirectory = visibleDocumentPath
     ? openedFolderPaths.map(root => folderChain(root, visibleDocumentPath).at(-1)).find(Boolean) : undefined;
+  /** What a detached window needs from this one, sent again when it changes. */
+  const screenFolders: ScreenFolderContext = { roots: openedFolderPaths, picker: windowPickerFolders, directory: screenNewDirectory };
   const tableWrapPath = nativeSession ? openedPath : "";
   const tableWrap = useTableWrap(tableWrapPath);
   const highlightState = useHighlightState();
@@ -1099,7 +1105,7 @@ function EditorApp() {
           if (!handoff) return;
           item.moved = true;
           rememberDetachedScreen(item.target, true);
-          item.child.litzioChildWindow?.setScreenFolders?.({ roots: openedFolderPaths, favorites: favoriteFolders, directory: screenNewDirectory });
+          item.child.litzioChildWindow?.setScreenFolders?.(screenFolders);
           setViewTabs(previous => previous.filter(tab => tab.id !== item.tabId));
           navigate({ type: "close", id: item.tabId });
           return handoff;
@@ -1110,7 +1116,7 @@ function EditorApp() {
           return;
         }
         item.moved = true;
-        item.child.litzioChildWindow?.setScreenFolders?.({ roots: openedFolderPaths, favorites: favoriteFolders, directory: screenNewDirectory });
+        item.child.litzioChildWindow?.setScreenFolders?.(screenFolders);
         sessions.current.get(item.tabId)?.suspendRecovery();
         sessions.current.delete(item.tabId);
         setTabs(previous => previous.filter(tab => tab.id !== item.tabId));
@@ -1204,10 +1210,10 @@ function EditorApp() {
   useLayoutEffect(() => {
     for (const item of detachedTabs.current.values()) {
       if (item.moved && !item.child.closed) {
-        item.child.litzioChildWindow?.setScreenFolders?.({ roots: openedFolderPaths, favorites: favoriteFolders, directory: screenNewDirectory });
+        item.child.litzioChildWindow?.setScreenFolders?.(screenFolders);
       }
     }
-  }, [favoriteFolders, screenNewDirectory]);
+  }, [windowPickerFolders, screenNewDirectory]);
 
   useEffect(() => {
     const token = detachedToken;
@@ -1533,7 +1539,6 @@ function EditorApp() {
     } finally { operationRef.current = false; setFileOperationPending(false); }
   };
   const saveAsRoots = detachedScreenFolders?.roots ?? openedFolderPaths;
-  const saveAsFavorites = detachedScreenFolders?.favorites ?? favoriteFolders;
   const saveAsClient = saveAsForm && !saveAsForm.sameFolderOnly ? saveAsForm.client : undefined;
   const documentHasDrafts = (id: string) => {
     const owner = sessions.current.get(id);
@@ -1582,7 +1587,7 @@ function EditorApp() {
       const suggestion = await requestSaveAsName(source.client, root, source.path, source.extension);
       source.client.assertCurrent();
       const directory = splitDocumentPath(source.path).directory.replace(/[\\/]+$/, "");
-      const location = saveAsFavorites.find(option => option.path.replace(/[\\/]+$/, "") === directory);
+      const location = pickerFolders.favorites.find(option => option.path.replace(/[\\/]+$/, "") === directory);
       setSaveAsForm({ ...source, root, directory: location?.path ?? splitDocumentPath(source.path).directory, name: suggestion });
     } catch (cause) {
       setError(messageOf(cause));
@@ -2562,7 +2567,7 @@ function EditorApp() {
     onSettings: (provider?: AiProvider) => openSettings("assistant", globalThis.document.activeElement as HTMLElement, { assistantProvider: provider }),
   };
 
-  return (<ScreenCatalogContext.Provider value={screenCatalog}>
+  return (<ScreenCatalogContext.Provider value={screenCatalog}><PickerFoldersContext.Provider value={pickerFolders}>
     <div ref={shell} role={assistantModal ? "dialog" : undefined} aria-modal={assistantModal || undefined}
       aria-label={assistantModal ? i18n.t("Assistant") : undefined} onKeyDown={keepAssistantFocus}
       {...tabDrag.handlers} data-tab-dragging={tabDrag.dragging || undefined}
@@ -2781,10 +2786,7 @@ function EditorApp() {
                   onInitialDisplay={finishOpeningScreen}
                   currentFileRevision={tab.currentFileRevision}
                   tabTitle={tab.fileTarget && screenTabTitle(tab)}
-                  newFileLocation={{
-                    favorites: detachedScreenFolders?.favorites ?? favoriteFolders,
-                    directory: detachedScreenFolders ? detachedScreenFolders.directory : screenNewDirectory,
-                  }}
+                  newFileDirectory={detachedScreenFolders ? detachedScreenFolders.directory : screenNewDirectory}
                   onOpenDocument={(path, signal) => detachedToken
                     ? mainWindow()?.litzioMainWindow?.openDocument(detachedToken, window, hostConnection.screenScope(tab.client), path, signal)
                       ?? Promise.resolve({ status: "refused", path, message: i18n.t("Unavailable") })
@@ -2910,9 +2912,6 @@ function EditorApp() {
         open={folderDialog}
         client={getHostClient()}
         initialPath={folders.rootOf(openedPath) ?? folders.roots.at(-1) ?? splitDocumentPath(openedPath).directory}
-        recent={visibleRecent}
-        restricted={allowedRoots !== undefined}
-        allowedRoots={allowedRoots}
         onOpen={openFolder}
         onClosed={() => {
           if (pendingFolderFocus.current) setFolderFocus(pendingFolderFocus.current);
@@ -2927,9 +2926,6 @@ function EditorApp() {
         client={imageClient}
         choose="image"
         initialPath={imageChoice ? splitDocumentPath(imageChoice.documentPath).directory : ""}
-        recent={visibleRecent}
-        restricted={allowedRoots !== undefined}
-        allowedRoots={allowedRoots}
         onOpen={selectImage}
         returnFocus={imageReturnFocus}
         preserveOutsideFocus
@@ -2937,10 +2933,9 @@ function EditorApp() {
       /></HostClientContext.Provider>
       <NewDialog open={!!saveAsForm} busy={busy}
         newFile={{ extension: saveAsForm?.extension ?? "", defaultName: saveAsForm?.name, title: i18n.t("Save as…"), submitLabel: i18n.t("Save") }}
-        favorites={saveAsFavorites}
         directory={saveAsForm?.directory ?? ""}
         fixedDirectory={saveAsForm?.sameFolderOnly ? { label: documentLocation(saveAsForm.path, saveAsForm.root).join("/") } : undefined}
-        folders={saveAsClient && { client: saveAsClient, restricted: allowedRoots !== undefined, allowedRoots }}
+        folders={saveAsClient && { client: saveAsClient }}
         onCreate={(directory, name) => saveAsForm ? submitSaveAs(saveAsForm, directory, name) : Promise.resolve(i18n.t("Unavailable"))}
         createdFocusTarget={() => savedTabElement(saveAsFocus.current)}
         finalFocus={() => shellReturnFocus(saveAsReturn.current)}
@@ -2956,9 +2951,8 @@ function EditorApp() {
         onClose={() => { if (!operationRef.current) setSaveAsForm(undefined); }} />
       <NewDialog
         open={newDialog}
-        favorites={favoriteFolders}
         directory={newDirectory}
-        folders={{ client: getHostClient(), restricted: allowedRoots !== undefined, allowedRoots }}
+        folders={{ client: getHostClient() }}
         busy={busy}
         onCreate={(directory, name) => createFile(childPath(directory, name))}
         createdFocusTarget={() => editorRef.current?.getFocusTarget() ?? null}
@@ -2995,5 +2989,5 @@ function EditorApp() {
       fullscreen={fullscreen || detached} onKeyDown={fullscreen || detached ? undefined : moveActivityFocus} documentPanelWidth={documentPanelSize} panelWidth={!detached && assistantOpen
       ? (assistantSize ? `${assistantSize}px` : "var(--layout-assistant-width)")
       : !fullscreen && documentPanelShown && !splitLeftFocus ? "var(--document-panel-effective-width)" : "0px"} />
-  </ScreenCatalogContext.Provider>);
+  </PickerFoldersContext.Provider></ScreenCatalogContext.Provider>);
 }

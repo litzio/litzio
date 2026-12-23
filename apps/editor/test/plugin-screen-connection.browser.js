@@ -65,6 +65,9 @@ async (page, { clickAndWaitForPageClose, expect, openPath, openFolderPicker, plu
   const brokenCode = route => route.request().postDataJSON().screenCode === false
     ? route.fallback() : route.fulfill({ contentType: "application/json", body: "{" });
   await page.route("**/api/plugin-screens", brokenCode);
+  // A recent folder that is not a favorite, for the detached window's picker below.
+  const recentFolder = pluginFixture.folder + (pluginFixture.folder.includes("\\") ? "\\" : "/") + "output";
+  await page.evaluate(folder => localStorage.setItem("litzio.recentFolders.v2", JSON.stringify([folder])), recentFolder);
   await page.reload();
   await page.setViewportSize({ width: 1440, height: 1000 });
   await openPath(page, pluginFixture.document);
@@ -186,7 +189,11 @@ async (page, { clickAndWaitForPageClose, expect, openPath, openFolderPicker, plu
 
     // Keep a picker open in the detached window while the main window replaces the client.
     await child.getByRole("button", { name: "Pick twice" }).click();
-    await expect(child.getByRole("dialog", { name: "Choose folder" })).toBeVisible();
+    const childPicker = child.getByRole("dialog", { name: "Choose folder" });
+    await expect(childPicker).toBeVisible();
+    // The detached window lists the main window's folders.
+    await expect(childPicker.getByRole("region", { name: "Favorites", exact: true }).getByTitle(pluginFixture.folder, { exact: true })).toBeVisible();
+    await expect(childPicker.getByRole("region", { name: "Recent folders", exact: true }).getByTitle(recentFolder, { exact: true })).toBeVisible();
     expect(await child.evaluate(() => window.duplicatePick)).toBe("Error");
     // An explicit Reconnect still ends both screens before the new binding arrives.
     await page.evaluate(() => { window.offline = true; });

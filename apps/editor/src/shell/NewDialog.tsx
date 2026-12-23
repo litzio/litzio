@@ -11,8 +11,6 @@ import { FieldError } from "../ui/primitives.tsx";
 import { getHostClient } from "../host-client.ts";
 import { folderName, folderPath, useFolderBrowser, type FolderBrowserOptions } from "./folder-browser.tsx";
 
-export type NewDestination = { path: string; label: string };
-
 const TEXT = {
   get title() { return i18n.t("New document"); },
   get description() { return i18n.t("Name your document. The .md extension is added if omitted."); },
@@ -26,8 +24,6 @@ type NewDialogProps = {
   newFile?: { extension?: string; defaultName?: string; title?: string; submitLabel?: string };
   open: boolean;
   busy: boolean;
-  /** Opened folder roots, listed as favorites beside the folder list. */
-  favorites: NewDestination[];
   /** The suggested location, or "" to start from the Host places. */
   directory: string;
   /** The item can only be made in `directory`: the small form shows it as a fixed location. */
@@ -36,7 +32,7 @@ type NewDialogProps = {
    * Host folders the save window lists, with files, to pick any location without adding it
    * to the Explorer. Required unless the directory is fixed.
    */
-  folders?: Pick<FolderBrowserOptions, "client" | "browse" | "places" | "restricted" | "allowedRoots">;
+  folders?: Pick<FolderBrowserOptions, "client" | "browse" | "places">;
   /** Resolves to an error message, or "" once the item is created (and a document open). */
   onCreate(directory: string, name: string): Promise<string>;
   /** Successful creation hands focus to the new document after the modal closes. */
@@ -51,7 +47,7 @@ type NewDialogProps = {
  * New document, Save as, a plugin's new file and a workflow's output path: a save window that lists Host folders and files
  * above the name. A selected folder, else the listed one, is the location shown and used.
  */
-export function NewDialog({ newFile, open, busy, favorites, directory, fixedDirectory, folders, onCreate, createdFocusTarget, returnFocus, finalFocus, onClose, onClosed }: NewDialogProps) {
+export function NewDialog({ newFile, open, busy, directory, fixedDirectory, folders, onCreate, createdFocusTarget, returnFocus, finalFocus, onClose, onClosed }: NewDialogProps) {
   useTranslation();
   const errorId = useId(), locationId = useId(), nameId = useId();
   const defaultName = newFile?.defaultName ?? "";
@@ -70,7 +66,7 @@ export function NewDialog({ newFile, open, busy, favorites, directory, fixedDire
   const browser = useFolderBrowser({
     // Without folders the list stays closed and asks no Host.
     client: getHostClient(), ...folders,
-    open: open && browsing, choose: "folder", showFiles: true, initialPath: directory, recent: [], favorites, pending: disabled,
+    open: open && browsing, choose: "folder", showFiles: true, initialPath: directory, pending: disabled,
     // A file of this kind lends its name; other files and folders keep the typed one.
     onSelect: entry => { setError(""); if (entry && entry.kind !== "folder" && sameExtension(entry.name)) setName(entry.name); },
   });

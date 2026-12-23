@@ -483,6 +483,9 @@ async (page, { openFolderPicker, waitForActivePath, folderFixture, expect, scree
   await openFolderPicker(page);
   await refreshed;
   await option('guides').waitFor();
+  // The opened folder is a favorite, so it is not repeated as recent. It returns there once closed, below.
+  await expect(dialog.getByRole('region', {name:'Favorites'}).getByTitle(folder, {exact:true})).toBeVisible();
+  await expect(dialog.getByRole('region', {name:'Recent folders'}).getByTitle(folder, {exact:true})).toHaveCount(0);
   await field.press('Escape');
   await page.keyboard.press('Escape');
   await dialog.waitFor({state:'detached'});

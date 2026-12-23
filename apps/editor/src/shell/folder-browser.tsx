@@ -11,7 +11,8 @@ import { childPath, splitDocumentPath, unquotePath } from "./document-path.ts";
 import { FileImagePreview } from "./FilePreviewDialog.tsx";
 import { pluginFileIcon } from "./file-icon.ts";
 import { useHostScreens } from "../views/view-screens.ts";
-import { visibleRecentFolders } from "../preferences.ts";
+import { isScreenPath } from "../views/screen-path.ts";
+import { usePickerFolders } from "./picker-folders.ts";
 import { FieldError } from "../ui/primitives.tsx";
 
 export type FolderBrowserChoice = "folder" | "image" | "pdf" | "document" | "file";
@@ -29,11 +30,8 @@ export type FolderBrowserOptions = {
   initialFile?: string;
   /** Navigation stays within the caller's folders: no path editing and no New folder. */
   browseOnly?: boolean;
-  recent: string[];
-  /** Opened folder roots, listed above the starting places. */
-  favorites?: { path: string; label: string }[];
-  restricted?: boolean;
-  allowedRoots?: string[];
+  /** The caller narrows browsing to these folders on purpose, and `places` lists them. */
+  limitedTo?: string[];
   /** Narrows what the Host listing shows. Absent, `choose` decides. */
   browse?(path: string, client: HostClient): Promise<PickerListing>;
   /** Narrows the starting places. */
@@ -64,14 +62,18 @@ export const folderName = (folder: string) => splitDocumentPath(folder.replace(/
  * Host folder browsing shared by the folder picker and the save window: a browsed location, single
  * selection, optional address draft and New folder. The caller owns the frame and what confirmation does.
  * New folder follows what is chosen, not the caller: a folder, or the place of a new file, has it.
+ * Favorites and recent folders come from the window itself. Only a narrowed window leaves them out.
  */
-export function useFolderBrowser({ open, client: currentClient, choose = "folder", showFiles = false, initialPath, initialFile, browseOnly, recent, favorites, restricted, allowedRoots, browse, places, pending = false, onSelect, onEnterFile, onReset }: FolderBrowserOptions) {
+export function useFolderBrowser({ open, client: currentClient, choose = "folder", showFiles = false, initialPath, initialFile, browseOnly, limitedTo, browse, places, pending = false, onSelect, onEnterFile, onReset }: FolderBrowserOptions) {
   const createErrorId = useId();
   // A reconnect to the same Host keeps this opening's location; another Host starts it over.
   const openingClient = useRef(currentClient);
   if (!open || !sameHostAddress(openingClient.current, currentClient)) openingClient.current = currentClient;
   const client = openingClient.current;
   const screens = useHostScreens(client);
+  const hostFolders = usePickerFolders(open, client);
+  const narrowed = browseOnly || !!limitedTo;
+  const favorites = narrowed ? [] : hostFolders.favorites, recent = narrowed ? [] : hostFolders.recent;
   const canCreateFolder = choose === "folder" && !browseOnly;
   const files = choose === "image" || choose === "pdf" ? choose : choose === "file" || showFiles ? "all" : undefined;
   const [input, setInput] = useState("");
@@ -101,8 +103,10 @@ export function useFolderBrowser({ open, client: currentClient, choose = "folder
   const path = unquotePath(input);
   const cut = Math.max(path.lastIndexOf("/"), path.lastIndexOf("\\"));
   // A complete allowed root is a location, not a partial name in its forbidden parent.
-  const atRoot = allowedRoots?.some(root => root.replace(/[\\/]+$/, "") === path.replace(/[\\/]+$/, ""));
+  const atRoot = (limitedTo ?? hostFolders.allowedRoots)?.some(root => root.replace(/[\\/]+$/, "") === path.replace(/[\\/]+$/, ""));
   const directory = !editing ? location : atRoot ? inside(path) : cut < 0 ? "" : path.slice(0, cut + 1);
+  // A typed path outside the Host boundary is not listed. The Host decides every other location.
+  const outside = editing && !!hostFolders.allowedRoots && !isScreenPath(directory, hostFolders.allowedRoots, true);
   const partial = !editing || atRoot ? "" : path.slice(cut + 1).toLowerCase();
   const result = listing.directory === directory ? listing.result : undefined;
   const pdf = choose === "pdf";
@@ -141,7 +145,7 @@ export function useFolderBrowser({ open, client: currentClient, choose = "folder
 
   const crumbs = result?.crumbs ?? [];
   const parent = crumbs.at(-2);
-  const currentFavorite = [...crumbs].reverse().find(crumb => favorites?.some(place => place.path === crumb.path))?.path;
+  const currentFavorite = [...crumbs].reverse().find(crumb => favorites.some(place => place.path === crumb.path))?.path;
   const currentPlace = currentFavorite ? undefined : [...crumbs].reverse().find(crumb => placeList.some(place => place.path === crumb.path))?.path;
 
   // The owner can close the browser even while creation is pending.
@@ -170,14 +174,12 @@ export function useFolderBrowser({ open, client: currentClient, choose = "folder
   }, [open, initialPath, initialFile, places, client]);
 
   // The listing follows the folder part of the path; a slower earlier answer never replaces it.
-  // A caller may build the same allowed roots again on each render. That is not another listing.
-  const allowedKey = JSON.stringify(allowedRoots);
   useEffect(() => {
     if (!open || !directory) {
       setListing({ directory: "" });
       return;
     }
-    if (restricted && visibleRecentFolders([directory], allowedRoots).length === 0) {
+    if (outside) {
       setListing({ directory, error: "Path is outside the allowed folders." });
       return;
     }
@@ -195,7 +197,7 @@ export function useFolderBrowser({ open, client: currentClient, choose = "folder
       (cause: unknown) => { if (!signal.aborted) setListing({ directory, error: cause instanceof Error ? cause.message : String(cause) }); },
     );
     return () => controller.abort();
-  }, [open, directory, browse, client, files, restricted, allowedKey, refresh]);
+  }, [open, directory, browse, client, files, outside, refresh]);
 
   useLayoutEffect(() => {
     if (activeIndex < 0 || !list.current) return;
@@ -335,8 +337,8 @@ export function useFolderBrowser({ open, client: currentClient, choose = "folder
     </div>
     <div className="folder-picker-body">
       <aside className="folder-picker-sidebar">
-        {favorites?.length ? <section aria-label={i18n.t("Favorites")}><p className="folder-picker-label">{i18n.t("Favorites")}</p>{favorites.map(place => <Button key={place.path} variant="ghost" size="sm" className="folder-picker-place" title={place.path} aria-description={place.path} aria-current={place.path === currentFavorite ? "location" : undefined} disabled={busy} onClick={() => go(place.path)}><Folder /><span>{place.label}</span></Button>)}</section> : null}
-        <section aria-label={i18n.t("Start from")}><p className="folder-picker-label">{i18n.t("Start from")}</p>{placeList.map(place => { const PlaceIcon = PLACE_ICONS[place.kind]; return <Button key={place.path} variant="ghost" size="sm" className="folder-picker-place" title={place.path} aria-description={place.path} aria-current={place.path === currentPlace ? "location" : undefined} disabled={busy} onClick={() => go(place.path)}><PlaceIcon /><span>{place.kind === "home" ? i18n.t("Home") : place.kind === "documents" ? i18n.t("Documents") : place.name}</span></Button>; })}</section>
+        {favorites.length ? <section aria-label={i18n.t("Favorites")}><p className="folder-picker-label">{i18n.t("Favorites")}</p>{favorites.map(place => <Button key={place.path} variant="ghost" size="sm" className="folder-picker-place" title={place.path} aria-description={place.path} aria-current={place.path === currentFavorite ? "location" : undefined} disabled={busy} onClick={() => go(place.path)}><Folder /><span>{place.label}</span></Button>)}</section> : null}
+        {placeList.length ? <section aria-label={i18n.t("Start from")}><p className="folder-picker-label">{i18n.t("Start from")}</p>{placeList.map(place => { const PlaceIcon = PLACE_ICONS[place.kind]; return <Button key={place.path} variant="ghost" size="sm" className="folder-picker-place" title={place.path} aria-description={place.path} aria-current={place.path === currentPlace ? "location" : undefined} disabled={busy} onClick={() => go(place.path)}><PlaceIcon /><span>{place.kind === "home" ? i18n.t("Home") : place.kind === "documents" ? i18n.t("Documents") : place.name}</span></Button>; })}</section> : null}
         {recent.length ? <section aria-label={i18n.t("Recent folders")}><p className="folder-picker-label">{i18n.t("Recent")}</p>{recent.map(folder => <Button key={folder} variant="ghost" size="sm" className="folder-picker-place" title={folder} disabled={busy} onClick={() => go(folder)}><Folder /><span>{folderName(folder)}</span></Button>)}</section> : null}
       </aside>
       <div className="folder-picker-main">
