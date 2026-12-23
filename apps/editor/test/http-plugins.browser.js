@@ -848,6 +848,8 @@ async (page, { closeSettingsDialog, expect, pluginFixture, screenshots, openFold
   expect(cliSettings.plugins.find(p => p.id === "fixture.drive").status.message).toBe("CLI connection");
   await page.getByRole("button", { name: "Drive fixture settings", exact: true }).click();
   await expect(page.getByLabel("Connection label", { exact: true })).toBeEnabled();
+  // The open list shows the CLI change on its next refresh; typing before that joins both values.
+  await expect(page.getByLabel("Connection label", { exact: true })).toHaveValue("CLI connection");
   await page.getByLabel("Connection label", { exact: true }).fill("UI connection");
   await page.getByLabel("Connection label", { exact: true }).press("Tab");
   await expect.poll(() => pluginFixture.cli(["plugins", "list"]).plugins.find(p => p.id === "fixture.drive")?.status?.message).toBe("UI connection");
