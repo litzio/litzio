@@ -140,6 +140,8 @@ const allowance: Record<string, number> = {
   "shell/useEditorTabDrag.ts": 1,
   // 창이 닫힐 때 진행 중인 파일 열기 요청을 끊는 정리 하나와, 커밋된 탭 배치에 맞춰 사라지거나 활성 탭이 바뀐 그룹의 요청을 끊는 동기화 하나. 네트워크 요청의 취소라 렌더 중에 할 수 없다.
   "shell/usePendingOpens.ts": 2,
+  // Windows 탐색기가 Desktop main에 맡긴 폴더 요청을, 화면이 준비된 뒤 꺼내고 새 요청 알림을 구독한다. 외부 프로세스와의 동기화라 렌더 중에 할 수 없다.
+  "shell/useFolderRequests.ts": 1,
   // 화면 확인 응답은 탭이 닫힌 렌더가 확정된 뒤 Host로 보내고, 선언이 사라진 파일 요청은 나중에 선언이 돌아와도 되살리지 않으므로 파생값이 아니라 상태에서 지우며, 창의 open-plugin-screen 이벤트를 구독한다. 세 일은 시작 조건이 서로 달라 effect도 셋이다.
   "shell/useScreenTabSync.ts": 3,
   "shell/useShellLayout.ts": 3,

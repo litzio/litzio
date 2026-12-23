@@ -17,6 +17,7 @@ import * as detachedWindows from "../src/detached-windows.ts";
 import { daemonPort } from "../../editor/server/daemon-state.ts";
 import * as daemonLog from "../../editor/server/daemon-log.ts";
 import { loginSettings } from "../src/login-settings.ts";
+import { folderArguments } from "../src/first-document.ts";
 import { listFolder } from "../../editor/server/document-reader.ts";
 import { revealInExplorer } from "../src/explorer.ts";
 import { INSTALLATION_CLOSE_MESSAGE } from "../src/installation-lifecycle.ts";
@@ -40,7 +41,8 @@ async function start(options: { args?: string[]; loginWriteFails?: boolean; back
   const daemonCalls: string[] = [], confirmations: any[] = [];
   const resetCalls: any[] = [];
   const daemons: any[] = [];
-  const mainProcess = Object.assign(new EventEmitter(), { argv: ["/fake-app.exe", ...options.args ?? []], platform: "win32", env: {}, resourcesPath: "/fake-resources", pid: 123, execPath: "/fake-app.exe" });
+  const mainProcess = Object.assign(new EventEmitter(), { argv: ["/fake-app.exe", ...options.args ?? []], platform: "win32", env: {}, resourcesPath: "/fake-resources", pid: 123, execPath: "/fake-app.exe",
+    cwd: () => path.resolve("/launch"), chdir: (directory: string) => { directories.push(`chdir ${directory}`); } });
   const timers = new Map<number, { run: () => void; ms: number }>();
   const handlers = new Map<string, (event: unknown, ...args: unknown[]) => unknown>();
   const listeners = new Map<string, (event: any, ...args: unknown[]) => void>();
@@ -68,9 +70,10 @@ async function start(options: { args?: string[]; loginWriteFails?: boolean; back
     webContents = Object.assign(new EventEmitter(), {
       mainFrame: { url: DESKTOP_ENTRY },
       setWindowOpenHandler: (handler: Window["windowOpenHandler"]) => { this.windowOpenHandler = handler; },
-      reopened: 0,
+      reopened: 0, folderRequests: 0,
       send(channel: string, id: number) {
         if (channel === "desktop:reopened") this.reopened++;
+        if (channel === "desktop:open-folder-requested") this.folderRequests++;
         if (channel === "desktop:restart-check") restartAnswer?.({ sender: this, senderFrame: this.mainFrame }, id, options.restartAllowed === false ? { ok: false, reason: "Unsaved draft" } : { ok: true });
       },
     });
@@ -112,6 +115,7 @@ async function start(options: { args?: string[]; loginWriteFails?: boolean; back
   let applicationMenu: unknown;
   const windows: Window[] = [];
   const loginWrites: boolean[] = [];
+  const lockData: unknown[] = [];
   const loginItems: Electron.LaunchItems[] = [];
   const app = Object.assign(new EventEmitter(), {
     getLoginItemSettings: () => ({ launchItems: loginItems }),
@@ -122,7 +126,7 @@ async function start(options: { args?: string[]; loginWriteFails?: boolean; back
       if (existing >= 0) loginItems.splice(existing, 1);
       if (item.openAtLogin) loginItems.push({ name: item.name, path: item.path, args: item.args, scope: "user", enabled: item.enabled });
     },
-    isPackaged: options.packaged ?? false, requestSingleInstanceLock: () => options.lock !== false,
+    isPackaged: options.packaged ?? false, requestSingleInstanceLock: (data: unknown) => { lockData.push(data); return options.lock !== false; },
     relaunch: () => daemonCalls.push("relaunch"),
     quit: () => { quits++; app.emit("before-quit"); if (windows[0] && !windows[0].destroyed) windows[0].close(); }, exit: (code: number) => { assert.equal(code, options.args?.[0] === "--remove-login-item" ? 0 : 1); exits++; },
     setAppUserModelId() {}, setPath() {}, whenReady: () => Promise.resolve(), getPath: () => "/fake-user-data", getVersion: () => "0.0.3-beta.1",
@@ -199,7 +203,7 @@ async function start(options: { args?: string[]; loginWriteFails?: boolean; back
     "./login-settings.ts": { loginSettings },
     "./explorer.ts": { revealInExplorer },
     "./screen-capture.ts": { capturePluginScreen: (target: Window, bounds: unknown) => ({ target, bounds }) },
-    "./first-document.ts": { firstDocument() {} },
+    "./first-document.ts": { firstDocument() {}, folderArguments },
     "./preferences.ts": { readPreferences: () => ({ channel: "beta", seenUpdate: null, backgroundNoticeShown: options.backgroundNoticeShown ?? false }), writePreferences: (_file: string, value: unknown) => preferences.push(JSON.parse(JSON.stringify(value))) },
     "./installation-lifecycle.ts": { INSTALLATION_CLOSE_MESSAGE, installationPort() {}, checkInstallation() { if (options.installationError) throw new Error(options.installationError); } },
     "./updates.ts": { UpdateController: class { channel = "beta"; state = options.update ?? { phase: "idle" };
@@ -243,7 +247,7 @@ async function start(options: { args?: string[]; loginWriteFails?: boolean; back
   const invoke = (channel: string, args: unknown[], trusted = true, source = window) => handlers.get(channel)!({
     sender: source.webContents, senderFrame: trusted ? source.webContents.mainFrame : {},
   }, ...args);
-  return { loginWrites, loginItems, applicationMenu, daemons, reportPendingWork, trays, menu, daemonCalls, resetCalls, confirmations, app, mainProcess, directories, opened, shown, window, logs, errors, alerts, timers, appearance, timeout, preferences, invoke,
+  return { lockData, loginWrites, loginItems, applicationMenu, daemons, reportPendingWork, trays, menu, daemonCalls, resetCalls, confirmations, app, mainProcess, directories, opened, shown, window, logs, errors, alerts, timers, appearance, timeout, preferences, invoke,
     permissions, emitUpdate,
     seen: (version: unknown, trusted = true) => handlers.get("desktop:seen-update")!({ sender: window.webContents, senderFrame: trusted ? window.webContents.mainFrame : {} }, version), exits: () => exits, quits: () => quits };
 }
@@ -368,6 +372,41 @@ test("login keeps the live Editor hidden until an explicit open or quit", async 
   assert.equal(quit.confirmations.length, 1);
   assert.deepEqual(quit.daemonCalls, ["connect", "close"]);
   assert.equal(quit.daemons[0].forceAfterTimeout, true);
+});
+
+test("folder requests wait for the Editor, open once in order and reveal a hidden window", async () => {
+  const folder = (name: string) => path.resolve("/launch", name);
+  const h = await start({ packaged: true, args: ["--open-folder=first"] });
+  const next = () => h.invoke("desktop:next-open-folder", []);
+  const launch = (folders: unknown) => h.app.emit("second-instance", {}, ["--open-folder=ignored-argv"], "/elsewhere", { folders });
+  // The process leaves the chosen folder so that Windows can still rename or delete it.
+  assert.ok(h.directories.includes(`chdir ${path.dirname("/fake-app.exe")}`));
+  launch([folder("second"), folder("third")]);
+  launch(["relative", 7, null]);
+  h.app.emit("second-instance", {}, [], "", undefined);
+  assert.throws(() => h.invoke("desktop:next-open-folder", [], false), /Untrusted sender/);
+  assert.deepEqual([next(), next(), next(), next()], [folder("first"), folder("second"), folder("third"), undefined]);
+
+  h.window.close();
+  assert.equal(h.window.isVisible(), false);
+  const notified = h.window.webContents.folderRequests;
+  launch([folder("tray")]);
+  assert.equal(h.window.isVisible(), true);
+  assert.equal(h.window.webContents.folderRequests, notified + 1);
+  assert.equal(next(), folder("tray"));
+
+  launch([folder("pending at quit")]);
+  h.app.emit("before-quit");
+  launch([folder("during quit")]);
+  assert.equal(next(), undefined, "an exiting app opens nothing");
+
+  const login = await start({ packaged: true, args: ["litzio-launch-at-login"] });
+  login.app.emit("second-instance", {}, [], "", { folders: [folder("login")] });
+  assert.equal(login.window.isVisible(), true);
+  assert.equal(login.invoke("desktop:next-open-folder", []), folder("login"));
+
+  const second = await start({ lock: false, args: ["--open-folder=from second"] });
+  assert.equal(JSON.stringify(second.lockData), JSON.stringify([{ folders: [folder("from second")] }]));
 });
 
 test("startup waits for paint and appearance in either order; later updates never reveal a hidden window", async () => {

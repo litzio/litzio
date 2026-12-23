@@ -14,7 +14,7 @@
 | --- | --- |
 | `name.en`, `name.ko` | `Litzio`; 창·페이지 제목, 시작 화면, Sidebar와 번역 문구 |
 | `icons.svg`, `icons.smallSvg`, `icons.darkSvg`, `icons.smallDarkSvg`, `icons.ico` | 저장소 루트 기준 원본/Windows 아이콘 경로; Editor와 패키저가 함께 사용 |
-| `appId` | `io.github.litzio.litzio`; Windows 앱·NSIS 설치 식별자·CLI 소유권 |
+| `appId` | `io.github.litzio.litzio`; Windows 앱·NSIS 설치 식별자·CLI 소유권·탐색기 폴더 메뉴의 레지스트리 키 |
 | `appName` | `litzio`; 배포 manifest 이름, `%LOCALAPPDATA%\Programs\litzio` 기본 설치 폴더와 `litzio-updater` 캐시, 관리되는 sample 표식 |
 | `executableName` | `Litzio`; EXE, uninstaller와 `Litzio-Setup-<version>.exe` |
 | `protocol` | `litzio`; Desktop의 `litzio://app` origin |
