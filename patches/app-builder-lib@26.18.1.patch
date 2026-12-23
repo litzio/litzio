@@ -1,0 +1,124 @@
+diff --git a/templates/nsis/include/extractAppPackage.nsh b/templates/nsis/include/extractAppPackage.nsh
+index f5470bf52e923dc47266cea4684c76ef78ced451..fd2e86a25ff698282821270b53ecc0955c18364e 100644
+--- a/templates/nsis/include/extractAppPackage.nsh
++++ b/templates/nsis/include/extractAppPackage.nsh
+@@ -91,43 +91,75 @@
+ 
+ !macro extractUsing7za FILE
+   Push $OUTDIR
+-  CreateDirectory "$PLUGINSDIR\7z-out"
++  # Extract inside the destination (same volume) and move by rename: the files are written once.
++  # A folder left by an interrupted run is removed first.
++  RMDir /r "$OUTDIR\.incoming"
++  CreateDirectory "$OUTDIR\.incoming"
+   ClearErrors
+-  SetOutPath "$PLUGINSDIR\7z-out"
++  SetOutPath "$OUTDIR\.incoming"
+   Nsis7z::Extract "${FILE}"
+   Pop $R0
+   SetOutPath $R0
+ 
++  # Nsis7z::Extract reports no failure. Without these files nothing is registered or started.
++  ${ifNot} ${FileExists} "$OUTDIR\.incoming\${APP_EXECUTABLE_FILENAME}"
++  ${orIfNot} ${FileExists} "$OUTDIR\.incoming\resources\app.asar"
++    MessageBox MB_OK|MB_ICONEXCLAMATION "$(decompressionFailed)" /SD IDOK
++    Goto AbortExtract7za
++  ${endIf}
++
+   # Retry counter
+   StrCpy $R1 0
+ 
+   LoopExtract7za:
+     IntOp $R1 $R1 + 1
+ 
+-    # Attempt to copy files in atomic way
+-    CopyFiles /SILENT "$PLUGINSDIR\7z-out\*" $OUTDIR
++    # Move each top-level entry into place. Entries moved by an earlier attempt are no longer here.
++    Push $R2
++    Push $R3
++    StrCpy $R0 ""
++    FindFirst $R2 $R3 "$OUTDIR\.incoming\*.*"
++    ${DoWhile} $R3 != ""
++      ${if} $R3 != "."
++      ${andIf} $R3 != ".."
++        ClearErrors
++        Rename "$OUTDIR\.incoming\$R3" "$OUTDIR\$R3"
++        ${if} ${Errors}
++          StrCpy $R0 $R3
++        ${endIf}
++      ${endIf}
++      FindNext $R2 $R3
++    ${Loop}
++    FindClose $R2
++    Pop $R3
++    Pop $R2
++    ClearErrors
++    StrCmp $R0 "" DoneExtract7za
++
++    # An entry that could not be moved has an existing target or a file in use: copy it as before.
++    CopyFiles /SILENT "$OUTDIR\.incoming\*" $OUTDIR
+     IfErrors 0 DoneExtract7za
+ 
+     DetailPrint `Can't modify "${PRODUCT_NAME}"'s files.`
+     ${if} $R1 < 5
+-      # Try copying a few times before asking for a user action.
++      # Try a few times before asking for a user action.
+       Goto RetryExtract7za
+-    ${else}
++    ${elseIf} $R1 = 5
+       MessageBox MB_RETRYCANCEL|MB_ICONEXCLAMATION "$(appCannotBeClosed)" /SD IDRETRY IDCANCEL AbortExtract7za
++      ${ifNot} ${Silent}
++        # A person chose Retry: five more attempts before asking again.
++        StrCpy $R1 0
++      ${endIf}
++      Goto RetryExtract7za
+     ${endIf}
+ 
+-    # As an absolutely last resort after a few automatic attempts and user
+-    # intervention - we will just overwrite everything with `Nsis7z::Extract`
+-    # even though it is not atomic and will ignore errors.
+-
+-    # Clear the temporary folder first to make sure we don't use twice as
+-    # much disk space.
+-    RMDir /r "$PLUGINSDIR\7z-out"
+-
+-    Nsis7z::Extract "${FILE}"
+-    Goto DoneExtract7za
++    # A silent run tried once more after the automatic answer. Nothing is forced over the
++    # destination: what is still in .incoming is known to be missing, so the run ends in an
++    # error instead of finishing as if complete.
+ 
+   AbortExtract7za:
++    RMDir /r "$OUTDIR\.incoming"
++    SetErrorLevel 2
+     Quit
+ 
+   RetryExtract7za:
+@@ -135,4 +167,5 @@
+     Goto LoopExtract7za
+ 
+   DoneExtract7za:
++    RMDir /r "$OUTDIR\.incoming"
+ !macroend
+diff --git a/templates/nsis/include/installer.nsh b/templates/nsis/include/installer.nsh
+index 300ef3dd699d0f5a081b1934fcc22dbe12025bdb..3b986f001040a34ec6d73b71ca03653056b92c95 100644
+--- a/templates/nsis/include/installer.nsh
++++ b/templates/nsis/include/installer.nsh
+@@ -90,7 +90,16 @@
+       ${if} $installMode == "all"
+         SetShellVarContext current
+       ${endif}
+-      !insertmacro copyFile "$EXEPATH" "$LOCALAPPDATA\${APP_INSTALLER_STORE_FILE}"
++      # An update keeps its downloaded installer for the next differential download as a second
++      # name of the same file (hard link). Any failure, and every other installation, copies as before.
++      StrCpy $R5 0
++      ${if} ${isUpdated}
++        Delete "$LOCALAPPDATA\${APP_INSTALLER_STORE_FILE}"
++        System::Call 'kernel32::CreateHardLinkW(w "$LOCALAPPDATA\${APP_INSTALLER_STORE_FILE}", w "$EXEPATH", p 0) i.R5'
++      ${endIf}
++      ${if} $R5 = 0
++        !insertmacro copyFile "$EXEPATH" "$LOCALAPPDATA\${APP_INSTALLER_STORE_FILE}"
++      ${endIf}
+       ${if} $installMode == "all"
+         SetShellVarContext all
+       ${endif}
