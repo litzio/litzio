@@ -30,7 +30,7 @@ export type { AssistantButtonStatus };
 
 function historyNoticeText(notice: AssistantHistoryNotice) {
   switch (notice.kind) {
-    case "restored": return i18n.t("The Assistant conversation list file was damaged, so the earlier list was restored. Recent changes may be missing.");
+    case "restored": return i18n.t("There was a problem with the Assistant conversation list file, so the earlier list was restored. Recent changes may be missing.");
     case "emptied": return i18n.t("The Assistant conversation list file was damaged, so the list starts empty. The damaged file was kept.");
     case "skipped": return i18n.t("{{count}} unreadable conversations were left out of the list. The original records are kept.", { count: notice.count });
   }

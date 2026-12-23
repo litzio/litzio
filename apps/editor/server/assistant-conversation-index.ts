@@ -110,7 +110,7 @@ export class AssistantConversationIndex {
     try { bytes = readFileSync(this.file); }
     catch (error) {
       if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw this.failed(error, "read");
-      if (this.last === undefined) return undefined;
+      if (this.last === undefined) return this.recover(undefined, "reason=missing");
       // Removed while the Host runs: the Host's last known history replaces it.
       bytes = Buffer.from(this.last);
       try { this.writeText(this.last); } catch (error) { throw this.failed(error, "rewrite"); }
@@ -131,19 +131,25 @@ export class AssistantConversationIndex {
     if (!skipped.length || this.last === undefined) this.last = text;
     return entries;
   }
-  /** Nothing in the file is readable: this Host's last known history, else the backup, else an empty list replaces it. */
-  private recover(damaged: Buffer, cause: string) {
+  /** Nothing in the file is readable: this Host's last known history, else the backup, else an empty list replaces it. Without a file (`damaged` undefined) or a backup there is no history yet. */
+  private recover(damaged: Buffer | undefined, cause: string) {
     let source = "memory", bytes = this.last === undefined ? undefined : Buffer.from(this.last);
     if (!bytes) {
       source = "backup";
       try { bytes = readFileSync(this.backup); }
       catch (error) { if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw this.failed(error, "read-backup"); }
+      if (!damaged && !bytes) return undefined;
     }
+    const originals = damaged ? [damaged] : [];
     let contents = bytes && parse(bytes);
     // A backup this version cannot judge may be intact, like the file itself.
     if (contents && "problem" in contents && contents.problem === "newer") throw this.unavailable("newer", `${contents.cause} source=backup`);
-    if (!contents || "problem" in contents) { source = "empty"; contents = { text: "[]\n", entries: [], skipped: [] }; }
-    try { this.replaceKeeping(damaged, contents.text); }
+    if (!contents || "problem" in contents) {
+      // Later saves replace the backup, so a damaged one is kept too.
+      if (bytes) originals.push(bytes);
+      source = "empty"; contents = { text: "[]\n", entries: [], skipped: [] };
+    }
+    try { this.replaceKeeping(originals, contents.text); }
     catch (error) { throw error instanceof ConversationIndexUnavailable ? error : this.failed(error, "rewrite"); }
     this.log?.report(LOG_GROUP, `assistant conversation index recovered ${cause} source=${source} file=conversations.json`);
     const entries = this.accept(Buffer.from(contents.text), contents);
@@ -175,7 +181,7 @@ export class AssistantConversationIndex {
   write(entries: ConversationIndexEntry[]) {
     const text = JSON.stringify(entries) + "\n";
     if (this.incomplete) {
-      this.replaceKeeping(this.incomplete, text);
+      this.replaceKeeping([this.incomplete], text);
       this.incomplete = undefined;
       return;
     }
@@ -186,12 +192,17 @@ export class AssistantConversationIndex {
     }
     this.writeText(text);
   }
-  /** The original is on disk under another name before the file is replaced; a failed replacement leaves no extra copy. */
-  private replaceKeeping(original: Buffer, text: string) {
-    const kept = `${this.file}.damaged-${randomUUID()}`;
-    try { this.put(kept, original, true); }
-    catch (error) { throw this.unavailable("damaged", `reason=keep code=${token(String((error as NodeJS.ErrnoException).code ?? "unknown"))}`); }
-    try { this.writeText(text); } catch (error) { rmSync(kept, { force: true }); throw error; }
+  /** The originals are on disk under other names before the file is replaced; a failure leaves no extra copies. */
+  private replaceKeeping(originals: Buffer[], text: string) {
+    const kept: string[] = [];
+    try {
+      for (const original of originals) {
+        const file = `${this.file}.damaged-${randomUUID()}`;
+        try { this.put(file, original, true); kept.push(file); }
+        catch (error) { throw this.unavailable("damaged", `reason=keep code=${token(String((error as NodeJS.ErrnoException).code ?? "unknown"))}`); }
+      }
+      this.writeText(text);
+    } catch (error) { for (const file of kept) rmSync(file, { force: true }); throw error; }
   }
   private writeText(text: string) { this.put(this.file, text); this.last = text; }
   /** `flush`: the copy reaches the disk before the file it protects is replaced. */

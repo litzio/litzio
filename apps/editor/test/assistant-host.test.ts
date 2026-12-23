@@ -210,13 +210,29 @@ test("a damaged conversation index is kept and replaced by the Host's own histor
     assert.deepEqual(await h.titles(), ["Report", "Outline"]);
     assert.deepEqual(h.kept().sort(), ["", "\0\0", "{"], "one kept original per damage");
 
+    // The file is gone before the Host starts: the backup returns, and there is no original to keep.
+    await h.restart();
+    rmSync(h.index);
+    assert.deepEqual(await h.titles(), ["Report", "Outline"]);
+    assert.equal(readFileSync(h.index, "utf8"), saved);
+    assert.deepEqual(await h.notice(), { kind: "restored" });
+    assert.equal(h.kept().length, 3);
+
+    // A damaged backup beside it starts an empty list, and is kept before saves replace it.
+    await h.restart();
+    rmSync(h.index);
+    writeFileSync(`${h.index}.bak`, "[");
+    assert.deepEqual(await h.titles(), []);
+    assert.deepEqual(await h.notice(), { kind: "emptied" });
+    assert.deepEqual(h.kept().sort(), ["", "\0\0", "[", "{"]);
+
     // A backup from a newer version may be intact: nothing is recovered over it.
     await h.restart();
     writeFileSync(h.index, "{");
     writeFileSync(`${h.index}.bak`, JSON.stringify([{ ...historyEntry("report", "Report", 1), provider: "a-later-provider" }]));
     await assert.rejects(h.titles(), /newer version/);
     assert.equal(readFileSync(h.index, "utf8"), "{");
-    assert.equal(h.kept().length, 3);
+    assert.equal(h.kept().length, 4);
   } finally { await h.close(); }
 });
 
