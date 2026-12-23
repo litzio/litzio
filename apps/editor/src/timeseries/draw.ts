@@ -180,6 +180,32 @@ function dashedPen(ctx: CanvasRenderingContext2D, dash: readonly number[]) {
   };
 }
 
+/** Side of the square handle above a cursor. */
+export const handle = 18;
+
+/** Where the handles sit, or undefined outside the view. Close handles stand side by side so that each can be grabbed. */
+export function handlePlaces(cursors: Range, x: Range, width: number) {
+  const places = cursors.map(time => time < x[0] || time > x[1] ? undefined : left + fraction(time, x) * width);
+  const [a, b] = places;
+  const gap = handle + 2;
+  if (a === undefined || b === undefined || Math.abs(a - b) >= gap) return places;
+  const middle = (a + b) / 2, side = cursors[0] <= cursors[1] ? gap / 2 : -gap / 2;
+  return [middle - side, middle + side];
+}
+
+function prepare(canvas: HTMLCanvasElement) {
+  const w = canvas.clientWidth,
+    h = canvas.clientHeight;
+  const ratio = window.devicePixelRatio;
+  if (canvas.width !== Math.round(w * ratio)) canvas.width = Math.round(w * ratio);
+  if (canvas.height !== Math.round(h * ratio)) canvas.height = Math.round(h * ratio);
+  const ctx = canvas.getContext("2d")!;
+  const style = getComputedStyle(canvas);
+  ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
+  ctx.clearRect(0, 0, w, h);
+  return { ctx, w, h, font: style.fontFamily, color: (token: string) => style.getPropertyValue(token) };
+}
+
 export function draw(
   canvas: HTMLCanvasElement,
   x: Range,
@@ -189,17 +215,39 @@ export function draw(
   unit?: string,
   emphasized?: string,
 ) {
-  const w = canvas.clientWidth,
-    h = canvas.clientHeight;
-  if (w <= left + right || h <= top + bottom) return;
-  const ratio = window.devicePixelRatio;
-  if (canvas.width !== Math.round(w * ratio)) canvas.width = Math.round(w * ratio);
-  if (canvas.height !== Math.round(h * ratio)) canvas.height = Math.round(h * ratio);
-  const ctx = canvas.getContext("2d")!;
-  const style = getComputedStyle(canvas);
-  ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
-  ctx.clearRect(0, 0, w, h);
-  paintPlot(ctx, w, h, style.fontFamily, token => style.getPropertyValue(token), x, y, cursors, lines, unit, emphasized);
+  if (canvas.clientWidth <= left + right || canvas.clientHeight <= top + bottom) return;
+  const { ctx, w, h, font, color } = prepare(canvas);
+  paintPlot(ctx, w, h, font, color, x, y, cursors, lines, unit, emphasized);
+}
+
+export function drawTimes(canvas: HTMLCanvasElement, x: Range) {
+  if (canvas.clientWidth <= left + right) return;
+  const { ctx, w, h, font, color } = prepare(canvas);
+  paintTimes(ctx, w, h, font, color, x);
+}
+
+const tickFont = (font: string) => "12px " + font;
+
+// Every graph draws a line at the same times, though only the lowest has their labels.
+function timeTicks(ctx: CanvasRenderingContext2D, w: number, x: Range) {
+  const width = w - left - right;
+  let edge = 0;
+  return ticks(x, Math.floor(width / 96)).flatMap(({ value, label }) => {
+    const pos = left + fraction(value, x) * width;
+    const half = ctx.measureText(label).width / 2;
+    const center = Math.min(w - half - 4, Math.max(half + 4, pos));
+    if (center - half < edge) return [];
+    edge = center + half + 10;
+    return { pos, center, label };
+  });
+}
+
+export function paintTimes(ctx: CanvasRenderingContext2D, w: number, h: number, font: string, color: (token: string) => string, x: Range) {
+  ctx.font = tickFont(font);
+  ctx.fillStyle = color("--id-color-text-muted");
+  ctx.textBaseline = "middle";
+  ctx.textAlign = "center";
+  for (const { center, label } of timeTicks(ctx, w, x)) ctx.fillText(label, center, h / 2);
 }
 
 export function paintPlot(
@@ -220,11 +268,12 @@ export function paintPlot(
   const grid = color("--id-color-border-subtle");
   const px = (time: number) => left + fraction(time, x) * width;
   const py = (v: number) => top + (1 - fraction(v, y)) * height;
-  ctx.font = "12px " + font;
+  ctx.font = tickFont(font);
   ctx.fillStyle = ink;
   ctx.textBaseline = "middle";
   ctx.textAlign = "right";
   ctx.strokeStyle = grid;
+  ctx.lineWidth = 1;
   ctx.beginPath();
   for (const { value, label } of ticks(y, Math.floor(height / 40))) {
     const pos = py(value);
@@ -236,19 +285,18 @@ export function paintPlot(
     ctx.textAlign = "left";
     ctx.fillText(unit, 12, top / 2, left - 24);
   }
-  ctx.textAlign = "center";
-  let edge = 0;
-  for (const { value, label } of ticks(x, Math.floor(width / 96))) {
-    const pos = px(value);
-    const half = ctx.measureText(label).width / 2;
-    const center = Math.min(w - half - 4, Math.max(half + 4, pos));
-    if (center - half < edge) continue;
-    edge = center + half + 10;
+  for (const { pos } of timeTicks(ctx, w, x)) {
     ctx.moveTo(pos, top);
     ctx.lineTo(pos, h - bottom);
-    ctx.fillText(label, center, h - bottom / 2);
   }
   ctx.stroke();
+  const from = Math.max(x[0], Math.min(...cursors)), to = Math.min(x[1], Math.max(...cursors));
+  if (to > from) {
+    ctx.globalAlpha = 0.1;
+    ctx.fillStyle = color("--id-color-interaction");
+    ctx.fillRect(px(from), top, px(to) - px(from), height);
+    ctx.globalAlpha = 1;
+  }
   ctx.save();
   ctx.beginPath();
   ctx.rect(left - 1, top, width + 2, height);
@@ -275,16 +323,26 @@ export function paintPlot(
     pen.stroke();
   }
   ctx.restore();
-  ctx.strokeStyle = ctx.fillStyle = color("--id-color-text");
+  ctx.strokeStyle = color("--id-color-text");
+  ctx.lineWidth = 1;
+  ctx.textAlign = "center";
+  const places = handlePlaces(cursors, x, width);
   cursors.forEach((v, i) => {
-    if (v < x[0] || v > x[1]) return;
+    const place = places[i];
+    if (place === undefined) return;
     const pos = px(v);
     ctx.setLineDash(i ? [4, 3] : []);
     ctx.beginPath();
     ctx.moveTo(pos, top);
     ctx.lineTo(pos, h - bottom);
     ctx.stroke();
-    ctx.fillText(i ? "B" : "A", pos, top / 2);
+    ctx.setLineDash([]);
+    ctx.beginPath();
+    ctx.roundRect(place - handle / 2, (top - handle) / 2, handle, handle, 4);
+    ctx.fillStyle = color("--id-color-surface");
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = color("--id-color-text");
+    ctx.fillText(i ? "B" : "A", place, top / 2);
   });
-  ctx.setLineDash([]);
 }

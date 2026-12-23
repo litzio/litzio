@@ -2,7 +2,8 @@ import { useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode }
 import { i18n } from "../i18n.ts";
 import type { Point } from "./api.ts";
 import { valueAt } from "./draw.ts";
-import { LineSample, NameText } from "./Controls.tsx";
+import { LineSample } from "./Controls.tsx";
+import { NameText } from "./NameText.tsx";
 import { unitSlot, Value } from "./Value.tsx";
 import { at, bottom, left, right, top, type Range } from "./geometry.ts";
 

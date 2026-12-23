@@ -5,9 +5,9 @@ import test, { type TestContext } from "node:test";
 import { fileURLToPath } from "node:url";
 import { createSeriesCache } from "../server/timeseries-cache.ts";
 import { executeTimeseries } from "../server/timeseries.ts";
-import { fitName, imageLayout, imageSize } from "../src/timeseries/graph-image.ts";
-import { shortNames } from "../src/timeseries/names.ts";
-import { samples, valueAt, signalColors, signalDashes } from "../src/timeseries/draw.ts";
+import { imageLayout, imageSize } from "../src/timeseries/graph-image.ts";
+import { shortenName, shortNames } from "../src/timeseries/names.ts";
+import { handlePlaces, samples, valueAt, signalColors, signalDashes } from "../src/timeseries/draw.ts";
 import { parseSI, at, exclusive, fraction, ticks, viewport, type Range } from "../src/timeseries/geometry.ts";
 
 test("graph image sizes preserve composition and make room for legends", () => {
@@ -22,8 +22,8 @@ test("graph image sizes preserve composition and make room for legends", () => {
   assert.equal(large.scale, 2.4);
   assert.equal(large.queryWidth, Math.round(small.queryWidth * large.scale));
   assert.equal(small.plotHeight(2), small.plotHeight(0) - 44);
-  assert.equal(small.plotHeight(20), 170);
-  assert.equal(imageLayout("3840×360").plotHeight(0), 170);
+  assert.equal(small.plotHeight(20), 150);
+  assert.equal(imageLayout("3840×360").plotHeight(0), 150);
 });
 
 test("short names keep what tells signals apart in the file and under their group", () => {
@@ -50,10 +50,33 @@ test("short names keep what tells signals apart in the file and under their grou
   }
 });
 
-test("a legend name wider than its line keeps both ends", () => {
-  const ctx = { measureText: (text: string) => ({ width: text.length }) as TextMetrics };
-  assert.equal(fitName(ctx, "CalibrationGain", 15), "CalibrationGain");
-  assert.equal(fitName(ctx, "CalibrationGain", 9), "Cali…Gain");
+test("a shortened name keeps a whole last word and drops its start in a narrow place", () => {
+  const cases: [name: string, width: number, short: string][] = [
+    ["CalibrationGain", 15, "CalibrationGain"],
+    ["Aux_LowSideVoltageGain", 21, "Aux_LowSi…VoltageGain"],
+    ["Aux_LowSideVoltageGain", 17, "Aux_L…VoltageGain"],
+    ["FaultLatch_PrimaryOverCurrent", 19, "FaultLa…OverCurrent"],
+    ["FaultLatch_PrimaryOverCurrent", 12, "…OverCurrent"],
+    ["FaultLatch_PrimaryOverCurrent", 11, "…Current"],
+    ["FaultLatch_PrimaryOverCurrent", 7, "…urrent"],
+    ["Plate Temperature 1", 16, "…Temperature 1"],
+    ["Main sensor output", 14, "…sensor output"],
+    ["Left · Enable", 10, "…Enable"],
+    ["temperaturesensor", 13, "temper…sensor"],
+    ["출력_전압_평균", 7, "…전압_평균"],
+    ["Gain", 1, "…"],
+  ];
+  for (const [name, width, short] of cases) {
+    assert.equal(shortenName(name, width, 1, (from, to) => to - from), short, name + " in " + width);
+  }
+});
+
+test("cursor handles stay apart in the order of their times and leave with their cursor", () => {
+  const places = (cursors: Range) => handlePlaces(cursors, [0, 10], 1000);
+  assert.deepEqual(places([2, 8]), [296, 896]);
+  assert.deepEqual(places([10, 10]), [1086, 1106]);
+  assert.deepEqual(places([5.01, 5]), [606.5, 586.5]);
+  assert.deepEqual(places([-1, 0]), [undefined, 96]);
 });
 
 test("pointer values require coverage and keep the first sample at an exact time", () => {

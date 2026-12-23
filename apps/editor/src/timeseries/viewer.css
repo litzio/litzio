@@ -1,5 +1,6 @@
 .series-view,
 .series-main,
+.series-content,
 .series-stack,
 .series-stack section,
 .series-plots,
@@ -72,8 +73,29 @@
 }
 .series-tools {
   flex-wrap: wrap;
+  gap: var(--space-2) var(--space-4);
   border-bottom: 1px solid var(--id-color-border);
   padding-block: var(--space-2);
+}
+/* A group moves to the next line as a whole. */
+.series-tools > div {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+.series-tools > .series-end {
+  margin-left: auto;
+}
+.series-tools > .series-notes {
+  flex: 1 1 12rem;
+  min-width: 0;
+  white-space: normal;
+}
+.series-tools [aria-pressed="true"] {
+  border-color: var(--id-color-border-control);
+  background: var(--id-color-surface-pressed);
+  color: var(--id-color-text);
 }
 .series-tools select {
   max-width: 12em;
@@ -85,15 +107,21 @@
 .series-main {
   flex-direction: row;
   flex: 1;
-  min-height: 260px;
-  border-bottom: 1px solid var(--id-color-border);
+  min-height: 420px;
+}
+.series-content {
+  flex: 1;
+  container-type: inline-size;
+}
+.series-content > .series-tools {
+  border-block: 1px solid var(--id-color-border-subtle);
 }
 .series-view aside:not([hidden]) {
   position: relative;
   flex: 0 0 clamp(168px, 19%, 248px);
   gap: var(--space-2);
   padding: var(--space-3);
-  border-right: 1px solid var(--id-color-border);
+  border-right: 1px solid var(--id-color-border-subtle);
 }
 .series-picker {
   width: 300px;
@@ -162,20 +190,20 @@
   gap: var(--space-1);
   margin-left: auto;
 }
+/* The full name keeps the width. When it does not fit, a shorter one is drawn over it. */
 .series-name {
-  display: flex;
+  position: relative;
   min-width: 0;
+  overflow: hidden;
   white-space: pre;
 }
-.series-name > span {
-  overflow: hidden;
-  text-overflow: ellipsis;
+.series-name[data-short] > span {
+  color: transparent;
 }
-/* When even the end does not fit, hide its beginning. */
-.series-name > :last-child {
-  flex: none;
-  max-width: 100%;
-  direction: rtl;
+.series-name[data-short]::after {
+  content: attr(data-short) / "";
+  position: absolute;
+  inset: 0;
 }
 .series-view input,
 .series-picker input {
@@ -188,6 +216,8 @@
 }
 .series-stack {
   overflow: auto;
+  /* The time labels cover the bottom. */
+  scroll-padding-bottom: var(--space-5);
 }
 .series-stack .series-row {
   align-items: flex-start;
@@ -246,10 +276,10 @@
     opacity: 1;
   }
 }
-.series-main {
+.series-plots {
   container-type: size;
 }
-@container (max-width: 760px) {
+@container (max-width: 600px) {
   .series-stack .series-row {
     flex-wrap: wrap;
   }
@@ -260,7 +290,25 @@
 }
 .series-stack section {
   flex: 1 0 auto;
-  border-bottom: 1px solid var(--id-color-border-subtle);
+}
+.series-stack section + section {
+  border-top: 1px solid var(--id-color-border-subtle);
+}
+.series-axis {
+  position: sticky;
+  bottom: 0;
+  flex: none;
+  background: var(--id-color-surface);
+  container-type: scroll-state;
+}
+.series-axis canvas {
+  cursor: pointer;
+}
+/* A graph continues below. */
+@container scroll-state(stuck: bottom) {
+  .series-axis canvas {
+    border-top: 1px solid var(--id-color-border-subtle);
+  }
 }
 .series-stack canvas:focus-visible {
   outline: none;
@@ -330,7 +378,9 @@
 .series-table table {
   width: 100%;
   white-space: nowrap;
-  border-collapse: collapse;
+  /* Collapsed borders do not move with the cells that stay in place. */
+  border-collapse: separate;
+  border-spacing: 0;
 }
 .series-table :is(th, td) {
   text-align: right;
@@ -338,9 +388,13 @@
   padding: var(--space-2) var(--space-3);
   border-bottom: 1px solid var(--id-color-border-subtle);
 }
-.series-table thead th {
+.series-table thead {
   position: sticky;
   top: 0;
+  z-index: 1;
+  background: var(--id-color-surface-subtle);
+}
+.series-table thead th {
   color: var(--id-color-text-muted);
   background: var(--id-color-surface-subtle);
 }
@@ -348,7 +402,7 @@
   display: flex;
   align-items: center;
   gap: var(--space-1);
-  max-width: min(24rem, 40vw);
+  max-width: min(24rem, 40cqw);
 }
 .series-table tbody th > div:focus-visible {
   outline: none;
@@ -366,6 +420,13 @@
   visibility: hidden;
   white-space: pre;
 }
+/* The values scroll behind the names. */
 .series-table th:first-child {
+  position: sticky;
+  left: 0;
+  border-right: 1px solid var(--id-color-border-subtle);
   text-align: left;
+}
+.series-table tbody th {
+  background: var(--id-color-surface);
 }

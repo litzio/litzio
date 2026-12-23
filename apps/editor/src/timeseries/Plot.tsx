@@ -1,6 +1,6 @@
 import { useLayoutEffect, useRef, useSyncExternalStore } from "react";
-import { bottom, left, right, span, top, at, fraction, viewport, type Range } from "./geometry.ts";
-import { draw, type PlotLine } from "./draw.ts";
+import { axis as axisHeight, bottom, left, right, span, top, at, fraction, viewport, zoomed, type Range } from "./geometry.ts";
+import { draw, drawTimes, handle, handlePlaces, type PlotLine } from "./draw.ts";
 import type { Emphasis } from "./emphasis.ts";
 import { ContextMenu, type ContextMenuAction } from "../components/ui/context-menu.tsx";
 
@@ -23,16 +23,9 @@ type PlotProps = {
   activate(): void;
 };
 
-export function Plot(props: PlotProps) {
+/** Paints a canvas again when its size or the theme changes. The wheel handler gets the pointer's place between the margins. */
+function useCanvas(paint: (canvas: HTMLCanvasElement) => void, wheel: (event: WheelEvent, p: number, factor: number) => void) {
   const ref = useRef<HTMLCanvasElement>(null);
-  const drag = useRef<{ start: number; range: Range; cursor: number } | undefined>(undefined);
-  const { range, full, cursors, lines, resize, zoom } = props;
-  const { y, unit, emphasis } = props;
-  const emphasized = useSyncExternalStore(emphasis.subscribe, emphasis.get);
-  function zoomX(p: number, factor: number) {
-    const length = span(range) * factor;
-    zoom(viewport(at(p, range) - p * length, length, full, range));
-  }
   const repaint = useRef(() => {});
   useLayoutEffect(() => {
     const canvas = ref.current!;
@@ -51,35 +44,52 @@ export function Plot(props: PlotProps) {
   }, []);
   useLayoutEffect(() => {
     const canvas = ref.current!;
-    const paint = () => {
-      const width = canvas.clientWidth - left - right;
-      if (width <= 0) return;
-      resize(Math.min(65536, Math.round(width * devicePixelRatio)));
-      draw(canvas, range, y, cursors, lines, unit, emphasized);
-    };
-    repaint.current = paint;
-    paint();
-    function wheel(event: WheelEvent) {
+    repaint.current = () => paint(canvas);
+    paint(canvas);
+    function turn(event: WheelEvent) {
       event.preventDefault();
       const p = (event.clientX - canvas.getBoundingClientRect().left - left) / (canvas.clientWidth - left - right);
-      if (p < 0 || p > 1) return;
       const delta = event.deltaY || (event.shiftKey && event.deltaX);
-      if (!delta) return;
-      const factor = delta > 0 ? 1.25 : 0.8;
-      if (!event.shiftKey) return zoomX(p, factor);
-      const height = canvas.clientHeight - top - bottom;
-      const q = 1 - (event.clientY - canvas.getBoundingClientRect().top - top) / height;
-      if (q < 0 || q > 1) return;
-      const anchor = at(q, y);
-      const length = span(y) * factor;
-      const low = anchor - q * length;
-      const high = anchor + (1 - q) * length;
-      if (high > low && Number.isFinite(high - low)) props.zoomY([low, high]);
+      if (p >= 0 && p <= 1 && delta) wheel(event, p, delta > 0 ? 1.25 : 0.8);
     }
-    canvas.addEventListener("wheel", wheel, { passive: false });
-    return () => {
-      canvas.removeEventListener("wheel", wheel);
-    };
+    canvas.addEventListener("wheel", turn, { passive: false });
+    return () => canvas.removeEventListener("wheel", turn);
+  });
+  return ref;
+}
+
+/** The time labels under the lowest graph. They stay in sight while longer graphs scroll. */
+export function TimeAxis({ range, full, zoom, edit }: Pick<PlotProps, "range" | "full" | "zoom" | "edit">) {
+  const ref = useCanvas(canvas => drawTimes(canvas, range), (_, p, factor) => zoom(zoomed(p, factor, range, full)));
+  return (
+    <div className="series-axis" style={{ height: axisHeight }}>
+      <canvas ref={ref} aria-hidden="true" onDoubleClick={() => edit()} />
+    </div>
+  );
+}
+
+export function Plot(props: PlotProps) {
+  const drag = useRef<{ start: number; range: Range; cursor: number; offset: number } | undefined>(undefined);
+  const { range, full, cursors, lines, resize, zoom } = props;
+  const { y, unit, emphasis } = props;
+  const emphasized = useSyncExternalStore(emphasis.subscribe, emphasis.get);
+  const zoomX = (p: number, factor: number) => zoom(zoomed(p, factor, range, full));
+  const ref = useCanvas(canvas => {
+    const width = canvas.clientWidth - left - right;
+    if (width <= 0) return;
+    resize(Math.min(65536, Math.round(width * devicePixelRatio)));
+    draw(canvas, range, y, cursors, lines, unit, emphasized);
+  }, (event, p, factor) => {
+    if (!event.shiftKey) return zoomX(p, factor);
+    const canvas = ref.current!;
+    const height = canvas.clientHeight - top - bottom;
+    const q = 1 - (event.clientY - canvas.getBoundingClientRect().top - top) / height;
+    if (q < 0 || q > 1) return;
+    const anchor = at(q, y);
+    const length = span(y) * factor;
+    const low = anchor - q * length;
+    const high = anchor + (1 - q) * length;
+    if (high > low && Number.isFinite(high - low)) props.zoomY([low, high]);
   });
   function axis(x: number, y: number) {
     const canvas = ref.current!;
@@ -96,6 +106,15 @@ export function Plot(props: PlotProps) {
     if (Math.min(a, b) > 8) return -1;
     return a <= b ? 0 : 1;
   }
+  /** The handle at a point and how far the point is from its cursor. */
+  function grip(x: number, y: number) {
+    if (y >= top) return;
+    const width = ref.current!.clientWidth - left - right;
+    const [a, b] = handlePlaces(cursors, range, width).map(place => place === undefined ? Infinity : Math.abs(place - x));
+    if (Math.min(a, b) > handle / 2 + 1) return;
+    const index = a <= b ? 0 : 1;
+    return { cursor: index, offset: x - left - fraction(cursors[index], range) * width };
+  }
   function move(x: number) {
     const action = drag.current;
     if (!action) return;
@@ -105,7 +124,7 @@ export function Plot(props: PlotProps) {
       zoom(viewport(action.range[0] - ((x - action.start) * length) / width, length, full, action.range));
     } else {
       const next: Range = [...cursors];
-      next[action.cursor] = at((x - left) / width, range);
+      next[action.cursor] = at((x - action.offset - left) / width, range);
       props.move(next);
     }
   }
@@ -125,21 +144,24 @@ export function Plot(props: PlotProps) {
         }}
         onPointerDown={(event) => {
           const { offsetX: x, offsetY: y } = event.nativeEvent;
-          if (event.button !== 0 || axis(x, y)) return;
+          const held = grip(x, y);
+          if (event.button !== 0 || (!held && axis(x, y))) return;
           props.activate();
           event.currentTarget.setPointerCapture(event.pointerId);
-          drag.current = { start: x, range, cursor: cursor(x) };
-          if (drag.current.cursor >= 0) move(x);
+          drag.current = { start: x, range, ...(held ?? { cursor: cursor(x), offset: 0 }) };
+          if (!held && drag.current.cursor >= 0) move(x);
         }}
         onPointerMove={(event) => {
           const { offsetX: x, offsetY: y } = event.nativeEvent;
           event.currentTarget.style.cursor = drag.current
             ? "grabbing"
-            : axis(x, y)
-              ? "pointer"
-              : cursor(x) >= 0
-                ? "ew-resize"
-                : "grab";
+            : grip(x, y)
+              ? "ew-resize"
+              : axis(x, y)
+                ? "pointer"
+                : cursor(x) >= 0
+                  ? "ew-resize"
+                  : "grab";
           move(x);
         }}
         onLostPointerCapture={() => {

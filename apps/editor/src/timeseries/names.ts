@@ -79,3 +79,41 @@ export function shortNames(groups: { name?: string; title: string; names: string
   })));
   return { list, file: distinct(file) };
 }
+
+// A word starts after a separator or at a capital letter: Fault|Latch_|Over|Current.
+const wordStart = /(?<=[\s._\-/:·])(?![\s._\-/:·])|(?<=[\p{Ll}\d])(?=\p{Lu})|(?<=\p{Lu})(?=\p{Lu}\p{Ll})/gu;
+
+/** The first index that passes, or the length, when every later one passes too. */
+function search(length: number, passes: (index: number) => boolean) {
+  let low = 0, high = length;
+  while (low < high) {
+    const middle = (low + high) >> 1;
+    if (passes(middle)) high = middle;
+    else low = middle + 1;
+  }
+  return low;
+}
+
+/**
+ * Cuts out the middle of a name that is wider than its place. The end tells similar signals apart, so it
+ * keeps about ten letters and starts at a word if one fits. In a narrow place it is all that remains.
+ * @param measure The width of the part between two offsets.
+ */
+export function shortenName(name: string, width: number, ellipsis: number, measure: (from: number, to: number) => number) {
+  const end = name.length;
+  if (measure(0, end) <= width) return name;
+  const room = width - ellipsis;
+  if (room <= 0) return "…";
+  const offsets = [0];
+  for (const char of name) offsets.push(offsets.at(-1)! + char.length);
+  const words = [...name.matchAll(wordStart)].map(match => match.index).filter(from => from > 0 && from < end);
+  // Both lists start with the longest end, and measuring is slow in a long list of names.
+  const longest = (starts: number[], limit: number) => starts[search(starts.length, i => measure(starts[i], end) <= limit)];
+  const word = longest(words, room);
+  const tail = words.findLast(from => from >= word && end - from >= 10) ?? word ?? longest(offsets, words.length ? room : room / 2);
+  const rest = room - measure(tail, end);
+  const head = search(offsets.length, i => measure(0, offsets[i]) > rest) - 1;
+  // Fewer letters than this say little about the name, so the end takes their place.
+  if (head < 4) return "…" + name.slice(word ?? longest(offsets, room));
+  return name.slice(0, offsets[head]).trimEnd() + "…" + name.slice(tail);
+}

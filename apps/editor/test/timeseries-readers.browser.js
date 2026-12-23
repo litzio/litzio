@@ -33,7 +33,7 @@ async (page, { expect, openFolderPicker, screenshots, pluginFixture }) => {
   };
   const mode = page.getByRole("checkbox", { name: "Mode", exact: true });
   const hover = async (graph, time) => {
-    const box = await page.locator(".series-stack canvas").nth(graph).boundingBox();
+    const box = await page.locator(".series-plot canvas").nth(graph).boundingBox();
     // Full time range is 0 to 20 s between the plot margins.
     await page.mouse.move(box.x + 96 + (box.width - 118) * time / 20, box.y + box.height / 2);
   };
@@ -41,12 +41,22 @@ async (page, { expect, openFolderPicker, screenshots, pluginFixture }) => {
   await page.evaluate(() => {
     const proto = CanvasRenderingContext2D.prototype;
     const { fillText, lineTo, moveTo, clearRect, stroke } = proto;
-    const paint = { labels: [], joins: 0, texts: [], widths: [] };
+    const paint = { labels: [], joins: 0, times: [], exported: [], widths: [] };
     let last;
     Object.assign(proto, {
-      clearRect(...args) { paint.labels = []; paint.joins = 0; paint.widths = []; clearRect.apply(this, args); },
+      // The time labels have their own canvas, which is painted after the plots.
+      clearRect(...args) {
+        if (this.canvas.closest(".series-axis")) paint.times = [];
+        else { paint.labels = []; paint.joins = 0; paint.widths = []; }
+        clearRect.apply(this, args);
+      },
       stroke(...args) { paint.widths.push(this.lineWidth); stroke.apply(this, args); },
-      fillText(...args) { paint.labels.push(args[0]); paint.texts.push(args[0]); fillText.apply(this, args); },
+      fillText(...args) {
+        if (this.canvas.closest(".series-axis")) paint.times.push(args[0]);
+        else paint.labels.push(args[0]);
+        if (!this.canvas.isConnected) paint.exported.push(args[0]);
+        fillText.apply(this, args);
+      },
       moveTo(...args) { last = undefined; moveTo.apply(this, args); },
       lineTo(...args) {
         if (last && last[0] === args[0] && last[1] !== args[1]) paint.joins++;
@@ -149,7 +159,7 @@ async (page, { expect, openFolderPicker, screenshots, pluginFixture }) => {
     const checkbox = name => page.getByRole("checkbox", { name, exact: true });
     const enable = states + "Enable", gain = sensors + "Main_HighSideCurrentGain";
     await expect(checkbox(gain)).toBeChecked();
-    const plot = page.locator(".series-stack canvas");
+    const plot = page.locator(".series-plot canvas");
     for (const name of ["Main_HighSideCurrentOffset", "Main_HighSideVoltageGain", "Aux_BusVoltageScale", "Enable"]) await checkbox(sensors + name).check();
     for (const name of ["StateMachine_OperatingPhase", "FaultLatch_PrimaryOverCurrent", "FaultLatch_SecondaryOverVoltage", "Enable"]) await checkbox(states + name).check();
     await expect(page.locator(".series-table tbody tr")).toHaveCount(9);
@@ -218,13 +228,12 @@ async (page, { expect, openFolderPicker, screenshots, pluginFixture }) => {
     await expect.poll(widest).toBeLessThan(2);
     page.off("request", count);
     expect(requests).toBe(0);
-    // The screen repaints after the download, so read every text drawn since the click.
-    await page.evaluate(() => { window.seriesPaint.paint.texts = []; });
+    await page.evaluate(() => { window.seriesPaint.paint.exported = []; });
     const picture = page.waitForEvent("download");
     await button("Graph images").click();
     await page.getByRole("menuitem", { name: "Save all graphs as PNG" }).click();
     await picture;
-    expect((await painted()).texts).toEqual(expect.arrayContaining(shown));
+    expect((await painted()).exported).toEqual(expect.arrayContaining(shown));
     const tops = await page.locator(".series-tags > *").evaluateAll(items => items.map(item => item.getBoundingClientRect().top));
     expect(new Set(tops).size).toBeGreaterThan(1);
     const close = await button("Copy graph 1 as image").boundingBox();
@@ -268,6 +277,59 @@ async (page, { expect, openFolderPicker, screenshots, pluginFixture }) => {
     await expect(entry.locator("path")).not.toHaveAttribute("stroke-dasharray");
     await expect(page.locator(".series-list label").filter({ has: checkbox(gain) })).toHaveText("Main_HighSideCurrentGainG1");
     await expect(checkbox(gain)).toHaveAccessibleDescription("In graph 1");
+    await expect(page.getByRole("rowheader", { name: gain })).toHaveText("G1Main_HighSideCurrentGain");
+    await expect(page.getByRole("rowheader", { name: gain })).toHaveAccessibleDescription("In graph 1");
+    // Only the lowest graph has time labels, on screen and in the picture of all graphs. No value reaches 15.
+    await expect.poll(painted).toMatchObject({ times: expect.arrayContaining(["15"]), labels: expect.not.arrayContaining(["15"]) });
+    for (const save of [async () => {
+      await plot.first().click({ button: "right" });
+      await page.getByRole("menuitem", { name: "Save as PNG" }).click();
+    }, async () => {
+      await button("Graph images").click();
+      await page.getByRole("menuitem", { name: "Save all graphs as PNG" }).click();
+    }]) {
+      await page.evaluate(() => { window.seriesPaint.paint.exported = []; });
+      const file = page.waitForEvent("download");
+      await save();
+      await file;
+      expect((await painted()).exported.filter(text => text === "15")).toHaveLength(1);
+    }
+    if (screenshots) {
+      const third = page.locator(".series-tags").getByRole("button", { name: "Move " + sensors + "Main_HighSideVoltageGain to a new graph below", exact: true });
+      await third.click();
+      await expect(plot).toHaveCount(3);
+      await checkbox(sensors + "Aux_LowSideVoltageGain").check();
+      await expect(page.locator(".series-table tbody tr").last().getByRole("cell").last()).toHaveText(/\d/);
+      await capture("layout-1440-light");
+      for (const [name, open] of [["layout-image", async () => {
+        await plot.first().click({ button: "right" });
+        await page.getByRole("menuitem", { name: "Save as PNG" }).click();
+      }], ["layout-image-all", async () => {
+        await button("Graph images").click();
+        await page.getByRole("menuitem", { name: "Save all graphs as PNG" }).click();
+      }]]) {
+        const download = page.waitForEvent("download");
+        await open();
+        await (await download).saveAs("tmp/reader-shots/" + name + ".png");
+      }
+      const splitter = page.getByRole("separator", { name: "Signal panel width" });
+      while (Number(await splitter.getAttribute("aria-valuenow")) > 168) {
+        await splitter.press("ArrowLeft");
+        await page.waitForTimeout(50);
+      }
+      await capture("layout-narrow-1440-light");
+      await splitter.dblclick();
+      await page.evaluate(async () => (await import("/src/theme.ts")).applyTheme("dark"));
+      await page.setViewportSize({ width: 1920, height: 1080 });
+      await capture("layout-1920-dark");
+      await page.setViewportSize({ width: 640, height: 900 });
+      await page.evaluate(async () => (await import("/src/i18n.ts")).i18n.changeLanguage("ko"));
+      await capture("layout-640-dark");
+      await page.locator(".series-table").evaluate(el => el.scrollTo(150, 60));
+      await capture("layout-640-scrolled");
+      await page.evaluate(async () => (await import("/src/i18n.ts")).i18n.changeLanguage("en"));
+      await page.evaluate(async () => (await import("/src/theme.ts")).applyTheme("light"));
+    }
     await button("Close Names.wave").click();
     await page.setViewportSize({ width: 1920, height: 1080 });
     if (screenshots) await page.evaluate(async () => (await import("/src/theme.ts")).applyTheme("dark"));

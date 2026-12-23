@@ -5,10 +5,12 @@ import { i18n } from "../i18n.ts";
 import { query, displayName, fullName, presetNames, selectedNames, type Info, type Preset, type Source, type Trace, type Measurement } from "./api.ts";
 import { useConstants, useSeries } from "./useSeries.ts";
 import { SignalPanel, useSignalPreference } from "./SignalPanel.tsx";
-import { AxisDialog, Fold, LineSample, NameText, SplitSignal, SignalName, SignalColor, SignalPicker, Signals, type AxisEdit } from "./Controls.tsx";
+import { AxisDialog, Fold, LineSample, SplitSignal, SignalName, SignalColor, SignalPicker, Signals, type AxisEdit } from "./Controls.tsx";
 import { groupTitle, shortNames } from "./names.ts";
+import { NameText } from "./NameText.tsx";
+import { Interval } from "./Interval.tsx";
 import { at, span, type Range } from "./geometry.ts";
-import { manualColors, presetColors, signalColors, signalDashes, format, valueAt, samples, limits } from "./draw.ts";
+import { manualColors, presetColors, signalColors, signalDashes, valueAt, samples, limits } from "./draw.ts";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "../components/ui/dropdown-menu.tsx";
 import { Tooltip, TooltipContent, TooltipTrigger } from "../components/ui/tooltip.tsx";
 import { MessageArea } from "../shell/MessageArea.tsx";
@@ -17,7 +19,7 @@ import { ImageSizeMenu, ImageSizeDialog } from "./ImageSize.tsx";
 import { graphImage, downloadPng, imageLayout, imageSize } from "./graph-image.ts";
 import { PlotHover } from "./PlotHover.tsx";
 import { createEmphasis } from "./emphasis.ts";
-import { Plot } from "./Plot.tsx";
+import { Plot, TimeAxis } from "./Plot.tsx";
 import { unitSlot, Value } from "./Value.tsx";
 import { Presets } from "./Presets.tsx";
 
@@ -254,69 +256,77 @@ export function Charts({ source, snapshot, header, preset, loading, correct, swi
       <MessageArea key={feedback.id} error={feedback.error} notice={feedback.notice}
         onNoticeExpired={() => report(previous => ({ ...previous, notice: "" }))} />
       <div className="series-row series-tools">
-        <Fold side open={sidebar} toggle={() => setSidebar(!sidebar)} />
-        {header}
-        <Presets
-          source={source}
-          revision={snapshot.receipt.revision}
-          correct={correct}
-          disabled={loading}
-          layout={{
-            csv: snapshot.csv,
-            timeColumn: source.timeColumn,
-            graphs: graphs.filter(g => g.names.length).map(g => ({ signals: g.names, y: g.fixed })),
-            colors: presetColors(selected, manual),
-            displayNames: selectedNames(selected, displayNames),
-            collapsed: [...(!sidebar ? ["signals" as const] : []), ...(!table ? ["table" as const] : [])],
-          }}
-          apply={async next => {
-            if (!source.reader && (next.csv || next.timeColumn && next.timeColumn !== snapshot.timeColumn)) return switchAxis(next);
-            const chosen = manualColors(next);
-            setManual(chosen);
-            setDisplayNames(presetNames(next));
-            setLayout(graphLayout(graphsFrom(next), chosen));
-            select(0);
-            setSidebar(!next.collapsed?.includes("signals"));
-            setTable(!next.collapsed?.includes("table"));
-          }}
-        />
-        <Button size="sm" variant="outline" onClick={() => add([])}>
-          <Plus />
-          {i18n.t("Add graph")}
-        </Button>
-        <Button size="sm" variant="ghost" onClick={reset}>
-          <Maximize2 />
-          {i18n.t("Fit time axis")}
-        </Button>
-        {["A", "B"].map((letter, i) => (
-          <Button
-            key={letter}
-            size="sm"
-            variant={tool === i ? "default" : "outline"}
-            aria-pressed={tool === i}
-            onClick={() => setTool(tool === i ? undefined : i)}
-          >
-            {i18n.t("Cursor {{letter}}", { letter })}
+        <div>
+          <Fold side open={sidebar} toggle={() => setSidebar(!sidebar)} />
+          {header}
+          {conversion.state === "partial" && (
+            <span role="status">
+              {i18n.t("Converting")} {conversion.size && conversion.bytes !== undefined ? Number(((conversion.bytes / conversion.size) * 100).toFixed(1)) + "%" : null}
+            </span>
+          )}
+        </div>
+        <div>
+          <Button size="sm" variant="outline" onClick={() => add([])}>
+            <Plus />
+            {i18n.t("Add graph")}
           </Button>
-        ))}
-        <DropdownMenu>
-          <DropdownMenuTrigger render={<Button size="sm" variant="outline" />}>
-            <Image />{exporting ? i18n.t("Creating image…") : i18n.t("Graph images")}
-          </DropdownMenuTrigger>
-          <DropdownMenuContent>
-            <DropdownMenuItem disabled={exporting} onClick={() => exportImage("copy")}><Copy />{i18n.t("Copy all graphs as image")}</DropdownMenuItem>
-            <DropdownMenuItem disabled={exporting} onClick={() => exportImage("save")}><Download />{i18n.t("Save all graphs as PNG")}</DropdownMenuItem>
-            <ImageSizeMenu size={size} choose={rememberSize} custom={() => setCustom(true)} />
-          </DropdownMenuContent>
-        </DropdownMenu>
-        {custom && <ImageSizeDialog size={size} close={() => setCustom(false)} apply={rememberSize} />}
-        {conversion.state === "partial" && (
-          <span role="status">
-            {i18n.t("Converting")} {conversion.size && conversion.bytes !== undefined ? Number(((conversion.bytes / conversion.size) * 100).toFixed(1)) + "%" : null}
-          </span>
-        )}
-        {!!removed.length && <span role="status" title={removed.join(", ")}>{i18n.t("Removed signals: {{names}}", { names: removed.map(name => displayName(name, displayNames)).join(", ") })}</span>}
-        {error && <span role="alert">{error}</span>}
+          <Button size="sm" variant="outline" onClick={reset}>
+            <Maximize2 />
+            {i18n.t("Fit time axis")}
+          </Button>
+          {["A", "B"].map((letter, i) => (
+            <Button
+              key={letter}
+              size="sm"
+              variant="outline"
+              aria-pressed={tool === i}
+              onClick={() => setTool(tool === i ? undefined : i)}
+            >
+              {i18n.t("Cursor {{letter}}", { letter })}
+            </Button>
+          ))}
+        </div>
+        {(!!removed.length || error) && <div className="series-notes">
+          {!!removed.length && <span role="status" title={removed.join(", ")}>{i18n.t("Removed signals: {{names}}", { names: removed.map(name => displayName(name, displayNames)).join(", ") })}</span>}
+          {error && <span role="alert">{error}</span>}
+        </div>}
+        <div className="series-end">
+          <Presets
+            source={source}
+            revision={snapshot.receipt.revision}
+            correct={correct}
+            disabled={loading}
+            layout={{
+              csv: snapshot.csv,
+              timeColumn: source.timeColumn,
+              graphs: graphs.filter(g => g.names.length).map(g => ({ signals: g.names, y: g.fixed })),
+              colors: presetColors(selected, manual),
+              displayNames: selectedNames(selected, displayNames),
+              collapsed: [...(!sidebar ? ["signals" as const] : []), ...(!table ? ["table" as const] : [])],
+            }}
+            apply={async next => {
+              if (!source.reader && (next.csv || next.timeColumn && next.timeColumn !== snapshot.timeColumn)) return switchAxis(next);
+              const chosen = manualColors(next);
+              setManual(chosen);
+              setDisplayNames(presetNames(next));
+              setLayout(graphLayout(graphsFrom(next), chosen));
+              select(0);
+              setSidebar(!next.collapsed?.includes("signals"));
+              setTable(!next.collapsed?.includes("table"));
+            }}
+          />
+          <DropdownMenu>
+            <DropdownMenuTrigger render={<Button size="sm" variant="outline" />}>
+              <Image />{exporting ? i18n.t("Creating image…") : i18n.t("Graph images")}
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end">
+              <DropdownMenuItem disabled={exporting} onClick={() => exportImage("copy")}><Copy />{i18n.t("Copy all graphs as image")}</DropdownMenuItem>
+              <DropdownMenuItem disabled={exporting} onClick={() => exportImage("save")}><Download />{i18n.t("Save all graphs as PNG")}</DropdownMenuItem>
+              <ImageSizeMenu size={size} choose={rememberSize} custom={() => setCustom(true)} />
+            </DropdownMenuContent>
+          </DropdownMenu>
+          {custom && <ImageSizeDialog size={size} close={() => setCustom(false)} apply={rememberSize} />}
+        </div>
       </div>
       <div className="series-main">
         <SignalPanel open={sidebar}>
@@ -338,168 +348,170 @@ export function Charts({ source, snapshot, header, preset, loading, correct, swi
             </div>)}
           </details>}
         </SignalPanel>
-        <PlotHover graphs={graphs} series={series} colors={colors} dashes={dashes} label={signalLabel} steps={steps} units={units} range={range} digits={digits} pending={view.pending}>
-          <div ref={stack} className="series-stack">
-            {graphs.map((g, i) => {
-              const label = i18n.t("Graph {{n}}", { n: i + 1 });
-              const copy = i18n.t("Copy graph {{n}} as image", { n: i + 1 });
-              const pick = i18n.t("Select signals for graph {{n}}", { n: i + 1 });
-              return (
-                <section key={i} {...drop(i)}>
-                  <div className="series-row">
-                    <Button size="sm" variant="ghost" aria-current={active === i || undefined} onClick={() => select(i)}>
-                      {label}
-                    </Button>
-                    <div className="series-tags">
-                      {g.names.map((name) => (
-                        <div key={name} data-signal={name}>
-                          <SignalColor
-                            name={fullLabel(name)}
-                            token={token(name)}
-                            dash={dash(name)}
-                            automatic={!manual.has(name)}
-                            choose={(color) => chooseColor(name, color)}
+        <div className="series-content">
+          <PlotHover graphs={graphs} series={series} colors={colors} dashes={dashes} label={signalLabel} steps={steps} units={units} range={range} digits={digits} pending={view.pending}>
+            <div ref={stack} className="series-stack">
+              {graphs.map((g, i) => {
+                const label = i18n.t("Graph {{n}}", { n: i + 1 });
+                const copy = i18n.t("Copy graph {{n}} as image", { n: i + 1 });
+                const pick = i18n.t("Select signals for graph {{n}}", { n: i + 1 });
+                return (
+                  <section key={i} {...drop(i)}>
+                    <div className="series-row">
+                      <Button size="sm" variant="ghost" aria-current={active === i || undefined} onClick={() => select(i)}>
+                        {label}
+                      </Button>
+                      <div className="series-tags">
+                        {g.names.map((name) => (
+                          <div key={name} data-signal={name}>
+                            <SignalColor
+                              name={fullLabel(name)}
+                              token={token(name)}
+                              dash={dash(name)}
+                              automatic={!manual.has(name)}
+                              choose={(color) => chooseColor(name, color)}
+                            />
+                            <SignalName name={fullLabel(name)} label={signalLabel(name)} token={token(name)} change={value => {
+                              const next = { ...displayNames, [name]: value };
+                              if (!value || value === short.file.get(name)) delete next[name];
+                              setDisplayNames(next);
+                            }} />
+                            <Button
+                              size="icon-sm"
+                              variant="ghost"
+                              style={{ color: "var(" + token(name) + ")" }}
+                              onClick={() => toggle(i, name)}
+                              aria-label={i18n.t("Remove {{name}}", { name: fullLabel(name) })}
+                            >
+                              <X />
+                            </Button>
+                            {g.names.length > 1 && <SplitSignal name={fullLabel(name)} run={() => split(i, name)} />}
+                          </div>
+                        ))}
+                        <SignalPicker label={pick} open={() => select(i)}>
+                          <Signals
+                            groups={groups} displayNames={displayNames} shortNames={short.list}
+                            foldable={foldable}
+                            graph={i} graphs={graphs} colors={colors} styles={dashes}
+                            toggle={(name) => toggle(i, name)}
                           />
-                          <SignalName name={fullLabel(name)} label={signalLabel(name)} token={token(name)} change={value => {
-                            const next = { ...displayNames, [name]: value };
-                            if (!value || value === short.file.get(name)) delete next[name];
-                            setDisplayNames(next);
-                          }} />
+                        </SignalPicker>
+                      </div>
+                      <div className="series-actions">
+                        <Button size="sm" variant="ghost" onClick={() => setEdit({ graph: i, bounds: plots[i].y })}>
+                          {i18n.t(g.fixed ? "Y fixed" : "Y auto")}
+                        </Button>
+                        <Tooltip>
+                          <TooltipTrigger render={<Button size="icon-sm" variant="ghost" disabled={exporting} aria-label={copy} onClick={() => exportImage("copy", i)} />}>
+                            <Copy />
+                          </TooltipTrigger>
+                          {/* Above, it would cover the toolbar buttons. */}
+                          <TooltipContent side="bottom">{copy}</TooltipContent>
+                        </Tooltip>
+                        {graphs.length > 1 && (
                           <Button
                             size="icon-sm"
                             variant="ghost"
-                            style={{ color: "var(" + token(name) + ")" }}
-                            onClick={() => toggle(i, name)}
-                            aria-label={i18n.t("Remove {{name}}", { name: fullLabel(name) })}
+                            aria-label={i18n.t("Remove graph {{n}}", { n: i + 1 })}
+                            onClick={() => {
+                              setGraphs(graphs.filter((_, j) => i !== j));
+                              select(Math.max(0, active - (active >= i ? 1 : 0)));
+                            }}
                           >
                             <X />
                           </Button>
-                          {g.names.length > 1 && <SplitSignal name={fullLabel(name)} run={() => split(i, name)} />}
-                        </div>
-                      ))}
-                      <SignalPicker label={pick} open={() => select(i)}>
-                        <Signals
-                          groups={groups} displayNames={displayNames} shortNames={short.list}
-                          foldable={foldable}
-                          graph={i} graphs={graphs} colors={colors} styles={dashes}
-                          toggle={(name) => toggle(i, name)}
-                        />
-                      </SignalPicker>
+                        )}
+                      </div>
                     </div>
-                    <div className="series-actions">
-                      <Button size="sm" variant="ghost" onClick={() => setEdit({ graph: i, bounds: plots[i].y })}>
-                        {i18n.t(g.fixed ? "Y fixed" : "Y auto")}
-                      </Button>
-                      <Tooltip>
-                        <TooltipTrigger render={<Button size="icon-sm" variant="ghost" disabled={exporting} aria-label={copy} onClick={() => exportImage("copy", i)} />}>
-                          <Copy />
-                        </TooltipTrigger>
-                        {/* Above, it would cover the toolbar buttons. */}
-                        <TooltipContent side="bottom">{copy}</TooltipContent>
-                      </Tooltip>
-                      {graphs.length > 1 && (
-                        <Button
-                          size="icon-sm"
-                          variant="ghost"
-                          aria-label={i18n.t("Remove graph {{n}}", { n: i + 1 })}
-                          onClick={() => {
-                            setGraphs(graphs.filter((_, j) => i !== j));
-                            select(Math.max(0, active - (active >= i ? 1 : 0)));
-                          }}
-                        >
-                          <X />
-                        </Button>
-                      )}
-                    </div>
-                  </div>
-                  <Plot
-                    label={label}
-                    range={range}
-                    full={full}
-                    y={plots[i].y}
-                    actions={[
-                      { id: "copy", icon: <Copy />, label: i18n.t("Copy image"), run: () => exportImage("copy", i) },
-                      { id: "png", icon: <Download />, label: i18n.t("Save as PNG"), run: () => exportImage("save", i) },
-                    ]}
-                    cursors={cursors}
-                    tool={tool}
-                    lines={plots[i].lines}
-                    unit={plots[i].unit}
-                    emphasis={emphasis}
-                    resize={resize}
-                    zoom={(bounds) => (bounds ? zoom(bounds) : reset())}
-                    zoomY={(fixed) => change(i, { ...g, fixed })}
-                    move={move}
-                    activate={() => select(i)}
-                    edit={(y) => setEdit(y ? { graph: i, bounds: y } : { bounds: range })}
-                  />
-                </section>
-              );
-            })}
-          </div>
-          {drag && (
-            <div className="series-new" {...drop(graphs.length)}>
-              {i18n.t("Drop on a new graph")}
-            </div>
-          )}
-        </PlotHover>
-      </div>
-      <div className="series-row series-tools">
-        <Fold open={table} toggle={() => setTable(!table)} />
-        <span title={String(cursors[0])}>A {Number(cursors[0].toPrecision(digits))}</span>
-        <span title={String(cursors[1])}>B {Number(cursors[1].toPrecision(digits))}</span>
-        <span>Δt {format(cursors[1] - cursors[0])}</span>
-      </div>
-      {table && (
-        <div className="series-table">
-          <table aria-label={i18n.t("Interval measurements")}>
-            <thead>
-              <tr>
-                {[
-                  i18n.t("Signal"),
-                  "A ≈",
-                  "B ≈",
-                  "B − A ≈",
-                  i18n.t("Mean"),
-                  "RMS",
-                  i18n.t("Minimum value"),
-                  i18n.t("Maximum value"),
-                ].map((h) => (
-                  <th key={h}>{h}</th>
-                ))}
-              </tr>
-            </thead>
-            <tbody>
-              {selected.map((name) => {
-                const points = series.get(name) ?? [];
-                const [a, b] = cursors.map((t) => (t < range[0] || t > range[1] ? undefined : valueAt(points, t, steps.has(name))));
-                const cell = (value?: number | string | null) => <td><Value value={value} unit={units.get(name)} slot={slot} /></td>;
-                const row = stats.data?.find((r) => r.name === name);
-                return (
-                  <tr key={name}>
-                    <th scope="row" title={fullLabel(name)} aria-label={fullLabel(name)} style={{ color: "var(" + token(name) + ")" }}>
-                      <div data-signal={name} tabIndex={0}><LineSample token={token(name)} dash={dash(name)} /><NameText>{signalLabel(name)}</NameText></div>
-                    </th>
-                    {cell(a)}
-                    {cell(b)}
-                    {cell(a === undefined || b === undefined ? undefined : b - a)}
-                    {stats.converting || source.reader && conversion.state === "partial" ? (
-                      <td colSpan={4}>{i18n.t("Converting")}</td>
-                    ) : (
-                      <>
-                        {cell(row?.mean)}
-                        {cell(row?.rms)}
-                        {cell(row?.min)}
-                        {cell(row?.max)}
-                      </>
-                    )}
-                  </tr>
+                    <Plot
+                      label={label}
+                      range={range}
+                      full={full}
+                      y={plots[i].y}
+                      actions={[
+                        { id: "copy", icon: <Copy />, label: i18n.t("Copy image"), run: () => exportImage("copy", i) },
+                        { id: "png", icon: <Download />, label: i18n.t("Save as PNG"), run: () => exportImage("save", i) },
+                      ]}
+                      cursors={cursors}
+                      tool={tool}
+                      lines={plots[i].lines}
+                      unit={plots[i].unit}
+                      emphasis={emphasis}
+                      resize={resize}
+                      zoom={(bounds) => (bounds ? zoom(bounds) : reset())}
+                      zoomY={(fixed) => change(i, { ...g, fixed })}
+                      move={move}
+                      activate={() => select(i)}
+                      edit={(y) => setEdit(y ? { graph: i, bounds: y } : { bounds: range })}
+                    />
+                  </section>
                 );
               })}
-            </tbody>
-          </table>
+              <TimeAxis range={range} full={full} zoom={zoom} edit={() => setEdit({ bounds: range })} />
+            </div>
+            {drag && (
+              <div className="series-new" {...drop(graphs.length)}>
+                {i18n.t("Drop on a new graph")}
+              </div>
+            )}
+          </PlotHover>
+          <Interval open={table} toggle={() => setTable(!table)} cursors={cursors} digits={digits} full={full} move={move} zoom={zoom} />
+          {table && (
+            <div className="series-table">
+              <table aria-label={i18n.t("Interval measurements")}>
+                <thead>
+                  <tr>
+                    {[
+                      i18n.t("Signal"),
+                      "A ≈",
+                      "B ≈",
+                      "B − A ≈",
+                      i18n.t("Mean"),
+                      "RMS",
+                      i18n.t("Minimum value"),
+                      i18n.t("Maximum value"),
+                    ].map((h) => (
+                      <th key={h}>{h}</th>
+                    ))}
+                  </tr>
+                </thead>
+                <tbody>
+                  {selected.map((name) => {
+                    const points = series.get(name) ?? [];
+                    const [a, b] = cursors.map((t) => (t < range[0] || t > range[1] ? undefined : valueAt(points, t, steps.has(name))));
+                    const cell = (value?: number | string | null) => <td><Value value={value} unit={units.get(name)} slot={slot} /></td>;
+                    const row = stats.data?.find((r) => r.name === name);
+                    const homes = graphs.length > 1 ? graphs.flatMap((g, i) => g.names.includes(name) ? [i + 1] : []) : [];
+                    const places = homes.length ? i18n.t("In graph {{list}}", { list: homes.join(", ") }) : undefined;
+                    return (
+                      <tr key={name}>
+                        <th scope="row" title={fullLabel(name)} aria-label={fullLabel(name)} aria-description={places} style={{ color: "var(" + token(name) + ")" }}>
+                          <div data-signal={name} tabIndex={0}>
+                            {places && <span className="type-helper" title={places}>G{homes[0]}</span>}
+                            <LineSample token={token(name)} dash={dash(name)} /><NameText>{signalLabel(name)}</NameText></div>
+                        </th>
+                        {cell(a)}
+                        {cell(b)}
+                        {cell(a === undefined || b === undefined ? undefined : b - a)}
+                        {stats.converting || source.reader && conversion.state === "partial" ? (
+                          <td colSpan={4}>{i18n.t("Converting")}</td>
+                        ) : (
+                          <>
+                            {cell(row?.mean)}
+                            {cell(row?.rms)}
+                            {cell(row?.min)}
+                            {cell(row?.max)}
+                          </>
+                        )}
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          )}
         </div>
-      )}
+      </div>
       {edit && (
         <AxisDialog
           edit={edit}
