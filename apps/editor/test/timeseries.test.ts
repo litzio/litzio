@@ -5,7 +5,8 @@ import test, { type TestContext } from "node:test";
 import { fileURLToPath } from "node:url";
 import { createSeriesCache } from "../server/timeseries-cache.ts";
 import { executeTimeseries } from "../server/timeseries.ts";
-import { imageLayout, imageSize } from "../src/timeseries/graph-image.ts";
+import { fitName, imageLayout, imageSize } from "../src/timeseries/graph-image.ts";
+import { shortNames } from "../src/timeseries/names.ts";
 import { samples, valueAt, signalColors } from "../src/timeseries/draw.ts";
 import { parseSI, at, exclusive, fraction, ticks, viewport, type Range } from "../src/timeseries/geometry.ts";
 
@@ -23,6 +24,36 @@ test("graph image sizes preserve composition and make room for legends", () => {
   assert.equal(small.plotHeight(2), small.plotHeight(0) - 44);
   assert.equal(small.plotHeight(20), 170);
   assert.equal(imageLayout("3840×360").plotHeight(0), 170);
+});
+
+test("short names keep what tells signals apart in the file and under their group", () => {
+  type Group = [name: string | undefined, names: string[]];
+  const cases: [rule: string, groups: Group[], file: string[], list?: string[]][] = [
+    ["group name", [["Pump", ["Pump.Speed", "Pump Torque", "PumpLoad"]]], ["Speed", "Torque", "PumpLoad"]],
+    ["common words end at a separator", [["Rig", ["Rig.RIG_CAL_MainGain", "Rig.RIG_CAL_MainOffset"]]], ["MainGain", "MainOffset"]],
+    ["common words need 4 characters", [["Rig", ["AB_Gain", "AB_Offset"]]], ["AB_Gain", "AB_Offset"]],
+    ["step back to readable names", [["Cell", ["Cell_Voltage_1", "Cell_Voltage_2"]]], ["Voltage_1", "Voltage_2"]],
+    ["step back within common words", [[undefined, ["Main_Cell_Voltage_1", "Main_Cell_Voltage_2"]]], ["Voltage_1", "Voltage_2"]],
+    ["step back into the group name", [["Bus_Voltage", ["Bus_Voltage.a", "Bus_Voltage.b"]]], ["Voltage.a", "Voltage.b"]],
+    ["nothing readable remains", [["V", ["V_a", "V_b"]]], ["V_a", "V_b"]],
+    ["CSV without a group name", [[undefined, ["Motor speed", "Motor torque", "Time"]]], ["Motor speed", "Motor torque", "Time"]],
+    ["one signal keeps its words", [["Fan", ["Fan.Outlet_Temperature"]]], ["Outlet_Temperature"]],
+    ["same short name in two groups", [["Left", ["Left.Enable", "Left.Level"]], ["Right", ["Right.Enable"]]],
+      ["Left · Enable", "Level", "Right · Enable"], ["Enable", "Level", "Enable"]],
+    ["same short name in one group", [["Pump", ["Pump.Speed", "Speed"]]], ["Pump.Speed", "Speed"]],
+    ["Korean", [["충전기", ["충전기.출력_전압_평균", "충전기.출력_전압_최대"]]], ["평균", "최대"]],
+  ];
+  for (const [rule, groups, file, list = file] of cases) {
+    const result = shortNames(groups.map(([name, names]) => ({ name, title: name ?? "Group 1", names })));
+    assert.deepEqual([...result.file.values()], file, rule);
+    assert.deepEqual([...result.list.values()], list, rule);
+  }
+});
+
+test("a legend name wider than its line keeps both ends", () => {
+  const ctx = { measureText: (text: string) => ({ width: text.length }) as TextMetrics };
+  assert.equal(fitName(ctx, "CalibrationGain", 15), "CalibrationGain");
+  assert.equal(fitName(ctx, "CalibrationGain", 9), "Cali…Gain");
 });
 
 test("pointer values require coverage and keep the first sample at an exact time", () => {

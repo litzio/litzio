@@ -106,8 +106,8 @@ async (page, { expect, openFolderPicker, screenshots, pluginFixture }) => {
   await expect(axis).toHaveValue("Seconds");
   await expect(button("Y fixed")).toBeVisible();
   await expect(button("Show measurements")).toBeVisible();
-  await expect(button("Change display name for Supply")).toHaveText("Supply");
-  await expect(button("Signal color: Supply")).toHaveCSS("color", chosen);
+  await expect(button("Change display name for Supply · Voltage")).toHaveText("Supply");
+  await expect(button("Signal color: Supply · Voltage")).toHaveCSS("color", chosen);
   await button("Signal color: " + signal).click();
   await expect(button("Automatic")).toHaveAttribute("aria-pressed", "true");
   await page.keyboard.press("Escape");
@@ -157,7 +157,7 @@ async (page, { expect, openFolderPicker, screenshots, pluginFixture }) => {
   await button("Apply").click();
   await expect(axis).toHaveValue("Seconds");
   await expect(button("Y fixed")).toBeVisible();
-  await expect(button("Remove Supply")).toBeVisible();
+  await expect(button("Remove Supply · Voltage")).toBeVisible();
   await expect(button("Graph 2")).toHaveCount(0);
   await menu.click();
   await expect(page.getByText("1/1 match")).toBeVisible();
