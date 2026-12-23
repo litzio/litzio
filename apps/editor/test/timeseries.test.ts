@@ -7,7 +7,7 @@ import { createSeriesCache } from "../server/timeseries-cache.ts";
 import { executeTimeseries } from "../server/timeseries.ts";
 import { fitName, imageLayout, imageSize } from "../src/timeseries/graph-image.ts";
 import { shortNames } from "../src/timeseries/names.ts";
-import { limits, samples, valueAt, signalColors, visible } from "../src/timeseries/draw.ts";
+import { limits, samples, valueAt, signalColors, signalDashes, visible } from "../src/timeseries/draw.ts";
 import { parseSI, at, exclusive, fraction, ticks, viewport, type Range } from "../src/timeseries/geometry.ts";
 
 test("graph image sizes preserve composition and make room for legends", () => {
@@ -305,6 +305,25 @@ test("selection retains active colors and fills unused slots before reusing the 
   assert.equal(preset.get("b"), blue);
   assert.equal(preset.get("c"), blue);
   assert.notEqual(preset.get("a"), blue);
+});
+
+test("only signals sharing a graph and a color get different line styles, and they keep them", () => {
+  const colors = new Map([..."abcdef"].map(name => [name, name === "f" ? "red" : "blue"]));
+  const styles = (graphs: string[], previous?: Map<string, number>) =>
+    signalDashes(graphs.map(names => [...names]), colors, previous);
+  const three = styles(["abcf"]);
+  assert.deepEqual(three, new Map([["a", 0], ["b", 1], ["c", 2], ["f", 0]]));
+  // Reordering, adding and removing others keeps a style until the signal is alone with its color.
+  const added = styles(["dcbf"], three);
+  assert.deepEqual(added, new Map([["c", 2], ["b", 1], ["f", 0], ["d", 0]]));
+  assert.deepEqual(styles(["df", "b"], added), new Map([["d", 0], ["f", 0], ["b", 0]]));
+  // One style per signal holds in every graph it is in.
+  const shared = styles(["ab", "bc"]);
+  assert.deepEqual(shared, new Map([["a", 0], ["b", 1], ["c", 0]]));
+  // A recolored signal yields, and the least used style repeats after the fourth.
+  colors.set("f", "blue");
+  assert.deepEqual(styles(["fa"], new Map([["a", 0]])), new Map([["a", 0], ["f", 1]]));
+  assert.deepEqual([...styles(["abcdef"]).values()], [0, 1, 2, 3, 0, 1]);
 });
 
 test("one SI prefix covers an axis and ordinary values have none", () => {

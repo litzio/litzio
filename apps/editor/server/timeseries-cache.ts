@@ -48,7 +48,7 @@ export function createSeriesCache(directory: string, chunkSize = 32 * 2 ** 20) {
   let last: { request: string; reading: Reading } | undefined;
   async function prepare(file: string, timeColumn: string | undefined, check: () => void, csv?: Csv, preview?: boolean) {
     if (closed) throw new Error("Host closing");
-    if (path.extname(file).toLowerCase() !== ".csv") throw new SeriesError("source", "일반 CSV 파일을 선택하세요.");
+    if (path.extname(file).toLowerCase() !== ".csv") throw new SeriesError("source", "CSV가 아닌 파일은 해석기가 필요합니다. 이 파일에 맞는 해석기를 readers로 찾아 reader에 지정하세요.");
     const { size, revision } = sourceRevision(file);
     const request = hash([revision, csv, timeColumn]);
     const reading = !preview && last?.request === request ? last.reading : detect(file, size, timeColumn, csv, preview);

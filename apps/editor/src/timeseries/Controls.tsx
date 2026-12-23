@@ -6,8 +6,8 @@ import { Popover, PopoverContent } from "../components/ui/popover.tsx";
 import { displayName, fullName, type Preset, type Source } from "./api.ts";
 import { groupTitle } from "./names.ts";
 import { cn } from "@/lib/utils";
-import { palette } from "./draw.ts";
-import { ArrowDownAZ, ListOrdered, Plus, X, Check, PanelBottomClose, PanelBottomOpen, PanelLeftClose, PanelLeftOpen } from "lucide-react";
+import { dashes, palette } from "./draw.ts";
+import { ArrowDownAZ, BetweenHorizontalStart, ListOrdered, Plus, X, Check, PanelBottomClose, PanelBottomOpen, PanelLeftClose, PanelLeftOpen } from "lucide-react";
 import { Button } from "../components/ui/button.tsx";
 import { Input } from "../components/ui/input.tsx";
 import { Dialog, DialogContent, DialogFooter, DialogTitle } from "../components/ui/dialog.tsx";
@@ -23,6 +23,27 @@ export function NameText({ children, className }: { children: string; className?
       <span>{children.slice(0, children.length - tail.length)}</span>
       <span><bdi dir="ltr">{tail}</bdi></span>
     </span>
+  );
+}
+
+/** A short piece of the signal's line, in its color and style. */
+export function LineSample({ token, dash }: { token: string; dash: number }) {
+  return (
+    <svg className="series-sample" viewBox="0 0 20 16" aria-hidden="true" style={{ color: "var(" + token + ")" }}>
+      <path d="M0 8H20" stroke="currentColor" strokeWidth="2" strokeDasharray={dashes[dash].join(" ") || undefined} />
+    </svg>
+  );
+}
+
+export function SplitSignal({ name, run }: { name: string; run(): void }) {
+  const label = i18n.t("Move {{name}} to a new graph below", { name });
+  return (
+    <Tooltip>
+      <TooltipTrigger render={<Button size="icon-sm" variant="ghost" className="series-split" aria-label={label} onClick={run} />}>
+        <BetweenHorizontalStart />
+      </TooltipTrigger>
+      <TooltipContent side="bottom">{i18n.t("Move to a new graph")}</TooltipContent>
+    </Tooltip>
   );
 }
 
@@ -93,9 +114,10 @@ export function SignalName({ name, label, token, change }: {
   );
 }
 
-export function SignalColor({ name, token, automatic, choose }: {
+export function SignalColor({ name, token, dash, automatic, choose }: {
   name: string;
   token: string;
+  dash: number;
   automatic: boolean;
   choose(token?: string): void;
 }) {
@@ -105,7 +127,7 @@ export function SignalColor({ name, token, automatic, choose }: {
       <BasePopover.Trigger
         render={
           <Button size="icon-sm" variant="ghost" aria-label={label} style={{ color: "var(" + token + ")" }}>
-            <span className="series-swatch" />
+            <LineSample token={token} dash={dash} />
           </Button>
         }
       />
@@ -229,7 +251,9 @@ export function Signals({
   displayNames,
   shortNames,
   graph,
-  chosen,
+  graphs,
+  colors,
+  styles,
   foldable,
   toggle,
   drag,
@@ -237,15 +261,18 @@ export function Signals({
   displayNames: Preset["displayNames"];
   shortNames: ReadonlyMap<string, string>;
   groups: import("./api.ts").Info["groups"];
-  /** The graph that chosen belongs to, when the same list serves several graphs. */
-  graph?: number;
-  chosen: string[];
+  /** The graph whose signals this list chooses. */
+  graph: number;
+  graphs: { names: string[] }[];
+  colors: Map<string, string>;
+  styles: Map<string, number>;
   /** Set for the signal panel, which remembers how it is viewed. */
   source?: Source;
   foldable: { constants: ReadonlySet<string>; empty: ReadonlySet<string>; hasEmpty?: boolean };
   toggle(name: string): void;
   drag?(name?: string): void;
 }) {
+  const chosen = graphs[graph].names;
   const path = source?.path;
   const input = useRef<HTMLInputElement>(null);
   const hideable = groups.length > 1 && groups.some(group => group.name);
@@ -257,7 +284,7 @@ export function Signals({
   const [empty, setEmpty] = useSignalPreference(path && "empty");
   const [hide, setHide] = useState(true);
   const [folds, setFolds] = useState<ReadonlyMap<number, boolean>>(new Map());
-  const [seen, setSeen] = useState<{ graph?: number; chosen: string[] }>({ graph, chosen: [] });
+  const [seen, setSeen] = useState<{ graph: number; chosen: string[] }>({ graph, chosen: [] });
   if (seen.graph !== graph || seen.chosen !== chosen) {
     // Newly selected signals open their group. Switching graphs leaves groups the user folded.
     const added = new Set(chosen.filter(name => !seen.chosen.includes(name)));
@@ -312,11 +339,15 @@ export function Signals({
   // Reuse unchanged rows while narrowing a large list.
   const rows = useMemo(() => {
     const selected = new Set(chosen);
+    const homes = new Map<string, number[]>();
+    graphs.forEach(({ names }, i) => names.forEach(name => homes.set(name, [...homes.get(name) ?? [], i + 1])));
     const result = new Map<string, React.ReactNode>();
     for (const group of ordered) for (const name of group.names) {
       const short = shortNames.get(name)!;
       const label = displayName(name, displayNames, short);
       const full = fullName(name, displayNames);
+      const elsewhere = selected.has(name) ? undefined : homes.get(name);
+      const places = elsewhere && i18n.t("In graph {{list}}", { list: elsewhere.join(", ") });
       result.set(name, (
         <label key={name} title={full} draggable={!!drag}
           onDragStart={e => {
@@ -325,14 +356,18 @@ export function Signals({
             drag?.(name);
           }}
           onDragEnd={() => drag?.()}>
-          <input type="checkbox" aria-label={full} checked={selected.has(name)} onChange={() => toggle(name)} />
+          <input type="checkbox" aria-label={full} aria-description={places} checked={selected.has(name)} onChange={() => toggle(name)} />
           <NameText>{label}</NameText>
           {label !== short && <NameText className="type-helper">{short}</NameText>}
+          {homes.has(name) && <span className="series-place" title={places}>
+            <LineSample token={colors.get(name)!} dash={styles.get(name)!} />
+            {elsewhere && <span className="type-helper" aria-hidden="true">G{elsewhere[0]}</span>}
+          </span>}
         </label>
       ));
     }
     return result;
-  }, [ordered, chosen, displayNames, shortNames, toggle, drag]);
+  }, [ordered, chosen, graphs, colors, styles, displayNames, shortNames, toggle, drag]);
   const row = (name: string) => rows.get(name);
   return (
     <>

@@ -84,7 +84,7 @@ UTF-8 CSV(LF 또는 CRLF)의 앞 1 MiB 안에 머리 줄과 첫 표본이 있어
 | HTTP | outcome | code | 의미 |
 | --- | --- | --- | --- |
 | 400 | refused | request, column | 잘못된 작업·구간·신호 목록·너비 또는 알 수 없는 열 |
-| 400 | refused | source, changed | 접근할 수 없는 CSV 또는 조회 중 원본 변경 |
+| 400 | refused | source, changed | 접근할 수 없는 파일, 해석기 없이 조회한 CSV 외 파일 또는 조회 중 원본 변경 |
 | 400 | refused | converting | 변환 중 측정 요청 구간이 공개 범위를 벗어남 |
 | 400 | refused | settings | 읽기 설정 선택 또는 미리 보기 |
 | 400 | refused | csv, time | 머리 줄·수치 행 오류 또는 시간축 오류 |
