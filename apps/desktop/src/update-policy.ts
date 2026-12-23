@@ -32,6 +32,7 @@ export type UpdaterSettings = {
   allowDowngrade: boolean;
   autoDownload: boolean;
   autoInstallOnAppQuit: boolean;
+  autoRunAppAfterInstall: boolean;
   disableWebInstaller: boolean;
   fullChangelog: boolean;
 };
@@ -47,6 +48,8 @@ export type UpdaterSettings = {
 export function configureUpdater(updater: UpdaterSettings, channel: ReleaseChannel): void {
   updater.autoDownload = false;
   updater.autoInstallOnAppQuit = false;
+  // A visible installation starts the new version from this, not from quitAndInstall's second argument.
+  updater.autoRunAppAfterInstall = true;
   updater.disableWebInstaller = true;
   updater.fullChangelog = false;
   // Keep the library's semver selector semantic. The provider maps only metadata filenames.

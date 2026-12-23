@@ -89,7 +89,7 @@ function fakeUpdater(results: (() => Promise<{ isUpdateAvailable: boolean; updat
   const listeners: Record<string, ((value: never) => void)[]> = {};
   const calls = { downloads: 0, installs: [] as [boolean | undefined, boolean | undefined][] };
   const updater = {
-    channel: null as string | null, allowPrerelease: false, allowDowngrade: false, autoDownload: true, autoInstallOnAppQuit: true,
+    channel: null as string | null, allowPrerelease: false, allowDowngrade: false, autoDownload: true, autoInstallOnAppQuit: true, autoRunAppAfterInstall: false,
     disableWebInstaller: false, fullChangelog: false,
     checkForUpdates: () => results.shift()!(),
     async downloadUpdate() {
@@ -138,7 +138,7 @@ test("install runs only from a downloaded update, after the Editor allowed it", 
   assert.equal(controller.state.phase, "downloaded", "a refused restart keeps the update");
   controller.beginInstall();
   controller.finishInstall();
-  assert.deepEqual(calls.installs, [[true, true]]);
+  assert.deepEqual(calls.installs, [[false, true]]);
   await assert.rejects(controller.setChannel("beta"), /after the current update finishes/);
 });
 

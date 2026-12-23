@@ -60,7 +60,7 @@ export function packageConfiguration(appVersion: string, release: boolean): Conf
       include: "build/cli.nsh",
       installerIcon: path.resolve(desktop, "../..", brand.icons.ico),
       uninstallerIcon: path.resolve(desktop, "../..", brand.icons.ico),
-      // Per-user, no administrator rights, installed and updated without a wizard.
+      // Per-user, no administrator rights, installed and updated without a wizard; both show one installing window.
       oneClick: true,
       perMachine: false,
       allowElevation: false,
