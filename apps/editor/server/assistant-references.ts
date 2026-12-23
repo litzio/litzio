@@ -4,6 +4,8 @@ import type { AssistantAttachments } from "./assistant-attachments.ts";
 import { accessPath, RootAccess, type FileAccess } from "./file-access.ts";
 import { listFolder, MEDIA_TYPES } from "./document-reader.ts";
 import { isEditorFile } from "../shared/text-files.ts";
+import type { AssistantConversationInput } from "../shared/assistant.ts";
+import { DOCUMENT_GROUPS_LIMIT } from "../shared/assistant-limits.ts";
 
 /** Only full-access chat treats opened folders as optional location hints. */
 export function checkedFolders(paths: string[], access: FileAccess, skipped?: string[]) {
@@ -20,6 +22,18 @@ export function checkedFolders(paths: string[], access: FileAccess, skipped?: st
     }
   }
   return [...folders];
+}
+
+/** Group names come from the file: only their form is checked, and only known fields reach the provider. */
+export function checkedDocument(value: AssistantConversationInput["document"], access: FileAccess): AssistantConversationInput["document"] {
+  if (!value) return undefined;
+  const { path, hiddenGroups, shownGroups } = value;
+  const groups = hiddenGroups ?? shownGroups;
+  if (typeof path !== "string" || hiddenGroups !== undefined && shownGroups !== undefined || groups !== undefined && (!Array.isArray(groups) ||
+    !groups.every(group => typeof group === "string" || typeof group === "number" && Number.isSafeInteger(group) && group > 0) ||
+    JSON.stringify(groups).length > DOCUMENT_GROUPS_LIMIT)) throw new Error("Invalid document context.");
+  accessPath(path, access);
+  return { path, ...(hiddenGroups ? { hiddenGroups } : {}), ...(shownGroups ? { shownGroups } : {}) };
 }
 
 /** Restricted turns reuse Explorer visibility; full access still rejects links and respects Host Roots. */

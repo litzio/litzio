@@ -86,7 +86,9 @@ export type AssistantConversationInput = Pick<AssistantExecutionSettings, "model
   /** User-selected conversation overrides; never persisted as global defaults. */
   provider?: AiProvider; permissionMode?: AssistantSettings["permissionMode"];
   mode?: string;
-  folders: string[]; document?: { path: string }; };
+  folders: string[];
+  /** In the time series viewer, the groups of this file its signal list hides, or the only ones it shows. A number is an unnamed group's place in the file, from 1. */
+  document?: { path: string; hiddenGroups?: (string | number)[]; shownGroups?: (string | number)[] }; };
 export type AiModel = { id: string; model: string; displayName: string; description: string; supportsVision?: boolean;
   supportedReasoningEfforts: { reasoningEffort: string; description: string }[]; defaultReasoningEffort: string };
 export type AiCopilotOptions = { reasoningEfforts?: { reasoningEffort: string; description: string }[]; reasoningEffortSource: "config" | "cli"; modes: { id: string; name: string; description: string }[]; currentMode: string };

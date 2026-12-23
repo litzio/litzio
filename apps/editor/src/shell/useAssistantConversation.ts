@@ -3,6 +3,7 @@ import type { createAssistantRequest } from "../assistant-api.ts";
 import { ASSISTANT, providerEngine, type AiModels, type AiProvider, type AssistantConversation, type AssistantConversationInfo, type AssistantConversationItem, type AssistantDiagnostics, type AssistantFileReference, type AssistantSettings, type AssistantSubmission, type AssistantSubmissionResult, type AssistantUserInput, type AssistantUserInputAnswers } from "../../shared/assistant.ts";
 import { brand } from "../../../../brand.ts";
 import { i18n } from "../i18n.ts";
+import type { DocumentGroups } from "../timeseries/shown-groups.ts";
 import { providerIssue } from "./useAssistantProviderOptions.ts";
 
 type Request = ReturnType<typeof createAssistantRequest>;
@@ -49,14 +50,14 @@ const choicesFrom = {
  * attribution. App owns the local submission list; this hook only reads and updates it.
  * Hiding the panel keeps observation and the submission scope; leaving the conversation or provider ends the scope.
  */
-export function useAssistantConversation({ request, open, skipInitialResume, conversationId, inTab, settingsRevision, submissions, setSubmissions, onProviderRecheck, onTurnFinished, setProblem, folders, windowId, documentPath, catalog, onChooseProvider }: {
+export function useAssistantConversation({ request, open, skipInitialResume, conversationId, inTab, settingsRevision, submissions, setSubmissions, onProviderRecheck, onTurnFinished, setProblem, folders, windowId, documentPath, documentGroups, catalog, onChooseProvider }: {
   request: Request; open: boolean; skipInitialResume: boolean; settingsRevision: number;
   /** The conversation a tab shows. The panel leaves it out: it resumes and remembers the window's last conversation. */
   conversationId?: string;
   /** The panel's check that a conversation is open in a tab of this window; the panel does not resume it as well. */
   inTab?(conversationId: string): boolean;
   submissions: AssistantLocalSubmission[]; setSubmissions: Dispatch<SetStateAction<AssistantLocalSubmission[]>>;
-  onProviderRecheck(): void; setProblem(message: string): void; folders: string[]; windowId: string; documentPath: string;
+  onProviderRecheck(): void; setProblem(message: string): void; folders: string[]; windowId: string; documentPath: string; documentGroups?: DocumentGroups;
   onTurnFinished(): void;
   /** The model list shown in the calling render; settings defaults take its agent mode. */
   catalog(): AiModels | undefined;
@@ -288,6 +289,7 @@ export function useAssistantConversation({ request, open, skipInitialResume, con
   const deliver = async (value: AssistantLocalSubmission, isCurrent: () => boolean) => {
     const { receipt: { id: submissionId }, conversationId: id, text: message, references: files } = value;
     const opening = target && (target.promise ?? resume({ id: target.id, provider: target.provider }, settings!));
+    const document = documentPath ? { path: documentPath, ...documentGroups?.() } : undefined;
     const scope = submissionScope.current;
     const selected = () => scope === submissionScope.current;
     let choices: Choices = { provider: value.provider, permissionMode, model, effort, mode };
@@ -309,7 +311,7 @@ export function useAssistantConversation({ request, open, skipInitialResume, con
       provider: sendProvider, permissionMode: choices.permissionMode, model: choices.model, reasoningEffort: choices.effort,
       ...(sendProvider && providerEngine(sendProvider) === "acp" && sendMode ? { mode: sendMode } : {}),
       references: files.filter(file => file.kind !== "skill").map(file => file.path),
-      skills: files.filter(file => sendProvider === "codex" && file.kind === "skill").map(({ name, path }) => ({ name, path })), folders, document: documentPath ? { path: documentPath } : undefined };
+      skills: files.filter(file => sendProvider === "codex" && file.kind === "skill").map(({ name, path }) => ({ name, path })), folders, document };
     const signal = AbortSignal.timeout(10_000);
     try {
       const result = await request<AssistantSubmissionResult>(ASSISTANT.conversationsRoute, body, signal)

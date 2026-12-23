@@ -18,6 +18,7 @@ import "./assistant.css";
 import { AssistantHistory } from "./AssistantHistory.tsx";
 import { AssistantContextLine } from "./AssistantContextLine.tsx";
 import { errorText, type AssistantLocalSubmission } from "./useAssistantConversation.ts";
+import type { DocumentGroups } from "../timeseries/shown-groups.ts";
 import { AssistantActionError, AssistantConversationView, useAssistantConversationView } from "./AssistantConversationView.tsx";
 import { conversationState, type useAssistantConversationList, type ViewedConversation, type AssistantButtonStatus, type ShownConversation } from "./useAssistantConversationList.ts";
 
@@ -65,13 +66,13 @@ type Props = {
     showAnswered(conversation: AssistantConversation): void;
     onFocus(): void;
   };
-  windowId: string; documentPath: string; folders: string[]; documentDirty: boolean };
+  windowId: string; documentPath: string; documentGroups?: DocumentGroups; folders: string[]; documentDirty: boolean };
 
 /**
  * A concrete shell surface; it does not introduce a plugin contribution API. The panel owns its frame (header, width,
  * context line), the conversation history list and the roster, and which conversation its one view shows.
  */
-export function AssistantPanel({ client, request, list, onViewing, roster, onUndoChange, submissions, setSubmissions, onShown, settingsRevision, onSettingsSaved, providerReadRevision, onProviderRecheck, onTurnFinished, open, overlay, width, onWidth, onClose, onSettings, settingsDisabled, windowId, documentPath, folders, documentDirty, onOpen, referenceRequest, onReferenceConsumed, conversationRequest, onConversationRequestConsumed, tabs }: Props) {
+export function AssistantPanel({ client, request, list, onViewing, roster, onUndoChange, submissions, setSubmissions, onShown, settingsRevision, onSettingsSaved, providerReadRevision, onProviderRecheck, onTurnFinished, open, overlay, width, onWidth, onClose, onSettings, settingsDisabled, windowId, documentPath, documentGroups, folders, documentDirty, onOpen, referenceRequest, onReferenceConsumed, conversationRequest, onConversationRequestConsumed, tabs }: Props) {
   useTranslation();
 
   const [historyOpen, setHistoryOpen] = useState(false);
@@ -87,7 +88,7 @@ export function AssistantPanel({ client, request, list, onViewing, roster, onUnd
   const panel = useRef<HTMLElement>(null);
   const view = useAssistantConversationView({ client, request, list, open, inTab: tabs.has, historyOpen, closeHistory: () => setHistoryOpen(false), navigating: !!rosterNavigation, onViewing,
     submissions, setSubmissions, settingsRevision, onSettingsSaved, providerReadRevision, onProviderRecheck, onTurnFinished, onUndoChange, onOpen, referenceRequest, onReferenceConsumed,
-    onSettings, settingsDisabled, windowId, documentPath, folders, container: panel, historyControl });
+    onSettings, settingsDisabled, windowId, documentPath, documentGroups, folders, container: panel, historyControl });
   const { ready, setup, pending, busy, conversation, run, setProblem } = view;
   // One place per conversation: the panel leaves the conversation a tab takes, in the same update.
   tabs.release.current = conversationId => {

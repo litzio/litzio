@@ -2,6 +2,7 @@ import { useCallback, useMemo, useState, type ComponentProps, type MutableRefObj
 import { useHostClient } from "../host-context.tsx";
 import { createAssistantRequest } from "../assistant-api.ts";
 import { useAssistantReferenceHandoff } from "../assistant-reference-handoff.ts";
+import { documentGroups } from "../timeseries/shown-groups.ts";
 import type { ViewTab } from "../views/view-page.ts";
 import type { AssistantConversationInfo } from "../../shared/assistant.ts";
 import type { EditorGroups } from "../document-tabs.ts";
@@ -77,7 +78,9 @@ export function useAssistantWindow({ available, windowId, open, setOpen, returnF
     if (!conversationTabs.reveal(entry.id)) setConversationRequest({ entry, control });
   };
   const documentPath = (activeView ? checkedViewFile(activeView) : session?.openedPath) ?? "";
+  const series = activeView?.series && activeView;
   const shared = {
+    documentGroups: series && (() => documentGroups(series.client, series.series!.path)),
     client, request, list, submissions, setSubmissions, settingsRevision, onSettingsSaved: () => setSettingsRevision(value => value + 1),
     providerReadRevision: providerRevision, onProviderRecheck: () => setProviderRevision(value => value + 1), windowId, documentPath, folders,
     documentDirty: Boolean(session?.documentDirty || session?.draftActive),
