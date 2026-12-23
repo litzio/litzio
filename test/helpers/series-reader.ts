@@ -33,9 +33,9 @@ export function writeSeriesReader(directory: string, id: string, simple = false)
           return;
         }
         if (input === "wave") {
-          groups[0].signals[0].name = "Voltage";
+          groups[0].signals = [{name:"Voltage",kind:"analog",unit:"V"},{name:"Supply",kind:"analog",unit:"V"},{name:"Mode",kind:"step",unit:""}];
           groups[1].signals[0].name = "Gate";
-          const rows = Array.from({length:401}, (_,i)=>[i/20, y * Math.sin(i/18)]);
+          const rows = Array.from({length:401}, (_,i)=>[i/20, y * Math.sin(i/18), y + 0.4 * Math.cos(i/30), Math.floor(i/90) % 3]);
           await context.appendTimeseries(id,{groups,group:0,rows});
           await context.appendTimeseries(id,{group:1,rows:Array.from({length:41}, (_,i)=>[i%6<3 ? 1 : 0])});
           return;

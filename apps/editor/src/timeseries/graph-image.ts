@@ -6,6 +6,7 @@ type ImagePlot = {
   title: string;
   lines: (PlotLine & { label: string })[];
   y: Range;
+  unit?: string;
 };
 
 export const presets = ["800×450", "1280×720", "1600×900", "1920×1080"];
@@ -48,7 +49,7 @@ export function graphImage(file: string, plots: ImagePlot[], range: Range, curso
   let height = header;
 
   // Measure legend wrapping before resizing the canvas.
-  const layout = plots.map(({ canvas, title, lines, y }) => {
+  const layout = plots.map(({ canvas, title, lines, y, unit }) => {
     if (!fixed && (width <= left + right || canvas.clientHeight <= top + bottom)) throw new Error("Empty plot");
     ctx.font = heading;
     const titleY = height;
@@ -68,7 +69,7 @@ export function graphImage(file: string, plots: ImagePlot[], range: Range, curso
     const plotY = height;
     const h = fixed ? fixed.plotHeight(all ? 0 : (plotY - titleY) / row - 1) : canvas.clientHeight;
     height += h + pad;
-    return { title, titleY, legend, plotY, h, lines, y };
+    return { title, titleY, legend, plotY, h, lines, y, unit };
   });
 
   output.width = Math.round(width * scale);
@@ -80,7 +81,7 @@ export function graphImage(file: string, plots: ImagePlot[], range: Range, curso
   ctx.font = "600 16px " + font;
   ctx.fillStyle = ink;
   ctx.fillText(file, pad, 20, width - 2 * pad);
-  for (const { title, titleY, legend, plotY, h, lines, y } of layout) {
+  for (const { title, titleY, legend, plotY, h, lines, y, unit } of layout) {
     ctx.font = heading;
     ctx.fillText(title, pad, titleY + row / 2);
     ctx.font = body;
@@ -92,7 +93,7 @@ export function graphImage(file: string, plots: ImagePlot[], range: Range, curso
     }
     ctx.save();
     ctx.translate(0, plotY);
-    paintPlot(ctx, width, h, font, color, range, y, cursors, lines);
+    paintPlot(ctx, width, h, font, color, range, y, cursors, lines, unit);
     ctx.restore();
   }
   return new Promise<Blob>((resolve, reject) => {

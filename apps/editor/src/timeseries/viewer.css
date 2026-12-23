@@ -304,6 +304,18 @@
   overflow: hidden;
   text-overflow: ellipsis;
 }
+.series-unit {
+  display: inline-grid;
+  text-align: left;
+  color: var(--id-color-text-muted);
+}
+.series-unit::after {
+  content: attr(data-units);
+  height: 0;
+  overflow: hidden;
+  visibility: hidden;
+  white-space: pre;
+}
 .series-table th:first-child {
   text-align: left;
 }

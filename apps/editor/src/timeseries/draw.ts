@@ -67,7 +67,8 @@ export function samples(trace: Trace) {
   });
 }
 
-export function nearest(points: Point[], time: number, requireCoverage = false) {
+// A step keeps its previous sample until the next one, so its value exists only where the line is drawn.
+export function valueAt(points: Point[], time: number, step = false, requireCoverage = step) {
   let lo = 0,
     hi = points.length;
   while (lo < hi) {
@@ -78,6 +79,7 @@ export function nearest(points: Point[], time: number, requireCoverage = false) 
   const before = points[lo - 1],
     after = points[lo];
   if (requireCoverage && after?.time !== time && (!before || !after || after.gap)) return undefined;
+  if (step && after!.time !== time) return before!.value;
   return (before && (!after || time - before.time <= after.time - time) ? before : after)?.value;
 }
 
@@ -94,7 +96,7 @@ export function limits(series: Point[][]): Range {
   return [low - pad, high + pad];
 }
 
-export type PlotLine = { points: Point[]; token: string };
+export type PlotLine = { points: Point[]; token: string; step: boolean };
 
 export function draw(
   canvas: HTMLCanvasElement,
@@ -102,6 +104,7 @@ export function draw(
   y: Range,
   cursors: Range,
   lines: PlotLine[],
+  unit?: string,
 ) {
   const w = canvas.clientWidth,
     h = canvas.clientHeight;
@@ -113,7 +116,7 @@ export function draw(
   const style = getComputedStyle(canvas);
   ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
   ctx.clearRect(0, 0, w, h);
-  paintPlot(ctx, w, h, style.fontFamily, token => style.getPropertyValue(token), x, y, cursors, lines);
+  paintPlot(ctx, w, h, style.fontFamily, token => style.getPropertyValue(token), x, y, cursors, lines, unit);
 }
 
 export function paintPlot(
@@ -126,6 +129,7 @@ export function paintPlot(
   y: Range,
   cursors: Range,
   lines: PlotLine[],
+  unit?: string,
 ) {
   const width = w - left - right, height = h - top - bottom;
   const ink = color("--id-color-text-muted");
@@ -144,6 +148,10 @@ export function paintPlot(
     ctx.lineTo(w - right, pos);
     ctx.fillText(label, left - 8, pos, left - 14);
   }
+  if (unit) {
+    ctx.textAlign = "left";
+    ctx.fillText(unit, 12, top / 2, left - 24);
+  }
   ctx.textAlign = "center";
   let edge = 0;
   for (const { value, label } of ticks(x, Math.floor(width / 96))) {
@@ -161,7 +169,7 @@ export function paintPlot(
   ctx.beginPath();
   ctx.rect(left - 1, top, width + 2, height);
   ctx.clip();
-  for (const { points, token } of lines) {
+  for (const { points, token, step } of lines) {
     ctx.strokeStyle = ctx.fillStyle = color(token);
     ctx.lineWidth = 1.4;
     ctx.beginPath();
@@ -170,7 +178,10 @@ export function paintPlot(
       if (!i || point.gap) {
         ctx.moveTo(x, y);
         if (!points[i + 1] || points[i + 1].gap) ctx.fillRect(x - 1, y - 1, 3, 3);
-      } else ctx.lineTo(x, y);
+      } else {
+        if (step) ctx.lineTo(x, py(points[i - 1].value));
+        ctx.lineTo(x, y);
+      }
     });
     ctx.stroke();
   }

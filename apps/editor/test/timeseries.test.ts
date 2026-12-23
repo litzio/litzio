@@ -6,8 +6,8 @@ import { fileURLToPath } from "node:url";
 import { createSeriesCache } from "../server/timeseries-cache.ts";
 import { executeTimeseries } from "../server/timeseries.ts";
 import { imageLayout, imageSize } from "../src/timeseries/graph-image.ts";
-import { nearest, samples, signalColors } from "../src/timeseries/draw.ts";
-import { formatSI, parseSI, at, exclusive, fraction, ticks, viewport, type Range } from "../src/timeseries/geometry.ts";
+import { samples, valueAt, signalColors } from "../src/timeseries/draw.ts";
+import { parseSI, at, exclusive, fraction, ticks, viewport, type Range } from "../src/timeseries/geometry.ts";
 
 test("graph image sizes preserve composition and make room for legends", () => {
   for (const invalid of ["", "800x450", "640×359", "3841×2160", "900.5×500", "800×450×2"]) {
@@ -27,9 +27,16 @@ test("graph image sizes preserve composition and make room for legends", () => {
 
 test("pointer values require coverage and keep the first sample at an exact time", () => {
   const points = [{ time: 1, value: 3 }, { time: 3, value: 5, gap: true }, { time: 3, value: 7 }];
-  for (const time of [0, 2, 4]) assert.equal(nearest(points, time, true), undefined);
-  assert.equal(nearest(points, 3, true), 5);
-  assert.equal(nearest(points, 2), 3);
+  for (const time of [0, 2, 4]) assert.equal(valueAt(points, time, false, true), undefined);
+  assert.equal(valueAt(points, 3, false, true), 5);
+  assert.equal(valueAt(points, 2), 3);
+});
+
+test("a step reads the value held from the previous sample and nothing across a gap", () => {
+  const points = [{ time: 1, value: 3 }, { time: 3, value: 5 }, { time: 5, value: 7, gap: true }];
+  for (const [time, value] of [[0, undefined], [1, 3], [2.9, 3], [3, 5], [4, undefined], [5, 7], [6, undefined]] as const) {
+    assert.equal(valueAt(points, time, true), value);
+  }
 });
 
 function csvFixture(t: TestContext, chunkSize?: number) {
@@ -221,14 +228,20 @@ test("selection retains active colors and fills unused slots before reusing the 
   assert.notEqual(preset.get("a"), blue);
 });
 
-test("SI ticks use prefixes without units and preserve ordinary values", () => {
-  for (const [value, label] of [
-    [0, "0"], [1, "1"], [999.9, "999.9"], [0.0002, "200 µ"], [-0.003, "-3 m"], [3000, "3 k"], [1e6, "1 M"],
+test("one SI prefix covers an axis and ordinary values have none", () => {
+  for (const [low, high, labels] of [
+    [0, 1.5, ["0", "0.5", "1", "1.5"]],
+    [0, 0.0004, ["0", "100 µ", "200 µ", "300 µ", "400 µ"]],
+    [0, 20_000, ["0", "5 k", "10 k", "15 k", "20 k"]],
+    [-0.003, 0.001, ["-3 m", "-2 m", "-1 m", "0", "1 m"]],
+    [0, 9000, ["0", "5000"]],
+    [0, 10_000, ["0", "5 k", "10 k"]],
+    [-2e6, 5e5, ["-2 M", "-1.5 M", "-1 M", "-0.5 M", "0", "0.5 M"]],
   ] as const) {
-    assert.equal(formatSI(value), label);
-    assert.equal(parseSI(label), value);
+    const grid = ticks([low, high], labels.length - 1);
+    assert.deepEqual(grid.map(tick => tick.label), labels);
+    for (const { value, label } of grid) assert.equal(parseSI(label), Number(value.toPrecision(14)));
   }
-  assert.ok(ticks([0, 0.001], 5).some(({ label }) => label === "200 µ"));
   assert.equal(parseSI("200u"), 0.0002);
   assert.equal(parseSI("0.5m"), 0.0005);
   assert.equal(parseSI("0.5M"), 500000);

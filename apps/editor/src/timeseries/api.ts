@@ -4,6 +4,7 @@ import { exclusive, type Range } from "./geometry.ts";
 
 export type Point = { time: number; value: number; gap?: boolean };
 export type Trace = { name: string; columns: { pixel: number; gapBefore?: boolean; gapInside?: boolean; first: Point; last: Point; min: Point; max: Point }[] };
+export type Signal = { name: string; kind: "analog" | "step" | "digital"; unit?: string };
 type Stat = number | string | null;
 export type Measurement = { name: string; count: number; mean: Stat; rms: Stat; min: Stat; max: Stat };
 export type Csv = NonNullable<Preset["csv"]>;
@@ -24,7 +25,7 @@ export type Info = {
   excluded?: ({ name: string; reason: "empty" } | { name: string; reason: "text"; row: number })[];
   receipt: { path: string; revision: string; sourceStamp: string; definitionRevision?: string };
   conversion: { state: "partial" | "ready"; bytes?: number; size?: number };
-  groups: { name?: string; axis: { name: string; start: number; end: number }; signals: { name: string }[] }[];
+  groups: { name?: string; axis: { name: string; start: number; end: number }; signals: Signal[] }[];
 };
 export type Source = { client: HostClient; path: string; reader?: string; definition?: string } & Reading;
 export type Reader = { operation: string; title: string; pluginName: string; depth: number; definitionExtension?: string };

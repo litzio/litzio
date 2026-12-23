@@ -36,13 +36,16 @@ export function parseSI(input: string) {
   return Number(number + "e" + (Number(power ?? 0) + 3 * (index - base)));
 }
 
-export function formatSI(value: number) {
-  const [digits, power] = value.toExponential().split("e");
-  const group = Math.floor(Number(power) / 3);
+// One prefix for the whole axis, chosen from its largest tick.
+function tickLabels(values: number[]) {
+  const max = Math.max(...values.map(Math.abs));
+  const group = max >= 1 && max < 10_000 ? 0 : Math.floor(Number(max.toExponential().split("e")[1]) / 3);
   const suffix = prefixes[base + group];
-  if (!suffix) return String(value);
-  const scaled = Number(digits + "e" + (Number(power) - group * 3));
-  return scaled + " " + suffix;
+  return values.map(value => {
+    if (!value || !suffix) return String(value);
+    const [digits, power] = value.toExponential().split("e");
+    return Number(digits + "e" + (Number(power) - group * 3)) + " " + suffix;
+  });
 }
 
 export function ticks(range: Range, count: number) {
@@ -50,17 +53,17 @@ export function ticks(range: Range, count: number) {
   const scale = 10 ** Math.floor(Math.log10(step));
   const gap = ([1, 2, 5, 10].find((n) => n * scale >= step) ?? 10) * scale;
   const first = Math.ceil(range[0] / gap);
-  const result: { value: number; label: string }[] = [];
+  const values: number[] = [], rounded: number[] = [];
   for (let i = 0; i <= count + 1; i++) {
     const value = (first + i) * gap;
     if (!(value >= range[0] && value <= range[1])) continue;
-    const rounded = Number(value.toPrecision(14));
-    if (value === result.at(-1)?.value) continue;
-    const label = formatSI(Math.abs(rounded - value) < gap / 4 ? rounded : value);
-    result.push({ value, label });
+    if (value === values.at(-1)) continue;
+    values.push(value);
+    const short = Number(value.toPrecision(14));
+    rounded.push(Math.abs(short - value) < gap / 4 ? short : value);
   }
+  const labels = tickLabels(rounded);
   // At binary64 precision even rescaling can collapse adjacent values.
-  if (new Set(result.map((tick) => tick.label)).size !== result.length)
-    for (const tick of result) tick.label = String(tick.value);
-  return result;
+  const distinct = new Set(labels).size === labels.length;
+  return values.map((value, i) => ({ value, label: distinct ? labels[i] : String(value) }));
 }

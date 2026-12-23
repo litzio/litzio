@@ -12,6 +12,7 @@ type PlotProps = {
   cursors: Range;
   tool?: number;
   lines: PlotLine[];
+  unit?: string;
   resize(width: number): void;
   zoom(x?: Range): void;
   zoomY(y: Range): void;
@@ -24,7 +25,7 @@ export function Plot(props: PlotProps) {
   const ref = useRef<HTMLCanvasElement>(null);
   const drag = useRef<{ start: number; range: Range; cursor: number } | undefined>(undefined);
   const { range, full, cursors, lines, resize, zoom } = props;
-  const { y } = props;
+  const { y, unit } = props;
   function zoomX(p: number, factor: number) {
     const length = span(range) * factor;
     zoom(viewport(at(p, range) - p * length, length, full, range));
@@ -51,7 +52,7 @@ export function Plot(props: PlotProps) {
       const width = canvas.clientWidth - left - right;
       if (width <= 0) return;
       resize(Math.min(65536, Math.round(width * devicePixelRatio)));
-      draw(canvas, range, y, cursors, lines);
+      draw(canvas, range, y, cursors, lines, unit);
     };
     repaint.current = paint;
     paint();
