@@ -2015,8 +2015,11 @@ language affects the next selection, not an open document's content or editor st
 
 The [2026-10-29 ADR-0009 amendment](../adr/0009-multiple-opened-folders.md#amendment-2026-10-29-non-overlapping-roots-702)
 replaces nested Sidebar sections. A successful Open of a descendant expands the existing section,
-its intermediate folders and the requested folder. The row is selected, focused after the picker
-closes and scrolled into the Files panel; a collapsed sidebar opens. The notice reads
+its intermediate folders and the requested folder. After the picker closes, the row
+receives focus, shows the inset focus ring even when Open was clicked with the mouse, and is scrolled
+into the Files panel; a collapsed sidebar opens. The ring disappears when focus leaves
+([capture](assets/explorer-one-highlight-2802/after-open-child.png)). The row gets no selected surface,
+which belongs only to the open file ([ADR-0009 amendment](../adr/0009-multiple-opened-folders.md#amendment-2026-12-24--이미-열린-폴더의-하위-폴더-표시-2802)). The notice reads
 “이미 열린 폴더 {{name}} 안에 있습니다” / “Already inside the opened folder {{name}}.”
 Same-root Open still relists in place and respects manual section collapse.
 
