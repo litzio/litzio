@@ -3,7 +3,9 @@ import type { HostClient } from "../host-client.ts";
 import { exclusive, type Range } from "./geometry.ts";
 
 export type Point = { time: number; value: number; gap?: boolean };
-export type Trace = { name: string; columns: { pixel: number; gapBefore?: boolean; gapInside?: boolean; first: Point; last: Point; min: Point; max: Point }[] };
+export type Trace = { name: string; columns: { pixel: number; gapBefore?: boolean; gapInside?: boolean; first: Point; last: Point; min: Point; max: Point }[];
+  // The samples just outside the interval, absent where a missing sample or the end of the recording separates them.
+  before?: Point; after?: Point };
 export type Signal = { name: string; kind: "analog" | "step" | "digital"; unit?: string };
 type Stat = number | string | null;
 export type Measurement = { name: string; count: number; mean: Stat; rms: Stat; min: Stat; max: Stat };
