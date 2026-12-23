@@ -47,6 +47,34 @@ function personName(family: string, given: string, display: string): string {
   return /\p{Script=Hangul}/u.test(family + given) ? family + given : `${given} ${family}`;
 }
 
+/**
+ * The letters the Editor's user button can show. A directory can hold a whole Korean name in one of the
+ * two fields, and other things beside the name in displayName, so displayName counts only as Hangul alone.
+ */
+function nameInitials(family: string, given: string, display: string): SignedInUser["initials"] {
+  const letter = (text: string) => /\p{L}/u.exec(text)?.[0].toUpperCase() ?? "";
+  const hangul = (text: string) => /^\p{Script=Hangul}+/u.exec(text.normalize().replace(/\s/gu, ""))?.[0] ?? "";
+  let name = "", surname = "";
+  if (family && given) {
+    surname = letter(family.normalize());
+    name = hangul(given).slice(0, 2) || letter(given) + surname;
+  } else {
+    const whole = family || given ? hangul(family || given) : /^\p{Script=Hangul}+$/u.test(display.normalize()) ? display.normalize() : "";
+    if (!whole) {
+      name = letter(family) || letter(given);
+      surname = letter(family);
+    }
+    else {
+      name = whole.slice(-2);
+      surname = whole.slice(0, 1);
+    }
+    // One field alone tells only its own part: a one-letter surname, or a given name too short to hold a surname.
+    if (family && whole.length === 1) name = "";
+    if (!family && given && whole.length < 3) surname = "";
+  }
+  return name || surname ? { ...(name && { name }), ...(surname && { surname }) } : undefined;
+}
+
 type Outcome = { user: SignedInUser } | { failure: string };
 
 function readOutcome(output: string): Outcome {
@@ -56,7 +84,8 @@ function readOutcome(output: string): Outcome {
   const text = (key: string) => typeof value[key] === "string" ? value[key].trim() : "";
   if (value.status === "found" && text("account")) {
     const fields = { name: personName(text("sn"), text("givenName"), text("displayName")),
-      department: text("department"), title: text("title"), email: text("mail") };
+      department: text("department"), title: text("title"), email: text("mail"),
+      initials: nameInitials(text("sn"), text("givenName"), text("displayName")) };
     return { user: { account: text("account"), ...Object.fromEntries(Object.entries(fields).filter(([, field]) => field)) } };
   }
   if (value.status === "not-joined") return { failure: NOT_JOINED };

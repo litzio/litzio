@@ -60,7 +60,6 @@ async (page, { openPath, expect }) => {
         expect(chrome.reserved,'The title strip keeps no notification slot').toBe(false);
         for (const box of chrome.boxes) expect(box.right).toBeLessThanOrEqual(width-reserved);
         if (reserved) expect(chrome.boxes[0].width).toBeGreaterThanOrEqual(160);
-        if (width === 1440) await expect(page.locator('.assistant-trigger-label')).toBeVisible();
         // #1994: the bell occupies the Activity bar's bottom group directly above Settings, at its size.
         const place = await toggle().evaluate(bell => {
           const r=bell.getBoundingClientRect(), bar=document.querySelector('.activity-bar').getBoundingClientRect();

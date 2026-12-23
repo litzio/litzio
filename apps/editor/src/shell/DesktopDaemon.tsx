@@ -1,13 +1,10 @@
 import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
-import { Monitor } from "lucide-react";
 import type { DesktopBridge, SignedInUser } from "../../shared/desktop-bridge.ts";
 import { DangerConfirmation } from "@/components/ui/danger-confirmation.tsx";
 import { Button } from "@/components/ui/button.tsx";
-import { DropdownMenu, DropdownMenuTrigger, DropdownMenuContent, DropdownMenuItem } from "@/components/ui/dropdown-menu.tsx";
 import { useNotifications } from "@/components/ui/notification-center.tsx";
 import { Row } from "@/components/ui/row.tsx";
 import { Status } from "@/components/ui/status.tsx";
-import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip.tsx";
 import { bindDesktopConnection, connectDesktop, desktopConnection, disconnectDesktop } from "../desktop-connection.ts";
 import { i18n } from "../i18n.ts";
 import { hostConnection } from "../host-client.ts";
@@ -24,14 +21,25 @@ function connectionMessage(problem = "") {
   return "Cannot connect to the local daemon.";
 }
 
-/** The Activity bar's Desktop item; tabIndex follows the bar's roving focus. */
-export function DesktopMenu({ desktop, reveal, tabIndex }: { desktop: DesktopBridge; reveal: number; tabIndex?: number }) {
+/** What the user card can ask of the background service. */
+export type DaemonActions = {
+  openInBrowser(): void;
+  stop(): void;
+  /** Resolves to whether the window is connected again. */
+  reconnect(): Promise<boolean>;
+  /** Brings back a dismissed connection notification, optionally with focus on its Reconnect. */
+  showProblem(focus: boolean): void;
+};
+
+/** Checks and reports the background service connection for as long as the window lives, whatever its children show. */
+export function DesktopDaemon({ desktop, children }: { desktop: DesktopBridge; children(actions: DaemonActions): ReactNode }) {
+  const [reveal, setReveal] = useState({ request: 0, focus: false });
   const connection = useSyncExternalStore(desktopConnection.subscribe, desktopConnection.get);
   useSyncExternalStore(hostConnection.subscribe, hostConnection.snapshot, hostConnection.snapshot);
   const host = hostConnection.get();
   const reconnect = useRef<HTMLButtonElement>(null);
   useEffect(() => {
-    if (!reveal) return;
+    if (!reveal.focus) return;
     const frame = requestAnimationFrame(() => reconnect.current?.focus());
     return () => cancelAnimationFrame(frame);
   }, [reveal]);
@@ -90,7 +98,7 @@ export function DesktopMenu({ desktop, reveal, tabIndex }: { desktop: DesktopBri
   const reason = restart.error ?? connection.problem ?? (connection.phase === "connected" ? host.reason : undefined);
   // Keep the same notice through reconnect; its disappearance acknowledges success.
   useNotifications([
-    ...(connection.phase !== "connected" || host.state === "disconnected" ? [{ id: "daemon-disconnected", showRequest: reveal, message: i18n.t(busy ? "Connecting to daemon" : "Disconnected from daemon"), severity: busy ? "info" as const : "error" as const,
+    ...(connection.phase !== "connected" || host.state === "disconnected" ? [{ id: "daemon-disconnected", showRequest: reveal.request, message: i18n.t(busy ? "Connecting to daemon" : "Disconnected from daemon"), severity: busy ? "info" as const : "error" as const,
       testId: "daemon-disconnected", revision: JSON.stringify([busy, reason, restart.instance]), actionLabel: i18n.t("Reconnect"), render: () => <>
         <p>{i18n.t(busy ? "Connecting to daemon" : "Disconnected from daemon")}</p>
         {!busy ? <><p>{i18n.t(restart.instance ? "The background service is running but has stopped responding." : connectionMessage(reason))}</p>{connection.version ? <p className="break-all">{connection.version.url}</p> : null}{!restart.instance && <p>{i18n.t("Reconnect, or use the CLI matching the running daemon to stop it and start the desired version.")}</p>}</> : null}
@@ -107,14 +115,12 @@ export function DesktopMenu({ desktop, reveal, tabIndex }: { desktop: DesktopBri
     action={i18n.t("Force restart")} pending={false} error="" returnFocus={reconnect}
     onClose={() => setConfirm(undefined)}
     onConfirm={() => { setConfirm(undefined); void connectDesktop("manual", confirm); }} />}
-  <DropdownMenu><Tooltip>
-    <TooltipTrigger render={<DropdownMenuTrigger render={<Button variant="ghost" size="icon-sm" data-activity-id="desktop" tabIndex={tabIndex} aria-label={i18n.t("Desktop menu")} />} />}><Monitor aria-hidden="true" /></TooltipTrigger>
-    <TooltipContent side="right">{i18n.t("Desktop menu")}</TooltipContent></Tooltip>
-    <DropdownMenuContent side="right" align="end">
-      <DropdownMenuItem onClick={() => { void desktop.openInBrowser().catch(error => setProblem(String(error))); }}>{i18n.t("Open in browser")}</DropdownMenuItem>
-      <DropdownMenuItem onClick={() => { void stop(); }}>{i18n.t("Stop daemon")}</DropdownMenuItem>
-    </DropdownMenuContent>
-  </DropdownMenu></>;
+  {children({
+    openInBrowser: () => { void desktop.openInBrowser().catch(error => setProblem(String(error))); },
+    stop: () => { void stop(); },
+    reconnect: async () => { await connectDesktop("manual"); return desktopConnection.get().phase === "connected"; },
+    showProblem: focus => setReveal(({ request }) => ({ request: request + 1, focus })),
+  })}</>;
 }
 
 /** `user` names the run-as account only when it is that same account. */

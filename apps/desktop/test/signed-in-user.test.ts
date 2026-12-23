@@ -19,7 +19,8 @@ function lookup(answers: (object | string | Error)[], env: NodeJS.ProcessEnv = D
 const failed = (code: number) => ({ status: "failed", hresult: code | 0 });
 
 test("a directory entry becomes the user's name, department, title and email", async () => {
-  assert.deepEqual(await lookup([entry]).read(), { account: "EXAMPLE\\gildong", name: "홍길동", department: "개발팀", title: "책임", email: "gildong@example.com" });
+  assert.deepEqual(await lookup([entry]).read(), { account: "EXAMPLE\\gildong", name: "홍길동", department: "개발팀", title: "책임", email: "gildong@example.com",
+    initials: { name: "길동", surname: "홍" } });
   const name = async (fields: object) => (await lookup([{ status: "found", account: "EXAMPLE\\user", ...fields }]).read())?.name;
   assert.equal(await name({ sn: "Hong", givenName: "Gildong", displayName: "Hong, Gildong (Dev)" }), "Gildong Hong");
   assert.equal(await name({ sn: "Kim", givenName: "민수" }), "Kim민수");
@@ -28,6 +29,27 @@ test("a directory entry becomes the user's name, department, title and email", a
   assert.equal(await name({ displayName: "Gildong Hong" }), "Gildong Hong");
   assert.deepEqual(await lookup([{ status: "found", account: "EXAMPLE\\user", department: "", mail: " ", userPrincipalName: "user@example.net" }]).read(),
     { account: "EXAMPLE\\user" }, "empty fields are absent and nothing else stands in for them");
+});
+
+test("the user button's letters come from the parts of the name the directory tells apart", async () => {
+  const letters = async (fields: object) => (await lookup([{ status: "found", account: "EXAMPLE\\user", ...fields }]).read())?.initials;
+  for (const [fields, initials] of [
+    [{ sn: "홍", givenName: "길" }, { name: "길", surname: "홍" }],
+    [{ sn: "남궁", givenName: "가나다" }, { name: "가나", surname: "남" }],
+    [{ sn: "smith", givenName: "Jane" }, { name: "JS", surname: "S" }],
+    [{ sn: "홍길동" }, { name: "길동", surname: "홍" }],
+    [{ givenName: "홍길동" }, { name: "길동", surname: "홍" }],
+    [{ displayName: "홍길동" }, { name: "길동", surname: "홍" }],
+    [{ sn: "홍" }, { surname: "홍" }],
+    [{ givenName: "길동" }, { name: "길동" }],
+    [{ sn: "Smith" }, { name: "S", surname: "S" }],
+    [{ givenName: "Jane" }, { name: "J" }],
+    // More than a name, or an order nobody told: neither says which letters are whose.
+    [{ displayName: "홍길동 책임 개발팀" }, undefined],
+    [{ displayName: "Jane Smith" }, undefined],
+    [{ sn: "123", givenName: "-" }, undefined],
+    [{}, undefined],
+  ] as const) assert.deepEqual(await letters(fields), initials, JSON.stringify(fields));
 });
 
 test("only a found user and a PC outside a domain are remembered; calls share a lookup in progress", async () => {

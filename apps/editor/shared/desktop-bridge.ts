@@ -61,7 +61,7 @@ export type ScreenBounds = { x: number; y: number; width: number; height: number
 
 /**
  * The Windows user signed in to this app, from the domain's directory. Fields without a value are absent.
- * Shown in Settings only: never sent to a Host or the Assistant, and never stored.
+ * Shown in the primary window only: never sent to a Host or the Assistant, and never stored.
  */
 export type SignedInUser = {
   /** `DOMAIN\user`, the form a Host reports as its run-as account. */
@@ -70,6 +70,8 @@ export type SignedInUser = {
   department?: string;
   title?: string;
   email?: string;
+  /** Letters for the user button: from the given name (or the full name's initials), and from the surname. */
+  initials?: { name?: string; surname?: string };
 };
 
 export type DesktopBridge = {

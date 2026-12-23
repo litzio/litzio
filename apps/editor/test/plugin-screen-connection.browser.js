@@ -77,12 +77,12 @@ async (page, { clickAndWaitForPageClose, expect, openPath, openFolderPicker, plu
   await page.unroute("**/api/plugin-screens", brokenCode);
   await page.evaluate(() => window.dispatchEvent(new Event("focus")));
   await expect(workspace.getByRole("button", { name: "Save sample" })).toBeVisible();
-  const hostStatus = page.locator(".host-status");
+  const hostStatus = page.locator(".activity-bar-status");
   const firstTimeout = async () => {
     await page.waitForFunction(() => window.healthDelayed, undefined, { timeout: 12_000 });
-    await expect(hostStatus).toHaveAttribute("data-tone", "connected");
+    await expect(hostStatus).toHaveAttribute("data-tone", "ok");
   };
-  await expect(hostStatus).toHaveAttribute("data-tone", "connected");
+  await expect(hostStatus).toHaveAttribute("data-tone", "ok");
 
   // #2236: Desktop binds the screen tab to the daemon instance, while Explorer's rename and delete
   // finish on the plain Host client. The screen's assistant file must still follow them.
@@ -161,29 +161,29 @@ async (page, { clickAndWaitForPageClose, expect, openPath, openFolderPicker, plu
     await memo(page).fill("main draft");
     await memo(child).fill("detached draft");
     await page.evaluate(() => { window.offline = true; });
-    await expect(page.locator("button.activity-bar-status")).toContainText("Unreachable", { timeout: 10_000 });
+    await expect(hostStatus).toHaveAttribute("data-tone", "error", { timeout: 10_000 });
     await page.evaluate(() => window.reopen());
     await page.waitForFunction(() => !!window.resume);
     await page.evaluate(() => window.resume());
-    await expect(hostStatus).toHaveAttribute("data-tone", "connected");
+    await expect(hostStatus).toHaveAttribute("data-tone", "ok");
     await expect(memo(page)).toHaveValue("main draft");
     await expect(memo(child)).toHaveValue("detached draft");
 
     // Two failed tray reopens must keep both drafts and the last binding for background recovery.
     await page.evaluate(() => { window.offline = true; });
-    const disconnected = page.locator("button.activity-bar-status");
-    await expect(disconnected).toContainText("Unreachable", { timeout: 10_000 });
+    const disconnected = page.getByRole("button", { name: "User info — Unreachable", exact: true });
+    await expect(disconnected).toBeVisible({ timeout: 10_000 });
     for (let attempt = 0; attempt < 2; attempt++) {
       await page.evaluate(() => window.reopen());
       await page.waitForFunction(() => !!window.resume);
       await expect(disconnected).toHaveCount(0);
       await page.evaluate(() => window.resume(true));
-      await expect(disconnected).toContainText("Unreachable");
+      await expect(disconnected).toBeVisible();
     }
     await expect(memo(page)).toHaveValue("main draft");
     await expect(memo(child)).toHaveValue("detached draft");
     await page.evaluate(() => { window.offline = false; });
-    await expect(hostStatus).toHaveAttribute("data-tone", "connected", { timeout: 10_000 });
+    await expect(hostStatus).toHaveAttribute("data-tone", "ok", { timeout: 10_000 });
     await expect(memo(page)).toHaveValue("main draft");
     await expect(memo(child)).toHaveValue("detached draft");
 
@@ -197,14 +197,20 @@ async (page, { clickAndWaitForPageClose, expect, openPath, openFolderPicker, plu
     expect(await child.evaluate(() => window.duplicatePick)).toBe("Error");
     // An explicit Reconnect still ends both screens before the new binding arrives.
     await page.evaluate(() => { window.offline = true; });
-    await page.locator("button.activity-bar-status").click();
-    await page.getByTestId("daemon-disconnected").getByRole("button", { name: "Reconnect" }).click();
+    await page.getByRole("button", { name: /^User info/ }).click();
+    const card = page.getByRole("dialog", { name: "User info", exact: true });
+    await card.getByRole("button", { name: "Reconnect", exact: true }).click();
     await page.waitForFunction(() => !!window.resume);
+    await expect(card.getByRole("button", { name: "Reconnect", exact: true })).toBeDisabled();
+    await expect(card.getByRole("status")).toHaveText("Connecting");
     await expect(memo(page)).toHaveCount(0);
     await expect(memo(child)).toHaveCount(0);
     await expect(child.getByRole("dialog", { name: "Choose folder" })).toHaveCount(0);
     expect(await child.evaluate(() => window.firstPick)).toBe("AbortError");
     await page.evaluate(() => window.resume());
+    await expect(card.getByRole("button", { name: "Reconnect", exact: true })).toHaveCount(0);
+    await expect(card).toBeFocused();
+    await page.keyboard.press("Escape");
     await expect(memo(page)).toHaveValue("");
     await expect(memo(child)).toHaveValue("");
     await child.getByRole("tab", { name: "measurements.CSV", exact: true }).click({ button: "right" });
@@ -255,7 +261,7 @@ async (page, { clickAndWaitForPageClose, expect, openPath, openFolderPicker, plu
     await workspace.getByRole("button", { name: "Save sample" }).click();
     await firstTimeout();
     await expect(workspace.getByText("Saving sample", { exact: true })).toBeVisible();
-    await expect(hostStatus).toHaveText("Unreachable", { timeout: 12_000 });
+    await expect(hostStatus).toHaveAttribute("data-tone", "error", { timeout: 12_000 });
     if (screenshots) {
       for (const theme of ["light", "dark"]) {
         await page.evaluate(value => { document.documentElement.dataset.theme = value; }, theme);
@@ -272,7 +278,7 @@ async (page, { clickAndWaitForPageClose, expect, openPath, openFolderPicker, plu
   }
   await expect(workspace.getByText("Sample saved", { exact: true })).toBeVisible();
   expect(saveInstance).toBe(instanceId);
-  await expect(hostStatus).toHaveAttribute("data-tone", "connected", { timeout: 10_000 });
+  await expect(hostStatus).toHaveAttribute("data-tone", "ok", { timeout: 10_000 });
 
   // The same address can report a new daemon instance between native reconnects.
   // A rename reply held across that change must leave the ended screen's file alone (#2236).
@@ -331,7 +337,7 @@ async (page, { clickAndWaitForPageClose, expect, openPath, openFolderPicker, plu
     await firstTimeout();
     await expect(workspace.getByText("Unavailable", { exact: true })).toBeVisible();
     await expect(oldSave).toHaveCount(0);
-    await expect(hostStatus).toHaveText("Unreachable", { timeout: 12_000 });
+    await expect(hostStatus).toHaveAttribute("data-tone", "error", { timeout: 12_000 });
     // Confirm the new instance at the same address independently of the editor.
     const replacement = await page.request.get(origin + "/daemon/health", {
       headers: { Connection: "close", "X-Litzio-Protocol": "4" },

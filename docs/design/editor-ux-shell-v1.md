@@ -1,7 +1,7 @@
 # Editor UX Shell v1
 
 - Status: Implemented
-- Last verified: 2026-12-24 — #2795의 설정 업데이트·정보 범주와 로그인 사용자 표시를 합성 Desktop 브리지로 `desktop-updates`·`local-host`·`save-before-update`·`layout-rules` 브라우저 시험에서 확인했다. 실제 도메인 계정과 다른 Shell 계약 전체의 실행은 확인하지 않았다.
+- Last verified: 2026-12-24 — #2797의 사용자 버튼과 카드, 시작 화면의 사용자, 원 안의 표시 선택을 합성 Desktop 브리지로 `local-host`·`desktop-updates`·`editor-shell`·`plugin-screen-connection` 브라우저 시험에서 확인했다. 실제 도메인 계정과 다른 Shell 계약 전체의 실행은 확인하지 않았다.
 
 - Scope: existing Editor interactions. [Visual Language](editor-visual-language-v1.md) and [Layout Rules v1](editor-layout-rules-v1.md) define presentation and geometry.
 
@@ -1942,8 +1942,8 @@ at the window's left edge, from below the title strip to the bottom, at `--layou
   Like Workflows, each item opens or selects its task tab through the same handler as Command Center.
   All task entries including Workflows are disabled during window-level operations and use the selected
   surface/text and `aria-current="page"` when their tab is active in the focused group.
-- **Bottom group:** Notifications, Settings (with the update dot), Color mode, the Desktop menu (Desktop only)
-  and the connection status dot. While the [Settings modal](#settings-modal-2410)
+- **Bottom group:** Notifications, Settings (with the update dot), Color mode and the round
+  [user button](#user-button-2797). While the [Settings modal](#settings-modal-2410)
   is open, its button uses the selected surface/text and `aria-current="page"`. The window notification
   button stays outside the shell history boundary and is placed over its reserved slot here
   ([Activity bar notifications](editor-layout-rules-v1.md#activity-bar-notifications-1994)).
@@ -1970,19 +1970,47 @@ item replaces the rest. It opens a Popover beside the bar with a **Search screen
 the whole middle group as icon + name rows, so the list stays the same whatever the window height. Enter
 in the search runs the first match; choosing a row runs it and closes the Popover; Escape returns focus to
 More. The middle group always keeps room for More; a window lower than that scrolls the bar, so More stays
-reachable. The Desktop menu uses a monitor icon so it is not confused with More.
+reachable.
 
 The Explorer icon is centered in the PanelHeader / document tab-row band (y 40–73px). The bar is one
 Tab stop (`role="toolbar"`, vertical): Up/Down move between items and wrap, Home/End go to the first and
-last item, Enter/Space run the item, and the last focused item is the Tab stop. Only a disconnected Desktop status joins the items. Enter or Space brings back its notification and focuses Reconnect. The notification button joins Up/Down/Home/End at its slot but, being outside the toolbar's
+last item, Enter/Space run the item, and the last focused item is the Tab stop. The notification button joins Up/Down/Home/End at its slot but, being outside the toolbar's
 DOM, keeps its own Tab stop after the shell. Pointer use of the bar never counts as an outside pointer for the narrow Explorer overlay.
 Command Center keeps its Explorer, screen, Workflows and Settings commands, and has a matching
 Expand / Collapse Assistant roster command in the main window.
-Korean captures [without screens](assets/activity-bar-2484/empty.png) and with synthetic plugins: [1440 light](assets/activity-bar-2484/light.png),
+Korean captures [without screens](assets/user-button-2797/start-1440-light.png) and with synthetic plugins: [1440 light](assets/activity-bar-2484/light.png),
 [1440 dark](assets/activity-bar-2484/dark.png) and [1440×700 More](assets/activity-bar-2484/more.png).
 Reordering at 1440×700 in light mode ([drag](assets/activity-order-2532/light-drag.png), [drop](assets/activity-order-2532/light-drop.png))
 and dark mode ([drag](assets/activity-order-2532/dark-drag.png), [drop](assets/activity-order-2532/dark-drop.png)).
 This is shell interaction only; no Core semantic operation or CLI command is needed.
+
+### User button (#2797)
+
+The bar's last item is a 36px round button with a 28px circle: who uses the app, and the background service connection
+at the circle's corner. The main window has it in Desktop and in the browser Editor; a detached window has no bar, and
+tab full screen hides it with the bar. Its accessible name and Tooltip say **User info / 사용자 정보**, with the state added when
+the connection is lost or has a warning. They never contain the user's name or account.
+
+- **Circle:** the letters chosen in Settings → About, or a person icon without a user, without letters or by choice. It uses
+  `--id-color-surface-selected` and `--id-color-text-selected`, so it follows the accent color.
+- **Connection:** an 8px dot in the success or warning color, a hollow ring while connecting and a larger danger mark with
+  an exclamation point when the connection is lost, so color is not the only cue. The 2px cutout follows the surface behind it.
+- **Card:** the button opens the shared Popover to the right of the bar, bottom aligned. Its contents, top to bottom, are the name with
+  title and department; email and account; the connection state; **Open in browser** and **Stop background service**; and
+  **Windows account information** with **View in Settings**, which opens About. A missing value has no row. Without a
+  user, the first section shows the connected Host's [run-as account](#활성-host-실행-계정-1199) or says that the account cannot be determined.
+  The browser Editor's card has only that account and the connection state.
+- **Reconnect** appears in the card while Desktop is disconnected. It cannot be pressed again while connecting. Success keeps the
+  card open; failure closes it, brings back the connection notification even if dismissed, and focuses its Reconnect.
+  Connection checks and notifications continue while the card is closed.
+- Escape, an outside press and the two service actions close the card. Focus returns to the button unless the press focused another control. In a low or 640px
+  window the card stays on screen and scrolls inside.
+
+Korean captures with an invented user: card in [1440 light](assets/user-button-2797/card-1440-light.png),
+[1440 dark](assets/user-button-2797/card-1440-dark.png), [1920 light](assets/user-button-2797/card-1920-light.png),
+[640 light](assets/user-button-2797/card-640-light.png) and [640 dark](assets/user-button-2797/card-640-dark.png);
+[disconnected](assets/user-button-2797/disconnected-1440-light.png), [without a user](assets/user-button-2797/no-user-1440-light.png)
+and [names hidden](assets/user-button-2797/names-hidden-1440-light.png). [Before](assets/user-button-2797/before-1440-light.png).
 
 ## Localized feature samples (#528)
 
@@ -2277,23 +2305,25 @@ document meaning or CLI interaction is introduced.
 
 다른 PC의 Host 접속은 지원하지 않는다. 같은 PC의 공유 daemon·수동 다시 연결, CLI `--host`와 개발·검사용 독립 HTTP Host는 유지한다. 세션·작업은 시작 시점의 client를 유지하며 탭·기억·복구는 Host가 반환한 path로 식별한다. [저장 형식 계약](editing-session-save-v1.md#단일-연결의-기억복구-형식-1595-pr-3)을 따른다.
 
-작업 막대 맨 아래 상태 점은 단일 연결의 상태를 표시한다. 여러 Host의 라벨·Local 탭 배지는 표시하지 않는다. 관측 대상은 같은 PC의 로컬 Host다. 설정·색 모드·Desktop 메뉴는 그 바로 위에 둔다. Host 선택기는 제공하지 않는다.
+작업 막대 맨 아래 [사용자 버튼](#user-button-2797)의 원 모서리 표시는 단일 연결의 상태를 나타낸다. 여러 Host의 라벨·Local 탭 배지는 표시하지 않는다. 관측 대상은 같은 PC의 로컬 Host다. Host 선택기는 제공하지 않는다.
 
 Desktop의 로컬 Host 상태도 관측 완료 5초 뒤 읽기 전용 health/capability 검사를 반복한다(#1487). 시작 시 한 번 실패한 관측이 계속 남지 않으며, 다음 성공에서 상태·실행 계정을 복원한다. 연결된 창과 앱은 각각 배경 확인이 한 번 시간 초과하면 연결을 유지하고, 연속 두 번이면 끊김과 이유를 표시한다. 성공하면 횟수를 초기화한다. 첫 연결·수동 다시 연결의 실패와 시간 초과 외의 오류는 즉시 알린다. daemon 탐색·spawn·수동 다시 연결과 별개의 상태 관측이며 상세 계약은 [Desktop distribution](desktop-distribution-v1.md)을 따른다.
 
-연결됨 상태의 점은 정상 의미 색(`--id-color-success`)을 쓴다. 공통 HostStatus 상태 점과 기존 control 높이·문자색 토큰을 사용하며, 상태 점의 가운데는 작업 막대 아래 묶음의 아이콘 가운데와 같은 세로선에 둔다. 실행 계정은 화면에 글자로 표시하지 않는다. 상태 점은 바로 위 설정 진입을 가리지 않도록 툴팁·`title`을 띄우지 않고 평소에는 막대 항목·Tab 정지점도 아니다. Desktop 연결 실패 시에만 막대 단추로 바뀌며 닫은 알림도 다시 열어 **다시 연결**에 초점을 둔다. 백그라운드 서비스와 연결된 Host의 실행 계정(`identity.runAs`)은 보조기술 이름으로 제공하며, 연결되지 않거나 계정이 없는 Host는 상태만 제공한다. 설명은 Desktop 설정 정보의 로컬 백그라운드 서비스 절에 실행 계정 사실 행으로 둔다. 한국어 명칭은 **실행 계정**, 설명은 “이 Host의 파일 작업과 비서 실행은 이 계정 권한으로 수행됩니다”이다. Host는 접속자 신원을 제공하지 않는다. Desktop이 자기 로그인 사용자를 조회해 이 행에 이름을 더하는 규칙은 [로그인 사용자](#로그인-사용자-2795)를 따른다. 공통 구현은 HostStatus이며 별도 아이콘·팔레트·상호작용 예외는 없다.
+연결됨 상태의 점은 정상 의미 색(`--id-color-success`)을 쓴다. 원 모서리 표시와 카드의 HostStatus는 같은 판정과 이름을 쓰며, 원의 가운데는 작업 막대 아래 묶음의 아이콘 가운데와 같은 세로선에 둔다. 연결된 Host의 실행 계정(`identity.runAs`)은 로그인 사용자를 찾지 못했을 때 카드의 글자로 보이며, 연결되지 않거나 계정이 없으면 계정을 확인할 수 없다고 적는다. 설명은 Desktop 설정 정보의 로컬 백그라운드 서비스 절에 실행 계정 사실 행으로 둔다. 한국어 명칭은 **실행 계정**, 설명은 “이 Host의 파일 작업과 비서 실행은 이 계정 권한으로 수행됩니다”이다. Host는 접속자 신원을 제공하지 않는다. Desktop이 자기 로그인 사용자를 조회해 이 행에 이름을 더하는 규칙은 [로그인 사용자](#로그인-사용자-2795)를 따른다.
 
-단일 연결 화면 캡처: [탐색기](assets/single-host-connection/after-explorer.png), [설정](assets/single-host-connection/after-settings.png), [비서](assets/single-host-connection/after-assistant.png).
+단일 연결 화면 캡처: [설정](assets/single-host-connection/after-settings.png), [비서](assets/single-host-connection/after-assistant.png).
 
 ### 로그인 사용자 (#2795)
 
-Desktop 설정의 정보는 Windows 도메인에 로그인한 사용자를 먼저 보인다. 순서는 사용자(이름·부서·직책·이메일), 로컬 백그라운드 서비스, 앱(플러그인 SDK, Windows 시작, CLI)이다. 값이 없는 항목은 줄을 만들지 않는다. 조회 방법과 캐시·로그는 [Desktop 계약](desktop-distribution-v1.md#signed-in-user-2795)이 소유한다.
+Desktop은 Windows 도메인에 로그인한 사용자를 [사용자 버튼과 카드](#user-button-2797), 시작 화면, 설정의 정보에 보인다. 정보는 사용자를 먼저 보인다. 순서는 사용자(이름·부서·직책·이메일), 로컬 백그라운드 서비스, 앱(플러그인 SDK, Windows 시작, CLI)이다. 값이 없는 항목은 줄을 만들지 않는다. 조회 방법과 캐시·로그는 [Desktop 계약](desktop-distribution-v1.md#signed-in-user-2795)이 소유한다.
 
-- 정보를 열 때 조회한다. 0.2초 안에 답이 없으면 사용자 자리에 ‘불러오는 중…’ 줄 하나를 두며, 다른 줄은 바로 보이고 조작할 수 있다.
-- 로컬 계정, 도메인에 가입하지 않은 PC, 조회 실패에서는 사용자 묶음 없이 계정만 표시한다. 실패 알림은 띄우지 않고 정보를 다시 열면 다시 조회한다.
-- 실행 계정 행은 조회한 계정과 Host의 `identity.runAs`가 대소문자를 무시하고 같을 때만 `이름 · 직책 · 부서`를 보이고 계정 원문을 보조 글씨로 함께 둔다. 이 행은 파일 권한의 주체를 뜻하므로 다르면 계정만 표시한다. 작업 막대 상태 점의 보조기술 이름은 계정 그대로다.
+- 앱을 켜고 창과 기억한 탭이 준비된 뒤 한 번 조회하며, 시작과 문서 복원은 답을 기다리지 않는다. 답이 오기 전의 원은 사람 모양이고 저장해 둔 이름은 없다. 찾지 못했으면 카드나 정보를 열 때 다시 조회하고 주기적으로 조회하지 않는다. 0.2초 안에 답이 없으면 카드와 정보의 사용자 자리에 ‘불러오는 중…’을 두며, 다른 줄은 바로 보이고 조작할 수 있다.
+- 시작 화면은 제품 표시와 같은 줄 오른쪽에 원과 `이름 직책`, 둘째 줄에 부서를 보인다. 줄 높이는 제품 표시가 정하므로 늦게 나타나도 아래 버튼과 목록이 움직이지 않는다.
+- 정보의 사용자 묶음에 있는 **사용자 버튼 표시**는 원 안의 표시를 이름(기본)·성·사람 모양 중에 고른다. 사용자를 찾았을 때만 보이고, 막대 이름 표시처럼 이 기기에 기억해 열린 창에 바로 반영한다. 사람 모양은 시작 화면의 이름·직책·부서도 숨긴다. 사용자가 직접 여는 카드에는 그대로 보인다. 원 안의 글자를 정하는 규칙은 [Desktop 계약](desktop-distribution-v1.md#signed-in-user-2795)을 따른다.
+- 로컬 계정, 도메인에 가입하지 않은 PC, 조회 실패에서는 사용자 묶음 없이 계정만 표시하고 시작 화면에는 아무것도 더하지 않는다. 실패 알림은 띄우지 않는다.
+- 실행 계정 행은 조회한 계정과 Host의 `identity.runAs`가 대소문자를 무시하고 같을 때만 `이름 · 직책 · 부서`를 보이고 계정 원문을 보조 글씨로 함께 둔다. 이 행은 파일 권한의 주체를 뜻하므로 다르면 계정만 표시한다.
 
-한국어 기준 캡처(합성 Desktop bridge와 지어낸 사용자): 도메인 사용자 [1440 밝음](assets/settings-about-updates-2795/about-user-1440-light.png) · [1440 어두움](assets/settings-about-updates-2795/about-user-1440-dark.png) · [1920 밝음](assets/settings-about-updates-2795/about-user-1920-light.png) · [640 밝음](assets/settings-about-updates-2795/about-user-640-light.png) · [640 어두움](assets/settings-about-updates-2795/about-user-640-dark.png), [불러오는 중](assets/settings-about-updates-2795/about-pending-1440-light.png), [사용자 없음](assets/settings-about-updates-2795/about-none-1440-light.png). 업데이트 [1440 밝음](assets/settings-about-updates-2795/updates-1440-light.png), 나누기 전 [1440 밝음](assets/settings-about-updates-2795/before-1440-light.png).
+한국어 기준 캡처(합성 Desktop bridge와 지어낸 사용자): 시작 화면 [1440 밝음](assets/user-button-2797/start-1440-light.png) · [1440 어두움](assets/user-button-2797/start-1440-dark.png), [사용자 버튼 표시](assets/user-button-2797/settings-1440-light.png), 정보의 도메인 사용자 [1440 밝음](assets/settings-about-updates-2795/about-user-1440-light.png) · [1440 어두움](assets/settings-about-updates-2795/about-user-1440-dark.png) · [1920 밝음](assets/settings-about-updates-2795/about-user-1920-light.png) · [640 밝음](assets/settings-about-updates-2795/about-user-640-light.png) · [640 어두움](assets/settings-about-updates-2795/about-user-640-dark.png), [불러오는 중](assets/settings-about-updates-2795/about-pending-1440-light.png), [사용자 없음](assets/settings-about-updates-2795/about-none-1440-light.png). 업데이트 [1440 밝음](assets/settings-about-updates-2795/updates-1440-light.png), 나누기 전 [1440 밝음](assets/settings-about-updates-2795/before-1440-light.png).
 
 ## Document read lifetime and Host isolation (#1243)
 

@@ -100,6 +100,27 @@ export function writeActivityLabels(labels: ActivityLabels): boolean {
   } catch { return false; }
 }
 
+/** What the user button shows for a signed-in user; "person" also keeps the name off the start screen. */
+export const USER_MARKS = ["name", "surname", "person"] as const;
+export type UserMark = typeof USER_MARKS[number];
+export const USER_MARK_KEY = `${brand.storagePrefix}.userMark`;
+
+export function readUserMark(): UserMark {
+  try {
+    const saved = globalThis.localStorage?.getItem(USER_MARK_KEY);
+    return USER_MARKS.find(mark => mark === saved) ?? "name";
+  } catch { return "name"; }
+}
+
+/** The live choice still applies when preference persistence is unavailable. */
+export function writeUserMark(mark: UserMark): boolean {
+  try {
+    if (!globalThis.localStorage) return false;
+    globalThis.localStorage.setItem(USER_MARK_KEY, mark);
+    return true;
+  } catch { return false; }
+}
+
 export type UiLanguage = "ko" | "en";
 export const UI_LANGUAGE_KEY = `${brand.storagePrefix}.uiLanguage`;
 
