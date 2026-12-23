@@ -44,7 +44,8 @@ export async function buildDesktop(): Promise<string> {
   // Runtime window icon (also used by the development Electron shell).
   cpSync(path.join(repo, brand.icons.ico), path.join(stage, "icon.ico"));
   const installer = readFileSync(path.join(desktop, "installer/cli.nsh"), "utf8")
-    .replaceAll("@EXECUTABLE@", brand.executableName).replaceAll("@PRODUCT@", brand.name.en).replaceAll("@CLI_FOLDER@", brand.folders.cli);
+    .replaceAll("@EXECUTABLE@", brand.executableName).replaceAll("@PRODUCT@", brand.name.en).replaceAll("@CLI_FOLDER@", brand.folders.cli)
+    .replaceAll("@DATA_FOLDER@", brand.folders.desktopData).replaceAll("@SHARED_FOLDER@", brand.folders.shared);
   writeFileSync(path.join(desktop, "build/cli.nsh"), installer);
 
   const requireSigned = process.env.LITZIO_REQUIRE_SIGNED_UPDATES === "1";

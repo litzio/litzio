@@ -6,8 +6,8 @@ import { daemonDirectory, readDaemonRecord, reclaimStaleDaemon, systemRootEnviro
 /** Private WM_APP intent, followed by ordinary WM_CLOSE (also works with pre-tray builds). */
 export const INSTALLATION_CLOSE_MESSAGE = 0x8148;
 
-// MainWindowHandle omits hidden windows. Enumerate the same top-level Electron windows
-// for both discovery and close; no title/visibility dependency and no image-name termination.
+// MainWindowHandle omits hidden windows. Enumerate top-level Electron windows instead; no
+// title/visibility dependency and no image-name termination. Compiled only to close windows.
 const windowApi = `Add-Type @'
 using System;
 using System.Collections.Generic;
@@ -38,10 +38,11 @@ public static class DesktopWindows {
 }
 '@; `;
 
-export type InstalledProcess = { pid: number; started: string; command: string; window: boolean; executable?: string };
+export type InstalledProcess = { pid: number; started: string; command: string; executable?: string };
 export interface InstallationPort {
   processes(): InstalledProcess[];
   records(): DaemonRecord[];
+  /** Asks the windows of these processes to close. Processes without a window are left alone. */
   closeWindows(processes: InstalledProcess[]): void;
   cleanUpRecords(records: DaemonRecord[]): boolean;
 }
@@ -61,8 +62,8 @@ export function installationPort(executable: string): InstallationPort {
   };
   return {
     processes: () => JSON.parse(ps(
-      windowApi + "$name = $inputText; ConvertTo-Json -Compress -InputObject @(Get-CimInstance Win32_Process | Where-Object { $_.Name -eq $name } | ForEach-Object { " +
-      "@{ pid = $_.ProcessId; executable = $_.ExecutablePath; started = [string]$_.CreationDate.ToUniversalTime().Ticks; command = $_.CommandLine; window = ([DesktopWindows]::Find($_.ProcessId).Length -ne 0) } })", path.basename(executable)))
+      "ConvertTo-Json -Compress -InputObject @(Get-CimInstance Win32_Process -Filter $inputText | ForEach-Object { " +
+      "@{ pid = $_.ProcessId; executable = $_.ExecutablePath; started = [string]$_.CreationDate.ToUniversalTime().Ticks; command = $_.CommandLine } })", `Name = '${path.basename(executable).replaceAll("'", "\\'")}'`))
       // A live image whose alias disappeared is uncertain, not evidence of another install.
       .filter((p: InstalledProcess) => p.pid !== process.pid && p.executable && realpathSync.native(p.executable).toLowerCase() === target),
     records: () => (["stable", "beta", "development"] as const).flatMap(channel => {
@@ -70,11 +71,12 @@ export function installationPort(executable: string): InstallationPort {
       const record = readDaemonRecord(directory);
       return record && samePath(record.executable) ? [{ ...record, daemonHome: directory }] : [];
     }),
-    closeWindows: processes => { if (processes.length) ps(
+    closeWindows: processes => { ps(
       windowApi + "$owners = ConvertFrom-Json $inputText; foreach ($owner in $owners) { " +
+      "$handles = [DesktopWindows]::Find($owner.pid); if (-not $handles.Length) { continue }; " +
       "$current = Get-CimInstance Win32_Process -Filter ('ProcessId = ' + $owner.pid); " +
       "if ($current -and $current.ExecutablePath -eq $owner.executable -and [string]$current.CreationDate.ToUniversalTime().Ticks -eq $owner.started) { " +
-      "foreach ($handle in [DesktopWindows]::Find($owner.pid)) { [DesktopWindows]::Close($handle) } } }", JSON.stringify(processes)); },
+      "foreach ($handle in $handles) { [DesktopWindows]::Close($handle) } } }", JSON.stringify(processes)); },
     cleanUpRecords: records => records.every(record => {
       const directory = record.daemonHome;
       const removed = () => !existsSync(path.join(directory, "instance.json")) && !existsSync(path.join(directory, "daemon.lock"));
@@ -85,7 +87,7 @@ export function installationPort(executable: string): InstallationPort {
   };
 }
 
-export function checkInstallation(port: InstallationPort): DaemonRecord[] {
+export function checkInstallation(port: InstallationPort): { processes: InstalledProcess[]; records: DaemonRecord[] } {
   const processes = port.processes(), records = port.records();
   for (const record of records) {
     const live = processes.find(p => p.pid === record.pid && p.started === record.processStartedAt);
@@ -94,17 +96,19 @@ export function checkInstallation(port: InstallationPort): DaemonRecord[] {
   // Manual CLI listeners have no discovery record. They must not be silently killed either.
   const unknown = processes.find(p => /cli\.mjs["\s]+daemon\s+run\b/i.test(p.command ?? "") && !records.some(r => r.pid === p.pid && r.processStartedAt === p.started && r.launcher === "desktop"));
   if (unknown) throw new Error(`A CLI daemon is using this installation (PID ${unknown.pid}). Stop it in its terminal or with the matching CLI, then try again.`);
-  return records;
+  return { processes, records };
 }
 
 /** Installation intent + WM_CLOSE retains unsaved-work confirmation; IPC disconnect stops its daemon. */
 export async function prepareInstallation(port: InstallationPort): Promise<void> {
-  const records = checkInstallation(port);
-  port.closeWindows(port.processes().filter(p => p.window));
-  const deadline = Date.now() + 10_000;
-  while (port.processes().length) {
-    if (Date.now() >= deadline) throw new Error("Installation is still in use. Close Desktop (save or discard pending work) and stop CLI daemons, then try again. No process was forcibly terminated.");
-    await new Promise(resolve => setTimeout(resolve, 100));
+  const { processes, records } = checkInstallation(port);
+  if (processes.length) {
+    port.closeWindows(processes);
+    const deadline = Date.now() + 10_000;
+    while (port.processes().length) {
+      if (Date.now() >= deadline) throw new Error("Installation is still in use. Close Desktop (save or discard pending work) and stop CLI daemons, then try again. No process was forcibly terminated.");
+      await new Promise(resolve => setTimeout(resolve, 100));
+    }
   }
   const cleanupFailure = "Daemon discovery/lock cleanup was not confirmed. Open the existing app and quit it fully (from the system tray if needed), then run this installer again.";
   try {
