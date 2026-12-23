@@ -33,7 +33,7 @@
   !macroend
 
   !macro customFiles_x64
-    !insertmacro litzioTiming "remove previous version and copy files"
+    !insertmacro litzioTiming "remove previous version and place files"
   !macroend
 
   !macro customInstall

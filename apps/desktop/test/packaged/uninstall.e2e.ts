@@ -53,7 +53,7 @@ test("NSIS removal cleans owned CLI entries, preserves user files and survives o
       // electron-builder's hooks write this file; a renamed hook would drop its part silently.
       const timing = readFileSync(path.join(process.env.APPDATA!, brand.folders.desktopData, "logs/install-timing.txt"), "utf8");
       assert.match(timing, new RegExp(`^version: ${version.replaceAll(".", "\\.")}\r\nmode: new install\r\n(?:(?:${
-        ["start installer", "prepare", "check running app", "remove previous version and copy files", "register and finish"].join("|")}): \\d+ ms\r\n){5}$`));
+        ["start installer", "prepare", "check running app", "remove previous version and place files", "register and finish"].join("|")}): \\d+ ms\r\n){5}$`));
       const registration = entries();
       assert.ok(registration.toLowerCase().includes(install.toLowerCase()), `${label}: registration ${registration} must identify ${install}`);
       const integration = new CliIntegration(path.join(install, `${brand.executableName}.exe`), local, environment);
