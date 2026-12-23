@@ -2,7 +2,9 @@ export type Range = [number, number];
 export const left = 96,
   right = 22,
   top = 22,
-  bottom = 28;
+  bottom = 8;
+/** Height of the time labels, which only the lowest graph has below it. */
+export const axis = 20;
 export const span = ([a, b]: Range) => b - a;
 export const fraction = (value: number, range: Range) => (value - range[0]) / span(range);
 export const at = (p: number, range: Range) => (p <= 0 ? range[0] : p >= 1 ? range[1] : range[0] + p * span(range));
@@ -22,6 +24,12 @@ export function viewport(start: number, length: number, full: Range, previous: R
   const low = Math.max(full[0], Math.min(start, full[1] - length));
   const high = Math.min(full[1], low + length);
   return high > low ? [low, high] : previous;
+}
+
+/** Zooms around a point that stays in place, given as a fraction of the range. */
+export function zoomed(p: number, factor: number, range: Range, full: Range) {
+  const length = span(range) * factor;
+  return viewport(at(p, range) - p * length, length, full, range);
 }
 
 const prefixes = ["q", "r", "y", "z", "a", "f", "p", "n", "µ", "m", "", "k", "M", "G", "T", "P", "E", "Z", "Y", "R", "Q"];

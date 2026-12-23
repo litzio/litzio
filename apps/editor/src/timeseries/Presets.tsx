@@ -106,10 +106,10 @@ export function Presets({ source, revision, disabled, layout, apply, correct }: 
     <Popover open={open} onOpenChange={value => {
       if (!pending && !choice) value ? setOpen(true) : close();
     }}>
-      <BasePopover.Trigger render={<Button ref={trigger} size="sm" variant="ghost" disabled={disabled} />}>
+      <BasePopover.Trigger render={<Button ref={trigger} size="sm" variant="outline" disabled={disabled} />}>
         <PanelsTopLeft />{t("Presets")}
       </BasePopover.Trigger>
-      <PopoverContent align="start" aria-label={t("Presets")} className="series-presets">
+      <PopoverContent align="end" aria-label={t("Presets")} className="series-presets">
         <form onSubmit={event => {
           event.preventDefault();
           if (!name.trim() || !hasLayout || pending) return;

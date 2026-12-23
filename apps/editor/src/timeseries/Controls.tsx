@@ -5,7 +5,7 @@ import { Popover as BasePopover } from "@base-ui/react/popover";
 import { Popover, PopoverContent } from "../components/ui/popover.tsx";
 import { displayName, fullName, type Preset, type Source } from "./api.ts";
 import { groupTitle } from "./names.ts";
-import { cn } from "@/lib/utils";
+import { NameText } from "./NameText.tsx";
 import { dashes, palette } from "./draw.ts";
 import { ArrowDownAZ, BetweenHorizontalStart, ListOrdered, Plus, X, Check, PanelBottomClose, PanelBottomOpen, PanelLeftClose, PanelLeftOpen } from "lucide-react";
 import { Button } from "../components/ui/button.tsx";
@@ -14,17 +14,6 @@ import { Dialog, DialogContent, DialogFooter, DialogTitle } from "../components/
 import { Tooltip, TooltipContent, TooltipTrigger } from "../components/ui/tooltip.tsx";
 import { i18n } from "../i18n.ts";
 import { parseSI, type Range } from "./geometry.ts";
-
-/** Shortens a long name in the middle, so that the end telling similar signals apart stays visible. */
-export function NameText({ children, className }: { children: string; className?: string }) {
-  const tail = Array.from(children).slice(-10).join("");
-  return (
-    <span className={cn("series-name", className)}>
-      <span>{children.slice(0, children.length - tail.length)}</span>
-      <span><bdi dir="ltr">{tail}</bdi></span>
-    </span>
-  );
-}
 
 /** A short piece of the signal's line, in its color and style. */
 export function LineSample({ token, dash }: { token: string; dash: number }) {

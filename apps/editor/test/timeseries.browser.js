@@ -13,6 +13,7 @@ async (page, { expect, openFolderPicker }) => {
   await page.keyboard.press("Escape");
   await tree("Test.csv").click();
   const canvas = page.getByLabel("Graph 1", { exact: true }).filter({ visible: true });
+  const timeAxis = page.locator(".series-axis canvas").filter({ visible: true });
   const row = page.getByRole("row", { name: /Voltage/ });
   await expect(row.getByRole("cell")).toHaveText(["1.2", "2.6", "1.4", "2", "2", "2", "2"]);
   const search = page.getByRole("textbox", { name: "Search signals" });
@@ -141,7 +142,7 @@ async (page, { expect, openFolderPicker }) => {
     await expect.poll(dimensions).toEqual([1920, 1080]);
     await images.click();
     await page.getByRole("menuitem", { name: "Copy all graphs as image" }).click();
-    await expect.poll(dimensions).toEqual([1920, 2064]);
+    await expect.poll(dimensions).toEqual([1920, 2016]);
 
     const changed = async route => {
       if (route.request().postDataJSON().width !== 1637) return route.continue();
@@ -220,7 +221,7 @@ async (page, { expect, openFolderPicker }) => {
   await page.mouse.move(center.x + 50, center.y);
   await page.mouse.up();
   expect((await pan).postDataJSON().start).toBeLessThan(before.start);
-  await canvas.dblclick({ position: { x: box.width / 2, y: box.height - 10 } });
+  await timeAxis.dblclick();
   await page.getByLabel("Start time").fill("200u");
   await page.getByLabel("End time").fill("3");
   const change = request();
@@ -241,7 +242,7 @@ async (page, { expect, openFolderPicker }) => {
   await page.keyboard.up("Shift");
   await expect(button("Y fixed")).toBeVisible();
   await expect(button("Y auto")).toBeVisible();
-  await canvas.dblclick({ position: { x: box.width / 2, y: box.height - 10 } });
+  await timeAxis.dblclick();
   await expect(page.getByLabel("Start time")).toHaveValue("0.0002");
   await expect(page.getByLabel("End time")).toHaveValue("3");
   await button("Cancel").click();
@@ -280,6 +281,47 @@ async (page, { expect, openFolderPicker }) => {
   await page.mouse.up();
   await expect(a).toHaveText(original);
   await expect(page.getByText("B 4", { exact: true })).toBeVisible();
+  // The handles of cursors this close stand side by side, and each moves only its own cursor.
+  const cursorTime = letter => page.getByRole("button", { name: new RegExp("^" + letter + " [0-9]") });
+  const enter = async (letter, value) => {
+    await cursorTime(letter).click();
+    await page.getByRole("textbox", { name: "Time of cursor " + letter }).fill(value);
+    await page.keyboard.press("Enter");
+  };
+  await enter("A", "2");
+  await expect(cursorTime("A")).toBeFocused();
+  await enter("B", "2000m");
+  await expect(cursorTime("B")).toHaveText("B 2");
+  const interval = button("Zoom to A–B");
+  await expect(interval).toBeDisabled();
+  const middle = box.x + 96 + (box.width - 118) / 2;
+  const second = (box.width - 118) / 4;
+  // Pointer positions are whole pixels, so a dragged cursor lands within one of the exact time.
+  const at = async letter => Number((await cursorTime(letter).innerText()).slice(2));
+  for (const [from, to, times] of [[middle - 10, -second, [1, 2]], [middle, second, [1, 3]]]) {
+    await page.mouse.move(from, box.y + 11);
+    await page.mouse.down();
+    await page.mouse.move(from + to, box.y + box.height / 2);
+    await page.mouse.up();
+    await expect.poll(() => at("A")).toBeCloseTo(times[0], 1);
+    await expect.poll(() => at("B")).toBeCloseTo(times[1], 1);
+  }
+  await cursorTime("B").click();
+  const typed = page.getByRole("textbox", { name: "Time of cursor B" });
+  await typed.fill("later");
+  await typed.press("Enter");
+  await expect(typed).toHaveAttribute("aria-invalid", "true");
+  await expect(page.getByRole("alert")).toContainText("Enter a valid time");
+  await typed.press("Escape");
+  await expect(cursorTime("B")).toHaveText(/^B [23]/);
+  await enter("B", "-5");
+  await expect(cursorTime("B")).toHaveText("B 0");
+  const between = request();
+  await interval.click();
+  const shown = (await between).postDataJSON();
+  expect(shown.start).toBe(0);
+  expect(shown.end).toBeCloseTo(1, 1);
+  await enter("B", "4");
   const zoomAgain = request();
   await canvas.press("+");
   await zoomAgain;

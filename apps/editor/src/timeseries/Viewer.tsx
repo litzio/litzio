@@ -68,7 +68,7 @@ export default function Viewer({ client, path, initial, changeDefinition }: Sour
         </PopoverContent>
       </Popover>}
       {opened.remembered && !forgotten && <span>{t("Remembered file")}</span>}
-    </> : <Button size="sm" variant="ghost" disabled={loading} onClick={() => run(() => showSettings())}>{t("Reading settings")}</Button>}
+    </> : <Button size="sm" variant="outline" disabled={loading} onClick={() => run(() => showSettings())}>{t("Reading settings")}</Button>}
     {error && <span role="alert">{error}</span>}
   </>;
   return <>
