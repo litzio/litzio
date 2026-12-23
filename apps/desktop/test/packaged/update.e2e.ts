@@ -1,7 +1,7 @@
 // Install and update for real on Windows: two test builds whose update host is a local stand-in for
 // GitHub Releases, the per-user NSIS installer run silently, and the update the user asks for in
-// Settings: download, the Editor refusing the restart with unsaved work, then installing after Save
-// and starting the new version. Nothing is published; only the update host differs from a release.
+// Settings: download, the Editor asking before a restart with unsaved work, then saving it from there,
+// installing and starting the new version. Nothing is published; only the update host differs from a release.
 //   pnpm --filter @litzio/desktop test:update
 //   LITZIO_TEST_UPDATE_CHANNEL=beta pnpm --filter @litzio/desktop test:update
 // It installs the configured product for the current user and uninstalls it afterwards.
@@ -419,34 +419,46 @@ test("installs per user, then updates from Settings only after the open document
       await page.locator('[data-testid="document-start"], [data-testid="status"][data-operation="ready" i]').waitFor({ state: "attached" });
     });
 
-    await t.test("dirty document blocks update; Save permits install and preserves data", async () => {
+    await t.test("dirty document asks before the update; saving there installs and preserves data", async () => {
       // Stable skipped the fault probes and still has Settings open.
       if (await page.getByTestId("settings-dialog").count()) {
         await page.keyboard.press("Escape");
         await page.getByTestId("settings-dialog").waitFor({ state: "detached" });
       }
-      // Unsaved work refuses the restart and stays.
+      // Cancelling the confirmation keeps the app and the unsaved work.
       await page.getByText("Alpha.", { exact: true }).click();
       await page.keyboard.press("End");
       await page.keyboard.type(" Saved before the update.");
       await page.getByRole("button", { name: /^Settings/ }).click();
       await page.getByRole("button", { name: "About & updates", exact: true }).click();
       await page.getByRole("button", { name: "Restart to update" }).click();
-      await page.getByTestId("update-problem").waitFor();
-      assert.match(await page.getByTestId("update-problem").innerText(), /Save your changes, then restart to update/);
-      await page.keyboard.press("Escape");
-      await page.getByTestId("settings-dialog").waitFor({ state: "detached" });
+      const review = page.getByTestId("save-before-update");
+      await review.or(page.getByTestId("update-problem")).waitFor();
+      // A public release from before the confirmation refuses here, and its document is saved by hand.
+      const asks = await review.isVisible();
+      if (!LIVE) assert.ok(asks, "unsaved work opens the confirmation");
+      if (asks) {
+        await review.getByRole("button", { name: "Cancel", exact: true }).click();
+        await review.waitFor({ state: "detached" });
+      } else {
+        await page.getByTestId("update-problem").waitFor();
+        assert.match(await page.getByTestId("update-problem").innerText(), /Save your changes, then restart to update/);
+        await page.keyboard.press("Escape");
+        await page.getByTestId("settings-dialog").waitFor({ state: "detached" });
+        await page.keyboard.press("Control+S");
+        await page.waitForFunction(() => document.querySelector('[data-testid="status"]')?.textContent === "Saved");
+      }
       assert.equal(await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().length), 1);
-
-      await page.keyboard.press("Control+S");
-      await page.waitForFunction(() => document.querySelector('[data-testid="status"]')?.textContent === "Saved");
       const savedPreferences = readPreferences(preferencesFile, OLD);
       if (!LIVE) assert.equal(savedPreferences.seenUpdate, NEW, "viewing About acknowledges the offered update");
       const oldDaemon = !LIVE ? desktopRecord(channel, OLD) : undefined;
       const closed = new Promise<void>((resolve) => app.once("close", () => resolve()));
-      await page.getByRole("button", { name: /^Settings/ }).click();
-      await page.getByRole("button", { name: "About & updates", exact: true }).click();
+      if (!asks) {
+        await page.getByRole("button", { name: /^Settings/ }).click();
+        await page.getByRole("button", { name: "About & updates", exact: true }).click();
+      }
       await page.getByRole("button", { name: "Restart to update" }).click();
+      if (asks) await review.getByRole("button", { name: "Save all and update", exact: true }).click();
       await closed;
       const restarted = Date.now();
       // The installer starts the new version without arguments, so it logs to the default user data.

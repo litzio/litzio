@@ -5,7 +5,7 @@
 AI는 daemon 공식 기능이며 [비서 계약](main-agent-v1.md)을 따른다. Host 클라이언트와 Desktop 번들 UI는 [HTTP 계약](http-host-v1.md#desktop-bundled-origin-1150-⑤)을 따른다.
 
 - Status: Implemented
-- Last verified: 2026-12-22 — Beta 0.0.6-beta.1의 공개 태그·워크플로·자산 해시·한국어 본문을 대조했다. 실제 GitHub 설치·업데이트는 미실행·미검증이다.
+- Last verified: 2026-12-23 — 업데이트 전 저장(#770)을 `desktop-updates`·`save-before-update` 브라우저 시나리오로 확인했다. 패키지된 앱의 실제 업데이트는 미실행이다. 2026-12-22 — Beta 0.0.6-beta.1의 공개 태그·워크플로·자산 해시·한국어 본문을 대조했다. 실제 GitHub 설치·업데이트는 미실행·미검증이다.
 - Log-folder access: 2026-10-29 (#712; [Host-only diagnostics](#log-folder-and-process-diagnostics-712)).
 - Authority: [ADR-0004](../adr/0004-desktop-host-distribution.md); document semantics and Save remain owned by [ADR-0002](../adr/0002-document-persistence-semantic-ownership.md), [Filesystem Host](filesystem-host-boundary-v1.md) and [Editing session](editing-session-save-v1.md).
 - Scope: Windows x64 per-user Electron/NSIS app, Stable/Beta updates and local/CI packaging. Publication requires an owner-authorized release and manual workflow dispatch from main; no separate environment approval is required after validation succeeds.
@@ -629,8 +629,21 @@ for the last-successful-record and platform limits.
 - Finding an update downloads nothing (`autoDownload=false`). Download update starts the real updater download and progress events. A verified download does not restart or install on ordinary quit (`autoInstallOnAppQuit=false`).
 - New-version discovery (#665, #2293): An unseen offered version displays one 8px `signal` dot on the bottom Settings icon in both Explorer states and adds one information item to the notification center count without automatically opening the list. The localized Settings Tooltip and notification both name the version (`New version <version> available` / `새 버전 <version> 사용 가능`). The Settings button's accessible name also indicates new-version availability.
 - Clicking Settings with the dot or choosing the notification's About & updates action opens About & updates directly and highlights the update actions. Opening About by any route records the offered version as `seenUpdate` in Desktop preferences and removes both cues, including when a new offer arrives while About is open. Acknowledgment persists across reloads and restarts. Dismissing the notification hides it in that window and leaves the dot visible. A newer offered version brings back both cues. A successful update no longer offers the installed version. Without a dot, Settings opens Appearance & language. Update errors are shown in About & updates. Both discovery cues are Desktop-only.
-- Restart to update disables window input and asks the live Editor whether all tabs are safe, using the [session work-protection contract](editing-session-save-v1.md#save-shortcut-and-work-loss-protection-56). No user-input dialog is added inside the timed handshake.
+- When tabs have unsaved work, **Restart to update** first opens a [save confirmation](#save-before-updating-770) above Settings. The Editor completes it before calling the Desktop bridge. Without unsaved work the restart check starts immediately.
+- The restart check disables window input and asks the live Editor whether all tabs are safe, using the [session work-protection contract](editing-session-save-v1.md#save-shortcut-and-work-loss-protection-56). No user-input dialog is added inside the timed handshake.
 - Missing/malformed answers, renderer failure or a 5-second timeout refuse and re-enable the window. The existing `beforeunload` remains a second check. `quitAndInstall(true, true)` runs only after the agreed window close; a close veto returns to the downloaded state. Updates never discard or save user work implicitly.
+
+### Save before updating (#770)
+
+The confirmation lists every tab with unsaved work in tab order, then the tabs in other windows. It offers **Save all and update** and **Cancel**. Cancel changes nothing and returns focus to **Restart to update**.
+
+- Save all calls each document's Save and each plugin screen's [registered save function](plugin-screens-v1.md#화면의-미저장-변경-2316) one at a time in tab order. Saved tabs stay open. After the last save the restart check above runs as usual. If a screen still reports unsaved work or a tab changed during the save, that check refuses and the confirmation stays open with the reason.
+- The first failure stops the run. Tabs already saved stay saved. The confirmation then lists the tabs that remain unsaved, shows the reason under the failed tab and selects that tab behind Settings. **Save all and update** retries. A screen that returns `false`, including a cancelled location picker, counts as not saved.
+- If any listed tab cannot be saved here, nothing is saved. The confirmation shows the reason under each such tab and offers only **Close**. This applies to unapplied property drafts, documents with unsaved work in Read view, screens without a save function and tabs in other windows.
+- A Save, Source view or image addition in progress refuses without the confirmation and names the tab.
+- The confirmation and a hidden screen's location picker open above Settings. Escape closes only the topmost one, and the confirmation cannot be dismissed or run again while saving.
+
+1440px Korean examples: confirmation ([light](assets/save-before-update-770/confirm-1440-ko-light.png) / [dark](assets/save-before-update-770/confirm-1440-ko-dark.png)), tabs that cannot be saved here ([light](assets/save-before-update-770/blocked-1440-ko-light.png) / [dark](assets/save-before-update-770/blocked-1440-ko-dark.png)) and a failed save ([light](assets/save-before-update-770/failed-1440-ko-light.png) / [dark](assets/save-before-update-770/failed-1440-ko-dark.png)).
 
 The [client recovery contract](editing-session-save-v1.md#local-recovery-records) owns recording/deletion. Windows Desktop crash/profile persistence checks and remaining limits are recorded in [Host persistence verification](../reviews/editing-session-save-history-2026-11.md#host-persistence-verification-296-pr3).
 

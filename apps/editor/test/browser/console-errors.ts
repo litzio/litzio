@@ -107,6 +107,9 @@ const EXPECTED_CONSOLE_ERRORS: Record<string, ExpectedConsoleErrorRule[]> = {
   "file-move": [
     { status:400, pathname:"/api/file", minimum:3, maximum:3, description:"unsaved edits, unreachable moved image and unreachable image in moved document" },
   ],
+  "save-before-update": [
+    { status:500, pathname:"/api/document", minimum:1, description:"a failed save before the update keeps the app running" },
+  ],
   "ui-language": [
     {status: 409, pathname: "/api/document", minimum: 1, description: "conflict guidance follows language changes while preserving edits"},
   ],

@@ -504,6 +504,10 @@ export const SCRATCH_DIRS: Record<string, { files: ScratchFile[]; scenarios: str
     files: [{ name: "updates.md", create: () => nativeSource("# Updates\n\nAlpha.\n\n:::{table} Values\n:name: tbl-a\n\n| A |\n| - |\n| 1 |\n:::\n") }],
     scenarios: ["desktop-updates"],
   },
+  "save-before-update": {
+    files: [{ name: "report.md", create: () => nativeSource("# Report\n\nAlpha.\n") }],
+    scenarios: ["save-before-update"],
+  },
   "folder-memory-b": {
     files: [{ name: "b.md", create: () => nativeSource("# B\n\nBody.\n") }],
     scenarios: ["folder-memory", "folder-memory-restoration", "folder-navigation"],

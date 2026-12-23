@@ -618,7 +618,22 @@ async (page, { closeSettingsDialog, screenshots = false, fullLayout = true, open
     await page.setViewportSize({width:1440, height:1000});
   }
 
-  // Unsaved changes and unapplied block edits refuse the restart; the work stays.
+  // Unsaved changes ask before the restart; cancelling changes nothing. save-before-update covers saving from there.
+  const review = page.getByTestId('save-before-update');
+  const saveAll = review.getByRole('button', {name:'Save all and update', exact:true});
+  const askToUpdate = async () => {
+    await settings.click(); await dialog.waitFor();
+    await dialog.getByRole('button',{name:'About & updates',exact:true}).click();
+    await restart.click();
+    await review.waitFor();
+  };
+  const leaveReview = async button => {
+    await review.getByRole('button',{name:button,exact:true}).click();
+    await review.waitFor({state:'detached'});
+    await expect(restart).toBeFocused();
+    await expect(page.getByTestId('update-problem')).toHaveCount(0);
+    await page.keyboard.press('Escape'); await dialog.waitFor({state:'detached'});
+  };
   await page.keyboard.press('Escape');
   await dialog.waitFor({state:'detached'});
   const editor = page.locator('[data-document-tab][data-active=true] .document-editor');
@@ -633,12 +648,11 @@ async (page, { closeSettingsDialog, screenshots = false, fullLayout = true, open
   });
   check(unloadProtected, 'Hidden dirty tab did not protect browser unload');
   check(await page.evaluate(() => window.__desktop.pendingWork) === true, 'Hidden dirty tab was not published to native session protection');
-  await settings.click(); await dialog.waitFor();
-  await dialog.getByRole('button',{name:'About & updates',exact:true}).click();
-  await restart.click();
-  await page.getByTestId('update-problem').waitFor();
-  check((await page.getByTestId('update-problem').innerText()).includes('Save your changes, then restart to update.'), 'Unsaved changes did not refuse the restart');
-  await page.keyboard.press('Escape'); await dialog.waitFor({state:'detached'});
+  check(await page.evaluate(() => window.__desktop.restart().ok) === false, 'Unsaved changes did not refuse the restart check');
+  await askToUpdate();
+  await expect(review.getByRole('heading')).toHaveText('1 tab has unsaved changes');
+  await expect(review.getByRole('listitem')).toHaveText(['updates.md']);
+  await leaveReview('Cancel');
   await page.getByRole('tab', {name:'updates.md, Unsaved changes',exact:true}).click();
   check((await editor.innerText()).includes('Alpha. Unsaved'), 'Refusing the restart lost the edit');
   await page.getByRole('button', {name:'Save', exact:true}).click();
@@ -650,14 +664,10 @@ async (page, { closeSettingsDialog, screenshots = false, fullLayout = true, open
   await page.getByRole('tab', {name:'technical-document.md',exact:true}).focus();
   await page.keyboard.press('Enter');
   check(await page.evaluate(() => window.__desktop.pendingWork) === true, 'Hidden unapplied draft was not published to native session protection');
-  await settings.click();
-  await dialog.waitFor();
-  await dialog.getByRole('button',{name:'About & updates',exact:true}).click();
-  await restart.click();
-  await page.getByTestId('update-problem').waitFor();
-  check((await page.getByTestId('update-problem').innerText()).includes('Apply or Cancel the open edits'), 'An unapplied edit did not refuse the restart');
-  await page.keyboard.press('Escape');
-  await dialog.waitFor({state:'detached'});
+  await askToUpdate();
+  await expect(review.getByRole('listitem')).toHaveText([/^updates\.md\s*Apply or cancel the open edits in the tab\.$/]);
+  await expect(saveAll).toHaveCount(0);
+  await leaveReview('Close');
   await page.getByRole('tab', {name:'updates.md, Unsaved changes',exact:true}).focus();
   await page.keyboard.press('Enter');
   check(await page.getByTestId('table-label').inputValue() === 'unapplied-label', 'Refusing the restart lost the draft');
@@ -670,6 +680,8 @@ async (page, { closeSettingsDialog, screenshots = false, fullLayout = true, open
     await restart.click();
     await page.getByTestId('update-problem').waitFor();
     check(expected.test(await page.getByTestId('update-problem').innerText()), 'The pending operation did not refuse the restart');
+    check((await page.getByTestId('update-problem').innerText()).includes('“updates.md”'), 'The refusal does not name the working tab');
+    check(await page.evaluate(() => window.__desktop.restart().ok) === false, 'The pending operation did not refuse the restart check');
     await page.keyboard.press('Escape'); await dialog.waitFor({state:'detached'});
   };
   await page.getByText('Alpha. Unsaved', {exact:true}).filter({visible:true}).click();
@@ -745,13 +757,14 @@ async (page, { closeSettingsDialog, screenshots = false, fullLayout = true, open
   await page.getByRole('button', {name:'Save', exact:true}).click();
   await page.getByText('Saved', {exact:true}).filter({visible:true}).waitFor();
 
-  // With everything saved, the Editor allows the restart.
+  // With everything saved, the Editor allows the restart without a question.
   await settings.click(); await dialog.waitFor();
   await dialog.getByRole('button',{name:'About & updates',exact:true}).click();
   await restart.click();
   await page.waitForFunction(() => window.__desktop.calls.some(call => call[0] === 'install' && call[1].ok));
+  await expect(review).toHaveCount(0);
   const recorded = await calls();
-  check(JSON.stringify(recorded) === JSON.stringify(['logs', 'logs', 'channel:beta', 'check', 'notes:', 'seen:0.3.0-beta.1', 'seen:0.3.0-beta.2', 'download', 'install:false', 'install:false', 'install:false', 'install:false', 'install:false', 'install:true']),
+  check(JSON.stringify(recorded) === JSON.stringify(['logs', 'logs', 'channel:beta', 'check', 'notes:', 'seen:0.3.0-beta.1', 'seen:0.3.0-beta.2', 'download', 'install:true']),
     `Unexpected Desktop calls ${JSON.stringify(recorded)}`);
 
   // Restore the baseline display state for the screen comparison (mock version 0.2.0,
