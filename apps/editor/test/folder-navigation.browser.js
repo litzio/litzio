@@ -1303,8 +1303,16 @@ async (page, { openFolderPicker, waitForActivePath, folderFixture, expect, scree
   await page.waitForFunction(() => document.activeElement?.getAttribute('role') === 'treeitem' &&
     document.activeElement?.textContent === 'chapter');
   assert(await section.count() === 1 && await toggle.getAttribute('aria-expanded') === 'true' &&
-    await chapter.getAttribute('aria-expanded') === 'true' && await chapter.getAttribute('aria-selected') === 'true',
-    'Opening a deep child reveals, expands and selects it inside the existing root');
+    await chapter.getAttribute('aria-expanded') === 'true',
+    'Opening a deep child reveals and expands it inside the existing root');
+  // Open was clicked with the mouse; the focused row must still show its keyboard ring (#2802).
+  await expect(chapter).toBeFocused();
+  const ring = await chapter.evaluate(node => {
+    const probe = document.createElement('i'); probe.style.boxShadow = 'var(--focus-ring-inset)'; node.append(probe);
+    const value = getComputedStyle(probe).boxShadow; probe.remove(); return value;
+  });
+  assert(ring !== 'none', 'The focus ring token resolves');
+  await expect(chapter).toHaveCSS('box-shadow', ring);
   assert(await chapter.evaluate(node => {
     const r=node.getBoundingClientRect(), panel=node.closest('.sidebar-content').getBoundingClientRect();
     return r.top >= panel.top && r.bottom <= panel.bottom;
@@ -1312,7 +1320,9 @@ async (page, { openFolderPicker, waitForActivePath, folderFixture, expect, scree
   assert(await page.getByTestId('notice').innerText() === 'Already inside the opened folder folder-navigation.', 'Contained folder Open gives a localized notice');
   assert(await body.innerText() === textBefore && await current() === 'install.md', 'Child navigation preserves the dirty document');
   if (screenshots) await page.screenshot({path:'tmp/picker-capture/non-overlapping-child-1440.png'});
-  await body.click(); await page.keyboard.press('Control+z');
+  await body.click();
+  await expect(chapter).toHaveCSS('box-shadow', 'none');
+  await page.keyboard.press('Control+z');
   assert(!(await body.innerText()).includes('Absorption draft.'), 'Editor Undo remains available after root changes');
   await folderMenu('Close folder');
   await resizeViewport({width:1280, height:720});

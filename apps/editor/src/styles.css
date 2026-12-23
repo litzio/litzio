@@ -738,6 +738,7 @@ button {
  * Glyph widths may change; row insets and the single-line Outline ellipsis stay unchanged. */
 .sidebar-folder-header:hover,
 .sidebar-tree-item:hover,
+.sidebar-tree-item--actions[data-popup-open],
 .document-outline-item:hover {
   background: var(--id-color-surface-hover);
 }
@@ -749,7 +750,6 @@ button {
 }
 
 .sidebar-tree-item[aria-current="page"],
-.sidebar-tree-item[aria-selected="true"],
 .document-outline-item[aria-current="location"] {
   background: var(--id-color-surface-selected);
   color: var(--id-color-text-selected);
@@ -757,7 +757,6 @@ button {
 }
 
 .sidebar-tree-item[aria-current="page"]:hover,
-.sidebar-tree-item[aria-selected="true"]:hover,
 .document-outline-item[aria-current="location"]:hover {
   background: var(--id-color-surface-selected-hover);
 }

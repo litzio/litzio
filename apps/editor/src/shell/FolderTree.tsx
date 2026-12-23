@@ -157,7 +157,8 @@ export function FolderTree({ onCopyPath, onAddToChat, onFileAction, onDuplicateF
     const target = focusFolder === tree.root ? sectionToggle.current
       : focusFolder && tree.sectionExpanded ? rows.current.get(focusFolder) : undefined;
     if (target) {
-      target.focus({ preventScroll: true });
+      // Point out the requested folder even after a mouse click; blur removes the ring.
+      target.focus({ preventScroll: true, focusVisible: focusFolder !== tree.root || undefined });
       target.scrollIntoView({ block: "nearest" });
       onFolderFocused?.();
     }
@@ -314,7 +315,6 @@ export function FolderTree({ onCopyPath, onAddToChat, onFileAction, onDuplicateF
               aria-posinset={item.position}
               aria-setsize={item.size}
               aria-expanded={folder ? expanded : undefined}
-              aria-selected={folder ? entry.path === focused : undefined}
               aria-current={!folder && entry.path === documentPath ? "page" : undefined}
               draggable={draggable}
               onDragStart={draggable ? event => onDragFile?.(event, entry, tree.root, opensInDocument ? placement => activateRef.current(item, placement) : undefined) : undefined}

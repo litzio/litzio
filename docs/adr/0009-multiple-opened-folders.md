@@ -184,6 +184,7 @@ Entry placement is superseded by the [2026-10-27 explorer amendment](#amendment-
   replaces section 1's rule that nested/overlapping folders each have their own section, and narrows
   its unconditional append rule. Retain the original decision, date and historical verification
   under [documentation governance](../contributing/documentation-governance.md#update-rules).
+- Amended by: the [2026-12-24 amendment](#amendment-2026-12-24--이미-열린-폴더의-하위-폴더-표시-2802) replaces selecting the descendant's row with focus and its ring.
 - Opened roots must not contain one another. Opening a descendant adds no section: expand its
   existing ancestor section and the path through the requested folder, select that row and scroll
   it into view. Explain in Korean/English that it is already inside the named opened folder.
@@ -261,3 +262,7 @@ Entry placement is superseded by the [2026-10-27 explorer amendment](#amendment-
 §3의 즐겨찾기는 이미지 이름 변경·이동 때 참조를 찾는 범위가 아니다. [소유자 결정](https://github.com/litzio/litzio/issues/2662#issuecomment-7830065324)에 따라 이름 변경은 Figure 속성에서 시작하면 그 문서의 폴더 이하, 탐색기에서 시작하면 그림 폴더 이하의 문서를 조사한다. 탐색기의 그림 이동도 같은 흐름으로 그림의 원래 폴더 이하를 기본으로 조사한다. 더 넓게 고칠 때는 사용자가 확인 창에서 그림을 담은 상위 폴더 하나를 그 작업에만 고른다. 볼륨·공유 최상단과 Host 허용 Root 밖은 고를 수 없고, Host가 자동으로 범위를 넓히지 않는다. 그래서 상위 폴더를 열거나 빼도 결과가 같다. Figure를 시작한 문서의 저장본은 범위와 관계없이 항상 고친다. 기본 폴더가 드라이브·공유 최상단이면 조사하지 않고 거절한다.
 
 이름을 바꾸거나 옮기기 전에 조사한 폴더, 고칠 문서, 범위 밖 문서가 예전 이름으로 남는다는 점, 조사가 중간에 멈췄는지를 알린다. 확인한 문서 목록과 revision이 달라지거나 확인 때 완료였던 조사가 적용 때 멈추면 거절한다. 하드링크로 연결된 문서는 안전하게 고칠 수 없으므로 파일을 바꾸기 전에 거절한다. 열린 탭과 분리 창의 미저장 내용은 고른 폴더 기준으로 확인한다. 실제 파일 identity 비교, 문서별 revision·링크 재확인과 실패 복원은 [이미지 이름 변경 계약](../design/filesystem-host-boundary-v1.md#file-deletion-and-rename-505--504-pr-a)을 따른다.
+
+## Amendment 2026-12-24 — 이미 열린 폴더의 하위 폴더 표시 (#2802)
+
+소유자 결정([#2802](https://github.com/litzio/litzio/issues/2802))에 따라 탐색기의 선택 배경은 지금 열린 파일 한 줄에만 쓴다. 따라서 이미 열린 폴더 안의 하위 폴더를 열면 #702 개정의 줄 선택 대신, 그 줄에 초점을 옮기고 초점 테두리로 가리킨다. 마우스로 열었어도 테두리를 보이고 초점이 떠나면 사라진다. 펼침, 스크롤과 알림은 그대로다.
