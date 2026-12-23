@@ -296,4 +296,6 @@ Implementation record: [UI language #256 plan and verification](design/ui-langua
 
 - [v0.0.6-beta.3 배포·검증 기록](releases/v0.0.6-beta.3.md) — Historical. 최신 공개 Beta 0.0.6-beta.3, 직전 Beta 0.0.6-beta.2, 공개 당시 Stable/Latest 0.0.5. 설치 중 창과 다시 시작 안내, 설치·업데이트 시간 단축과 구간별 기록, Copilot CLI 첫 확인, 비서 대화 목록 복구, 태블릿 화면 높이, 공개 워크플로·자산 해시·한국어 Release 본문과 소유자 확인 항목. 실제 GitHub 설치·업데이트는 미실행·미검증.
 
+- [v0.0.6-beta.4 게시 준비·검증 기록](releases/v0.0.6-beta.4.md) — Draft. Windows x64 Beta 게시 대기. 시계열 뷰어의 묶음 숨기기·단위·선 구별·A–B 구간과 새 배치, 비서에 파일 끌어 놓기와 시계열 조회, Windows 탐색기의 폴더 메뉴, 설치 중 창이 보이는 첫 업데이트와 소유자 확인 항목.
+
 - [v0.0.3 배포·검증 기록](releases/v0.0.3.md) — Historical. 2026-11-23 공개한 서명 없는 Stable, 0.0.2 이후 사용자 영향별 변경, 자산 해시, 수동 확인 안내와 게시한 한국어 Release 본문. Beta 없이 낸 beta.6 이후 변경과 실제 IME·GitHub 설치·업데이트는 미확인.
