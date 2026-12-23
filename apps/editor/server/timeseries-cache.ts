@@ -55,7 +55,7 @@ export function createSeriesCache(directory: string, chunkSize = 32 * 2 ** 20) {
     last = { request, reading };
     const key = revision + "-" + hash([readingVersion, reading.csv, reading.names[reading.axis]]);
     return prepareParts<Snapshot>(file, size, revision, key, check,
-      saved => Number.isSafeInteger(saved.axis) && saved.axis >= -1 && saved.axis < saved.names.length,
+      saved => Number.isSafeInteger(saved.axis) && saved.axis >= -1 && saved.axis < saved.names.length && saved.ranges?.length === saved.parts,
       (dir, id, verify, publish) => convert(connect, file, size, reading, dir, key, id, verify, publish, chunkSize));
   }
 
@@ -63,7 +63,7 @@ export function createSeriesCache(directory: string, chunkSize = 32 * 2 ** 20) {
     const { file, reader, definitionRevision } = input;
     const { size, revision } = sourceRevision(file);
     const key = revision + "-" + hash(["reader", reader.declaration.operation, reader.digest, definitionRevision]);
-    return prepareParts<ReaderSnapshot>(file, size, revision, key, check, saved => saved.ready,
+    return prepareParts<ReaderSnapshot>(file, size, revision, key, check, saved => saved.ready && saved.groups.every(g => g.ranges?.length === g.indices.length),
       (dir, id, verify, publish) => convertReader(connect, input, dir, key, id, verify, publish, remember), completedOnly);
   }
 

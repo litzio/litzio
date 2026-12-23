@@ -56,7 +56,7 @@ export const format = (value: number | string | null | undefined) =>
   typeof value === "number" ? String(Number(value.toPrecision(7))) : (value ?? "—");
 
 export function samples(trace: Trace) {
-  return trace.columns.flatMap(({ first, last, min, max, gapBefore, gapInside }) => {
+  const inside = trace.columns.flatMap(({ first, last, min, max, gapBefore, gapInside }) => {
     const same = (a: Point, b: Point) => a.time === b.time && a.value === b.value;
     const points = [first, min, max, last]
       .filter((point, i) => i === 0 || i === 3 || (!same(point, first) && !same(point, last)))
@@ -65,10 +65,29 @@ export function samples(trace: Trace) {
     // The summary does not locate a missing sample within a pixel.
     return points.map((point, i) => (i ? gapInside : gapBefore) ? { ...point, gap: true } : point);
   });
+  return [trace.before ?? [], inside, trace.after ?? []].flat();
 }
 
-// A step keeps its previous sample until the next one, so its value exists only where the line is drawn.
-export function valueAt(points: Point[], time: number, step = false, requireCoverage = step) {
+// The part of a line inside the range, cut at its edges. A sample far outside would lose canvas
+// precision when drawn, and its own value must not widen the automatic axis.
+export function visible({ points, step }: Pick<PlotLine, "points" | "step">, [start, end]: Range) {
+  const line: Point[] = [];
+  points.forEach((point, i) => {
+    const previous = points[i - 1];
+    const cross = (edge: number) => {
+      if (!previous || point.gap || previous.time >= edge || point.time <= edge) return;
+      const f = (edge - previous.time) / (point.time - previous.time);
+      line.push({ time: edge, value: step ? previous.value : previous.value * (1 - f) + point.value * f });
+    };
+    cross(start);
+    if (point.time >= start && point.time <= end) line.push(point);
+    cross(end);
+  });
+  return line;
+}
+
+// A value exists only where the line is drawn. A step keeps its previous sample until the next one.
+export function valueAt(points: Point[], time: number, step = false) {
   let lo = 0,
     hi = points.length;
   while (lo < hi) {
@@ -78,9 +97,9 @@ export function valueAt(points: Point[], time: number, step = false, requireCove
   }
   const before = points[lo - 1],
     after = points[lo];
-  if (requireCoverage && after?.time !== time && (!before || !after || after.gap)) return undefined;
-  if (step && after!.time !== time) return before!.value;
-  return (before && (!after || time - before.time <= after.time - time) ? before : after)?.value;
+  if (after?.time !== time && (!before || !after || after.gap)) return undefined;
+  if (after.time === time) return after.value;
+  return (step || time - before.time <= after.time - time ? before : after).value;
 }
 
 export function limits(series: Point[][]): Range {
@@ -169,7 +188,8 @@ export function paintPlot(
   ctx.beginPath();
   ctx.rect(left - 1, top, width + 2, height);
   ctx.clip();
-  for (const { points, token, step } of lines) {
+  for (const { token, step, ...line } of lines) {
+    const points = visible({ step, points: line.points }, x);
     ctx.strokeStyle = ctx.fillStyle = color(token);
     ctx.lineWidth = 1.4;
     ctx.beginPath();

@@ -8,10 +8,12 @@ import { SeriesError, type Exclusion, type Reading } from "./timeseries-csv.ts";
 export const literal = (value: string) => "'" + value.replaceAll("'", "''") + "'";
 // DuckDB expands globs even for bound read paths. Match each metacharacter literally.
 export const readPath = (file: string) => file.replace(/[\[\]*?]/g, char => "[" + char + "]");
+// First and last time of each part, so a query can open only the part it needs.
+export type PartRange = [start: number, end: number];
 export type Snapshot = {
   csv: Reading["csv"]; names: string[]; axis: number; defaultTime?: string;
   rows: number; excluded: Exclusion[]; empty: number[];
-  start: number; end: number; bytes: number; parts: number; id: string;
+  start: number; end: number; ranges: PartRange[]; bytes: number; parts: number; id: string;
 };
 
 // Keep the native numeric reader for ordinary chunks. Retry only a mixed chunk
@@ -124,7 +126,8 @@ export async function convert(connect: () => Promise<DuckDBConnection>, file: st
         if (range.excluded.length === names.length - Number(axis >= 0)) {
           throw new SeriesError("csv", "유한한 수치가 들어 있는 신호 열을 하나 이상 넣으세요.", { excluded: range.excluded });
         }
-        snapshot = { ...range, names, axis, defaultTime: reading.defaultTime, csv: reading.csv, start: snapshot?.start ?? range.start, bytes, parts, id };
+        snapshot = { ...range, names, axis, defaultTime: reading.defaultTime, csv: reading.csv, start: snapshot?.start ?? range.start,
+          ranges: [...(snapshot?.ranges ?? []), [range.start, range.end]], bytes, parts, id };
         if (bytes < size) publish(snapshot);
       } while (bytes < size);
     } finally { await input.close(); }

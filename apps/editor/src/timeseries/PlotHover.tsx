@@ -78,7 +78,7 @@ export function PlotHover({ children, graphs, series, colors, label, steps, unit
         <div ref={box} className="series-readout" aria-hidden="true">
           <div className="type-item-name">{i18n.t("Time")} {Number(time.toPrecision(digits))}</div>
           {shown.map(name => {
-            const value = valueAt(series.get(name) ?? [], time, steps.has(name), true);
+            const value = valueAt(series.get(name) ?? [], time, steps.has(name));
             return (
               <div key={name}>
                 <span className="series-swatch" style={{ color: "var(" + colors.get(name) + ")" }} />

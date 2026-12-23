@@ -37,18 +37,18 @@ async (page, { expect, openFolderPicker, screenshots, pluginFixture }) => {
     // Full time range is 0 to 20 s between the plot margins.
     await page.mouse.move(box.x + 96 + (box.width - 118) * time / 20, box.y + box.height / 2);
   };
-  // Record labels and vertical joins of the latest screen paint or exported image.
+  // Record labels, vertical joins and sloped lines of the latest screen paint or exported image.
   await page.evaluate(() => {
     const proto = CanvasRenderingContext2D.prototype;
     const { fillText, lineTo, moveTo, clearRect } = proto;
-    const paint = { labels: [], joins: 0 };
+    const paint = { labels: [], joins: 0, slopes: 0 };
     let last;
     Object.assign(proto, {
-      clearRect(...args) { paint.labels = []; paint.joins = 0; clearRect.apply(this, args); },
+      clearRect(...args) { paint.labels = []; paint.joins = paint.slopes = 0; clearRect.apply(this, args); },
       fillText(...args) { paint.labels.push(args[0]); fillText.apply(this, args); },
       moveTo(...args) { last = undefined; moveTo.apply(this, args); },
       lineTo(...args) {
-        if (last && last[0] === args[0] && last[1] !== args[1]) paint.joins++;
+        if (last && last[1] !== args[1]) paint[last[0] === args[0] ? "joins" : "slopes"]++;
         last = args;
         lineTo.apply(this, args);
       },
@@ -113,6 +113,20 @@ async (page, { expect, openFolderPicker, screenshots, pluginFixture }) => {
     expect((await painted()).labels).toContain("V");
     await gate.check();
     await draw();
+    // No sample lies in this range. Gate holds 1 from 1 s and Voltage joins 1.4 s and 1.45 s.
+    const canvas = page.locator(".series-stack canvas").first();
+    const plot = await canvas.boundingBox();
+    await canvas.dblclick({ position: { x: plot.width / 2, y: plot.height - 10 } });
+    await page.getByLabel("Start time").fill("1.41");
+    await page.getByLabel("End time").fill("1.44");
+    await page.keyboard.press("Enter");
+    await expect.poll(painted).toMatchObject({ joins: 0, slopes: 1 });
+    expect((await painted()).labels).not.toContain("-1");
+    await hover(0, 10);
+    await expect(readings.filter({ hasText: "Gate" })).toHaveText("Gate≈ 1");
+    await expect(readings.filter({ hasText: "Voltage" })).toHaveText(/≈ 2\.99\d* V$/);
+    await page.mouse.move(1, 1);
+    await button("Fit time axis").click();
     await expect(button("Reading settings")).toHaveCount(0);
     await button("Presets").click();
     await page.getByLabel("Preset name", { exact: true }).fill("Both channels");

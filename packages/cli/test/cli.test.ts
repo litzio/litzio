@@ -335,7 +335,7 @@ test("timeseries previews partial rows but refuses measurements beyond the conve
   const sample = { time: 1, value: -3 };
   assert.deepEqual(prefix.groups?.[0].data, [{ name: "x'v", columns: [
     { pixel: 0, first: sample, last: sample, min: sample, max: sample },
-  ] }]);
+  ], before: { time: 0, value: -2 } }]);
   async function complete(options = {}) {
     let result = await run(options);
     while (result.code === "converting" || result.conversion?.state === "partial") {
@@ -356,7 +356,8 @@ test("timeseries previews partial rows but refuses measurements beyond the conve
   const view = await run({ action: "view", width: 1 });
   assert.equal(view.receipt.reused, true);
   assert.deepEqual(view.groups?.[0].data, [{ name: "x'v", columns: [{ pixel: 0, first: { time: 1, value: -3 },
-    last: { time: 4, value: 0 }, min: { time: 3, value: -4 }, max: { time: 2, value: 100 } }] }]);
+    last: { time: 4, value: 0 }, min: { time: 3, value: -4 }, max: { time: 2, value: 100 } }],
+    before: { time: 0, value: -2 }, after: { time: 5, value: 9 } }]);
   const wide = await run({ action: "view", width: 2, start: -2_000_000_000, end: 2_000_000_000 });
   assert.deepEqual(wide.groups?.[0].data, [{ name: "x'v", columns: [{ pixel: 1, first: { time: 0, value: -2 },
     last: { time: 5, value: 9 }, min: { time: 3, value: -4 }, max: { time: 2, value: 100 } }] }]);
@@ -504,6 +505,12 @@ test("timeseries readers stream independent groups through the CLI and remember 
   const view = await run("view", { ...request, width: 3, signals: ["a"] });
   assert.equal(view.groups[0].data[0].columns[1].gapBefore, true);
   assert.equal(view.groups.length, 1);
+  // Each group reads its own neighbours, even from a part that holds none of the interval.
+  const between = await run("view", { ...request, width: 3, start: 0.6, end: 0.9 });
+  assert.deepEqual(between.groups.map((group: { data: object[] }) => group.data), [
+    [{ name: "a", columns: [], before: { time: 0, value: 2 } }],
+    [{ name: "b", columns: [], before: { time: 0.5, value: 0 }, after: { time: 1, value: 1 } }],
+  ]);
   assert.equal((await lookup()).definition, canonicalDefinition);
   assert.equal((await lookup(other)).candidate, canonicalDefinition);
   assert.equal((await run("info", target, 1)).code, "definition");

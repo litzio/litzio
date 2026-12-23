@@ -9,7 +9,7 @@ import { useConstants, useSeries } from "./useSeries.ts";
 import { SignalPanel, useSignalPreference } from "./SignalPanel.tsx";
 import { AxisDialog, Fold, SignalName, SignalColor, Signals, type AxisEdit } from "./Controls.tsx";
 import { at, span, type Range } from "./geometry.ts";
-import { manualColors, presetColors, signalColors, format, valueAt, samples, limits } from "./draw.ts";
+import { manualColors, presetColors, signalColors, format, valueAt, samples, visible, limits } from "./draw.ts";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "../components/ui/dropdown-menu.tsx";
 import { Tooltip, TooltipContent, TooltipTrigger } from "../components/ui/tooltip.tsx";
 import { MessageArea } from "../shell/MessageArea.tsx";
@@ -125,10 +125,12 @@ export function Charts({ source, snapshot, header, preset, loading, correct, swi
   const token = (name: string) => colors.get(name)!;
   const stack = useRef<HTMLDivElement>(null);
   const [feedback, report] = useState({ error: "", notice: "", id: 0 });
+  // Keep the automatic axis still while the previous plot is reprojected.
+  const drawn = view.range ?? range;
   const plots = graphs.map(g => {
     const lines = g.names.map(name => ({ name, points: series.get(name) ?? [], token: token(name), step: steps.has(name), label: signalLabel(name) }));
     const unit = units.get(g.names[0]);
-    return { lines, unit: g.names.every(name => units.get(name) === unit) ? unit : undefined, y: g.fixed ?? limits(lines.map(line => line.points)) };
+    return { lines, unit: g.names.every(name => units.get(name) === unit) ? unit : undefined, y: g.fixed ?? limits(lines.map(line => visible(line, drawn))) };
   });
 
   const [savedSize, rememberSize] = useSignalPreference("imageSize");
