@@ -924,7 +924,7 @@ test("time series candidates follow the enabled installation across reload and d
   const directory = lifecycleFixture(root, id);
   const write = (signals: string[]) => writeFileSync(path.join(directory, "start.json"),
     JSON.stringify({ graphs: [{ signals }] }));
-  const list = (selected?: string) => listPresets(path.join(root, "user"), ["Time", "A", "B"], selected, host.timeseriesPresets());
+  const list = async (selected?: string) => listPresets(path.join(root, "user"), ["Time", "A", "B"], selected, await host.timeseriesPresets());
   try {
     writeCodePluginManifest(directory, { id, name: "Signals", entry: "host.js", screen: "screen.jsx",
       timeseriesPresets: [{ id: "start", label: "Start", file: "start.json" }] });
@@ -934,19 +934,19 @@ test("time series candidates follow the enabled installation across reload and d
     await host.invoke("install", { directory });
     write(["B"]);
     assert.equal(presetRequest({ action: "preset-list", path: "data.csv", name }).name, name);
-    const candidate = list(name).candidates[0]!;
+    const candidate = (await list(name)).candidates[0]!;
     assert.deepEqual([candidate.source, candidate.name, candidate.matched, candidate.missing],
       ["plugin", name, ["A"], ["missing"]]);
     assert.throws(() => presetRequest({ action: "preset-delete", name }));
     assert.throws(() => presetRequest({ action: "preset-save", name, preset: candidate.preset, overwrite: true }));
     await host.invoke("reload", { id });
-    assert.deepEqual(list().candidates[0]!.matched, ["B"]);
+    assert.deepEqual((await list()).candidates[0]!.matched, ["B"]);
     await host.invoke("disable", { id });
-    assert.deepEqual(list().candidates, []);
-    assert.throws(() => list(name), /프리셋/);
+    assert.deepEqual((await list()).candidates, []);
+    await assert.rejects(list(name), /프리셋/);
     await host.invoke("register", { directory });
     assert.equal((await host.list())[0]!.trusted, false);
-    assert.deepEqual(list().candidates, []);
+    assert.deepEqual((await list()).candidates, []);
   } finally {
     await host.close();
     rmSync(root, { recursive: true, force: true });
