@@ -5,7 +5,7 @@
 AI는 daemon 공식 기능이며 [비서 계약](main-agent-v1.md)을 따른다. Host 클라이언트와 Desktop 번들 UI는 [HTTP 계약](http-host-v1.md#desktop-bundled-origin-1150-⑤)을 따른다.
 
 - Status: Implemented
-- Last verified: 2026-12-23 — 업데이트 전 저장(#770)을 `desktop-updates`·`save-before-update` 브라우저 시나리오와 release workflow의 같은 소스 설치·업데이트 회귀로 확인했다. Beta 0.0.6-beta.4의 공개 태그·워크플로·자산 해시·한국어 본문을 대조했다. 실제 GitHub 설치·업데이트는 미실행·미검증이다.
+- Last verified: 2026-12-24 — #2795의 로그인 사용자 조회를 Desktop 단위 시험과 도메인에 가입하지 않은 PC의 실제 Windows PowerShell 5.1 실행으로, 업데이트·정보 범주를 `desktop-updates`·`save-before-update` 브라우저 시나리오로 확인했다. 실제 Active Directory 조회와 설치본의 업데이트는 확인하지 않았다.
 - Log-folder access: 2026-10-29 (#712; [Host-only diagnostics](#log-folder-and-process-diagnostics-712)).
 - Authority: [ADR-0004](../adr/0004-desktop-host-distribution.md); document semantics and Save remain owned by [ADR-0002](../adr/0002-document-persistence-semantic-ownership.md), [Filesystem Host](filesystem-host-boundary-v1.md) and [Editing session](editing-session-save-v1.md).
 - Scope: Windows x64 per-user Electron/NSIS app, Stable/Beta updates and local/CI packaging. Publication requires an owner-authorized release and manual workflow dispatch from main; no separate environment approval is required after validation succeeds.
@@ -38,7 +38,7 @@ The Desktop-launched daemon uses the [shared Windows TLS policy](http-host-v1.md
 
 ### Windows startup (#2515)
 
-[Settings → About & updates](assets/windows-startup-2515/after-1440.png) offers **Windows 시작 시 자동 실행** only in packaged Windows Desktop.
+[Settings → About](assets/settings-about-updates-2795/about-none-1440-light.png) offers **Windows 시작 시 자동 실행** only in packaged Windows Desktop.
 Each time the section opens, Desktop reads the current user's login item for its executable.
 The sole positional argument determines the mode.
 
@@ -297,7 +297,7 @@ state is Off; neither setup nor update adds anything to PATH. Enabled reports On
 missing or mismatched owned files, application target or PATH registration report Broken path.
 Broken registrations offer Repair and Turn off. A conflicting external `litzio` command or an
 unowned file is reported without overwriting it. Operations report failures and allow another try.
-A failed status read shows Check failed and offers Refresh status ([light](assets/cli-state-2745/after-light.png), [dark](assets/cli-state-2745/after-dark.png)). Settings reports the failure
+A failed status read shows Check failed and offers Refresh status ([light](assets/settings-about-updates-2795/cli-failed-1440-light.png), [dark](assets/settings-about-updates-2795/cli-failed-1440-dark.png)). Settings reports the failure
 without the IPC wrapper, encoded command or CLIXML. Desktop logs PowerShell failure timing,
 timeout, exit code, signal and sanitized stderr without command or PATH values. Other failed CLI status queries log only the error code and
 system call, never the error message or path. Actionable
@@ -563,9 +563,33 @@ and [after](assets/plugin-source-folder-1928/after-1440-light.png)), [1440px dar
 [640px dark with wrapping](assets/plugin-source-folder-1928/after-640-dark.png), and [1920×1080](assets/plugin-source-folder-1928/after-1920-light.png)
 use the browser fixture with a Desktop bridge stand-in.
 
+## Signed-in user (#2795)
+
+[Settings → About](editor-ux-shell-v1.md#로그인-사용자-2795) shows the name, department, title and email of the
+Windows user running Desktop. Main answers `desktop:signed-in-user` for the primary window only. The values stay
+between main and that window: they are absent from Host responses, health, capabilities, CLI output and the
+Assistant, and are never written to a file. The Host's own [run-as account](http-host-v1.md#host-실행-계정-1199) is
+a separate value.
+
+- About asks when it opens, not app startup. On Windows with a domain account, main runs one Windows PowerShell
+  process with a 15-second limit. It finds the entry by the process token's SID and reads only the standard Active
+  Directory attributes `sn`, `givenName`, `displayName`, `department`, `title` and `mail`. No domain, server or
+  organization rule is configured. An empty `mail` stays empty; `userPrincipalName` can belong to another domain.
+- A name with Hangul in `sn` or `givenName` joins family and given name. Other names are `givenName sn`. With one of
+  them, that value is the name. `displayName` is used only without both, because some directories put the title and
+  department in it.
+- A local account (`USERDOMAIN` equals `COMPUTERNAME`) and other operating systems have no user and start no process.
+  A PC outside a domain has none either. Constrained PowerShell language mode skips the lookup.
+- Concurrent requests share one lookup. A found user and “not joined to a domain” last until the app exits. Any other
+  failure is looked up again the next time About opens.
+- `desktop.log` records only the kind of failure (not joined, unreachable, access denied, not found, restricted or
+  other) and its HRESULT. It never holds the values, account, SID, distinguished name or PowerShell's stderr.
+
+Unit tests inject the PowerShell runner. A lookup against a real domain has not been verified.
+
 ## Log folder and process diagnostics (#712)
 
-Settings → About & updates offers **Open log folder** / **로그 폴더 열기** only with
+Settings → About offers **Open log folder** / **로그 폴더 열기** only with
 the Desktop bridge. It uses the existing small outline Settings button, disables
 while opening, and shows a localized failure notice with retry available. HTTP Host
 and Vite have no such control. The no-argument `desktop:open-log-folder` IPC uses the
@@ -672,7 +696,7 @@ An earlier public distribution was `0.0.2-beta.2`. See the [#659 release record]
 
 For the preceding #632 correction, the owner confirmed there were no existing users and approved correcting only the version. After verifying the new public assets, the two `0.1.0` Beta Releases/assets/remote tags were withdrawn; source commits and historical verification records remain. Downgrade protection and migration policy remain unchanged: an installed `0.1.0-beta.*` cannot automatically update down to `0.0.2-beta.1` and requires manual replacement. See the [#632 release record](../releases/v0.0.2-beta.1.md) for publication, withdrawal and the unverified actual GitHub installation/update boundary.
 
-On first launch, an installed `X.Y.Z-beta.N` defaults to Beta and a Stable version defaults to Stable. A valid saved Stable/Beta choice always wins, including after installing a different version. Missing/damaged preferences or an invalid/missing channel fall back to the installed version's default. Preferences are persisted by temporary sibling/rename. Settings → About & updates shows installed version, channel, update status/actions and a Release notes link.
+On first launch, an installed `X.Y.Z-beta.N` defaults to Beta and a Stable version defaults to Stable. A valid saved Stable/Beta choice always wins, including after installing a different version. Missing/damaged preferences or an invalid/missing channel fall back to the installed version's default. Preferences are persisted by temporary sibling/rename. Settings → Updates shows installed version, channel, update status/actions and a Release notes link.
 
 The withdrawn [0.1.0-beta.2 release record](../releases/v0.1.0-beta.2.md) preserves its publication, public asset hashes, CI and unverified actual GitHub beta.1→beta.2 delivery. The withdrawn [0.1.0-beta.1 release record](../releases/v0.1.0-beta.1.md) preserves its earlier actual GitHub 0.0.1-beta.4→0.1.0-beta.1 update evidence. These historical results do not verify the current release; earlier verification below also remains historical.
 
@@ -708,11 +732,11 @@ for the last-successful-record and platform limits.
 - Check 15 seconds after launch, then every 6 hours; retry a failed check after 30 minutes. Manual Check for updates is immediate. Only one check is in flight; errors never block editing.
 - Finding an update downloads nothing (`autoDownload=false`). Download update starts the real updater download and progress events. A verified download does not restart or install on ordinary quit (`autoInstallOnAppQuit=false`).
 - New-version discovery (#665, #2293): An unseen offered version displays one 8px `signal` dot on the bottom Settings icon in both Explorer states and adds one information item to the notification center count without automatically opening the list. The localized Settings Tooltip and notification both name the version (`New version <version> available` / `새 버전 <version> 사용 가능`). The Settings button's accessible name also indicates new-version availability.
-- Clicking Settings with the dot or choosing the notification's About & updates action opens About & updates directly and highlights the update actions. Opening About by any route records the offered version as `seenUpdate` in Desktop preferences and removes both cues, including when a new offer arrives while About is open. Acknowledgment persists across reloads and restarts. Dismissing the notification hides it in that window and leaves the dot visible. A newer offered version brings back both cues. A successful update no longer offers the installed version. Without a dot, Settings opens Appearance & language. Update errors are shown in About & updates. Both discovery cues are Desktop-only.
+- Clicking Settings with the dot or choosing the notification's Updates action opens Settings → Updates directly and highlights the update actions. Opening Updates by any route records the offered version as `seenUpdate` in Desktop preferences and removes both cues, including when a new offer arrives while Updates is open. Opening About does not acknowledge it. Acknowledgment persists across reloads and restarts. Dismissing the notification hides it in that window and leaves the dot visible. A newer offered version brings back both cues. A successful update no longer offers the installed version. Without a dot, Settings opens Appearance & language. Update errors are shown in Updates. Both discovery cues are Desktop-only.
 - When tabs have unsaved work, **Restart to update** first opens a [save confirmation](#save-before-updating-770) above Settings. The Editor completes it before calling the Desktop bridge. Without unsaved work the restart check starts immediately.
 - The restart check disables window input and asks the live Editor whether all tabs are safe, using the [session work-protection contract](editing-session-save-v1.md#save-shortcut-and-work-loss-protection-56). No user-input dialog is added inside the timed handshake.
 - Missing/malformed answers, renderer failure or a 5-second timeout refuse and re-enable the window. The existing `beforeunload` remains a second check. `quitAndInstall(false, true)` runs only after the agreed window close; a close veto returns to the downloaded state. Updates never discard or save user work implicitly.
-- The downloaded state tells the user that restarting closes the window, installs the update and reopens the app ([1440px Korean](assets/update-install-2754/after-1440-ko-light.png)). The installer shows its own installing window without a wizard. The new version starts through `autoRunAppAfterInstall` (`--force-run`).
+- The downloaded state tells the user that restarting closes the window, installs the update and reopens the app ([1440px Korean](assets/settings-about-updates-2795/updates-downloaded-1440-light.png)). The installer shows its own installing window without a wizard. The new version starts through `autoRunAppAfterInstall` (`--force-run`).
 - If the running-app check fails, its error dialog is shown and the previous version stays. Once an update passes that check, `cli.nsh` sets the installer silent before the previous version is removed. The installing window stays, and later prompts take their silent default. A failed file placement therefore retries by itself ([Installer file placement](#installer-file-placement-2757)); its Cancel would leave no installed app. The previous version's uninstaller always runs with `/S`.
 - Each completed installation overwrites `userData/logs/install-timing.txt` with the version, `new install` or `update`, and the milliseconds of each installer stage. It contains no path or user name, and a write failure does not stop the installation.
 

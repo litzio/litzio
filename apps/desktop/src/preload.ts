@@ -50,6 +50,7 @@ const bridge: DesktopBridge = {
   setTheme: (theme) => ipcRenderer.invoke("desktop:set-theme", theme),
   setWindowBackground: (color, overlay) => ipcRenderer.invoke("desktop:set-window-background", color, overlay),
   info: () => ipcRenderer.invoke("desktop:info"),
+  signedInUser: () => ipcRenderer.invoke("desktop:signed-in-user"),
   cliIntegration: () => ipcRenderer.invoke("desktop:cli-state"),
   setCliIntegration: (enabled) => ipcRenderer.invoke("desktop:cli-set", enabled),
   launchAtLogin: () => ipcRenderer.invoke("desktop:launch-at-login"),

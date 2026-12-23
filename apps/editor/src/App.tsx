@@ -32,6 +32,7 @@ import { createTabAdmission, type Tab } from "./tab-admission.ts";
 import { HostClientContext } from "./host-context.tsx";
 import { getHostClient, hostConnection, sameHostAddress, waitingForDesktopHost, type HostClient } from "./host-client.ts";
 import { bindDesktopConnection, disconnectDesktop } from "./desktop-connection.ts";
+import { createDesktopUser } from "./shell/desktop-user.ts";
 import { createDesktopRuntime, monitorDetachedScreenHost, unseenUpdateVersion } from "./shell/desktop-runtime.ts";
 import { createOutsideFolderRevisionMonitor } from "./shell/outside-folder-revisions.ts";
 import { narrowWindow } from "./shell/media-query.ts";
@@ -1731,8 +1732,12 @@ function EditorApp() {
     setBrowseOfficialPlugins(options?.officialPlugins ?? false);
     setAssistantSettingsProvider(options?.assistantProvider);
     setSettingsOpen(true);
-    desktopRuntime?.viewUpdates(category === "about");
-    if (category === "appearance" || category === "about") void refreshRecovery();
+    viewSettingsCategory(category);
+    if (category === "appearance" || category === "updates") void refreshRecovery();
+  }
+  function viewSettingsCategory(category: SettingsCategory): void {
+    desktopRuntime?.viewUpdates(category === "updates");
+    if (category === "about") desktopUser?.read();
   }
   function openHighlightSettings(returnFocus: HTMLElement | null): void {
     openSettings("highlights", returnFocus);
@@ -2203,6 +2208,7 @@ function EditorApp() {
       }
     },
   }) : undefined);
+  const [desktopUser] = useState(() => desktop && !detached ? createDesktopUser(desktop) : undefined);
   const detachedScreen = detached && viewTabs.some(tab => tab.screen);
   const readDesktopInfo = desktopRuntime?.get ?? noDesktopInfo;
   const desktopInfo = useSyncExternalStore(
@@ -2279,7 +2285,7 @@ function EditorApp() {
   const [highlightUpdate, setHighlightUpdate] = useState(false);
 
   function openSettingsFromActivityBar(returnFocus: HTMLElement | null): void {
-    openSettings(unseenUpdate ? "about" : "appearance", returnFocus, { highlightUpdate: !!unseenUpdate });
+    openSettings(unseenUpdate ? "updates" : "appearance", returnFocus, { highlightUpdate: !!unseenUpdate });
   }
 
   useLayoutEffect(() => {
@@ -2864,12 +2870,13 @@ function EditorApp() {
         category={settingsCategory}
         browseOfficialPlugins={browseOfficialPlugins}
         highlightUpdate={highlightUpdate}
-        onCategoryChange={category => { setSettingsCategory(category); setHighlightUpdate(false); setBrowseOfficialPlugins(false); setAssistantSettingsProvider(undefined); desktopRuntime?.viewUpdates(category === "about"); }}
+        onCategoryChange={category => { setSettingsCategory(category); setHighlightUpdate(false); setBrowseOfficialPlugins(false); setAssistantSettingsProvider(undefined); viewSettingsCategory(category); }}
         recoveryCount={recoveryRecords.length}
         recoveryProblem={recoveryProblem}
         onClearRecovery={() => deleteRecovery()}
         desktop={desktop}
         info={desktopInfo}
+        user={desktopUser}
         onInfo={info => desktopRuntime?.setInfo(info)}
         onInstall={installUpdate}
         updateReview={updateReview && <SaveBeforeUpdateDialog unsavedTabs={unsavedTabs} restart={restartToUpdate}
@@ -2892,7 +2899,7 @@ function EditorApp() {
         id: `desktop-update:${unseenUpdate}`,
         severity: "info",
         message: i18n.t("New version {{version}} available", { version: unseenUpdate }),
-        actionLabel: i18n.t("About & updates"),
+        actionLabel: i18n.t("Updates"),
         autoExpand: false,
         reveal: () => openSettingsFromActivityBar(notifications.current?.querySelector<HTMLButtonElement>(".notification-center > button") ?? null),
       }] : []} />

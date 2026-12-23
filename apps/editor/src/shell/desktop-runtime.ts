@@ -10,7 +10,7 @@ function offeredUpdate(info: DesktopInfo | null) {
   return update && "version" in update ? update : update?.phase === "error" ? update.update : undefined;
 }
 
-/** The offered version the user has not viewed in About & updates yet. */
+/** The offered version the user has not viewed in Settings → Updates yet. */
 export function unseenUpdateVersion(info: DesktopInfo | null): string | undefined {
   const version = offeredUpdate(info)?.version;
   return info?.update.phase !== "installing" && version !== info?.seenUpdate ? version : undefined;
@@ -35,7 +35,7 @@ export function createDesktopRuntime(desktop: DesktopBridge, on: DesktopRuntimeH
   let stop: (() => void) | undefined;
   const listeners = new Set<() => void>();
 
-  // Viewing the offered version acknowledges it, including an offer arriving while About is open.
+  // Viewing the offered version acknowledges it, including an offer arriving while Updates is open.
   function setInfo(next: DesktopInfo): void {
     const seen = viewing ? unseenUpdateVersion(next) : undefined;
     info = seen ? { ...next, seenUpdate: seen } : next;
@@ -74,7 +74,7 @@ export function createDesktopRuntime(desktop: DesktopBridge, on: DesktopRuntimeH
   return {
     get: () => info,
     setInfo,
-    /** Call when About & updates opens or closes. */
+    /** Call when Settings → Updates opens or closes. */
     viewUpdates(open: boolean): void {
       viewing = open;
       if (info && open && unseenUpdateVersion(info)) setInfo(info);

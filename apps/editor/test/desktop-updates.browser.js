@@ -1,4 +1,4 @@
-// The Desktop app's Editor UI with a stand-in for its bridge: Settings → About, the release channel,
+// The Desktop app's Editor UI with a stand-in for its bridge: Settings → Updates and About, the release channel,
 // update notifications and the restart check the Desktop app asks before installing. The browser
 // Editor without the bridge shows common recovery Settings only. Updater behavior itself is tested in apps/desktop.
 // pnpm browser:test desktop-updates
@@ -37,7 +37,7 @@ async (page, { closeSettingsDialog, screenshots = false, fullLayout = true, open
   await refresh();
   await expect(pluginBell).toHaveAttribute('aria-description', 'Notifications: none');
   await page.getByRole('button', {name:'Settings',exact:true}).click();
-  check(await page.getByRole('button',{name:'About & updates',exact:true}).count() === 0, 'Browser exposes Desktop-only category');
+  for (const name of ['Updates', 'About']) check(await page.getByRole('button',{name,exact:true}).count() === 0, 'Browser exposes Desktop-only category');
   check(await page.getByTestId('cli-integration').count() === 0, 'Browser exposes Desktop CLI integration');
   check(await page.getByRole('button',{name:'Open log folder',exact:true}).count() === 0, 'Browser exposes Desktop logs');
   await page.getByRole('button',{name:'Plugins',exact:true}).click();
@@ -168,7 +168,7 @@ async (page, { closeSettingsDialog, screenshots = false, fullLayout = true, open
     await page.keyboard.press('Escape');
     await page.getByRole('menu').waitFor({state:'hidden'});
     await page.getByRole('button', {name:'Settings',exact:true}).click();
-    await page.getByRole('button', {name:'About & updates',exact:true}).click();
+    await page.getByRole('button', {name:'About',exact:true}).click();
     await page.getByText('Running', {exact:true}).waitFor();
     check(await page.getByText('http://127.0.0.1:25887', {exact:true}).isVisible(), 'Daemon address missing');
     const login = page.getByRole('combobox',{name:'Start automatically with Windows'});
@@ -204,7 +204,7 @@ async (page, { closeSettingsDialog, screenshots = false, fullLayout = true, open
       await screen.locator('.settings-navigation nav button').first().click();
       await page.getByTestId('ui-language').selectOption('en');
       await page.getByTestId('theme').selectOption('light');
-      await screen.getByRole('button',{name:'About & updates',exact:true}).click();
+      await screen.getByRole('button',{name:'About',exact:true}).click();
     }
 
     await page.keyboard.press('Escape');
@@ -259,7 +259,7 @@ async (page, { closeSettingsDialog, screenshots = false, fullLayout = true, open
   // Real Settings controls; only OS integration is mocked. A completed promise must update the
   // direct DOM state, with no reload/poll hiding a stale status after the busy boundary.
   await page.getByRole('button',{name:'Settings',exact:true}).click();
-  await page.getByRole('button',{name:'About & updates',exact:true}).click();
+  await page.getByRole('button',{name:'About',exact:true}).click();
   const logs = page.getByRole('button',{name:'Open log folder',exact:true});
   await logs.click();
   check(await logs.isDisabled(), 'Log folder button accepts repeated calls while pending');
@@ -295,7 +295,7 @@ async (page, { closeSettingsDialog, screenshots = false, fullLayout = true, open
   await page.getByTestId('settings-dialog').waitFor({state:'detached'});
   await page.evaluate(() => window.__cli.state = {status:'off',conflict:'C:\\Another CLI\\litzio.cmd'});
   await page.getByRole('button',{name:'Settings',exact:true}).click();
-  await page.getByRole('button',{name:'About & updates',exact:true}).click();
+  await page.getByRole('button',{name:'About',exact:true}).click();
   await page.getByTestId('settings-dialog').getByRole('alert').filter({ hasText: /Another command or file conflicts/ }).waitFor();
   check(await cli.getByRole('button',{name:'Turn on',exact:true}).isDisabled(), 'Foreign command can be overwritten');
   await page.evaluate(() => window.__cli.state = {status:'off'});
@@ -384,7 +384,7 @@ async (page, { closeSettingsDialog, screenshots = false, fullLayout = true, open
               const settings = page.getByTestId('activity-bar').getByRole('button',{name:'Settings',exact:true});
               await settings.click();
               await page.getByTestId('settings-dialog').locator('[data-slot="dialog-close"]').waitFor();
-              check(await page.getByRole('button',{name:'About & updates',exact:true}).isVisible(), 'Rail opened different Desktop Settings');
+              check(await page.getByRole('button',{name:'Updates',exact:true}).isVisible(), 'Rail opened different Desktop Settings');
               if (theme === 'light') await closeSettingsDialog(page);
               else await page.keyboard.press('Escape');
               await page.getByTestId('settings-dialog').waitFor({state:'detached'});
@@ -509,8 +509,8 @@ async (page, { closeSettingsDialog, screenshots = false, fullLayout = true, open
   await page.keyboard.press('Enter');
   await dialog.waitFor();
   await page.getByTestId('settings-dialog').locator('nav button[aria-current=page]').and(page.locator(':focus')).waitFor();
-  await dialog.getByRole('button',{name:'About & updates',exact:true}).click();
-  check(await page.getByTestId('app-version').innerText() === '0.2.0', 'About does not show the version');
+  await dialog.getByRole('button',{name:'Updates',exact:true}).click();
+  check(await page.getByTestId('app-version').innerText() === '0.2.0', 'Updates does not show the version');
   const stable = page.getByRole('combobox', {name:'Release channel',exact:true});
   const beta = stable;
   check(await stable.inputValue() === 'stable', 'Stable is not the default channel');
@@ -567,7 +567,7 @@ async (page, { closeSettingsDialog, screenshots = false, fullLayout = true, open
   await settings.click();
   await dialog.waitFor();
   await waitForStatus('Litzio 0.3.0-beta.1 (Beta) is available. You have 0.2.0.');
-  check(await dialog.getByRole('button',{name:'About & updates',exact:true}).getAttribute('aria-current') === 'page', 'Dot did not open About');
+  check(await dialog.getByRole('button',{name:'Updates',exact:true}).getAttribute('aria-current') === 'page', 'Dot did not open Updates');
   check((await page.getByTestId('settings-update-section').getAttribute('class')).includes('settings-update-highlight'), 'Update section is not highlighted');
   await dot.waitFor({state:'detached'});
   await capture('update-highlight-en-dark-640');
@@ -584,20 +584,24 @@ async (page, { closeSettingsDialog, screenshots = false, fullLayout = true, open
   await openPath(page, file);
   await push({phase:'available', version:'0.3.0-beta.1', prerelease:true});
   await settings.click(); await dialog.waitFor();
-  await dialog.getByRole('button',{name:'About & updates',exact:true}).click();
+  await dialog.getByRole('button',{name:'Updates',exact:true}).click();
   await waitForStatus('Litzio 0.3.0-beta.1 (Beta) is available. You have 0.2.0.');
   check(await dot.count() === 0, 'Viewed version notified after reload');
-  await page.keyboard.press('Escape'); await dialog.waitFor({state:'detached'});
+  // About is not where the version is shown, so an offer arriving there stays unseen.
+  await dialog.getByRole('button',{name:'About',exact:true}).click();
+  await dialog.getByText('Running', {exact:true}).waitFor();
   await push({phase:'available', version:'0.3.0-beta.2', prerelease:true});
   await dot.waitFor();
+  check(await page.evaluate(() => window.__desktop.info.seenUpdate) === '0.3.0-beta.1', 'Opening About acknowledged the offered version');
+  await page.keyboard.press('Escape'); await dialog.waitFor({state:'detached'});
   await expectUpdateCount(1);
   await expect(bell).toHaveAttribute('aria-expanded', 'false');
   await bell.click();
   const nextOffer = updateNotification('New version 0.3.0-beta.2 available');
-  await nextOffer.getByRole('button', {name:'About & updates', exact:true}).click();
+  await nextOffer.getByRole('button', {name:'Updates', exact:true}).click();
   await dialog.waitFor();
   await waitForStatus('Litzio 0.3.0-beta.2 (Beta) is available. You have 0.2.0.');
-  await expect(dialog.getByRole('button', {name:'About & updates', exact:true})).toHaveAttribute('aria-current', 'page');
+  await expect(dialog.getByRole('button', {name:'Updates', exact:true})).toHaveAttribute('aria-current', 'page');
   await expect(page.getByTestId('settings-update-section')).toHaveClass(/settings-update-highlight/);
   await expect(dot).toHaveCount(0);
   await expectUpdateCount(0);
@@ -623,7 +627,7 @@ async (page, { closeSettingsDialog, screenshots = false, fullLayout = true, open
   const saveAll = review.getByRole('button', {name:'Save all and update', exact:true});
   const askToUpdate = async () => {
     await settings.click(); await dialog.waitFor();
-    await dialog.getByRole('button',{name:'About & updates',exact:true}).click();
+    await dialog.getByRole('button',{name:'Updates',exact:true}).click();
     await restart.click();
     await review.waitFor();
   };
@@ -676,7 +680,7 @@ async (page, { closeSettingsDialog, screenshots = false, fullLayout = true, open
   // The same live guard covers in-flight Save and Source, even when the applied document is clean.
   const refused = async expected => {
     await settings.click(); await dialog.waitFor();
-    await dialog.getByRole('button',{name:'About & updates',exact:true}).click();
+    await dialog.getByRole('button',{name:'Updates',exact:true}).click();
     await restart.click();
     await page.getByTestId('update-problem').waitFor();
     check(expected.test(await page.getByTestId('update-problem').innerText()), 'The pending operation did not refuse the restart');
@@ -759,7 +763,7 @@ async (page, { closeSettingsDialog, screenshots = false, fullLayout = true, open
 
   // With everything saved, the Editor allows the restart without a question.
   await settings.click(); await dialog.waitFor();
-  await dialog.getByRole('button',{name:'About & updates',exact:true}).click();
+  await dialog.getByRole('button',{name:'Updates',exact:true}).click();
   await restart.click();
   await page.waitForFunction(() => window.__desktop.calls.some(call => call[0] === 'install' && call[1].ok));
   await expect(review).toHaveCount(0);
@@ -774,7 +778,7 @@ async (page, { closeSettingsDialog, screenshots = false, fullLayout = true, open
   await waitForStatus('Litzio checks for updates automatically.');
   await page.keyboard.press('Escape'); await dialog.waitFor({state:'detached'});
 
-  // Korean/light uses the same cue and direct destination, including a new offer while About is open.
+  // Korean/light uses the same cue and direct destination, including a new offer while Updates is open.
   await settings.click(); await dialog.waitFor();
   await page.getByTestId('theme').selectOption('light');
   await page.getByTestId('ui-language').selectOption('ko');
@@ -788,13 +792,13 @@ async (page, { closeSettingsDialog, screenshots = false, fullLayout = true, open
     if (screenshots) await page.screenshot({path:`tmp/665/after-ko-light-${width}.png`});
   }
   await koreanSettings.click(); await dialog.waitFor(); await dot.waitFor({state:'detached'});
-  check(await dialog.getByRole('button',{name:'정보·업데이트',exact:true}).getAttribute('aria-current') === 'page', 'Korean cue did not open About');
-  await dialog.getByText('실행 중', {exact:true}).waitFor();
+  check(await dialog.getByRole('button',{name:'업데이트',exact:true}).getAttribute('aria-current') === 'page', 'Korean cue did not open Updates');
+  await dialog.getByText('새 버전 있음', {exact:true}).waitFor();
   await capture('update-highlight-ko-light-640');
   await push({phase:'available',version:'0.3.0-beta.4',prerelease:true});
   await page.waitForFunction(() => window.__desktop.info.seenUpdate === '0.3.0-beta.4');
   await page.keyboard.press('Escape'); await dialog.waitFor({state:'detached'});
-  check(await dot.count() === 0, 'Offer viewed in open About was not acknowledged');
+  check(await dot.count() === 0, 'Offer viewed in open Updates was not acknowledged');
   await push({phase:'up-to-date',latest:'0.3.0-beta.4'});
   await page.getByRole('button',{name:'설정',exact:true}).click();
   await page.getByTestId('theme').selectOption('dark');
@@ -815,8 +819,8 @@ async (page, { closeSettingsDialog, screenshots = false, fullLayout = true, open
       check(await dialog.getByRole('button',{name:language === 'en' ? 'Open document settings' : '문서 설정 열기',exact:true}).count() === 0,
         'Settings offers the removed document settings entry');
       for (const [category, name] of language === 'en'
-        ? [['appearance','Appearance & language'],['recovery','Saving & recovery'],['about','About & updates']]
-        : [['appearance','표시·언어'],['recovery','저장·복구'],['about','정보·업데이트']]) {
+        ? [['appearance','Appearance & language'],['recovery','Saving & recovery'],['updates','Updates'],['about','About']]
+        : [['appearance','표시·언어'],['recovery','저장·복구'],['updates','업데이트'],['about','정보']]) {
         const entry = dialog.getByRole('button',{name,exact:true});
         await entry.click();
         check(await entry.getAttribute('aria-current') === 'page', 'Current category has no accessible cue');
@@ -834,8 +838,8 @@ async (page, { closeSettingsDialog, screenshots = false, fullLayout = true, open
           `Settings is outside its shell area: ${JSON.stringify(geometry)}`);
         check(!geometry.overflow && geometry.bounded && geometry.columns,
           `Settings layout failed at ${language}/${width}/${category}: ${JSON.stringify(geometry)}`);
-        if(category === 'about' && width === 1440) {
-          await page.waitForFunction(()=>!!document.querySelector('[data-testid="cli-integration"] button'));
+        if((category === 'updates' || category === 'about') && width === 1440) {
+          if (category === 'about') await page.waitForFunction(()=>!!document.querySelector('[data-testid="cli-integration"] button'));
           const ends = await dialog.evaluate(n=>{
             const right = element=>{const range=document.createRange();range.selectNodeContents(element);return range.getBoundingClientRect().right;};
             const reference=n.querySelector('.shared-row').getBoundingClientRect().right;
@@ -843,10 +847,10 @@ async (page, { closeSettingsDialog, screenshots = false, fullLayout = true, open
             const actions=[...n.querySelectorAll('.settings-section:not(.settings-section--stacked) > .settings-actions')].map(group=>[...group.querySelectorAll('button')].at(-1)?.getBoundingClientRect().right);
             return {reference,values,actions};
           });
-          const versionLine = await dialog.getByTestId('settings-update-section').evaluate(n=>{const elements=[...n.querySelectorAll('[data-testid="app-version"],button')];return elements.every(element=>Math.abs(element.getBoundingClientRect().top-elements[0].getBoundingClientRect().top)<element.getBoundingClientRect().height);});
+          const versionLine = category === 'about' || await dialog.getByTestId('settings-update-section').evaluate(n=>{const elements=[...n.querySelectorAll('[data-testid="app-version"],button')];return elements.every(element=>Math.abs(element.getBoundingClientRect().top-elements[0].getBoundingClientRect().top)<element.getBoundingClientRect().height);});
           check(versionLine, 'Version and update actions must share a line in a wide settings column');
           check(ends.values.length>0 && [...ends.values,...ends.actions].every(right=>Math.abs(right-ends.reference)<1),
-            `About values and final action buttons must share an end line: ${JSON.stringify(ends)}`);
+            `${category} values and final action buttons must share an end line: ${JSON.stringify(ends)}`);
         }
         if(category === 'appearance' && width === 640) {
           check(await dialog.locator('.shared-row').evaluateAll(rows=>rows.every(row=>{

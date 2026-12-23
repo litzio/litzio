@@ -3,9 +3,10 @@ import assert from "node:assert/strict";
 import { bindDesktopConnection, disconnectDesktop } from "../src/desktop-connection.ts";
 import { createHostClient, createHostConnection, hostConnection, setHostConnection } from "../src/host-client.ts";
 import { createDesktopRuntime, monitorDetachedScreenHost } from "../src/shell/desktop-runtime.ts";
+import { createDesktopUser } from "../src/shell/desktop-user.ts";
 import { mediaQueryStore } from "../src/shell/media-query.ts";
 import { createOutsideFolderRevisionMonitor } from "../src/shell/outside-folder-revisions.ts";
-import type { DesktopBridge, DesktopInfo, HostConnection, RestartCheck, UpdateState } from "../shared/desktop-bridge.ts";
+import type { DesktopBridge, DesktopInfo, HostConnection, RestartCheck, SignedInUser, UpdateState } from "../shared/desktop-bridge.ts";
 import type { UiMessage } from "../src/ui-message.ts";
 
 const settled = () => new Promise<void>(resolve => setImmediate(resolve));
@@ -115,7 +116,7 @@ test("a Desktop read that settles after the runtime stopped has no effect, and a
   assert.deepEqual(failed.calls.problems, [{ key: "Desktop settings unavailable: {{reason}}", values: { reason: "no bridge" } }]);
 });
 
-test("an offered update is acknowledged once, only while About & updates is open", async t => {
+test("an offered update is acknowledged once, only while Updates is open", async t => {
   monitoredConnection(t);
   const { runtime, calls, answer, push } = runtimeFixture();
   t.after(runtime.subscribe(() => {}));
@@ -130,12 +131,40 @@ test("an offered update is acknowledged once, only while About & updates is open
   answer.seen = () => Promise.reject(new Error("not stored"));
   push(available("1.2.0"));
   await settled();
-  assert.deepEqual(calls.seen, ["1.1.0", "1.2.0"], "an offer arriving while About is open");
+  assert.deepEqual(calls.seen, ["1.1.0", "1.2.0"], "an offer arriving while Updates is open");
   assert.deepEqual(calls.problems.map(String), ["Error: not stored"]);
   runtime.viewUpdates(false);
   push(available("1.3.0"));
   assert.equal(calls.seen.length, 2);
   assert.equal(runtime.get()?.seenUpdate, "1.2.0");
+});
+
+test("the signed-in user shows loading only for a slow lookup, asks again without an answer and keeps a found user", async t => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const answers: PromiseWithResolvers<SignedInUser | null>[] = [];
+  const store = createDesktopUser({ signedInUser: () => { const answer = Promise.withResolvers<SignedInUser | null>(); answers.push(answer); return answer.promise; } } as unknown as DesktopBridge);
+  const seen: unknown[] = [];
+  store.subscribe(() => seen.push(store.get()));
+
+  store.read(); store.read();
+  assert.equal(answers.length, 1, "a lookup in progress is shared");
+  answers[0]!.resolve(null);
+  await settled(); t.mock.timers.tick(1000);
+  assert.deepEqual(seen, [], "an immediate answer without a user changes nothing");
+
+  store.read();
+  t.mock.timers.tick(200);
+  answers[1]!.reject(new Error("no bridge"));
+  await settled();
+  assert.deepEqual(seen, [{ user: null, loading: true }, { user: null, loading: false }]);
+
+  const user = { account: "EXAMPLE\\gildong", name: "홍길동" };
+  store.read();
+  answers[2]!.resolve(user);
+  await settled();
+  store.read();
+  assert.deepEqual(store.get(), { user, loading: false });
+  assert.equal(answers.length, 3);
 });
 
 test("a detached screen monitors only a connected Host and moves to a new connection", async t => {

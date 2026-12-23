@@ -101,7 +101,7 @@ placeholder는 예시·빈 값 표시이며 label·필수 조건을 대신하지
 - **남기는 문맥 표시:** 미적용 초안은 탭 줄의 저장 버튼 왼쪽에 `미적용 초안` / `Unapplied draft` 상태로 표시한다. 1440px에서는 글자, 640px 및 compact 그룹에서는 아이콘만 보인다. hover·keyboard focus 시 기존 Save/Source 안내 전문을 보여 주며 접근성 이름에도 짧은 이름과 전문을 포함한다. 읽기·편집·소스 모두 같은 문서의 상태를 표시하고 기존 미저장 점과 구분한다. 일회 안내·알림 센터 항목·초안 위치 이동 동작으로 만들지 않는다. 표시·해제 시 문서 좌표와 native scroll이 변하지 않으며 초안이 없는 평소에도 문서 위 빈 공간을 확보하지 않는다. 입력칸 오류는 해당 컨트롤의 말풍선, Mermaid **초안** 미리보기 오류는 미리보기의 자리를 사용한다. 파일 선택의 이름 오류와 Settings 선택값 저장 오류는 해당 컨트롤의 말풍선에, 폴더 목록의 불러오기 실패는 목록 자리에 표시한다. 강조 세트 가져오기 실패는 창 알림 센터에 표시한다. 열린 Source/Recovery 비교 등의 읽기 실패는 그 화면 상태를 설명하는 P12 문맥 정보여서 화면 안에 둔다. 참고문헌 completeness는 ADR-0008 동결 범위를 유지한다. 블록의 짧은 미리보기 불가 표시는 위치 표식이며 상세 실패를 중복 출력하지 않는다. 폼 입력칸 연결은 아래 현재 기준을 따른다.
 - **Desktop 연결 실패:** 작업 막대의 실패 표시를 누르면 닫았던 연결 알림도 다시 열고 **다시 연결**에 초점을 둔다. 원문은 상세 정보에 접는다. [Desktop 연결 계약](desktop-distribution-v1.md#shared-daemon-desktop)의 무응답 확인을 통과한 경우만 **강제로 다시 시작**을 표시하며 공용 위험 확인 창의 취소에 먼저 초점을 둔다.
 - **플러그인 새 버전:** 기본 창의 종에 설치 가능한 새 내용을 정보 알림 한 건으로 모은다. 목록을 자동으로 펼치지 않는다. [플러그인 설정]으로 설정을 열면 기존 행에서 [업데이트]를 누를 수 있다. 플러그인 분류가 열린 동안 확인한 내용 식별자를 이 브라우저에 플러그인별로 기억해 알림을 내리고, 같은 버전이라도 내용이 바뀌면 다시 알린다. [알림 한 건](../reviews/assets/plugin-updates-2581/light-one.png) · [여러 플러그인](../reviews/assets/plugin-updates-2581/dark-many.png) · [설치된 플러그인](../reviews/assets/plugin-updates-2581/light-settings.png).
-- **Desktop 새 버전:** 설정 버튼에 원이 표시되는 동안 같은 버전 문구를 정보 알림 한 건으로 등록한다. 종에 개수를 표시하며 목록을 자동으로 펼치지 않는다. 카드의 테두리 버튼은 설정 버튼과 같은 경로로 정보·업데이트를 열고 업데이트 영역을 강조한다. 화면에서 버전을 확인하면 원과 알림을 함께 내린다. 카드만 닫으면 그 버전의 알림을 창에서 숨기고 원은 남긴다. 더 새 버전은 새 알림으로 표시한다. [Desktop 업데이트 계약](desktop-distribution-v1.md#update-lifecycle-and-work-protection).
+- **Desktop 새 버전:** 설정 버튼에 원이 표시되는 동안 같은 버전 문구를 정보 알림 한 건으로 등록한다. 종에 개수를 표시하며 목록을 자동으로 펼치지 않는다. 카드의 테두리 버튼은 설정 버튼과 같은 경로로 업데이트를 열고 버전과 동작 영역을 강조한다. 화면에서 버전을 확인하면 원과 알림을 함께 내린다. 카드만 닫으면 그 버전의 알림을 창에서 숨기고 원은 남긴다. 더 새 버전은 새 알림으로 표시한다. [Desktop 업데이트 계약](desktop-distribution-v1.md#update-lifecycle-and-work-protection).
 - **플러그인 화면:** 화면의 작업 알림은 [`ui.Notifications`](plugin-screens-v1.md#화면-알림-2056)로 등록한다. 입력과 대화상자 오류는 `ui.FieldError`, 대상의 로딩·연결·읽기 상태는 `ui.InPlaceStatus`를 쓴다. [화면 계약](plugin-screens-v1.md#피드백의-세-자리-2206)을 따른다. 알림 카드에 화면 제목을 표시하고 해당 소스가 내려갈 때 정리한다. 새 거절은 이전 거절을 목록에서 빼고 새 ID로 올려, 이전 카드를 닫은 뒤에도 표시한다.
 - **플러그인 정보 카드 (#2543, #2545):** 화면과 처리 코드의 새 `info`는 창 가운데에 폭이 일정한 카드 한 장으로 탭 줄 아래에서 내려왔다가 5초 뒤 위로 사라진다. 위에는 출처를 보조 글씨로, 아래에는 최신 문구를 본문 글씨로 두 줄까지 표시한다. 긴 출처와 두 줄을 넘는 문구는 말줄임하고, 포인터를 올리거나 키보드 초점을 주면 Tooltip에 전문을 표시한다. 초점을 옮기지 않고 기존 polite 영역으로 문구를 한 번 알린다. 시간이 지나도 종의 개수와 목록에는 남고, ✕를 누르면 카드에 모인 항목을 모두 목록에서도 숨긴다. 같은 원인 ID의 갱신과 첫 연결·재연결 때 이미 있던 알림은 카드를 띄우지 않는다.
   - 창이 보이지 않거나 초점이 없거나 설정이 열려 있으면 보류한다. 돌아오면 아직 남은 항목 중 현재 어느 분할 그룹에서도 화면 탭이 보이지 않는 플러그인의 소식만 함께 표시한다.
@@ -114,7 +114,7 @@ placeholder는 예시·빈 값 표시이며 label·필수 조건을 대신하지
 
 플러그인 정보 카드 한국어 1920×1080 [어두움](assets/plugin-news-2545/wide-dark.png) · [밝음](assets/plugin-news-2545/wide-light.png) · [긴 문구](assets/plugin-news-2545/long.png) · [묶음](assets/plugin-news-2545/group.png), 1440px [탐색기 펼침](assets/plugin-news-2545/dark.png) · [접힘](assets/plugin-news-2545/collapsed.png), [640px](assets/plugin-news-2545/narrow.png).
 
-새 버전 알림 1440px [한국어 라이트](assets/2293-update-notification/after-ko-light.png) · [한국어 다크](assets/2293-update-notification/after-ko-dark.png) · [영어 라이트](assets/2293-update-notification/after-en-light.png) · [영어 다크](assets/2293-update-notification/after-en-dark.png).
+새 버전 알림 1440px [한국어 라이트](assets/settings-about-updates-2795/notification-1440-ko-light.png) · [한국어 다크](assets/settings-about-updates-2795/notification-1440-ko-dark.png) · [영어 라이트](assets/settings-about-updates-2795/notification-1440-en-light.png) · [영어 다크](assets/settings-about-updates-2795/notification-1440-en-dark.png).
 
 - **진행 알림 정리:** Open 완료·취소처럼 모든 알림 producer가 제거되어 빈 상태로 돌아오면 polite live region의 이전 안내문도 지운다. 정상 문서 열기 뒤의 초기 무음 계약을 유지하며, 경고·오류의 재발 안내는 기존 원인 수명을 따른다.
 - **저장 교정:** 문서 탭과 문서 보기는 빠른 저장 후 교정 결과를 창의 동일한 알림 센터에서 5초 경고로 표시한다. [빠른 저장](editing-session-save-v1.md#빠른-저장-1983)에서 revision 반영과 입력 보존을 정한다.
@@ -346,10 +346,12 @@ fixture 공급자로 한국어의 1440px 밝음·어두움과 640px 밝음을 �
 
 ### 설정의 묶음과 줄
 
-설정 다섯 범주와 플러그인 설정 창은 Row·Section·Status plain을 사용한다. 이름은 왼쪽 선,
+설정 범주와 플러그인 설정 창은 Row·Section·Status plain을 사용한다. 이름은 왼쪽 선,
 값과 컨트롤은 내용 폭(행 폭의 60% 이내)으로 오른쪽 끝 선에 맞추며 좁은 부모에서는 이름 아래로 내려간다. 선택·텍스트 입력 컨트롤은 기존 공용 폭을 유지한다. 단일 항목에는
-묶음을 만들지 않는다. 정보·업데이트는 로컬 백그라운드 서비스(상태·주소·로그 폴더·상세),
-업데이트(버전·현재 상태·동작, 연결된 Host의 플러그인 SDK 버전, 릴리스 채널), 단독 CLI 줄 순서다. 채널은 선택 컨트롤 하나와
+묶음을 만들지 않는다. 업데이트는 묶음 없이 버전·현재 상태·동작과 릴리스 채널 줄을 둔다.
+정보는 사용자(이름·부서·직책·이메일), 로컬 백그라운드 서비스(상태·주소·실행 계정·로그 폴더·상세),
+앱(연결된 Host의 플러그인 SDK 버전, Windows 시작, CLI) 순서다. 사용자 묶음의 표시 조건은
+[로그인 사용자](editor-ux-shell-v1.md#로그인-사용자-2795)를 따른다. 채널은 선택 컨트롤 하나와
 선택한 채널 설명만 표시한다. CLI의 PATH 안내는 버튼 hover와 켠 직후의 결과 안내로 보인다.
 비서는 AI 공급자·기본값·공통 작업 환경으로 묶고 적용 시점은 기본값 묶음 설명,
 대화 없는 작업 범위는 AI 기본 언어 줄 설명에 둔다. 복구 보존·제외 범위는 상시 남긴다.

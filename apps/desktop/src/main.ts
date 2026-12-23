@@ -33,6 +33,7 @@ import { verifyUpdateSignature } from "./signatures.ts";
 import { IeumGitHubProvider } from "./github-provider.ts";
 import { CliIntegration } from "./cli-integration.ts";
 import { windowsEnvironment } from "./windows-environment.ts";
+import { signedInUser } from "./signed-in-user.ts";
 import { checkInstallation, installationPort, INSTALLATION_CLOSE_MESSAGE } from "./installation-lifecycle.ts";
 
 /** Set by the release build: an update must carry the publisher signature the installed app names. */
@@ -506,6 +507,7 @@ function registerIpc(): void {
     if (error) throw new Error("Could not open the plugin folder.");
   });
   handle("desktop:info", () => info());
+  handle("desktop:signed-in-user", signedInUser(log));
   handle("desktop:launch-at-login", login.read);
   handle("desktop:set-launch-at-login", login.write);
   handle("desktop:cli-state", () => cliIntegration?.state(log) ?? { status: "off", unsupported: true });
