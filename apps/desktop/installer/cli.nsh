@@ -2,9 +2,89 @@
 ; here, before macro expansion inside electron-builder's installer/uninstaller templates.
 !define LITZIO_LIFECYCLE_SOURCE "${__FILEDIR__}\prepare-installation.cjs"
 
+!ifndef BUILD_UNINSTALLER
+  Var litzioTimings
+  Var litzioMark
+
+  ; Add the time since the previous mark. Tick differences stay correct across the 32-bit wrap.
+  !macro litzioTiming NAME
+    System::Call 'kernel32::GetTickCount() i.r0'
+    IntOp $1 $0 - $litzioMark
+    StrCpy $litzioTimings "$litzioTimings${NAME}: $1 ms$\r$\n"
+    StrCpy $litzioMark $0
+  !macroend
+
+  !macro customInit
+    ; From process creation, so the installer's own integrity check is included (100ns units).
+    System::Call 'kernel32::GetCurrentProcess() p.r0'
+    System::Call 'kernel32::GetProcessTimes(p r0, *l.r1, *l.r2, *l.r3, *l.r4)'
+    System::Call 'kernel32::GetSystemTimeAsFileTime(*l.r2)'
+    System::Int64Op $2 - $1
+    Pop $1
+    System::Int64Op $1 / 10000
+    Pop $1
+    StrCpy $2 "new install"
+    ${if} ${FileExists} "$INSTDIR\@EXECUTABLE@.exe"
+      StrCpy $2 "update"
+    ${endif}
+    StrCpy $litzioTimings "version: ${VERSION}$\r$\nmode: $2$\r$\nstart installer: $1 ms$\r$\n"
+    System::Call 'kernel32::GetTickCount() i.r0'
+    StrCpy $litzioMark $0
+  !macroend
+
+  !macro customFiles_x64
+    !insertmacro litzioTiming "remove previous version and copy files"
+  !macroend
+
+  !macro customInstall
+    !insertmacro litzioTiming "register and finish"
+    ; Only the last installation. Diagnostics never fail it.
+    CreateDirectory "$APPDATA\@DATA_FOLDER@\logs"
+    ClearErrors
+    FileOpen $0 "$APPDATA\@DATA_FOLDER@\logs\install-timing.txt" w
+    ${ifNot} ${Errors}
+      FileWrite $0 $litzioTimings
+      FileClose $0
+    ${endif}
+    ClearErrors
+  !macroend
+!endif
+
+; Windows refuses write access to the image of a running process. Leaves "free" in $1 when the
+; executable opens and no daemon record needs the helper's cleanup; writes nothing.
+!macro litzioQuickCheck
+  StrCpy $1 0
+  ${Do}
+    ; GENERIC_READ|GENERIC_WRITE, all sharing, OPEN_EXISTING.
+    System::Call 'kernel32::CreateFile(t "$INSTDIR\@EXECUTABLE@.exe", i 0xC0000000, i 7, p 0, i 3, i 0, p 0) p.r0'
+    ${if} $0 != -1
+      System::Call 'kernel32::CloseHandle(p r0)'
+      ; App startup does not remove every stale record (discovery without a lock).
+      ReadEnvStr $2 LITZIO_DAEMON_DIR
+      ${if} $2 == ""
+        StrCpy $2 "$PROFILE\@SHARED_FOLDER@\daemon"
+      ${endif}
+      ${ifNot} ${FileExists} "$2\stable\instance.json"
+      ${andIfNot} ${FileExists} "$2\beta\instance.json"
+      ${andIfNot} ${FileExists} "$2\development\instance.json"
+        StrCpy $1 "free"
+      ${endif}
+      ${ExitDo}
+    ${endif}
+    ; The app may still be exiting: wait at most 3 seconds.
+    IntOp $1 $1 + 1
+    Sleep 100
+  ${LoopUntil} $1 >= 30
+  ClearErrors
+!macroend
+
 ; Replace electron-builder's image-name kill path for BOTH setup and removal.
-!macro customCheckAppRunning
+!macro litzioCheckRunning
+  StrCpy $1 "free"
   ${if} ${FileExists} "$INSTDIR\@EXECUTABLE@.exe"
+    !insertmacro litzioQuickCheck
+  ${endif}
+  ${if} $1 != "free"
     ; Always run our own payload: public beta.6 has no installed lifecycle helper.
     ; The installed exe supplies RunAsNode and remains the process identity target.
     InitPluginsDir
@@ -24,6 +104,15 @@
       ${endif}
       Delete "$6"
       DetailPrint "@PRODUCT@ installation is in use: $0 $1"
+      !ifdef BUILD_UNINSTALLER
+        ; electron-builder sets Silent even for interactive one-click uninstall; inspect /S itself.
+        ${GetParameters} $4
+        ClearErrors
+        ${GetOptions} $4 "/S" $5
+        ${if} ${Errors}
+          SetSilent normal
+        ${endif}
+      !endif
       MessageBox MB_OK|MB_ICONEXCLAMATION "@PRODUCT@ installation cannot continue.$\r$\n$1$\r$\nClose Desktop and stop its CLI daemons, then try again." /SD IDOK
       SetErrorLevel 1
       Quit
@@ -31,7 +120,15 @@
     Delete "$6"
     ClearErrors
   ${endif}
+!macroend
+
+!macro customCheckAppRunning
+  ; The uninstaller expands this in un.onInit, before the registered location replaces $INSTDIR.
+  ; customUnInstall checks the final path instead.
   !ifndef BUILD_UNINSTALLER
+    !insertmacro litzioTiming "prepare"
+    !insertmacro litzioCheckRunning
+    !insertmacro litzioTiming "check running app"
     ; The installing window is already open and stays. From here the previous version gets removed,
     ; so later prompts take their /SD default: cancelling a failed file copy would leave no app.
     ${if} ${isUpdated}
@@ -42,8 +139,8 @@
 
 !macro customUnInstall
   Var /GLOBAL litzioRemovalLog
-  ; Silent one-click uninstall skips checkAppRunning in electron-builder; always gate deletion.
-  !insertmacro customCheckAppRunning
+  ; The only running-app check of a removal: every mode passes here right before deletion.
+  !insertmacro litzioCheckRunning
   ; Updates replace the application tree, but preserve the external opt-in integration.
   ${ifNot} ${isUpdated}
     StrCpy $litzioRemovalLog ""
