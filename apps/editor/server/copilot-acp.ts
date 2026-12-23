@@ -29,9 +29,10 @@ export class CopilotAcp extends EventEmitter {
    * `local`: the Ollama connection, which only ever launches with an Ollama model (never the GitHub account).
    * `log`: the Host's daemon log; `busy`: whether a turn of this connection is in progress; `probe`: a diagnostic process,
    * with `installed` the version diagnostics already read (then the probe does not run `--version` again).
-   * `bin` or `candidates`: the executables to use instead of the Host's search.
+   * `bin` or `candidates`: the executables to use instead of the Host's search. `launchTimeoutMs`: a longer limit for
+   * getting ready (initialize and the catalog's session) while it returns one; other requests keep `timeoutMs`.
    */
-  constructor(readonly cwd: string, private options: { bin?: string; candidates?: () => Iterable<string>; args?: string[]; timeoutMs?: number; env?: () => NodeJS.ProcessEnv; local?: boolean; log?: ProviderDaemonLog; busy?: () => boolean; probe?: boolean; installed?: string | null } = {}) { super(); }
+  constructor(readonly cwd: string, private options: { bin?: string; candidates?: () => Iterable<string>; args?: string[]; timeoutMs?: number; env?: () => NodeJS.ProcessEnv; local?: boolean; log?: ProviderDaemonLog; busy?: () => boolean; probe?: boolean; installed?: string | null; launchTimeoutMs?: () => number | undefined } = {}) { super(); }
   private get processLog() { return processLog(this.options.log, this.options.local ? "ollama" : "copilot", this.options.probe ? "probe" : "main"); }
   /** The Copilot CLIs this connection may run, in the Host's search order. */
   candidates(): Iterable<string> { return this.options.candidates?.() ?? (this.options.bin ? [this.options.bin] : executableCandidates("copilot")); }
@@ -121,7 +122,7 @@ export class CopilotAcp extends EventEmitter {
     child.once("close", (code, signal) => disconnected(`Copilot ACP exited (code ${code}, signal ${signal}).`));
     void connection.closed.then(() => disconnected(`Copilot ACP stream closed (code ${child.exitCode}, signal ${child.signalCode}).`));
     state.stage = "initialize";
-    const response = await this.call(() => connection.initialize({ protocolVersion: PROTOCOL_VERSION, clientCapabilities: {}, clientInfo: { name: "Litzio", version: "0.0.0" } })).catch(async error => {
+    const response = await this.call(() => connection.initialize({ protocolVersion: PROTOCOL_VERSION, clientCapabilities: {}, clientInfo: { name: "Litzio", version: "0.0.0" } }), false, this.options.launchTimeoutMs?.()).catch(async error => {
       // The CLI ended before it was ready (not slow, not its own error response): what it wrote last, or what to do next.
       if (error.timedOut || error.providerCode !== undefined) throw error;
       const text = await reason();
@@ -149,8 +150,12 @@ export class CopilotAcp extends EventEmitter {
     }
     if (!fresh && this.probe) return this.probe;
     // A late catalog reply owns no turn. Never retire a shared transport for this RPC.
-    const read = prepare ? prepare() : this.call(() => client.newSession({ cwd: this.cwd, mcpServers: [] }));
+    const read = prepare ? prepare() : this.catalogSession(client, []);
     return this.shareCatalog(read);
+  }
+  /** The empty session a catalog is read from, within the limit for getting ready. */
+  catalogSession(client: ClientSideConnection, mcpServers: Parameters<ClientSideConnection["newSession"]>[0]["mcpServers"]) {
+    return this.call(() => client.newSession({ cwd: this.cwd, mcpServers }), false, this.options.launchTimeoutMs?.());
   }
   /** A session being restored supplies its own catalog, including to concurrent panel reads. */
   restore(request: Parameters<ClientSideConnection["loadSession"]>[0]) {
@@ -207,7 +212,7 @@ export class CopilotAcp extends EventEmitter {
     if (client) await client.closed;
     this.ready = undefined; this.probe = undefined;
   }
-  async call<T>(operation: () => Promise<T>, discardOnTimeout = false): Promise<T> {
+  async call<T>(operation: () => Promise<T>, discardOnTimeout = false, timeoutMs = this.options.timeoutMs ?? 15000): Promise<T> {
     let timer: ReturnType<typeof setTimeout> | undefined;
     let onDisconnect: (message: string) => void = () => {};
     const disconnected = new Promise<never>((_, reject) => {
@@ -221,7 +226,7 @@ export class CopilotAcp extends EventEmitter {
           // Late creation/load leaves session ownership uncertain. Retire the
           // transport, including other active turns, without replaying work.
           if (discardOnTimeout) this.retire(this.child);
-        }, this.options.timeoutMs ?? 15000);
+        }, timeoutMs);
       })]);
     }
     catch (error) {

@@ -1639,7 +1639,8 @@ export async function runCliAsync(args: string[]): Promise<number> {
         const url = new URL(route, origin);
         if (method === "GET") url.searchParams.set("provider", args[2]);
         const headers = { "X-Litzio-Protocol": "4", Connection: "close" };
-        const signal = AbortSignal.timeout(60_000);
+        // A CLI just installed or signed in may take long to get ready the first time; the Host ends that wait itself.
+        const signal = AbortSignal.timeout(route === "/api/assistant/diagnostics" ? 300_000 : 60_000);
         const response = method !== "GET"
           ? await requestHostJson(url, { provider: args[2], ...(option === "--terminal" ? { terminal: true } : option === "--device-code" ? { deviceCode: true } : {}) }, { method, headers, signal })
           : await fetch(url, { method, headers: { "Content-Type": "application/json", ...headers }, signal });

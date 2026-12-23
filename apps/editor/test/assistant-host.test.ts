@@ -19,7 +19,7 @@ import { canonicalFilePath, RootAccess } from "../server/file-access.ts";
 import { createOpenFileOperation } from "../server/open-file.ts";
 import { listenForFetch } from "../../../test/helpers/fetch-server.ts";
 import { runCliAsync } from "../../../packages/cli/src/cli.ts";
-import { fakeProviderCli, useReleaseSource } from "./helpers/provider-cli.ts";
+import { fakeProviderCli, settled, useReleaseSource } from "./helpers/provider-cli.ts";
 
 test("Codex history restores a command started before a steer without sorting unrelated items", () => {
   const first = { type: "userMessage", id: "first", startedAtMs: 1 };
@@ -749,6 +749,69 @@ test("Copilot CLI installation and sign-in are Host runs shared by HTTP and the 
   let last: any;
   while ((last = await (await request("/api/assistant/provider-login?provider=copilot", "GET")).json()).status === "running") await new Promise(resolve => setTimeout(resolve, 50));
   assert.deepEqual([last.action, last.status, last.cancelled], ["login", "failed", true]);
+});
+
+/** A Host whose slow, signed-out Copilot CLI a fake winget installs. */
+function firstRunHost(t: import("node:test").TestContext, limits: { timeoutMs?: number; firstRunTimeoutMs?: number }) {
+  const root = mkdtempSync(path.join(tmpdir(), "litzio-first-run-")), log = path.join(root, "rpc.jsonl");
+  for (const folder of ["winget", "copilot", "bin"]) mkdirSync(path.join(root, folder));
+  const copilot = fakeProviderCli(path.join(root, "copilot"), { version: "1.0.124", approved: true });
+  const installed = path.join(root, "bin", path.basename(copilot.bin));
+  const winget = fakeProviderCli(path.join(root, "winget"), { version: "1", installFrom: copilot.bin, installTo: installed });
+  const agent = new ProviderConnections(path.join(root, "assistant"), undefined, { ...limits, bin: installed, args: copilot.args(fileURLToPath(new URL("./fixtures/copilot-acp.mjs", import.meta.url)), log, "--fixture-slow-launches", "--fixture-sign-in-file") });
+  for (const acp of [agent.copilot, agent.ollama]) acp.candidates = () => existsSync(installed) ? [installed] : [];
+  useReleaseSource(agent, { latest: async () => "1.0.124", installer: () => winget.bin, platform: "win32" });
+  const host = createAssistantHost(null, path.join(root, "assistant.json"), { agent });
+  t.after(async () => { await host.close(); removeTestDirectory(root); });
+  return { agent, copilot, host,
+    slow: (launches: number, ms: number) => writeFileSync(log + ".slow", JSON.stringify({ launches, ms })),
+    signedIn: () => writeFileSync(log + ".signed-in", ""),
+    launches: () => existsSync(log) ? readFileSync(log, "utf8").split("\n").filter(line => line.includes('"startedAt"')).length : 0,
+    readiness: () => host.invoke("assistantDiagnostics", { provider: "copilot", summary: "readiness" }),
+    run: async (operation: string) => { await host.invoke(operation, { provider: "copilot" }); assert.equal((await settled(agent, "copilot")).status, "succeeded"); },
+  };
+}
+
+test("the Copilot CLI's first run after an installation and a sign-in waits longer, until it has been ready once", async t => {
+  const cli = firstRunHost(t, { timeoutMs: 1_500, firstRunTimeoutMs: 30_000 });
+  // Every process answers later than the usual limit.
+  cli.slow(99, 2_500);
+  await cli.run("startProviderInstall");
+  const signedOut = await cli.readiness();
+  assert.deepEqual([signedOut.connected, signedOut.account, signedOut.timedOut], [false, null, undefined]);
+  cli.signedIn();
+  await cli.run("startProviderLogin");
+  const ready = await cli.readiness();
+  assert.deepEqual([ready.connected, ready.error], [true, undefined]);
+  await cli.host.invoke("assistantDiagnostics", { provider: "copilot" });
+  // Then the usual limit is back, without another try.
+  await cli.agent.copilot.restart();
+  const before = cli.launches(), usual = await cli.readiness();
+  assert.deepEqual([usual.timedOut, usual.error, cli.launches() - before], [true, "Copilot ACP request timed out.", 1]);
+});
+
+test("a first run that never answers ends after one more try", async t => {
+  const cli = firstRunHost(t, { firstRunTimeoutMs: 3_000 });
+  // The version check has the first run's limit too: the usual 5 seconds would read this version.
+  cli.slow(99, 60_000); cli.copilot.write({ versionMs: 4_000 });
+  await cli.run("startProviderInstall");
+  const [silent, details] = await Promise.all([cli.readiness(), cli.host.invoke("assistantDiagnostics", { provider: "copilot" })]);
+  assert.deepEqual([silent.timedOut, details.timedOut, details.updateUnavailable], [true, true, "slow"]);
+  assert.equal(cli.launches(), 3, "the readiness and the diagnostics share the one more try");
+});
+
+test("after a terminal sign-in the next check launches a signed-out connection anew and keeps one that signed in", async t => {
+  const cli = firstRunHost(t, {});
+  await cli.run("startProviderInstall");
+  assert.equal((await cli.readiness()).account, null);
+  t.mock.method(cli.agent.updates, "openLoginTerminal", async (provider: string) => ({ provider, terminalOpened: true }));
+  await cli.host.invoke("startProviderLogin", { provider: "copilot", terminal: true });
+  assert.equal((await cli.readiness()).account, null, "back before the sign-in ended");
+  cli.signedIn();
+  assert.equal((await cli.readiness()).connected, true);
+  const before = cli.launches();
+  assert.equal((await cli.readiness()).connected, true);
+  assert.equal(cli.launches(), before);
 });
 
 test("Codex sign-in is the same Host run over HTTP and the explicit-Host CLI, and its end re-reads the account", async t => {

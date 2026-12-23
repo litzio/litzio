@@ -7,7 +7,7 @@ import { Tooltip, TooltipTrigger, TooltipContent } from "./components/ui/tooltip
 import { CopyButton } from "./components/CopyButton.tsx";
 import { openExternalLink } from "./link-opening.ts";
 import { i18n } from "./i18n.ts";
-import { ASSISTANT, CLI_POLICY, PROVIDER_WINGET_PACKAGES, type ProviderCli, type ProviderCliAction, type AssistantDiagnostics, type ProviderUpdate } from "../shared/assistant.ts";
+import { ASSISTANT, CLI_POLICY, PROVIDER_WINGET_PACKAGES, providerCli, type AiProvider, type ProviderCli, type ProviderCliAction, type AssistantDiagnostics, type ProviderUpdate } from "../shared/assistant.ts";
 
 type Request = <T>(route: string, method?: string, body?: unknown) => Promise<T>;
 const POLL_MS = 1000;
@@ -20,7 +20,7 @@ export const CLI_PROBLEMS = {
   missing: "The CLI was not found on the Host.",
   broken: "The CLI on the Host does not run. Install it again.",
   policy: "An administrator policy (CopilotCliCommand) does not allow the Copilot CLI.",
-  slow: "The CLI did not answer within 5 seconds, so its version could not be read. Run diagnostics again.",
+  slow: "The CLI did not answer in time, so its version could not be read. Run diagnostics again.",
   unsupported: "This CLI version has no update command. Update it the way you installed it.",
 } as const satisfies Record<NonNullable<AssistantDiagnostics["updateUnavailable"]>, string>;
 
@@ -41,7 +41,7 @@ export function CliVersionStatus({ diagnostics }: { diagnostics?: AssistantDiagn
  * Follows the executable's one run on the target Host (its update, installation or the provider's sign-in) and starts
  * one; the run continues while this screen is closed. `deviceCode` asks Codex for its device code instead of the browser.
  */
-export function useCliUpdate(provider: ProviderCli, request: Request, finished: () => void) {
+export function useCliUpdate(provider: ProviderCli, request: Request, finished: (run: ProviderUpdate) => void) {
   const [update, setUpdate] = useState<ProviderUpdate>();
   const [problem, setProblem] = useState("");
   const start = useRef<(action: ProviderCliAction, deviceCode?: boolean) => Promise<void>>(async () => {});
@@ -54,7 +54,7 @@ export function useCliUpdate(provider: ProviderCli, request: Request, finished: 
     const show = (value: ProviderUpdate) => {
       if (!alive) return;
       // The Host re-read diagnostics before it reported the result.
-      if (running && value.status !== "running") onFinished.current();
+      if (running && value.status !== "running") onFinished.current(value);
       // The screen that started the sign-in opens its address once: the device page, or Codex's browser sign-in.
       const address = value.deviceCode?.url ?? value.loginUrl;
       if (opening !== undefined && value.startedAt === opening && value.status === "running" && address) {
@@ -68,7 +68,10 @@ export function useCliUpdate(provider: ProviderCli, request: Request, finished: 
       if (running) timer = setTimeout(() => void follow(), POLL_MS);
     };
     const fail = (error: Error) => { if (alive) setProblem(error.message); };
-    const follow = () => request<ProviderUpdate>(`${route}?provider=${provider}`).then(show, fail);
+    // One read that fails does not end the follow: the run goes on at the Host, and a lost connection is reported elsewhere.
+    const follow = () => request<ProviderUpdate>(`${route}?provider=${provider}`).then(show, (error: Error) => {
+      if (!running) fail(error); else if (alive) { clearTimeout(timer); timer = setTimeout(() => void follow(), POLL_MS); }
+    });
     void follow();
     start.current = async (action, deviceCode) => {
       setProblem("");
@@ -81,6 +84,23 @@ export function useCliUpdate(provider: ProviderCli, request: Request, finished: 
     return () => { alive = false; clearTimeout(timer); };
   }, [provider]);
   return { update, problem, start: (action: ProviderCliAction = "update", deviceCode?: boolean) => void start.current(action, deviceCode), cancel: () => void cancel.current() };
+}
+
+/** The sign-in this screen ran or opened in a terminal has ended or may have: its check says so. */
+export const signInEnded = (provider: AiProvider, run: ProviderUpdate | undefined, terminalOpened: boolean) =>
+  provider === providerCli(provider) && (terminalOpened || run?.action === "login" && run.status === "succeeded");
+
+/** While `waiting` for a sign-in opened in a terminal, coming back to the window checks once; a check in progress ends the wait. */
+export function useTerminalReturn(waiting: boolean, recheck: () => void) {
+  const latest = useRef(recheck);
+  latest.current = recheck;
+  useEffect(() => {
+    if (!waiting) return;
+    const stop = () => { window.removeEventListener("focus", returned); document.removeEventListener("visibilitychange", returned); };
+    const returned = () => { if (document.hidden) return; stop(); latest.current(); };
+    window.addEventListener("focus", returned); document.addEventListener("visibilitychange", returned);
+    return stop;
+  }, [waiting]);
 }
 
 /**
@@ -112,7 +132,7 @@ export function CliActionButton({ provider, diagnostics, run, start, cancel, ter
       <Button variant={primary ? "default" : "outline"} size="sm" data-testid="assistant-cli-login" onClick={() => start("login")}>{i18n.t("Sign in")}</Button>
       {provider === "codex" ? <Tooltip><TooltipTrigger render={<Button variant="outline" size="sm" data-testid="assistant-cli-login-device" onClick={() => start("login", true)} />}>{i18n.t("Sign in with a device code")}</TooltipTrigger>
         <TooltipContent>{i18n.t("For when the browser sign-in does not work: enter a one-time code on the sign-in page.")}</TooltipContent></Tooltip> : null}
-      {terminalOpened ? <span className="type-helper">{i18n.t("After signing in in the terminal, run diagnostics again.")}</span>
+      {terminalOpened ? <span className="type-helper">{i18n.t("Come back here after signing in in the terminal to check again.")}</span>
         : failed ? <Status variant="plain" tone="error" label={i18n.t("Could not sign in.")} /> : null}
       {provider === "codex" && !failed && !terminalOpened ? null
         : diagnostics.terminalLogin ? <Button variant="outline" size="sm" data-testid="assistant-cli-login-terminal" onClick={terminal}>{i18n.t("Sign in in a terminal")}</Button>

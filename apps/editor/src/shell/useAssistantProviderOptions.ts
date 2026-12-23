@@ -21,8 +21,12 @@ export function providerIssue(status: AssistantDiagnostics) {
 export const needsDetails = (status: AssistantDiagnostics) => !status.connected && status.account !== null
   && (status.provider !== "ollama" || status.ollama?.unavailable === "cli-missing");
 
-/** Why the provider is not ready: its readiness (absent when that read failed) and, once read, its diagnostics (null when that read failed). */
-export type ProviderStatus = { provider: AiProvider; readiness?: AssistantDiagnostics; details?: AssistantDiagnostics | null };
+/** Diagnostics that reached the provider (usable, or asking for a sign-in) replace the readiness that ran out of time before them. */
+export const latestAnswer = (readiness: AssistantDiagnostics, details: AssistantDiagnostics | null) =>
+  readiness.timedOut && details && (details.account === null || !providerIssue(details)) ? details : readiness;
+
+/** Why the provider is not ready: its readiness (absent when that read failed) and, once read, its diagnostics (null when that read failed). `checking`: both are being read again. */
+export type ProviderStatus = { provider: AiProvider; readiness?: AssistantDiagnostics; details?: AssistantDiagnostics | null; checking?: boolean };
 
 /**
  * Revalidate the cached model list and check readiness without running Settings diagnostics. Only when the provider
@@ -38,37 +42,42 @@ export function useAssistantProviderOptions({ request, open, ready, provider, pr
   const [catalog, setModels] = useState<AiModels>();
   const [modelProblem, setModelProblem] = useState("");
   const [providerProblem, setProviderProblem] = useState("");
-  const [status, setStatus] = useState<ProviderStatus>();
+  const [status, setStatus] = useState<ProviderStatus & { revision: number }>();
   // The provider the last readiness check found ready.
   const [confirmed, setConfirmed] = useState<AiProvider>();
   const models = catalog?.provider === provider ? catalog : undefined;
   useEffect(() => {
     if (!open || !ready || !provider) return;
     let alive = true;
-    setModelProblem("");
-    void observeAssistantProvider(request<AiModels>, ASSISTANT.modelsRoute, provider, value => {
+    const loadModels = () => { setModelProblem(""); void observeAssistantProvider(request<AiModels>, ASSISTANT.modelsRoute, provider, value => {
       if (!alive) return;
       setModels(value);
       onModels(value);
-    }).catch(error => { if (alive) setModelProblem(error.message); });
+    }).catch(error => { if (alive) setModelProblem(i18n.t(error.message, { defaultValue: error.message })); }); };
+    loadModels();
+    const usable = () => {
+      setProviderProblem(""); setStatus(undefined); setConfirmed(provider);
+      onReady(provider);
+    };
+    const show = (value: Omit<ProviderStatus, "provider">) => setStatus({ provider, revision: providerReadRevision, ...value });
     const notReady = (message: string, readiness?: AssistantDiagnostics) => {
       setConfirmed(undefined);
       setProviderProblem(message);
       // Earlier diagnostics only stand while the provider may still lack its CLI; a sign-in step drops a stale install.
-      setStatus(previous => ({ provider, readiness, details: previous?.provider === provider && !(readiness && !needsDetails(readiness)) ? previous.details : undefined }));
+      setStatus(previous => ({ provider, revision: providerReadRevision, readiness, details: previous?.provider === provider && previous.revision === providerReadRevision && !(readiness && !needsDetails(readiness)) ? previous.details : undefined }));
     };
     void request<AssistantDiagnostics>(`${ASSISTANT.diagnosticsRoute}?provider=${provider}&summary=readiness`).then(value => {
       if (!alive) return;
       const issue = providerIssue(value);
-      if (!issue) {
-        setProviderProblem(""); setStatus(undefined); setConfirmed(provider);
-        onReady(provider);
-        return;
-      }
+      if (!issue) { usable(); return; }
       notReady(issue, value);
       if (needsDetails(value)) void request<AssistantDiagnostics>(`${ASSISTANT.diagnosticsRoute}?provider=${provider}`).then(details => {
-        if (alive) setStatus({ provider, readiness: value, details });
-      }, () => { if (alive) setStatus({ provider, readiness: value, details: null }); });
+        if (!alive) return;
+        const answer = latestAnswer(value, details), problem = providerIssue(answer);
+        // The model list ran out of time with the readiness: read it again now that the CLI answers.
+        if (!problem) { usable(); loadModels(); return; }
+        setProviderProblem(problem); show({ readiness: answer, details });
+      }, () => { if (alive) show({ readiness: value, details: null }); });
     }).catch(error => { if (alive) notReady(error.message); });
     return () => { alive = false; };
   }, [open, ready, provider, providerReadRevision]);
@@ -76,7 +85,7 @@ export function useAssistantProviderOptions({ request, open, ready, provider, pr
   const clearProviderProblem = () => { setProviderProblem(""); setModelProblem(""); setStatus(undefined); setConfirmed(undefined); };
   return { models, setModels, providerProblem, modelProblem: providerProblem ? "" : modelProblem, clearProviderProblem,
     /** The readiness and, when read, the diagnostics behind `providerProblem`. */
-    providerStatus: providerProblem && status?.provider === provider ? status : undefined,
+    providerStatus: providerProblem && status?.provider === provider ? status.revision === providerReadRevision ? status : { ...status, checking: true } : undefined,
     /** The last readiness check found the chosen provider ready. */
     providerConfirmed: !providerProblem && confirmed === provider };
 }

@@ -10,7 +10,9 @@ export type FakeCliState = { version: string; help?: boolean; update?: "ok" | "s
   /** A fake winget copies `installFrom` to `installTo`; `args` holds the last install or login arguments. */
   install?: "ok" | "fail"; installFrom?: string; installTo?: string; args?: string[];
   /** `login` waits until `approved`. */
-  login?: "fail"; approved?: boolean };
+  login?: "fail"; approved?: boolean;
+  /** `--version` answers after this long. */
+  versionMs?: number };
 
 /** An installed-CLI launcher (a .cmd on Windows) named `name`, whose behavior the returned state file controls. */
 export function fakeProviderCli(root: string, state: FakeCliState, name = "provider") {

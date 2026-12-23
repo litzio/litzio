@@ -1,6 +1,6 @@
 // Fake installed provider CLI: --version, --help, its own `update` and `login`, and a fake winget's `install`; other
 // arguments run the given provider fixture. The state file holds { version, help, update: "ok" | "slow" | "fail" | "hang",
-// next, updates, pid, install: "ok" | "fail", installFrom, installTo, args, login: "fail", approved }.
+// next, updates, pid, install: "ok" | "fail", installFrom, installTo, args, login: "fail", approved, versionMs }.
 import { spawn } from "node:child_process";
 import { appendFileSync, copyFileSync, readFileSync, writeFileSync } from "node:fs";
 
@@ -9,7 +9,7 @@ const stateFile = Buffer.from(encodedStateFile, "base64url").toString();
 const state = JSON.parse(readFileSync(stateFile, "utf8"));
 // Every run of the CLI, for tests that count the processes a screen costs.
 appendFileSync(stateFile + ".runs", `${command ?? ""}\n`);
-if (command === "--version") process.stdout.write(`codex-cli ${state.version}\n`);
+if (command === "--version") setTimeout(() => process.stdout.write(`codex-cli ${state.version}\n`), state.versionMs ?? 0);
 else if (command === "--help") process.stdout.write(`Usage: cli [OPTIONS]\n\nCommands:\n  exec    Run\n${state.help === false ? "" : "  update  Update to the latest version\n"}`);
 else if (command === "update") {
   writeFileSync(stateFile, JSON.stringify({ ...state, updates: (state.updates ?? 0) + 1, pid: process.pid }));

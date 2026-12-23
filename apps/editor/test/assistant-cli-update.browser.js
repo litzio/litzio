@@ -212,7 +212,7 @@ async (page, { expect, screenshots, brand, closeSettingsDialog }) => {
   expect(await page.evaluate(() => window.opened)).toEqual(Array(3).fill('https://github.com/login/device'));
   await captureLogin('login-failed');
   await page.getByRole('button', { name: '터미널에서 로그인' }).click();
-  await expect(page.getByText('터미널에서 로그인을 마친 뒤 다시 진단하세요.')).toBeVisible();
+  await expect(page.getByText('터미널에서 로그인을 마치고 돌아오면 다시 확인합니다.')).toBeVisible();
   const signedOut = copilot;
   copilot = { ...copilot, connected: true, account: undefined, error: undefined };
   await page.getByRole('button', { name: '다시 진단', exact: true }).click();
@@ -318,7 +318,7 @@ async (page, { expect, screenshots, brand, closeSettingsDialog }) => {
   await codexShot('list-login-failed', everyWidth);
   await terminalLogin.click();
   await expect(page.getByRole('heading', { name: 'Codex 진단', exact: true })).toBeVisible();
-  await expect(page.getByText('터미널에서 로그인을 마친 뒤 다시 진단하세요.')).toBeVisible();
+  await expect(page.getByText('터미널에서 로그인을 마치고 돌아오면 다시 확인합니다.')).toBeVisible();
   await codexShot('diagnostics-terminal', everyWidth);
   // A Host that cannot open a console offers the command to copy.
   codex = { ...codex, terminalLogin: undefined };
@@ -350,7 +350,7 @@ async (page, { expect, screenshots, brand, closeSettingsDialog }) => {
   update = { ...update, status: 'failed', error: 'Login was not completed', finishedAt: Date.now() };
   await expect(line.getByTestId('assistant-cli-login-terminal')).toHaveText('터미널에서 로그인');
   await line.getByTestId('assistant-cli-login-terminal').click();
-  await expect(line).toContainText('터미널에서 로그인을 마친 뒤 다시 진단하세요.');
+  await expect(line).toContainText('터미널에서 로그인을 마치고 돌아오면 다시 확인합니다.');
   expect(codexStarts.slice(-3)).toEqual(['install', 'login', 'terminal']);
 
   // #2725: no Copilot CLI that runs ([Install]), VS Code's launcher refused by policy (no step) and a version that did not
@@ -362,7 +362,7 @@ async (page, { expect, screenshots, brand, closeSettingsDialog }) => {
       '정책으로 차단됨', '관리자 정책(CopilotCliCommand)이 Copilot CLI 사용을 허용하지 않습니다.'],
     // Only the version check ran out of time; the connection failed on its own.
     slow: [{ path: 'C:\\Example\\bin\\copilot.exe', version: null, connected: false, error: 'Copilot ACP stream closed.', versionStatus: 'unknown', updateUnavailable: 'slow' },
-      '응답 지연', 'CLI가 5초 안에 응답하지 않아 버전을 읽지 못했습니다. 다시 진단하세요.'],
+      '응답 지연', 'CLI가 제때 응답하지 않아 버전을 읽지 못했습니다. 다시 진단하세요.'],
   };
   const stateShot = async (name, element) => {
     if (!screenshots) return;
@@ -400,4 +400,136 @@ async (page, { expect, screenshots, brand, closeSettingsDialog }) => {
     await stateShot(`diagnostics-${name}`, dialog);
     await closeSettingsDialog(page);
   }
+
+  // #2763: right after an installation or a sign-in the earlier state and its button give way to the check, which ends
+  // by itself; a slow first run, one failed read of the run and a terminal sign-in do not leave the earlier state behind.
+  const missing = { path: null, version: null, connected: false, error: 'Copilot CLI is unavailable on the Host.', versionStatus: 'unknown', updateUnavailable: 'missing', installable: true };
+  const loggedOut = { path: 'C:\\Example\\bin\\copilot.exe', version: '1.0.124', connected: false, account: null, terminalLogin: true, error: 'Authentication required', versionStatus: 'current' };
+  const usable = { path: loggedOut.path, version: '1.0.124', connected: true, versionStatus: 'current' };
+  const timedOut = { path: null, version: null, connected: false, timedOut: true, error: 'Copilot ACP request timed out.' };
+  let readiness, held, release, checks = 0, failRead = false;
+  // The next answers: the readiness, and the diagnostics when they differ. `hold` keeps every check waiting until `release`.
+  const answer = (value, details = value) => { readiness = value; copilot = details; };
+  const hold = () => { held = new Promise(resolve => { release = () => { held = undefined; resolve(); }; }); };
+  await page.route('**/api/assistant/diagnostics*', async route => {
+    const url = route.request().url();
+    if (!url.includes('provider=copilot')) return route.fallback();
+    if (url.includes('summary=readiness')) checks++;
+    if (held) await held;
+    return route.fulfill({ json: { provider: 'copilot', checkedAt: 1793590000000, ...(url.includes('summary=readiness') ? readiness : copilot) } });
+  });
+  await page.route('**/api/assistant/models*', route => !route.request().url().includes('provider=copilot') ? route.fallback()
+    : copilot.connected ? route.fulfill({ json: { provider: 'copilot', updatedAt: Date.now(), models: [{ ...model, model: 'auto', displayName: 'Copilot 자동' }] } }) : route.fulfill({ status: 503, json: { error: readiness.error } }));
+  await page.route('**/api/assistant/provider-login*', route => {
+    if (!failRead || route.request().method() !== 'GET') return route.fallback();
+    failRead = false;
+    return route.fulfill({ status: 503, json: { error: 'The Host did not answer.' } });
+  });
+  const finish = () => { copilotRun = { ...copilotRun, status: 'succeeded', exitCode: 0, finishedAt: Date.now(), deviceCode: undefined }; };
+  const checkAgain = async () => { await chooseProvider('Codex'); await chooseProvider('GitHub Copilot'); };
+  const back = () => page.evaluate(() => { window.dispatchEvent(new Event('focus')); document.dispatchEvent(new Event('visibilitychange')); });
+  const firstShot = async (name, element) => {
+    if (!screenshots) return;
+    await page.mouse.move(0, 999);
+    await expect(page.locator('[data-slot=tooltip-content][data-open]')).toHaveCount(0);
+    for (const theme of ['light', 'dark']) {
+      await page.evaluate(value => { document.documentElement.dataset.theme = value; document.documentElement.style.colorScheme = value; }, theme);
+      await element.screenshot({ path: `tmp/2763/${name}-1440-${theme}-ko.png` });
+    }
+    await page.evaluate(() => { document.documentElement.dataset.theme = 'light'; document.documentElement.style.colorScheme = 'light'; });
+  };
+  copilotRun = { provider: 'copilot', status: 'idle', output: '' };
+  answer(missing);
+  await checkAgain();
+  await line.getByTestId('assistant-cli-install').click();
+  await expect(line.getByTestId('assistant-cli-install')).toHaveText('설치 중…');
+  hold(); finish();
+  await expect(line).toContainText('확인 중…');
+  await expect(line.getByRole('button')).toHaveText(['진단']);
+  await firstShot('panel-install-checking', panel);
+  answer(loggedOut); release();
+  await expect(line).toContainText('로그인 필요');
+  await line.getByTestId('assistant-cli-login').click();
+  await expect(line.getByTestId('assistant-cli-login-waiting')).toBeVisible();
+  failRead = true;
+  await expect.poll(() => failRead).toBe(false);
+  hold(); finish();
+  await expect(line).toContainText('로그인 확인 중…');
+  await expect(line).not.toContainText('로그인 필요');
+  await expect(line.getByRole('button')).toHaveText(['진단']);
+  await firstShot('panel-login-checking', panel);
+  // The readiness and the model list ran out of time, the diagnostics after them did not: usable, with its models.
+  answer(timedOut, usable); release();
+  await expect(line).toHaveCount(0);
+  await expect(panel.getByRole('button', { name: '모델 설정' })).toHaveText('Copilot 자동');
+  await expect(panel.getByRole('alert')).toHaveCount(0);
+
+  // No answer at all: the reason in the screen's language and [Check again].
+  copilotRun = { provider: 'copilot', status: 'idle', output: '' };
+  answer(timedOut, { ...timedOut, path: usable.path, version: usable.version });
+  await checkAgain();
+  await expect(line).toContainText('응답 지연');
+  await expect(line.locator('[aria-description]')).toHaveAccessibleDescription('Copilot CLI가 제때 응답하지 않았습니다.');
+  await expect(line.getByRole('button')).toHaveText(['다시 확인', '진단']);
+  await firstShot('panel-slow', panel);
+  hold();
+  await line.getByRole('button', { name: '다시 확인', exact: true }).click();
+  await expect(line).toContainText('확인 중…');
+  answer(usable); release();
+  await expect(line).toHaveCount(0);
+
+  // The terminal: coming back checks once at a time, until the account is there.
+  copilotRun = { provider: 'copilot', action: 'login', status: 'failed', startedAt: 1, finishedAt: 2, output: '' };
+  answer(loggedOut);
+  await checkAgain();
+  await line.getByTestId('assistant-cli-login-terminal').click();
+  await expect(line).toContainText('터미널에서 로그인을 마치고 돌아오면 다시 확인합니다.');
+  const seen = checks;
+  hold(); await back(); await back();
+  await expect(line).toContainText('로그인 확인 중…');
+  await back(); release();
+  await expect(line).toContainText('로그인 필요');
+  expect(checks).toBe(seen + 1);
+  answer(usable); await back();
+  await expect(line).toHaveCount(0);
+
+  // The same rules in Settings: the provider's row and its diagnostics.
+  codex = signedIn;
+  version = { version: 'codex-cli 0.179.0', versionStatus: 'current', latestVersion: '0.179.0', latestCheckedAt: 1793590000000 };
+  update = { provider: 'codex', status: 'idle', output: '' };
+  copilotRun = { provider: 'copilot', status: 'idle', output: '' };
+  answer(timedOut, { ...timedOut, path: usable.path, version: usable.version });
+  await page.getByRole('button', { name: '설정', exact: true }).click();
+  await page.getByRole('navigation', { name: '설정 분류' }).getByRole('button', { name: '비서', exact: true }).click();
+  await page.getByRole('button', { name: '다른 AI 연결', exact: true }).click();
+  await page.getByRole('button', { name: 'Copilot 모델', exact: true }).click();
+  await page.keyboard.press('Escape');
+  const again = dialog.getByRole('button', { name: '다시 확인', exact: true });
+  await expect(again).toBeVisible();
+  await firstShot('list-slow', dialog);
+  answer(loggedOut);
+  await again.click();
+  await login.click();
+  await expect(waiting).toBeVisible();
+  hold(); finish();
+  await expect(dialog.getByText('로그인 확인 중…', { exact: true })).toBeVisible();
+  await expect(login).toHaveCount(0);
+  await firstShot('list-login-checking', dialog);
+  release();
+  await expect(login).toBeVisible();
+  await dialog.getByRole('button', { name: '진단', exact: true }).nth(1).click();
+  await login.click();
+  await expect(waiting).toBeVisible();
+  hold(); finish();
+  await expect(dialog.getByText('로그인 확인 중…', { exact: true })).toBeVisible();
+  await expect(dialog.getByText('로그인 필요', { exact: true })).toHaveCount(0);
+  await expect(login).toHaveCount(0);
+  await firstShot('diagnostics-login-checking', dialog);
+  answer(loggedOut); release();
+  await page.getByRole('button', { name: '터미널에서 로그인' }).click();
+  await expect(dialog.getByText('터미널에서 로그인을 마치고 돌아오면 다시 확인합니다.')).toBeVisible();
+  answer(usable); await back();
+  await expect(dialog.getByText('연결됨', { exact: true })).toBeVisible();
+  await expect(login).toHaveCount(0);
+  await closeSettingsDialog(page);
 }

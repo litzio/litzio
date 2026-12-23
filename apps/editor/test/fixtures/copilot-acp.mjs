@@ -11,6 +11,11 @@ process.once("exit", () => {
 });
 if (process.argv.includes("--fixture-exit-once") && !existsSync(log + ".exit")) { writeFileSync(log + ".exit", "exit"); process.exit(3); }
 let hangInitialize = false;
+// The first `launches` runs answer initialize only after `ms`, as a CLI just installed does; the test writes and rewrites the file.
+const slowFile = log + ".slow", slow = process.argv.includes("--fixture-slow-launches") && existsSync(slowFile) ? JSON.parse(readFileSync(slowFile, "utf8")) : { launches: 0 };
+if (slow.launches > 0) writeFileSync(slowFile, JSON.stringify({ ...slow, launches: slow.launches - 1 }));
+// The account is read once, at launch: a sign-in elsewhere reaches only a later process.
+const signedOut = process.argv.includes("--fixture-sign-in-file") && !existsSync(log + ".signed-in");
 if (process.argv.includes("--fixture-orphan-stdout-once") && !existsSync(log + ".orphan")) {
   writeFileSync(log + ".orphan", "orphan");
   // A detached descendant outside the stopped tree keeps this ACP stdout open
@@ -58,12 +63,12 @@ createInterface({ input: process.stdin }).on("line", line => {
   }
   const { id, method, params } = request;
   const reply = result => send({ id, result });
-  if (method === "initialize") { if (!hangInitialize) reply({ protocolVersion: 1, agentCapabilities: { loadSession: true }, agentInfo: { name: "fake-copilot", version: "1.0.0" } }); }
+  if (method === "initialize") { if (!hangInitialize) setTimeout(reply, slow.launches > 0 ? slow.ms : 0, { protocolVersion: 1, agentCapabilities: { loadSession: true }, agentInfo: { name: "fake-copilot", version: "1.0.0" } }); }
   else if (method === "session/new") {
     if (process.argv.includes("--fixture-session-error") || process.argv.includes("--fixture-session-error-once") && !existsSync(log + ".session")) {
       if (log) writeFileSync(log + ".session", "failed"); send({ id, error: { code: -32603, message: "Copilot session fixture failure", data: { token: "must-not-be-displayed" } } }); return; }
     // The Copilot CLI refuses a session with ACP's auth_required when no account is signed in.
-    if (process.argv.includes("--fixture-auth-required")) { send({ id, error: { code: -32000, message: "Authentication required" } }); return; }
+    if (signedOut || process.argv.includes("--fixture-auth-required")) { send({ id, error: { code: -32000, message: "Authentication required" } }); return; }
     const sessionId = `copilot-${process.pid}-${++session}`;
     loaded.add(sessionId);
     // A later session (after the catalog) answers only once the test writes the release file.
