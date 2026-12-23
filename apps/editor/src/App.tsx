@@ -978,10 +978,13 @@ function EditorApp() {
     tabs, latestTabs, nextId, startupOverrides, splitAvailable, focused: navigation.focused,
     sessions, setTabs, navigate, placeTab, rememberTabs, setRecoveryReview, refreshRecovery,
   });
+  const [desktopUser] = useState(() => desktop && !detached ? createDesktopUser(desktop) : undefined);
   useHostTabRestore({
     memory: tabMemory, desktop, addInitial, detached,
     refreshRecovery, reviewRecovery, setStart, setAllowedRoots, setTabs, navigate,
     setError, operationRef, setOperation,
+    // The window and its documents come first; until the answer the user button shows a person.
+    onRestored: () => desktopUser?.read(),
   });
 
   function focusDetached(path: string, focus = true): boolean {
@@ -2208,9 +2211,6 @@ function EditorApp() {
       }
     },
   }) : undefined);
-  const [desktopUser] = useState(() => desktop && !detached ? createDesktopUser(desktop) : undefined);
-  // The window and its documents come first; until the answer the user button shows a person.
-  useEffect(() => { if (tabsRestored) desktopUser?.read(); }, [desktopUser, tabsRestored]);
   const detachedScreen = detached && viewTabs.some(tab => tab.screen);
   const readDesktopInfo = desktopRuntime?.get ?? noDesktopInfo;
   const desktopInfo = useSyncExternalStore(

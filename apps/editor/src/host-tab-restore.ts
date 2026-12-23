@@ -39,7 +39,7 @@ export function useTabNavigationMemory(tabs: Tab[], navigation: EditorGroups, ac
 
 /** Restore local navigation; admission owns registration and rejects late results. */
 export function useHostTabRestore({ memory, desktop, addInitial, detached,
-  refreshRecovery, reviewRecovery, setStart, setAllowedRoots, setTabs, navigate, setError, operationRef, setOperation }: {
+  refreshRecovery, reviewRecovery, setStart, setAllowedRoots, setTabs, navigate, setError, operationRef, setOperation, onRestored }: {
   memory: ReturnType<typeof useTabNavigationMemory>;
   desktop: DesktopBridge | undefined;
   addInitial: ReturnType<typeof createTabAdmission>["addInitial"];
@@ -53,6 +53,8 @@ export function useHostTabRestore({ memory, desktop, addInitial, detached,
   setError: (cause: Error | string) => void;
   operationRef: MutableRefObject<boolean>;
   setOperation: Dispatch<SetStateAction<Operation | "">>;
+  /** Runs once the startup tabs are settled, whether or not they could be opened. */
+  onRestored: () => void;
 }) {
   const { tabsRestored, setTabsRestored } = memory;
   useEffect(() => {
@@ -125,7 +127,7 @@ export function useHostTabRestore({ memory, desktop, addInitial, detached,
       // If clean tabs hide that list, surface the newest matching record in its usual dialog.
       if (recovery && (explicit || !saved || initialTabs.length > 0)) reviewRecovery(recovery);
     })().catch(cause => { if (current) setError(cause instanceof Error ? cause : String(cause)); }).finally(() => {
-      if (current) { operationRef.current = false; setOperation(""); setTabsRestored(true); }
+      if (current) { operationRef.current = false; setOperation(""); setTabsRestored(true); onRestored(); }
     });
     return () => { current = false; cancelReads(); };
   }, []);
