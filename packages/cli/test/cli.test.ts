@@ -445,14 +445,15 @@ test("timeseries cache protects conversions and readers, trims by use and rebuil
   assert.equal(readFileSync(a, "utf8"), csv);
 });
 
-test("timeseries readers stream independent groups through the CLI and remember only completed inputs", async t => {
+test("timeseries readers stream independent groups through the CLI and remember only completed inputs", { timeout: 60_000 }, async t => {
   const root = path.join(fixtures, "reader-root");
   const directory = path.join(root, "plugin");
   mkdirSync(directory, { recursive: true });
   const access = new RootAccess([root]);
   const timeseries = createSeriesCache(path.join(root, "cache"));
-  const plugins = createPluginService(access, path.join(root, "state.json"), path.join(root, "assistant"),
-    undefined, path.join(root, "storage"), path.join(root, "data"));
+  const createPlugins = () => createPluginService(access, path.join(root, "state.json"), path.join(root, "assistant"),
+    { warn() {} }, path.join(root, "storage"), path.join(root, "data"));
+  let plugins = createPlugins();
   const host = plugins.host!;
   const server = createServer((req, res) => void handleDocumentRequest(req, res, () => res.end(), access,
     Infinity, undefined, undefined, { timeseries, plugins, timeseriesPresets: path.join(root, "presets") }));
@@ -518,7 +519,7 @@ test("timeseries readers stream independent groups through the CLI and remember 
   assert.equal((await run("info", request)).receipt.reused, true);
   assert.equal((await lookup()).definition, canonicalDefinition);
   assert.equal((await lookup(other)).candidate, canonicalDefinition);
-  const auto = await executeTimeseries({ ...target, action: "info" }, access, timeseries, undefined, host);
+  const auto = await executeTimeseries({ ...target, action: "info" }, access, timeseries, undefined, () => host);
   assert.equal(auto.receipt.reused, true);
   writeFileSync(definition, "10");
   assert.equal((await lookup()).reason, "definition-changed");
@@ -547,8 +548,47 @@ test("timeseries readers stream independent groups through the CLI and remember 
     }
     assert.equal((await lookup(other)).definition, undefined);
   }
-  await host.invoke("disable", { id });
+
+  // A restarted Host starts plugins for the first request that needs one, whichever route it uses.
+  const held = path.join(root, "held"), gate = path.join(root, "gate"), entered = path.join(root, "entered");
+  mkdirSync(held);
+  writeFileSync(path.join(held, "litzio-plugin.json"), JSON.stringify({ id: "fixture.held", name: "Held", entry: "host.js",
+    timeseriesPresets: [{ id: "start", label: "Start", file: "start.json" }] }));
+  writeFileSync(path.join(held, "start.json"), JSON.stringify({ graphs: [{ signals: ["v"] }] }));
+  writeFileSync(path.join(held, "host.js"), `import {existsSync, writeFileSync} from "node:fs";
+    export async function activate() {
+      writeFileSync(${JSON.stringify(entered)}, "");
+      while (!existsSync(${JSON.stringify(gate)})) await new Promise(resolve => setTimeout(resolve, 20));
+      return {operations:{},status:()=>({available:true,message:"ok"}),dispose(){}};
+    }`);
+  writeFileSync(gate, "");
+  await host.invoke("install", { directory: held });
+  await plugins.close();
+  rmSync(gate); rmSync(entered);
+  plugins = createPlugins();
+  const table = path.join(root, "table.csv");
+  writeFileSync(table, "t,v\n0,1\n1,2\n");
+  await run("preset-save", { name: "table", preset: { graphs: [{ signals: ["v"] }] } });
+  const start = t.mock.method(plugins.host!, "start");
+  await run("info", { path: table, timeColumn: "t" });
+  await run("measure", { path: table, timeColumn: "t", signals: ["v"], start: 0, end: 1 });
+  await run("preset-list", { path: table, timeColumn: "t", name: "table" });
+  assert.equal(start.mock.callCount(), 0, "CSV queries and user presets need no plugin");
+  // The held plugin is still starting here, so neither request may wait for it.
+  assert.deepEqual((await run("readers", { path: file })).readers.map((item: { operation: string }) => item.operation), [target.reader]);
+  assert.equal((await run("info", request)).reader, target.reader);
+  const listing = run("preset-list", { path: table, timeColumn: "t" });
+  while (!fs.existsSync(entered)) await new Promise(resolve => setTimeout(resolve, 10));
+  writeFileSync(gate, "");
+  assert.deepEqual((await listing).candidates.map((item: { name: string }) => item.name), ["fixture.held/start", "table"]);
+
+  await plugins.host!.invoke("disable", { id });
   assert.equal((await run("info", request, 1)).code, "reader");
+  await plugins.close();
+  assert.deepEqual((await run("readers", { path: file })).readers, [], "a closing Host still answers");
+  writeFileSync(path.join(root, "state.json"), "{");
+  plugins = createPlugins();
+  assert.deepEqual((await run("readers", { path: file })).readers, [], "unreadable registrations offer no readers");
 });
 
 test("timeseries CLI sends the selection to the chosen Host and preserves Root refusals", async t => {

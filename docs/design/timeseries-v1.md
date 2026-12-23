@@ -36,6 +36,8 @@ litzio timeseries view --input query.json --host http://127.0.0.1:8080 --json
 
 `readers`는 파일을 열지 않는다. 신뢰하고 켠 해석기만 반환한다. 기본 열기 후보는 depth가 가장 큰 항목들이다. 자동 선택이나 실패 뒤 다른 해석기 실행은 하지 않는다. 실제 조회 시 매번 확장자, 두 파일의 Root 접근과 해석기 신뢰·활성을 검사한다. receipt에는 operation과 outcome, 대상 path, 지정한 reader와 읽은 입력의 revision, definition 및 definitionRevision을 담는다. 해석기를 사용할 수 없거나 표본이 잘못되면 reader, 정의 파일 선택이 필요하면 definition으로 거절한다.
 
+해석기나 플러그인 프리셋이 필요한 요청은 [켜진 플러그인을 시작](plugin-stage1-v1.md#수명과-공용-작업)하고 준비를 기다린 뒤 답한다. `readers`는 확장자가 맞는 해석기를 주는 플러그인을, 이름을 지정하지 않은 `preset-list`는 프리셋을 등록한 플러그인을 모두 기다린다. 해석기나 플러그인 프리셋의 이름을 지정하면 그 플러그인만 기다린다. 시작에 실패한 플러그인은 빼고 답한다. 해석기를 지정하지 않은 `info`, `view`, `measure`와 사용자 프리셋 이름을 지정한 조회는 플러그인을 시작하거나 기다리지 않는다.
+
 ```json
 {"path":"sample.test.bin","reader":"fixture.stream.read","definition":"a.def","signals":["A","B"],"start":0,"end":1}
 ```
