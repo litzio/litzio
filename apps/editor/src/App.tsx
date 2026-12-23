@@ -24,7 +24,7 @@ import { screenTabId, type ViewScreen } from "./views/view-api.ts";
 import { DocumentCharacterCountDialog, type DocumentCharacterCountHandle } from "./shell/DocumentCharacterCountDialog.tsx";
 import type { ScreenFileOpen, ScreenNotificationOpen, ScreenOpenScreen, ScreenSetUnsaved } from "@litzio/plugin-sdk";
 import { switchableConversations } from "./shell/useAssistantConversationList.ts";
-import { useAssistantWindow } from "./shell/useAssistantWindow.ts";
+import { assistantFile, useAssistantWindow } from "./shell/useAssistantWindow.ts";
 import { findScreenTab, SCREEN_OPEN_WITHOUT_ACTION, screenFileTabTitle, screenTarget, screenTargetKey, withScreenCurrentFile, type ScreenTarget, type ScreenTab, type ViewTab } from "./views/view-page.ts";
 import { useHostTabRestore, useTabNavigationMemory } from "./host-tab-restore.ts";
 import { childPendingWork, childScreenFile, detachedToken, editorWindow, findDetachedDocument, findDetachedScreen, holdDetachedTab, mainWindow, newDetachedToken, openDetachedWindow, supportsDetachedDocuments, type DetachedTab, type DetachedTarget, type DocumentHandoff, type ScreenFolderContext, type ScreenHandoff, type ScreenPoint } from "./shell/detached-documents.ts";
@@ -933,6 +933,8 @@ function EditorApp() {
     if (target?.active && sessions.current.get(target.active)?.busyRef.current) return false;
     return id === undefined || (navigation.groups.some(group => group.tabs.includes(id)) && !sessions.current.get(id)?.busyRef.current);
   }
+  /** The file "Add to chat" attaches from a tab: the one the Assistant reads while that tab is active. */
+  const chatFile = (id: string) => assistantFile(viewTabs.find(tab => tab.id === id), sessions.current.get(id));
   const tabDrag = useEditorTabDrag({
     enabled: !fullscreen && !operation && !fileOperationPending && !continuation,
     canSplit, accepts: acceptsTabDrop,
@@ -947,6 +949,7 @@ function EditorApp() {
       void fileAction("rename", root, entry, undefined, undefined, getHostClient(), undefined, folder, destinationRoot)
         .catch(cause => setError(cause instanceof Error ? cause : messageOf(cause)));
     },
+    chat: assistantAvailable ? { file: chatFile, add: assistant.dropToChat } : undefined,
   });
 
   useLayoutEffect(() => {
@@ -2660,6 +2663,11 @@ function EditorApp() {
           }))} active={group.active} disabled={groupBusy || Boolean(continuation)} onActivate={activateTab} onClose={closeTab} onCloseMany={closeTabs}
             onDragTab={detached ? undefined : tabDrag.startTab}
             saveAsAction={saveAsAction}
+            chatAction={id => {
+              const path = assistantAvailable ? chatFile(id) : undefined;
+              return path === undefined ? undefined : { id: "add-to-chat", group: "info", label: i18n.t("Add to chat"), icon: <FileText aria-hidden="true" />,
+                run: () => assistant.addToChat(path, globalThis.document.getElementById(`tab-${id}`)) };
+            }}
             windowAction={id => {
               const move = windowMove(id);
               return move && {

@@ -172,7 +172,26 @@ wrap or scroll within the group. It observes that viewport as well as the overla
 window resize, group resize/movement and document scrolling refit the same controls.
 Single-group mode retains the previous window/header bounds and CSS size limits.
 
-The tab context menu groups Open to the right and Move to other group separately from Close, Close Others, Close to the Left and Close to the Right. These actions use the clicked tab and its group. Empty ranges are disabled. Clean tabs close immediately. Unsaved document and plugin screen tabs share the same unsaved indicator and are reviewed in order, with the remaining review count. Document tabs and [plugin screen tabs](plugin-screens-v1.md#화면의-미저장-변경-2316) with a registered save function offer Save, Don’t save and Cancel in the same dialog. The [confirmation title](editing-session-save-v1.md#switching-and-recovery) names the tab. Screen tabs without a save function ask **Discard changes to “{{name}}”?** and offer **Discard and close** and **Cancel**. Cancelling keeps the tab and its state and returns focus to the close action's origin. Unsaved screen tabs also take part in the existing detached-window and window/app exit protection. Desktop Ctrl+W closes the focused group’s active tab, including while editing. A modal dialog or an empty group blocks it. In a browser Ctrl+W belongs to the browser.
+The tab context menu groups Open to the right and Move to other group, [Add to chat](#add-to-chat-by-tab-menu-or-drag-2787), and the close actions separately: Close, Close Others, Close to the Left and Close to the Right. These actions use the clicked tab and its group. Empty ranges are disabled. Clean tabs close immediately. Unsaved document and plugin screen tabs share the same unsaved indicator and are reviewed in order, with the remaining review count. Document tabs and [plugin screen tabs](plugin-screens-v1.md#화면의-미저장-변경-2316) with a registered save function offer Save, Don’t save and Cancel in the same dialog. The [confirmation title](editing-session-save-v1.md#switching-and-recovery) names the tab. Screen tabs without a save function ask **Discard changes to “{{name}}”?** and offer **Discard and close** and **Cancel**. Cancelling keeps the tab and its state and returns focus to the close action's origin. Unsaved screen tabs also take part in the existing detached-window and window/app exit protection. Desktop Ctrl+W closes the focused group’s active tab, including while editing. A modal dialog or an empty group blocks it. In a browser Ctrl+W belongs to the browser.
+
+### Add to chat by tab menu or drag (#2787)
+
+**Add to chat / 채팅에 추가** in a tab's context menu attaches the tab's saved file to a conversation, like the
+Explorer's item: the same chip, the same [destination](#assistant-conversation-tabs-2349) and the same refusal by the
+Host when the message is sent. The tab can be a document, a built-in time series, PDF or HTML viewer, or a plugin screen
+with [a file its Host confirmed](plugin-screens-v1.md#화면이-다루는-파일-2236). Conversation tabs, tabs without a saved
+file and windows without the Assistant do not show the item.
+
+The tab and Explorer drag also accepts a drop on the Assistant panel, or on the composer of a conversation tab, using the
+same area highlight. The rest of a conversation tab still takes tabs and files as [above](#two-editor-groups-488). The
+file attaches to the conversation it is dropped on, once per file, and the focus moves to its message box; text already
+written stays. The tab and the file stay where they are. A tab the menu does not offer the item for shows no highlight
+and the not-allowed pointer there. Folders cannot be dragged.
+
+Korean captures: [tab menu](assets/add-to-chat-2787/menu-1440-ko-light.png) ·
+[tab over the panel](assets/add-to-chat-2787/drag-panel-1440-ko-dark.png) ·
+[file over a conversation tab's composer](assets/add-to-chat-2787/drag-composer-1920-ko-light.png) ·
+[two chips at 640px](assets/add-to-chat-2787/chips-640-ko-dark.png)
 
 ### Save as (#775)
 
@@ -2193,7 +2212,7 @@ Conversation tabs live for the page; Reload does not restore them.
 The tab holds one conversation view, as the panel does: the panel's context line, transcript, composer and choices,
 questions and errors. The context line, transcript and composer keep to the document column width (`--layout-content-width`) in a wide group and use the
 group width below it. For the active file and context line, see [Conversation tabs](main-agent-v1.md#대화-탭-2349).
-Explorer's Add to chat goes to the visible conversation tab that had the focus more recently than the
+Add to chat from the Explorer or a tab goes to the visible conversation tab that had the focus more recently than the
 panel, otherwise to the panel. With the focus in a conversation tab, a result opens as it does from a document tab
 ([Result opening](main-agent-v1.md#결과물-자동-열기-2327)).
 

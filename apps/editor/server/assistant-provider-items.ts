@@ -1,5 +1,6 @@
 import type { AssistantQuestionRecord, AssistantConversationItem, AssistantConversationTurn } from "../shared/assistant.ts";
 import { displayToolResult } from "./assistant-conversation-display.ts";
+import { shownReference } from "./assistant-references.ts";
 
 export const CONTEXT = "Litzio read-only context (JSON):\n";
 export const QUESTION_ANSWER_CONTEXT = "Litzio question answers (JSON):\n";
@@ -30,7 +31,7 @@ export function itemFrom(item: any, userMessageSource: AssistantConversationItem
           const value = JSON.parse(part.text.slice(marker + CONTEXT.length));
           if (value && typeof value.userMessage === "string") {
             if (typeof value.submissionId === "string") submissionId = value.submissionId;
-            if (Array.isArray(value.references)) references.push(...value.references.filter((file: any) => file && typeof file.path === "string" && typeof file.name === "string" && typeof file.kind === "string"));
+            if (Array.isArray(value.references)) references.push(...value.references.filter((file: any) => file && typeof file.path === "string" && typeof file.name === "string" && typeof file.kind === "string").map(shownReference));
             if (typeof value.userMessage === "string") { text.length = 0; text.push(value.userMessage); }
             else if (marker) text.push(part.text.slice(0, marker));
             continue;
