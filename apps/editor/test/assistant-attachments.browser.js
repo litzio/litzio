@@ -77,6 +77,15 @@ async (page, { expect, brand, screenshots, assistantFixture, openFolderPicker })
   await panel.dispatchEvent('dragleave');
   await expect(indicator).toHaveCount(0);
 
+  // Tabs cannot be dragged in full screen, but files can still come from another program.
+  await page.locator('.title-actions').getByRole('button', { name: '전체화면', exact: true }).click();
+  await expect(page.getByTestId('activity-bar')).toBeHidden();
+  await over([outside]);
+  await expect(indicator).toHaveCount(1);
+  await panel.dispatchEvent('dragleave');
+  await page.locator('.title-actions').getByRole('button', { name: '전체화면 끝내기', exact: true }).click();
+  await expect(page.getByTestId('activity-bar')).toBeVisible();
+
   // A browser knows no paths: an image is added like a pasted one and the rest is refused together.
   await clear();
   await message.fill('쓰던 글');
