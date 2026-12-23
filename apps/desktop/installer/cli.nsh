@@ -2,6 +2,11 @@
 ; here, before macro expansion inside electron-builder's installer/uninstaller templates.
 !define LITZIO_LIFECYCLE_SOURCE "${__FILEDIR__}\prepare-installation.cjs"
 
+; File Explorer's menu on a folder and on the empty area inside one, for the current user.
+; The app ID separates rebranded builds.
+!define LITZIO_FOLDER_MENU "Software\Classes\Directory\shell\@APP_ID@"
+!define LITZIO_FOLDER_BACKGROUND_MENU "Software\Classes\Directory\Background\shell\@APP_ID@"
+
 !ifndef BUILD_UNINSTALLER
   Var litzioTimings
   Var litzioMark
@@ -36,7 +41,24 @@
     !insertmacro litzioTiming "remove previous version and place files"
   !macroend
 
+  !macro litzioFolderMenu KEY
+    WriteRegStr HKCU "${KEY}" "" "$0"
+    WriteRegStr HKCU "${KEY}" "Icon" "$INSTDIR\@EXECUTABLE@.exe"
+    ; "\." keeps the closing quote intact when %V is a drive root (C:\). REG_SZ leaves % in names alone.
+    WriteRegStr HKCU "${KEY}\command" "" '"$INSTDIR\@EXECUTABLE@.exe" "--open-folder=%V\."'
+  !macroend
+
   !macro customInstall
+    ; Every installation and update registers, so a version without the menu gains it.
+    ; Registration is optional: a failure never fails the installation.
+    ${if} $LANGUAGE == ${LANG_KOREAN}
+      StrCpy $0 "@MENU_KO@로 열기"
+    ${else}
+      StrCpy $0 "Open with @MENU_EN@"
+    ${endif}
+    !insertmacro litzioFolderMenu "${LITZIO_FOLDER_MENU}"
+    !insertmacro litzioFolderMenu "${LITZIO_FOLDER_BACKGROUND_MENU}"
+    ClearErrors
     !insertmacro litzioTiming "register and finish"
     ; Only the last installation. Diagnostics never fail it.
     CreateDirectory "$APPDATA\@DATA_FOLDER@\logs"
@@ -275,6 +297,9 @@
       ${endif}
       Sleep 200
     ${Loop}
+    ; Only after the app is gone: a refused removal keeps a working menu. Failure is ignored.
+    DeleteRegKey HKCU "${LITZIO_FOLDER_MENU}"
+    DeleteRegKey HKCU "${LITZIO_FOLDER_BACKGROUND_MENU}"
     ClearErrors
   ${endif}
 !macroend

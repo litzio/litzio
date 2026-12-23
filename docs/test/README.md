@@ -344,7 +344,8 @@ pnpm browser:test desktop-updates
 clean package를 실제 설치하고 손상된 CLI owner, 외부 파일, helper 누락, 환경 접근 실패를 각각
 interactive/silent 제거에 주입한다. 앱·제거 등록 삭제, 불확실한 파일 보존, 실제 PATH 결과와 경고
 진단을 확인한다. 4,000자 이상의 한글·따옴표·`%VAR%` PATH 및 stale snapshot 거부도 실제 레지스트리에서
-검사한 뒤 원래 PATH로 돌린다. native dialog driver는 테스트가 시작한 uninstaller PID의 OK만 누른다.
+검사한 뒤 원래 PATH로 돌린다. 탐색기 폴더 메뉴(#2789)는 등록 값, 등록된 명령의 실제 실행, 다시 설치할 때의
+재등록, 제거 뒤 자기 키만 삭제를 확인한다. native dialog driver는 테스트가 시작한 uninstaller PID의 OK만 누른다.
 진단은 `tmp/desktop-uninstall/`에 수집한다.
 
 기본 설치·업데이트 검증은 Stable `0.0.1 → 0.0.2`다. Beta 릴리즈 회귀에서는 아래 PowerShell 명령으로 `0.1.0-beta.1 → 0.1.0-beta.2`도 검증한다. Beta feed에는 Stable Release가 없으며 최초 기본 채널, `beta.yml` 검색과 Beta 설치/재실행, 저장된 preferences·채널·사용자 데이터·Markdown 보존을 확인한다. 이는 테스트 fixture의 보존 검사이며 beta.1의 모든 문서·복구 기록·설정에 대한 하위 호환성 보장은 아니다. 이후 환경 변수를 제거하고 normal `package`를 실행한다.
@@ -355,7 +356,7 @@ try { pnpm --filter @litzio/desktop test:update }
 finally { Remove-Item Env:LITZIO_TEST_UPDATE_CHANNEL }
 ```
 
-`test:packaged`는 production app의 문서 없는 시작과 선택한 sample, 외부 .md, Save→재실행, Figure, 합성 image paste/asset, folder/New, conflict, 종료 보호, channel 유지와 직접 실행의 시작 시간/working set/TCP listener를 검증한다. app별 고정 profile은 `tmp/desktop-e2e/profiles/`에 재사용하며 Electron 자동화는 설치형 Chrome profile을 사용하지 않는다. 직접 실행한 PID만 종료한다. OS 실제 clipboard/IME, SmartScreen 및 서명된 실제 GitHub delivery는 이 테스트의 판정 대상이 아니다.
+`test:packaged`는 production app의 문서 없는 시작과 선택한 sample, 외부 .md, Save→재실행, Figure, 합성 image paste/asset, folder/New, 폴더 인자로 첫 실행·두 번째 실행(#2789), conflict, 종료 보호, channel 유지와 직접 실행의 시작 시간/working set/TCP listener를 검증한다. app별 고정 profile은 `tmp/desktop-e2e/profiles/`에 재사용하며 Electron 자동화는 설치형 Chrome profile을 사용하지 않는다. 직접 실행한 PID만 종료한다. OS 실제 clipboard/IME, SmartScreen 및 서명된 실제 GitHub delivery는 이 테스트의 판정 대상이 아니다.
 
 직접 실행 계측은 실제 `ChildProcess`가 계측 전후 살아 있는지와 root PID의 실행 파일을 확인하고, 고정된 프로세스 목록에서 생성 순서가 맞는 부모 PID를 따라 자식 트리를 만든다(#491). 처음 관측한 자식의 부모 PID가 더 젊은 앱 소유 프로세스로 재사용되었다면, root보다 오래된 자식은 제외한다. root와 같거나 이후에 생성된 자식은 실행 파일이 앱 디렉터리 안에 있으면 포함하고, 외부 경로·경로 불명이면 PID·생성 시각·부모 PID가 포함된 `Ambiguous ownership` 오류로 계측을 실패시킨다. CI에서도 이 조건을 만나면 같은 오류가 발생하며 묵시적으로 제외하지 않는다. 이미 앱 소유로 확인한 자식은 PID와 생성 시각이 모두 같으면 부모 종료·부모 PID 재사용 뒤에도 소유로 유지한다. 초기·최종 계측과 각 계측의 전후 목록 사이에 이 정보를 전달하며, 두 계측 모두 Desktop이 시작한 고정 loopback daemon listener 하나를 확인한다(ADR-0016 PR3). 비동기 수집 중에도 Node가 원래 process handle의 종료를 관측하며, 서로 다른 시계의 launch 시각을 비교하지 않는다. TCP 조회 뒤에도 root와 해당 listener의 PID·정밀 생성 시각을 대조하며 종료·PID 재사용·계측 오류는 실패한다. 로그에는 소유 프로세스의 PID·부모 PID·생성 시각·실행 파일을 남긴다. 재현 가능한 PID 재사용·orphan listener·모호성 거부 회귀와 Windows collector 검사는 Desktop unit tests에 포함된다. 프로세스/TCP/프로세스 조회는 원자적이지 않고 관측 전 사라진 ancestry 전체를 복원하지 못하며, updater/installer 종료 후 잔류 프로세스 전체를 검증하는 assertion은 없다.
 

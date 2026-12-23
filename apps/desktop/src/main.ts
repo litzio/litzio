@@ -25,7 +25,7 @@ import { repeatLog, shortenPaths } from "../../editor/server/daemon-log.ts";
 import { ResetGuard } from "../../editor/server/reset-guard.ts";
 import { inspectAppReset, localResetLocations, resetHostPaths } from "../../editor/server/app-reset.ts";
 import { revealInExplorer } from "./explorer.ts";
-import { firstDocument } from "./first-document.ts";
+import { firstDocument, folderArguments } from "./first-document.ts";
 import { readPreferences, writePreferences, type Preferences } from "./preferences.ts";
 import { parseChannel, releaseNotesUrl, RELEASE_REPOSITORY, RESTART_CHECK_TIMEOUT_MS } from "./update-policy.ts";
 import { UpdateController, type UpdaterPort } from "./updates.ts";
@@ -90,6 +90,8 @@ let daemon: DesktopDaemon;
 let initialConnection: Promise<void>;
 let first: ReturnType<typeof firstDocument>;
 let explorerRequest = 0;
+/** Folders File Explorer asked to open. Each stays here until the ready Editor takes it, once. */
+const openFolders: string[] = [];
 /** Set after the Editor agreed to restart for an update; the installer starts once the window closed. */
 let installing = false;
 let resetting = false;
@@ -114,6 +116,15 @@ let explicitlyStopped = false;
 function reopenWindow() {
   openWindow();
   if (!explicitlyStopped && !exiting && window && !window.isDestroyed()) window.webContents.send("desktop:reopened");
+}
+
+/** Another launch reached this one. It resolved its own folder arguments, which Chromium may reorder in argv. */
+function secondInstance(data: unknown): void {
+  const folders = (data as { folders?: unknown } | null | undefined)?.folders;
+  const requested = Array.isArray(folders) ? folders.filter(folder => typeof folder === "string" && path.isAbsolute(folder)) : [];
+  if (!exiting && !installing && !resetting) openFolders.push(...requested);
+  reopenWindow();
+  if (openFolders.length && window && !window.isDestroyed()) window.webContents.send("desktop:open-folder-requested");
 }
 
 function trayStatus(connected: boolean): void {
@@ -410,6 +421,10 @@ function registerIpc(): void {
   };
   handle("desktop:capture-plugin-screen", bounds => capturePluginScreen(window!, bounds));
   handle("desktop:startup", () => first);
+  handle("desktop:next-open-folder", () => {
+    if (exiting || installing || resetting) openFolders.length = 0;
+    return openFolders.shift();
+  });
   handle("desktop:reset-plan", () => resetPlan());
   handle("desktop:reset-app", (removeFolders, revision) => resetApp(removeFolders, revision));
   handle("desktop:host-connection", () => hostConnection(), true);
@@ -747,15 +762,17 @@ function createWindow(): void {
   void created.loadURL(DESKTOP_ENTRY).catch(error => failed(`renderer load failed: ${String(error)}`));
 }
 
+const requestedFolders = folderArguments(process.argv, process.cwd(), log);
 if (login.removing) {
   // NSIS calls the installed Electron app on removal only. Never start a daemon or Editor.
   app.whenReady().then(() => { login.write("off"); app.exit(0); }).catch(() => app.exit(1));
-} else if (!app.requestSingleInstanceLock()) {
+} else if (!app.requestSingleInstanceLock({ folders: requestedFolders })) {
   app.quit();
 } else {
   // No application menu: its Reload and DevTools shortcuts are not part of the Editor.
   Menu.setApplicationMenu(null);
-  app.on("second-instance", reopenWindow);
+  openFolders.push(...requestedFolders);
+  app.on("second-instance", (_event, _argv, _directory, data) => secondInstance(data));
   app.on("before-quit", () => { exiting = true; });
   app.on("will-quit", () => { tray?.destroy(); tray = undefined; });
   app.on("web-contents-created", (_event, contents) => {
@@ -784,6 +801,9 @@ if (login.removing) {
     preferences = readPreferences(preferencesFile(), app.getVersion());
     const cliRoot = path.join(app.isPackaged ? process.resourcesPath : path.dirname(appRoot), "cli");
     first = firstDocument(process.argv.slice(app.isPackaged ? 1 : 2), app.getPath("userData"), appRoot, log, app.getVersion());
+    // Explorer can start the app inside the chosen folder. Windows would not let that folder be
+    // renamed or deleted while this process, or the daemon that inherits it, runs there.
+    if (requestedFolders.length) process.chdir(path.dirname(process.execPath));
     daemon = new DesktopDaemon(app.getVersion(), process.execPath, path.join(cliRoot, "cli.mjs"), log);
     const target = `http://127.0.0.1:${daemonPort(daemon.channel)}`;
     protocol.handle("litzio", request => bundledUiResponse(path.join(appRoot, "ui"), request, target));

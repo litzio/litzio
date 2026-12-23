@@ -31,6 +31,14 @@ async (page, { openFolderPicker, screenshots = false, expect }) => {
   await closeMenu();
   await page.addInitScript(() => {
     window.__explorer = { calls: [], files: [], fail: false };
+    // Main's queue outlives the page: a taken request is gone, a waiting one survives a reload.
+    const requests = change => {
+      const queue = JSON.parse(sessionStorage.getItem('open-folders') ?? '[]');
+      const result = change(queue);
+      sessionStorage.setItem('open-folders', JSON.stringify(queue));
+      return result;
+    };
+    window.__requestFolders = (...folders) => { requests(queue => queue.push(...folders)); window.__folderRequested?.(); };
     window.litzioDesktop = {
       reportPendingWork: () => {},
         hostConnection: async () => ({url:location.origin, productVersion:"test", desktopVersion:"test"}),
@@ -38,6 +46,8 @@ async (page, { openFolderPicker, screenshots = false, expect }) => {
       setTheme: async () => false, setWindowBackground: async () => {},
       info: async () => ({version:'0.0.2', channel:'beta', updatesSupported:false, update:{phase:'idle'}, postponed:null}),
       onUpdateState: () => () => {}, onRestartCheck: () => () => {},
+      nextOpenFolder: async () => requests(queue => queue.shift()),
+      onOpenFolderRequested: listener => { window.__folderRequested = listener; return () => { delete window.__folderRequested; }; },
       showFileInExplorer: async path => {
         window.__explorer.files.push(path);
         if (window.__explorer.fail) throw Error('File deleted');
@@ -102,7 +112,8 @@ async (page, { openFolderPicker, screenshots = false, expect }) => {
   await action.click();
   await expect.poll(() => page.evaluate(() => window.__explorer.files)).toEqual([root + sep + 'index.md', root + sep + 'index.md']);
   await openFolderPicker(page);
-  await page.getByTestId('folder-path').fill(root.split(sep).slice(0, -1).concat('explorer-sort').join(sep) + sep);
+  const sortRootPath = root.split(sep).slice(0, -1).concat('explorer-sort').join(sep);
+  await page.getByTestId('folder-path').fill(sortRootPath + sep);
   const openSortFolder = page.getByTestId('folder-open');
   await expect(openSortFolder).toBeEnabled();
   await openSortFolder.click();
@@ -157,4 +168,43 @@ async (page, { openFolderPicker, screenshots = false, expect }) => {
   await sortRoot.getByRole('treeitem', {name:'Budget.pdf', exact:true}).click({button:'right'});
   await action.click();
   await expect(page.getByText('Could not show the file in File Explorer. Check that it still exists and is accessible.', {exact:true})).toBeVisible();
+
+  // Folders sent from the OS file manager. Requests waiting before the page is ready open once, in order.
+  const sectionToggle = region => region.locator('.sidebar-folder-toggle');
+  const waiting = () => page.evaluate(() => JSON.parse(sessionStorage.getItem('open-folders')));
+  await sortMenu.click();
+  await page.getByRole('menuitem', {name:'Close folder', exact:true}).click();
+  await expect(sortRoot).toHaveCount(0);
+  await page.evaluate(folders => sessionStorage.setItem('open-folders', JSON.stringify(folders)),
+    [sortRootPath, root]);
+  // Requests wait for a verified connection; this stand-in Host has no daemon of its own.
+  const health = await page.evaluate(async () => ({protocolVersion:(await import('/shared/daemon-version.ts')).DAEMON_PROTOCOL, productVersion:'0.0.2'}));
+  await page.route('**/daemon/health', route => route.fulfill({json:health}));
+  await page.reload();
+  const navigation = page.getByRole('region', {name:'folder-navigation', exact:true});
+  await expect(sectionToggle(navigation)).toBeFocused();
+  await expect(page.locator('[data-testid="folder"]')).toHaveCount(2);
+  expect(await waiting()).toEqual([]);
+  // The Explorer view returns from tab full screen and a collapsed Sidebar; an open folder is not added again.
+  await navigation.getByRole('treeitem', {name:'index.md', exact:true}).click();
+  await ready();
+  await page.getByRole('button', {name:'Collapse Explorer'}).click();
+  await page.keyboard.press('F11');
+  await expect(page.locator('.app-shell--fullscreen')).toHaveCount(1);
+  await page.evaluate(folder => window.__requestFolders(folder), sortRootPath);
+  await expect(sectionToggle(sortRoot)).toBeFocused();
+  await expect(page.locator('.app-shell--fullscreen')).toHaveCount(0);
+  await page.evaluate(folder => window.__requestFolders(folder), root + sep + 'guides');
+  await expect(navigation.getByRole('treeitem', {name:'guides', exact:true})).toBeFocused();
+  await expect(page.getByTestId('notice')).toHaveText('Already inside the opened folder folder-navigation.');
+  await expect(page.locator('[data-testid="folder"]')).toHaveCount(2);
+  // An open dialog keeps its place and focus while the folder opens behind it.
+  await sortMenu.click();
+  await page.getByRole('menuitem', {name:'Close folder', exact:true}).click();
+  await page.getByRole('button', {name:'Settings', exact:true}).click();
+  const settings = page.getByTestId('settings-dialog');
+  await expect(settings.locator('nav button[aria-current=page]')).toBeFocused();
+  await page.evaluate(folder => window.__requestFolders(folder), sortRootPath);
+  await expect(page.locator('[data-testid="folder"]')).toHaveCount(2);
+  await expect(settings.locator('nav button[aria-current=page]')).toBeFocused();
 }

@@ -152,8 +152,10 @@ export function FolderTree({ onCopyPath, onAddToChat, onFileAction, onDuplicateF
     return visibleTreeItems({ ...tree, nodes }, sort, locale);
   }, [tree, sort, locale, dated]);
   const rows = useRef(new Map<string, HTMLLIElement>());
+  const sectionToggle = useRef<HTMLButtonElement>(null);
   useLayoutEffect(() => {
-    const target = focusFolder && tree.sectionExpanded ? rows.current.get(focusFolder) : undefined;
+    const target = focusFolder === tree.root ? sectionToggle.current
+      : focusFolder && tree.sectionExpanded ? rows.current.get(focusFolder) : undefined;
     if (target) {
       target.focus({ preventScroll: true });
       target.scrollIntoView({ block: "nearest" });
@@ -230,7 +232,7 @@ export function FolderTree({ onCopyPath, onAddToChat, onFileAction, onDuplicateF
       <ContextMenu actions={actions} trigger={<div className="sidebar-folder-header" data-destination-folder={tree.root} data-file-drop={dropFolder === tree.root || undefined}>
         <p className="sidebar-folder-name" title={tree.root}>
           <span className="sidebar-tree-chevron">
-            <Button type="button" variant="ghost" size="icon-xs" className="sidebar-folder-toggle"
+            <Button ref={sectionToggle} type="button" variant="ghost" size="icon-xs" className="sidebar-folder-toggle"
               aria-label={toggleName} title={toggleName} aria-expanded={tree.sectionExpanded} aria-controls={treeId}
               onClick={onToggleSection}><ChevronRight aria-hidden="true" /></Button>
           </span>

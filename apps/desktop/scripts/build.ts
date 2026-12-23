@@ -45,7 +45,9 @@ export async function buildDesktop(): Promise<string> {
   cpSync(path.join(repo, brand.icons.ico), path.join(stage, "icon.ico"));
   const installer = readFileSync(path.join(desktop, "installer/cli.nsh"), "utf8")
     .replaceAll("@EXECUTABLE@", brand.executableName).replaceAll("@PRODUCT@", brand.name.en).replaceAll("@CLI_FOLDER@", brand.folders.cli)
-    .replaceAll("@DATA_FOLDER@", brand.folders.desktopData).replaceAll("@SHARED_FOLDER@", brand.folders.shared);
+    .replaceAll("@DATA_FOLDER@", brand.folders.desktopData).replaceAll("@SHARED_FOLDER@", brand.folders.shared)
+    // A single & would mark a keyboard shortcut in the Explorer menu.
+    .replaceAll("@APP_ID@", brand.appId).replaceAll("@MENU_KO@", brand.name.ko.replaceAll("&", "&&")).replaceAll("@MENU_EN@", brand.name.en.replaceAll("&", "&&"));
   writeFileSync(path.join(desktop, "build/cli.nsh"), installer);
 
   const requireSigned = process.env.LITZIO_REQUIRE_SIGNED_UPDATES === "1";

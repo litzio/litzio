@@ -6,7 +6,7 @@ import path from "node:path";
 import { tmpdir } from "node:os";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
-import { firstDocument } from "../src/first-document.ts";
+import { firstDocument, folderArguments } from "../src/first-document.ts";
 
 test("start-up skips malformed paths before I/O and accepts valid Unicode names", (t) => {
   const dir = fs.mkdtempSync(path.join(tmpdir(), "litzio-startup-"));
@@ -33,6 +33,9 @@ test("start-up skips malformed paths before I/O and accepts valid Unicode names"
     const plain = path.join(dir, "notes.TXT"), other = path.join(dir, "data.json");
     fs.writeFileSync(plain, "plain text"); fs.writeFileSync(other, "{}");
     assert.equal(firstDocument([other, plain], dir, dir, warning).document, plain);
+    exists.mock.resetCalls();
+    assert.equal(firstDocument(["--open-folder=C:\\notes.md", plain], dir, dir, warning).document, plain);
+    assert.ok(exists.mock.calls.every(call => !String(call.arguments[0]).includes("--open-folder")), "a folder request is not probed as a document");
     assert.deepEqual(warning.mock.calls.map(call => call.arguments), Array(2).fill(
       ["Ignoring start-up document: Invalid Unicode: unpaired surrogate; nothing was written"]));
   } finally {
@@ -40,6 +43,21 @@ test("start-up skips malformed paths before I/O and accepts valid Unicode names"
     syncBuiltinESMExports();
     removeTestDirectory(dir);
   }
+});
+
+test("folder arguments become absolute folders in order and are never documents", () => {
+  const warnings: string[] = [];
+  const parse = (...args: string[]) => folderArguments(args, "D:\\work", message => warnings.push(message), path.win32);
+  const long = `C:\\${"깊은 폴더\\".repeat(60)}끝`;
+  // Explorer's command appends "\\." to each folder.
+  for (const [folder, expected = folder] of [["C:\\"], ["C:\\한글 폴더\\R&D 100% %TEMP%"], ["C:\\notes.md"], [long],
+    ["\\\\server\\share\\팀 문서"], ["\\\\server\\share", "\\\\server\\share\\"]] as [string, string?][]) {
+    assert.deepEqual(parse("app.exe", `--open-folder=${folder}\\.`), [expected]);
+  }
+  assert.deepEqual(parse("--open-folder=notes", "C:\\plain", "--open-folder=..\\b", "--open-folder="), ["D:\\work\\notes", "D:\\b"]);
+  assert.deepEqual(warnings, []);
+  assert.deepEqual(parse("--open-folder=C:\\X\uD800Y"), []);
+  assert.deepEqual(warnings, ["Ignoring folder to open: Invalid Unicode: unpaired surrogate; nothing was written"]);
 });
 
 test("same-version restarts preserve sample edits and identity; new versions use a new folder", () => sampleFixture(({dir,copy,source,warning,warnings}) => {

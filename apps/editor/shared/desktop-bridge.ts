@@ -73,6 +73,9 @@ export type DesktopBridge = {
   reportLateHealth?(): Promise<void>;
   checkDaemon(): Promise<void | { problem: string; ended: boolean }>;
   onReopen(listener: () => void): () => void;
+  /** Takes the oldest folder the OS file manager asked to open; main hands out each request once. */
+  nextOpenFolder?(): Promise<string | undefined>;
+  onOpenFolderRequested?(listener: () => void): () => void;
   daemonRestartTarget(): Promise<string | undefined>;
   reconnectDaemon(restartInstance?: string): Promise<HostConnection>;
   /** Explicit OS actions. Main validates the individual target for each call. */

@@ -25,7 +25,7 @@ import { verifyPackagedCli } from "./cli-check.ts";
 import { daemonDirectory, processStart, readDaemonRecord } from "../../../editor/server/daemon-state.ts";
 import { DAEMON_PROTOCOL, sameInstance } from "../../../editor/server/daemon-protocol.ts";
 import { cliDaemon, desktopRecord, assertExited, assertNoDiscovery } from "./daemon-fixture.ts";
-import { installedDirectory } from "./installed-app.ts";
+import { expectedFolderMenus, folderMenus, installedDirectory } from "./installed-app.ts";
 import { installationPort } from "../../src/installation-lifecycle.ts";
 import { fetchPublicRelease } from "./public-download.ts";
 
@@ -485,6 +485,7 @@ test("installs per user, then updates from Settings only after the open document
       assert.deepEqual(readPreferences(preferencesFile, NEW), savedPreferences, "saved channel and preferences survived installation");
       assert.equal(readFileSync(canary, "utf8"), "Preserve existing user data.\n");
       assert.ok(readFileSync(log, "utf8").includes(`started ${NEW} (${prefs.channel})`), "the new app loaded the preserved channel");
+      if (!LIVE) assert.deepEqual(folderMenus(), expectedFolderMenus(installedAt), "File Explorer's folder menus survive the update");
       if (!LIVE) verifyPackagedCli(exe, brand.cliCommand, documents, NEW, await freshTerminalEnvironment());
       assert.equal(existsSync(path.join(installedAt, `.${brand.appName}-incoming`)), false, "the installer's extraction folder is gone");
       // The next differential download plans against this file.
@@ -537,6 +538,7 @@ test("installs per user, then updates from Settings only after the open document
   }
   assert.equal(installedEntry(), "", "the uninstaller left its entry");
   if (!LIVE) {
+    assert.deepEqual(folderMenus(), [null, null], "uninstall removes File Explorer's folder menus");
     assert.deepEqual((await cliEnvironment.read()).user, originalUserPath, "uninstall restores only our PATH entry");
     for (const name of [`${brand.cliCommand}.cmd`, "owner.json", "app"]) assert.equal(existsSync(path.join(cliBin, name)), false, `uninstall left ${name}`);
     assert.equal(existsSync(cliBin), false, "uninstall must remove an empty owned bin before the next channel runs");
@@ -643,6 +645,7 @@ test("published 0.0.5 Stable upgrades to the candidate and preserves installed d
     assert.equal(readFileSync(canary, "utf8"), "Preserve existing 0.0.5 Stable user data.\n");
     assert.deepEqual(readPreferences(preferencesFile, NEW), preferences);
     assert.deepEqual((await environment.read()).user, originalPath, "first update does not opt in to CLI/PATH");
+    assert.deepEqual(folderMenus(), expectedFolderMenus(install), "updating a version without File Explorer's folder menus adds them");
     console.log(`public 0.0.5 Stable -> ${NEW}: installed, launched and preserved data`);
   } finally {
     await new Promise<void>(resolve => server.close(() => resolve()));
