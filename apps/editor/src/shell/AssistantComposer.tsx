@@ -91,9 +91,12 @@ export function useComposerDraft({ request, open, provider, initialMessage = "" 
   const clear = () => { setMessage(""); setReferences([]); setMention(null); };
   // Keep drafts written while an opening is unresolved with that conversation. Ordinary panel drafts
   // still accompany an explicit New conversation or history selection.
+  /** Changes when the composer moves to another conversation. */
+  const place = useRef(0);
   const parked = useRef(new Map<string, { text: string; files: AssistantFileReference[] }>());
   const switchDraft = (owner: string | undefined, opening: boolean, next?: string) => {
     if (owner === next) return;
+    place.current++;
     const saved = parked.current.get(next ?? "");
     if (opening || saved) {
       if (message || references.length) parked.current.set(owner ?? "", { text: message, files: references });
@@ -103,7 +106,7 @@ export function useComposerDraft({ request, open, provider, initialMessage = "" 
     }
     closeMention();
   };
-  return { switchDraft, input, message, references, mention, matches, skillCatalog, skillProblem, candidateIndex, setCandidateIndex,
+  return { switchDraft, place, input, message, references, mention, matches, skillCatalog, skillProblem, candidateIndex, setCandidateIndex,
     addReference, reuse, chooseReference, removeReference, change, dropSkills, closeMention, clear };
 }
 

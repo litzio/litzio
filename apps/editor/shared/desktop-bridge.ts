@@ -78,6 +78,8 @@ export type DesktopBridge = {
   /** Explicit OS actions. Main validates the individual target for each call. */
   openFolderInExplorer(folder: string): Promise<void>;
   showFileInExplorer(file: string): Promise<void>;
+  /** The path of a file the user dropped, or an empty string when it is not on disk. Nothing is read. */
+  pathForFile?(file: File): string;
   /** Main chooses and creates the app's log directory; no renderer-supplied path. */
   openLogFolder(): Promise<void>;
   /** Open the connected local Host's plugin source folder in the OS. */

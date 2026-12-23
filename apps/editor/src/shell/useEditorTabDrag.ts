@@ -3,6 +3,8 @@ import type { TabPlacement } from "../document-tabs.ts";
 import type { FolderEntry } from "../../shared/document-protocol.ts";
 import { splitDocumentPath } from "./document-path.ts";
 import type { ScreenPoint } from "./detached-documents.ts";
+import type { ChatFiles } from "../assistant-reference-handoff.ts";
+import { droppedFiles } from "./dropped-files.ts";
 
 const TAB_TYPE = "application/x-litzio-editor-tab";
 // The value is the Host path, shared by Explorer drop targets.
@@ -92,8 +94,8 @@ export function useEditorTabDrag({ enabled, canSplit, accepts, move, moveOut, ca
   moveOut?: (id: string, at: ScreenPoint) => void;
   canMoveFile: (item: FolderEntry, root: string, folder: string) => "allowed" | "collision" | undefined;
   moveFile: (item: FolderEntry, root: string, folder: string, destinationRoot: string) => void;
-  /** Attaches the dragged file, or the file of the dragged tab, to the conversation it is dropped on. */
-  chat?: { file(tab: string): string | undefined; add(path: string, tab?: string): void };
+  /** Attaches the dragged file, the file of the dragged tab, or files from another program to the conversation they are dropped on. */
+  chat?: { file(tab: string): string | undefined; add(files: ChatFiles, tab?: string): void };
 }) {
   const source = useRef<Source | null>(null);
   const sourceObserver = useRef<MutationObserver | null>(null);
@@ -148,13 +150,25 @@ export function useEditorTabDrag({ enabled, canSplit, accepts, move, moveOut, ca
     const path = file ? item.entry.path : chat.file(item.id);
     if (path && event.dataTransfer.types.includes(file ? FILE_TYPE : TAB_TYPE)) return { path, ...area };
   }
+  /** Files from another program over the Assistant. They never reach the browser there, which would open them. */
+  function outsideFiles(event: DragEvent) {
+    if (!chat || !event.dataTransfer.types.includes("Files")) return;
+    const area = chatTarget(event);
+    if (!area && !(event.target instanceof Element && event.target.closest(".assistant-tab"))) return;
+    event.preventDefault();
+    event.stopPropagation();
+    event.dataTransfer.dropEffect = area ? "copy" : "none";
+    return area;
+  }
+  const show = (next?: Preview) => setPreview(previous => previous?.kind === next?.kind && previous?.left === next?.left &&
+    previous?.top === next?.top && previous?.width === next?.width && previous?.height === next?.height ? previous : next);
   const startFile: StartFileDrag = (event, entry, root, open) => start(event, { entry, root, open });
   return {
     dragging, preview, explorerPreview, startFile,
     startTab: (event: DragEvent, id: string) => start(event, { id }),
     handlers: {
       onDragOverCapture(event: DragEvent) {
-        if (!source.current) return;
+        if (!source.current) { show(outsideFiles(event)?.preview); return; }
         // Keep the internal gesture out of document editors and file inputs.
         event.stopPropagation();
         const drop = explorer(event);
@@ -166,13 +180,11 @@ export function useEditorTabDrag({ enabled, canSplit, accepts, move, moveOut, ca
         }
         const explorerPreview = drop?.status === "allowed" ? drop.destination : undefined;
         setExplorerPreview(previous => previous?.folder === explorerPreview?.folder && previous?.blank === explorerPreview?.blank ? previous : explorerPreview);
-        const updated = (attach ?? next)?.preview;
-        setPreview(previous => previous?.kind === updated?.kind && previous?.left === updated?.left &&
-          previous?.top === updated?.top && previous?.width === updated?.width && previous?.height === updated?.height ? previous : updated);
+        show((attach ?? next)?.preview);
       },
       onDragLeaveCapture(event: DragEvent) {
         const next = event.relatedTarget;
-        if (source.current && !(next instanceof Node && event.currentTarget.contains(next))) {
+        if (!(next instanceof Node && event.currentTarget.contains(next))) {
           setPreview(undefined);
           setExplorerPreview(undefined);
         }
@@ -184,14 +196,19 @@ export function useEditorTabDrag({ enabled, canSplit, accepts, move, moveOut, ca
         if (item && "id" in item && moveOut && droppedOutsideWindow(at, event.dataTransfer.dropEffect, window)) moveOut(item.id, at);
       },
       onDropCapture(event: DragEvent) {
-        if (!source.current) return;
+        if (!source.current) {
+          const area = outsideFiles(event);
+          setPreview(undefined);
+          if (area) chat!.add({ dropped: droppedFiles(event.dataTransfer) }, area.tab);
+          return;
+        }
         event.preventDefault();
         event.stopPropagation();
         const drop = explorer(event);
         const next = target(event);
         const attach = attachment(event);
         end();
-        if (attach) { chat!.add(attach.path, attach.tab); return; }
+        if (attach) { chat!.add({ path: attach.path }, attach.tab); return; }
         if (drop) {
           if (event.dataTransfer.getData(FILE_TYPE) === drop.item.entry.path) moveFile(drop.item.entry, drop.item.root, drop.destination.folder, drop.destination.root);
           return;

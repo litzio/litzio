@@ -612,6 +612,28 @@ test("pasting an image writes an asset; Open folder lists the folder and New cre
   }
 });
 
+test("a file dropped from another program is added to the Assistant by its path", async () => {
+  const { folder, file } = documentFolder("assistant-drop");
+  const { app, page } = await launch(profile("assistant-drop"));
+  try {
+    await openFile(page, file);
+    await page.locator(".title-actions .assistant-trigger").click();
+    const panel = page.getByTestId("assistant-panel");
+    await panel.waitFor();
+    const box = (await panel.boundingBox())!;
+    // CDP drags real files: only Electron's File objects carry the path the chip needs.
+    const cdp = await page.context().newCDPSession(page);
+    const data = { items: [], files: [file, folder], dragOperationsMask: 1 };
+    for (const type of ["dragEnter", "dragOver", "dragOver", "drop"] as const) {
+      await cdp.send("Input.dispatchDragEvent", { type, x: box.x + box.width / 2, y: box.y + box.height / 2, data });
+    }
+    await expect(panel.locator(".assistant-composer .assistant-reference")).toHaveText(["doc.md"]);
+    await expect(panel.getByRole("alert").filter({ hasText: "assistant-drop: Folders cannot be added." })).toBeVisible();
+  } finally {
+    await closeApp(app);
+  }
+});
+
 test("a file changed outside the app is a Save conflict and is not overwritten", async () => {
   const { file } = documentFolder("conflict");
   const { app, page } = await launch(profile("conflict"), [file]);

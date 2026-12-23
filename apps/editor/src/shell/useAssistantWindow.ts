@@ -1,7 +1,7 @@
 import { useCallback, useMemo, useState, type ComponentProps, type MutableRefObject, type RefObject } from "react";
 import { useHostClient } from "../host-context.tsx";
 import { createAssistantRequest } from "../assistant-api.ts";
-import { useAssistantReferenceHandoff, type ReferenceRequest } from "../assistant-reference-handoff.ts";
+import { useAssistantReferenceHandoff, type ChatFiles, type ReferenceRequest } from "../assistant-reference-handoff.ts";
 import { messageGroups } from "../timeseries/shown-groups.ts";
 import type { ViewTab } from "../views/view-page.ts";
 import type { AssistantConversationInfo } from "../../shared/assistant.ts";
@@ -69,14 +69,14 @@ export function useAssistantWindow({ available, windowId, open, setOpen, returnF
   const [tabReference, setTabReference] = useState<ReferenceRequest & { tab: string }>();
   const addToChat = (path: string, returnTo: HTMLElement | null) => {
     const tab = conversationTabs.focusedTab;
-    if (!tab) { handoff.addToChat(path, returnTo); return; }
+    if (!tab) { handoff.addToChat({ path }, returnTo); return; }
     setTabReference({ path, tab: tab.id });
     conversationTabs.focusView(tab.entry.id);
   };
-  /** Attaches a file dropped on a conversation view: a conversation tab, or the open panel without one. */
-  const dropToChat = (path: string, tab?: string) => {
-    if (tab) setTabReference({ path, tab, focus: true });
-    else handoff.addToChat(path, returnFocus.current, true);
+  /** Attaches files dropped on a conversation view: a conversation tab, or the open panel without one. */
+  const dropToChat = (files: ChatFiles, tab?: string) => {
+    if (tab) setTabReference({ ...files, tab, focus: true });
+    else handoff.addToChat(files, returnFocus.current, true);
   };
   /** Opens `entry` where it is: its tab, or the panel; focus returns to `control` when the panel closes. */
   const openConversation = (entry: Pick<AssistantConversationInfo, "id" | "provider">, control: HTMLElement | null) => {
