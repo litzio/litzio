@@ -31,6 +31,11 @@ export function createPluginService(access: FileAccess = LOCAL_FILE_ACCESS, sett
     catch (error) { isolateRegistrationFailure(error); }
   };
   const start = async () => begin();
+  /** For queries that keep their usual answer while the Host closes. */
+  const startedHost = () => {
+    if (!closed) begin();
+    return host;
+  };
   const invoke = async (operation: string, args: any = {}, observationId?: string): Promise<any> => {
     begin();
     if (registrationError) {
@@ -66,6 +71,6 @@ export function createPluginService(access: FileAccess = LOCAL_FILE_ACCESS, sett
     host?.stopActivations();
     return closing ??= (async () => { try { await ready; } finally { await host?.close(); } })();
   };
-  return { get host() { return host; }, start, begin, invoke, route, close };
+  return { get host() { return host; }, start, begin, startedHost, invoke, route, close };
 }
 export type PluginService = ReturnType<typeof createPluginService>;

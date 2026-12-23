@@ -31,7 +31,7 @@ function validate(input: unknown): asserts input is Request {
   }
 }
 
-export async function executeTimeseries(input: unknown, access: FileAccess, cache: Cache, presets?: string, plugins?: Pick<PluginHost, "timeseriesPresets" | "timeseriesReaders">) {
+export async function executeTimeseries(input: unknown, access: FileAccess, cache: Cache, presets?: string, plugins?: () => Pick<PluginHost, "timeseriesPresets" | "timeseriesReaders"> | undefined) {
   let operation = "timeseries";
   let readerTarget: { path?: string; reader?: string; revision?: string; definition?: string; definitionRevision?: string } | undefined;
   try {
@@ -45,8 +45,12 @@ export async function executeTimeseries(input: unknown, access: FileAccess, cach
         if (resolve(r.path) !== file) throw new SeriesError("changed", "파일 경로가 바뀌었습니다. 다시 조회하세요.");
       }, r.csv, r.preview);
     }
-    async function matching(file: string) {
-      return await plugins?.timeseriesReaders(file) ?? [];
+    // Asking for the Host starts enabled plugins, so only requests that need one may call these.
+    async function matching(file: string, reader?: string) {
+      return await plugins?.()?.timeseriesReaders(file, reader) ?? [];
+    }
+    async function pluginPresets(name?: string) {
+      return name && !name.includes("/") ? [] : await plugins?.()?.timeseriesPresets(name) ?? [];
     }
     async function readPlugin(r: Target & ({ action: "info" } | Query | { action: "definition"; mode: "get" | "save" | "delete" }
       | { action: "preset-list"; name?: string })) {
@@ -56,7 +60,8 @@ export async function executeTimeseries(input: unknown, access: FileAccess, cach
       if (r.timeColumn !== undefined || "csv" in r || "preview" in r || typeof r.reader !== "string" ||
           typeof r.path !== "string" || !r.path.trim()) throw new SeriesError("request", "해석기와 파일을 지정하세요.");
       readerTarget = { path: r.path, reader: r.reader };
-      const candidates = await matching(r.path);
+      const candidates = await matching(r.path, r.reader);
+      const registered = r.action === "preset-list" ? await pluginPresets(r.name) : [];
       const file = resolve(r.path);
       const reader = candidates.find(item => item.declaration.operation === r.reader && fileActionMatchDepth(item.declaration, file));
       if (!reader) throw new SeriesError("reader", "사용할 수 있는 해석기를 선택하세요.");
@@ -99,7 +104,7 @@ export async function executeTimeseries(input: unknown, access: FileAccess, cach
         if (r.action === "preset-list") {
           if (!presets) throw new Error("Missing preset directory");
           const names = prepared.snapshot.groups.flatMap(group => group.signals.map(s => s.name));
-          return { code: undefined, receipt, ...listPresets(presets, names, r.name, plugins?.timeseriesPresets(), null, null, true) };
+          return { code: undefined, receipt, ...listPresets(presets, names, r.name, registered, null, null, true) };
         }
         const groups = await readerGroups(cache, r.action === "info" ? undefined : r, prepared);
         prepared.verify();
@@ -131,13 +136,14 @@ export async function executeTimeseries(input: unknown, access: FileAccess, cach
           return { receipt: { operation, outcome: "success", ...result }, ...result };
         }
         if (!r.path) return { receipt: { operation, outcome: "success" },
-          readings: listReadings(presets, plugins?.timeseriesPresets()) };
+          readings: listReadings(presets, await pluginPresets()) };
         if (r.reader !== undefined || r.definition !== undefined) return await readPlugin({ ...r, path: r.path });
+        const registered = await pluginPresets(r.name);
         const prepared = await prepare({ ...r, path: r.path });
         try {
           const { names, excluded, defaultTime, axis } = prepared.snapshot;
           const available = names.filter(name => !excluded.some(e => e.name === name));
-          const result = listPresets(presets, available, r.name, plugins?.timeseriesPresets(), names[axis] ?? null, defaultTime ?? names[axis] ?? null);
+          const result = listPresets(presets, available, r.name, registered, names[axis] ?? null, defaultTime ?? names[axis] ?? null);
           prepared.verify();
           return { receipt: { operation, outcome: "success", path: r.path, name: r.name,
             revision: prepared.revision, reused: prepared.reused }, ...result };

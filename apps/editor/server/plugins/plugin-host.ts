@@ -166,7 +166,9 @@ function localOrigin(sourceDirectory: string, manifest: PluginManifest, kept: In
     ...(manifest.repository ? sourceKey(manifest.repository) !== sourceKey(pinned.url) ? { moved: manifest.repository } : {} : pinned.moved ? { moved: pinned.moved } : {}) } };
 }
 type Loaded = { screenSchema: Record<string, unknown>; appends: Map<string, (batch: unknown) => Promise<void>>; presets: Artifact["presets"]; manifest: PluginManifest; instance: PluginInstance; pending: Set<Promise<unknown>>; screens: Record<string, string>; readonly badge: PluginBadge | undefined; notifications: Map<string, ActiveNotification>; screenSignals: ReturnType<typeof createPluginScreenSignals> };
-type Activation = { controller: AbortController; state: PluginActivation; manifest?: PluginManifest; done: Promise<void> };
+type Activation = { controller: AbortController; state: PluginActivation; manifest?: PluginManifest; done: Promise<void>;
+  /** Settles once the manifest is known or activation has ended without one. */
+  inspected: Promise<void>; markInspected(): void };
 
 type ManagementAttempt = {
   id?: string;
@@ -516,9 +518,12 @@ export class PluginHost {
     const done = Promise.resolve().then(() => activate(activation)).finally(() => {
       clearTimeout(timer);
       if (this.activating.get(id) === activation) this.activating.delete(id);
+      activation.markInspected();
       if (activation.state === "slow") this.log?.(`plugin activation ended plugin=${id} elapsedMs=${elapsed()}`);
     });
-    const activation: Activation = { controller, state: "loading", done };
+    let markInspected!: () => void;
+    const inspected = new Promise<void>(resolve => { markInspected = resolve; });
+    const activation: Activation = { controller, state: "loading", done, inspected, markInspected };
     this.activating.set(id, activation);
     return done;
   }
@@ -564,6 +569,7 @@ export class PluginHost {
     signal.throwIfAborted();
     const { manifest } = artifact, { id } = manifest;
     activation.manifest = manifest;
+    activation.markInspected();
     if (attempt) attempt.stage = "settings";
     assertStoredSettings(manifest, record.settings);
     if (attempt) attempt.stage = "screen";
@@ -1167,10 +1173,20 @@ export class PluginHost {
       [...this.activating.keys()].find(id => this.activation(id) && (this.installed[id]?.operationNames.includes(operation) ||
         this.activation(id)?.manifest?.contributes.operations.some(op => `${id}.${op.id}` === operation)));
   }
-  async timeseriesReaders(file: string) {
+  /** Waits for starting plugins that provide what a query needs. Others, and failed ones, are left out. */
+  private async waitForContributions(needed: (manifest: PluginManifest) => boolean) {
+    await Promise.allSettled([...this.activating.keys()].map(async id => {
+      const activation = this.activation(id);
+      if (!activation || this.loaded.has(id)) return;
+      await activation.inspected;
+      if (activation.manifest && needed(activation.manifest)) await this.waitForActivation(id);
+    }));
+  }
+  /** Naming a reader waits only for its own plugin. */
+  async timeseriesReaders(file: string, operation?: string) {
     const matches = (reader: { extensions: string[] }) => fileActionMatchDepth(reader, file) > 0;
-    await Promise.allSettled([...this.activating.keys()].filter(id =>
-      this.activation(id)?.manifest?.contributes.timeseriesReaders.some(matches)).map(id => this.waitForActivation(id)));
+    await this.waitForContributions(({ id, contributes }) => contributes.timeseriesReaders.some(reader =>
+      matches(reader) && (!operation || `${id}.${reader.operation}` === operation)));
     return [...this.loaded].flatMap(([plugin, live]) => {
       const record = this.installed[plugin];
       const active = () => !this.closed && this.loaded.get(plugin) === live && !this.disabling.has(plugin) &&
@@ -1198,7 +1214,10 @@ export class PluginHost {
     });
   }
 
-  timeseriesPresets() {
+  /** Naming a preset (`<plugin>/<id>`) waits only for its own plugin. */
+  async timeseriesPresets(name?: string) {
+    await this.waitForContributions(({ id, contributes }) => contributes.timeseriesPresets.some(preset =>
+      !name || `${id}/${preset.id}` === name));
     return [...this.loaded].flatMap(([id, live]) => {
       const record = this.installed[id];
       return record?.enabled && record.trusted && !this.disabling.has(id) ? live.presets : [];
