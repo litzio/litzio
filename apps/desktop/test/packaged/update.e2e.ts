@@ -452,22 +452,27 @@ test("installs per user, then updates from Settings only after the open document
       const savedPreferences = readPreferences(preferencesFile, OLD);
       if (!LIVE) assert.equal(savedPreferences.seenUpdate, NEW, "viewing About acknowledges the offered update");
       const oldDaemon = !LIVE ? desktopRecord(channel, OLD) : undefined;
-      const closed = new Promise<void>((resolve) => app.once("close", () => resolve()));
+      let closed = false;
+      app.once("close", () => { closed = true; });
       if (!asks) {
         await page.getByRole("button", { name: /^Settings/ }).click();
         await page.getByRole("button", { name: "About & updates", exact: true }).click();
       }
+      const restarted = Date.now();
       await page.getByRole("button", { name: "Restart to update" }).click();
       if (asks) await review.getByRole("button", { name: "Save all and update", exact: true }).click();
-      await closed;
-      const restarted = Date.now();
       // The installer starts the new version without arguments, so it logs to the default user data.
       const log = path.join(appData, "logs", "desktop.log");
       const shown = () => (!oldDaemon || readDaemonRecord(daemonDirectory(channel))?.productVersion === NEW) && existsSync(log) && new RegExp(`started ${NEW.replaceAll(".", "\\.")} [^\\n]*\\n[^\\n]*window shown`).test(readFileSync(log, "utf8"));
-      while (!shown()) {
+      let installingWindow = false;
+      // The installer inherits the old app's pipes, so "close" can arrive only after it ends: observe meanwhile.
+      while (!closed || !shown()) {
+        // Public releases may still install silently.
+        installingWindow ||= !LIVE && powershell(`@(Get-Process -Name '${brand.executableName}-Setup-${NEW}' -ErrorAction SilentlyContinue | Where-Object { $_.MainWindowHandle -ne 0 }).Count`) !== "0";
         if (Date.now() - restarted > 180_000) throw new Error(`The updated app/daemon did not start: ${JSON.stringify(readDaemonRecord(daemonDirectory(channel)))}\n${existsSync(log) ? readFileSync(log, "utf8") : "no log"}`);
         await new Promise((resolve) => setTimeout(resolve, 500));
       }
+      if (!LIVE) assert.ok(installingWindow, "the installing window was visible during the update");
       if (oldDaemon) {
         assertExited(oldDaemon);
         const current = desktopRecord(channel, NEW);
