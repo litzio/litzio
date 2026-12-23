@@ -7,7 +7,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigge
 import { tabLabels } from "../document-tabs.ts";
 import { ContextMenu, type ContextMenuAction } from "@/components/ui/context-menu.tsx";
 
-export function DocumentTabs({ tabs, allTabs = tabs, active, disabled, onActivate, onClose, onCloseMany, actions, onOpenRight, onMove, openRightDisabled, moveDisabled, onDragTab, windowAction, saveAsAction }: {
+export function DocumentTabs({ tabs, allTabs = tabs, active, disabled, onActivate, onClose, onCloseMany, actions, onOpenRight, onMove, openRightDisabled, moveDisabled, onDragTab, windowAction, saveAsAction, chatAction }: {
   actions?: ReactNode;
   /** `state` names what the icon slot shows, such as a conversation's state. */
   tabs: { id: string; path: string; dirty: boolean; icon?: ReactNode; title?: string; state?: string }[];
@@ -21,6 +21,7 @@ export function DocumentTabs({ tabs, allTabs = tabs, active, disabled, onActivat
   onMove?(id: string): void;
   windowAction?(id: string): { returning: boolean; disabled: boolean; disabledReason?: string; run(): void } | undefined;
   saveAsAction?(id: string): ContextMenuAction | undefined;
+  chatAction?(id: string): ContextMenuAction | undefined;
   onDragTab?(event: DragEvent, id: string): void;
   openRightDisabled?: boolean;
   moveDisabled?: boolean;
@@ -117,7 +118,8 @@ export function DocumentTabs({ tabs, allTabs = tabs, active, disabled, onActivat
           </div>;
           const changeWindow = windowAction?.(tab.id);
           const saveAs = saveAsAction?.(tab.id);
-          return onOpenRight || onMove || changeWindow || saveAs ? <ContextMenu key={tab.id} trigger={tabRow} disabled={disabled} actions={[
+          const chat = chatAction?.(tab.id);
+          return onOpenRight || onMove || changeWindow || saveAs || chat ? <ContextMenu key={tab.id} trigger={tabRow} disabled={disabled} actions={[
             ...(saveAs ? [saveAs] : []),
             ...(onOpenRight ? [{ id: "open-right", group: "open", label: i18n.t("Open to the right"), icon: <PanelRightOpen aria-hidden="true" />, disabled: openRightDisabled, run: () => onOpenRight(tab.id) }] : []),
             ...(onMove ? [{ id: "move-group", group: "open", label: i18n.t("Move to other group"), icon: <ArrowLeftRight aria-hidden="true" />, disabled: moveDisabled, run: () => onMove(tab.id) }] : []),
@@ -126,6 +128,7 @@ export function DocumentTabs({ tabs, allTabs = tabs, active, disabled, onActivat
               icon: changeWindow.returning ? <ArrowLeftToLine aria-hidden="true" /> : <ExternalLink aria-hidden="true" />,
               disabled: changeWindow.disabled, disabledReason: changeWindow.disabledReason, disabledReasonSide: "right" as const,
               run: changeWindow.run }] : []),
+            ...(chat ? [chat] : []),
             { id: "close", group: "close", label: i18n.t("Close"), icon: <X />, run: () => onClose(tab.id) },
             ...([
               ["Close Others", tabs.filter(other => other.id !== tab.id)],

@@ -434,14 +434,17 @@ async (page, { expect, openFolderPicker, screenshots, pluginFixture }) => {
       conversation.turns.push({ id: "turn-" + sent.length, status: "completed", items: [{ id: body.submissionId, kind: "user", submissionId: body.submissionId, text: body.message }] });
       return route.fulfill({ json: { submission: { id: body.submissionId, status: "accepted", conversationId: "log" }, conversation } });
     });
-    const carried = async () => {
+    const composer = page.getByTestId("assistant-panel").getByRole("textbox", { name: "Message assistant", exact: true });
+    const send = async () => {
       const count = sent.length;
-      const composer = page.getByTestId("assistant-panel").getByRole("textbox", { name: "Message assistant", exact: true });
       await expect(composer).toBeEnabled();
       await composer.fill("Average current " + count);
       await composer.press("Enter");
       await expect.poll(() => sent.length).toBe(count + 1);
-      const { path, ...groups } = sent.at(-1).document;
+      return sent.at(-1);
+    };
+    const carried = async () => {
+      const { path, ...groups } = (await send()).document;
       expect(path.endsWith("Repeat.test.bin")).toBe(true);
       return groups;
     };
@@ -479,6 +482,21 @@ async (page, { expect, openFolderPicker, screenshots, pluginFixture }) => {
     await page.keyboard.press("Escape");
     await expect(page.getByRole("textbox", { name: "Search groups" })).toHaveCount(0);
     expect(await carried()).toEqual({ shownGroups: [200] });
+    // The same file attached from its tab carries them while another tab is active, and only once beside the active file.
+    const log = sent.at(-1).document.path;
+    const attach = async () => {
+      await page.getByRole("tab", { name: "Repeat.test.bin", exact: true }).click({ button: "right" });
+      await page.getByRole("menuitem", { name: "Add to chat", exact: true }).click();
+      await expect(page.locator(".assistant-composer .assistant-reference")).toHaveText(["Repeat.test.bin"]);
+    };
+    await attach();
+    expect(await send()).toMatchObject({ document: { path: log, shownGroups: [200] }, references: [log] });
+    await attach();
+    await page.getByRole("tab", { name: /^technical-document\.md/ }).click();
+    const other = await send();
+    expect(other.document).toEqual({ path: initial.path });
+    expect(other.references).toEqual([{ path: log, shownGroups: [200] }]);
+    await page.getByRole("tab", { name: "Repeat.test.bin", exact: true }).click();
     await button("Hidden groups (198)").click();
     // Empty signals in hidden groups are not counted twice.
     await expect(page.getByRole("checkbox", { name: "Hide empty signals" })).toBeChecked();

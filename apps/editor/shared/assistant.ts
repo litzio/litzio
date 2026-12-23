@@ -79,7 +79,11 @@ export type AssistantConversation = AssistantConversationInfo & { turns: Assista
   copilot?: AiCopilotOptions;
   copilotUsage?: { cost?: { amount: number; currency: string }; prompt?: { totalTokens: number; inputTokens: number; outputTokens: number; thoughtTokens?: number | null; cachedReadTokens?: number | null; cachedWriteTokens?: number | null } };
   tokenUsage?: { used: number; limit: number | null } };
-export type AssistantConversationInput = Pick<AssistantExecutionSettings, "model" | "reasoningEffort"> & { submissionId?: string; id?: string; message: string; references?: string[]; skills?: { name: string; path: string }[];
+/** In the time series viewer, the groups of a file its signal list hides, or the only ones it shows. A number is an unnamed group's place in the file, from 1. */
+export type AssistantFileGroups = { hiddenGroups?: (string | number)[]; shownGroups?: (string | number)[] };
+/** A referenced file: its path, with its groups when the time series viewer hides some. */
+export type AssistantReferenceInput = string | ({ path: string } & AssistantFileGroups);
+export type AssistantConversationInput = Pick<AssistantExecutionSettings, "model" | "reasoningEffort"> & { submissionId?: string; id?: string; message: string; references?: AssistantReferenceInput[]; skills?: { name: string; path: string }[];
   /** In-memory destination for file open requests from this submission. */
   windowId?: string;
   /** Display identities only; checked against existing opened roots, never an access grant. */
@@ -87,8 +91,7 @@ export type AssistantConversationInput = Pick<AssistantExecutionSettings, "model
   provider?: AiProvider; permissionMode?: AssistantSettings["permissionMode"];
   mode?: string;
   folders: string[];
-  /** In the time series viewer, the groups of this file its signal list hides, or the only ones it shows. A number is an unnamed group's place in the file, from 1. */
-  document?: { path: string; hiddenGroups?: (string | number)[]; shownGroups?: (string | number)[] }; };
+  document?: { path: string } & AssistantFileGroups; };
 export type AiModel = { id: string; model: string; displayName: string; description: string; supportsVision?: boolean;
   supportedReasoningEfforts: { reasoningEffort: string; description: string }[]; defaultReasoningEffort: string };
 export type AiCopilotOptions = { reasoningEfforts?: { reasoningEffort: string; description: string }[]; reasoningEffortSource: "config" | "cli"; modes: { id: string; name: string; description: string }[]; currentMode: string };

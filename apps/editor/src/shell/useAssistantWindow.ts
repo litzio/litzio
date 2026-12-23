@@ -1,8 +1,8 @@
 import { useCallback, useMemo, useState, type ComponentProps, type MutableRefObject, type RefObject } from "react";
 import { useHostClient } from "../host-context.tsx";
 import { createAssistantRequest } from "../assistant-api.ts";
-import { useAssistantReferenceHandoff } from "../assistant-reference-handoff.ts";
-import { documentGroups } from "../timeseries/shown-groups.ts";
+import { useAssistantReferenceHandoff, type ReferenceRequest } from "../assistant-reference-handoff.ts";
+import { messageGroups } from "../timeseries/shown-groups.ts";
 import type { ViewTab } from "../views/view-page.ts";
 import type { AssistantConversationInfo } from "../../shared/assistant.ts";
 import type { EditorGroups } from "../document-tabs.ts";
@@ -66,21 +66,26 @@ export function useAssistantWindow({ available, windowId, open, setOpen, returnF
     [panelShown.view, ...tabReported.flatMap(tab => tab.shown ? [tab.shown] : [])], panelShown.history) : undefined;
   const handoff = useAssistantReferenceHandoff({ assistantReturn: returnFocus, setAssistantOpen: setOpen });
   // "Add to chat" goes to the conversation tab that last had the focus while it is visible, otherwise to the panel.
-  const [tabReference, setTabReference] = useState<{ path: string; tab: string }>();
+  const [tabReference, setTabReference] = useState<ReferenceRequest & { tab: string }>();
   const addToChat = (path: string, returnTo: HTMLElement | null) => {
     const tab = conversationTabs.focusedTab;
     if (!tab) { handoff.addToChat(path, returnTo); return; }
     setTabReference({ path, tab: tab.id });
     conversationTabs.focusView(tab.entry.id);
   };
+  /** Attaches a file dropped on a conversation view: a conversation tab, or the open panel without one. */
+  const dropToChat = (path: string, tab?: string) => {
+    if (tab) setTabReference({ path, tab, focus: true });
+    else handoff.addToChat(path, returnFocus.current, true);
+  };
   /** Opens `entry` where it is: its tab, or the panel; focus returns to `control` when the panel closes. */
   const openConversation = (entry: Pick<AssistantConversationInfo, "id" | "provider">, control: HTMLElement | null) => {
     if (!conversationTabs.reveal(entry.id)) setConversationRequest({ entry, control });
   };
-  const documentPath = (activeView ? checkedViewFile(activeView) : session?.openedPath) ?? "";
-  const series = activeView?.series && activeView;
+  const documentPath = assistantFile(activeView, session) ?? "";
+  const series = activeView?.series?.path;
   const shared = {
-    documentGroups: series && (() => documentGroups(series.client, series.series!.path)),
+    messageGroups: (references: string[]) => messageGroups(client, series, references),
     client, request, list, submissions, setSubmissions, settingsRevision, onSettingsSaved: () => setSettingsRevision(value => value + 1),
     providerReadRevision: providerRevision, onProviderRecheck: () => setProviderRevision(value => value + 1), windowId, documentPath, folders,
     documentDirty: Boolean(session?.documentDirty || session?.draftActive),
@@ -123,15 +128,20 @@ export function useAssistantWindow({ available, windowId, open, setOpen, returnF
     report, forget, register: conversationTabs.register,
     onFocus: () => conversationTabs.focus(tab.id),
     referenceRequest: tabReference?.tab === tab.id ? tabReference : undefined,
-    onReferenceConsumed: (request: { path: string }) => setTabReference(previous => previous === request ? undefined : previous),
+    onReferenceConsumed: (request: ReferenceRequest) => setTabReference(previous => previous === request ? undefined : previous),
   }) satisfies Partial<TabProps>;
   const notifications = available ? assistantNotifications(list.entries ?? [], list.seen, viewing,
     entry => openConversation(entry, notificationButton())) : [];
-  return { list, status, panel, notifications, openConversation, addToChat, setRosterSlot,
+  return { list, status, panel, notifications, openConversation, addToChat, dropToChat, setRosterSlot,
     tabs: conversationTabs, tabProps,
     providerRevision, settingsSaved: () => setSettingsRevision(value => value + 1),
     /** Each view checks its own provider again, as after Assistant settings closed. */
     recheckProviders: () => setProviderRevision(value => value + 1) };
+}
+
+/** The saved file the Assistant reads from a tab: a built-in viewer's or plugin screen's file, otherwise its document. */
+export function assistantFile(view: ViewTab | undefined, session: { openedPath: string } | undefined): string | undefined {
+  return (view ? checkedViewFile(view) : session?.openedPath) || undefined;
 }
 
 /**

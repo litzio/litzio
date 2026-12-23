@@ -776,7 +776,8 @@ button {
 .editor-tab-drop-indicator {
   position: fixed;
   pointer-events: none;
-  z-index: 4;
+  /* Above the Assistant panel, which also takes drops. */
+  z-index: 6;
   background: var(--id-color-interaction);
 }
 .editor-tab-drop-indicator[data-drop-kind="area"] {

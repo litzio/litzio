@@ -191,6 +191,74 @@ async (page, { expect, openPath, assistantFixture, screenshots, brand }) => {
   finish('report');
   await expect.poll(async () => (await seen()).report).toBe('report-3');
 
+  // #2787: a tab or an Explorer file dropped on a conversation attaches its file there; neither one moves.
+  const explorerItem = page.getByTestId('activity-bar').locator('[data-activity-id="explorer"]'), assistantItem = page.getByTestId('activity-bar').locator('[data-activity-id="assistant"]');
+  const chips = surface => surface.locator('.assistant-composer .assistant-reference');
+  const composer = view('report').locator('.assistant-composer');
+  const technicalTab = page.locator('[data-editor-group="0"]').getByRole('tab', { name: /^technical-document\.md/ });
+  const explorerFile = page.getByTestId('sidebar').locator(`[role="treeitem"][data-path=${JSON.stringify(assistantFixture.document)}]`);
+  const indicator = page.locator('.editor-tab-drop-indicator');
+  const dragTo = async (source, area, { refused = false, capture } = {}) => {
+    const from = await source.boundingBox();
+    await page.mouse.move(from.x + 20, from.y + from.height / 2);
+    await page.mouse.down();
+    try {
+      await page.mouse.move(from.x + 20, from.y + from.height / 2 + 12, { steps: 4 });
+      // Pressing a tab activates it, which can change the layout.
+      const to = await area.boundingBox();
+      await page.mouse.move(to.x + to.width / 2, to.y + to.height / 2, { steps: 10 });
+      await page.mouse.move(to.x + to.width / 2 + 1, to.y + to.height / 2);
+      if (refused) await expect(indicator).toHaveCount(0);
+      else await expect.poll(async () => JSON.stringify(await indicator.boundingBox()) === JSON.stringify(await area.boundingBox())).toBe(true);
+      if (capture) await page.screenshot({ path: capture, animations: 'disabled' });
+    } finally { await page.mouse.up(); }
+    await expect(indicator).toHaveCount(0);
+  };
+  const tabOrder = () => page.getByRole('tab').evaluateAll(tabs => tabs.map(tab => tab.id));
+  const placed = await tabOrder();
+  await explorerItem.click();
+  await expect(explorerFile).toBeVisible();
+  await message('report').fill('쓰던 글');
+  await dragTo(explorerFile, composer);
+  await expect(chips(view('report'))).toHaveText(['document.md']);
+  await expect(message('report')).toBeFocused();
+  await dragTo(technicalTab, composer);
+  await dragTo(document, composer);
+  await expect(chips(view('report'))).toHaveText(['document.md', 'technical-document.md']);
+  await page.keyboard.type(' 이어서');
+  await expect(message('report')).toHaveValue('쓰던 글 이어서');
+  // A conversation has no file: its tab is refused there instead of being moved.
+  await dragTo(tab('주간 보고 정리', 1), composer, { refused: true });
+  expect(await tabOrder()).toEqual(placed);
+  await message('report').press('Enter');
+  await expect.poll(() => sends.at(-1).message).toBe('쓰던 글 이어서');
+  expect(sends.at(-1).references).toEqual([assistantFixture.document, sends.at(-1).document.path]);
+  await expect(chips(view('report'))).toHaveCount(0);
+  finish('report');
+  await expect.poll(async () => (await seen()).report).toBe('report-4');
+  // The panel takes them anywhere. The tab menu attaches to the conversation that had the focus last.
+  await titleButton.click();
+  await expect(panel.getByRole('textbox', { name: '비서에게 메시지', exact: true })).toBeEnabled();
+  await dragTo(tab('주간 보고 정리', 1), panel, { refused: true });
+  await dragTo(technicalTab, panel);
+  await dragTo(explorerFile, panel);
+  await expect(chips(panel)).toHaveText(['technical-document.md', 'document.md']);
+  await expect(panel.getByRole('textbox', { name: '비서에게 메시지', exact: true })).toBeFocused();
+  const addToChat = page.getByRole('menuitem', { name: '채팅에 추가', exact: true });
+  await chips(panel).first().getByRole('button').click();
+  await technicalTab.click({ button: 'right' });
+  await addToChat.click();
+  await expect(chips(panel)).toHaveText(['document.md', 'technical-document.md']);
+  await tab('주간 보고 정리', 1).click({ button: 'right' });
+  await expect(page.getByRole('menuitem', { name: '닫기', exact: true })).toBeVisible();
+  await expect(addToChat).toHaveCount(0);
+  await page.keyboard.press('Escape');
+  expect(await tabOrder()).toEqual(placed);
+  for (const chip of [1, 0]) await chips(panel).nth(chip).getByRole('button').click();
+  await panel.getByRole('button', { name: '비서 닫기', exact: true }).click();
+  await assistantItem.click();
+  await expect(roster).toBeVisible();
+
   // Choosing a conversation that has a tab goes to that tab; the panel does not show it as well.
   await document.click();
   await open('주간 보고 정리').click();
@@ -218,7 +286,7 @@ async (page, { expect, openPath, assistantFixture, screenshots, brand }) => {
   finish('table'); finish('report');
   await expect(view('table')).toContainText('표 검토: 새 답변을 마쳤습니다.');
   await expect(view('report')).toContainText('주간 보고 정리: 새 답변을 마쳤습니다.');
-  await expect.poll(async () => { const marks = await seen(); return [marks.table, marks.report]; }).toEqual(['table-2', 'report-4']);
+  await expect.poll(async () => { const marks = await seen(); return [marks.table, marks.report]; }).toEqual(['table-2', 'report-5']);
   await expect(status).toHaveCount(0);
   // A tab behind another tab of its group is not shown: its unread finish counts again.
   await send('table', '열 순서도 바꿔 주세요.');
@@ -361,9 +429,40 @@ async (page, { expect, openPath, assistantFixture, screenshots, brand }) => {
         }
       }
     };
+    // #2787: the tab menu, both drop places and the attached files.
+    const look = async (width, height, theme) => {
+      await page.setViewportSize({ width, height });
+      await page.locator('html').evaluate((html, value) => { html.dataset.theme = value; }, theme);
+    };
+    const shot = name => `docs/design/assets/add-to-chat-2787/${name}.png`;
+    await look(1440, 900, 'light');
+    await explorerItem.click();
+    await document.click();
+    await document.click({ button: 'right' });
+    await expect(addToChat).toBeVisible();
+    await addToChat.hover();
+    await page.screenshot({ path: shot('menu-1440-ko-light'), animations: 'disabled' });
+    await page.keyboard.press('Escape');
+    await look(1440, 900, 'dark');
+    await titleButton.click();
+    await expect(panel.getByRole('textbox', { name: '비서에게 메시지', exact: true })).toBeEnabled();
+    await dragTo(document, panel, { capture: shot('drag-panel-1440-ko-dark') });
+    await dragTo(technicalTab, panel);
+    await panel.getByRole('textbox', { name: '비서에게 메시지', exact: true }).fill('두 문서에서 서로 다른 내용을 알려 주세요.');
+    await look(640, 900, 'dark');
+    await page.screenshot({ path: shot('chips-640-ko-dark'), animations: 'disabled' });
+    await look(1920, 1080, 'light');
+    await panel.getByRole('textbox', { name: '비서에게 메시지', exact: true }).fill('');
+    for (const chip of [1, 0]) await chips(panel).nth(chip).getByRole('button').click();
+    await panel.getByRole('button', { name: '비서 닫기', exact: true }).click();
+    await assistantItem.click();
     await document.click();
     await rowMenu('주간 보고 정리', '옆에 열기');
     await expect(view('report')).toContainText('도움이 필요한 일');
+    await explorerItem.click();
+    await dragTo(explorerFile, composer, { capture: shot('drag-composer-1920-ko-light') });
+    await chips(view('report')).getByRole('button').click();
+    await assistantItem.click();
     // The list learns the added turn on its next read; until then the read conversation would still show a mark.
     await expect(tab('주간 보고 정리', 1)).toHaveAccessibleName('주간 보고 정리');
     await expect(row('주간 보고 정리').locator('.assistant-history-mark')).not.toHaveAttribute('data-state', /./);

@@ -30,7 +30,8 @@ import { responseRows } from "./assistant-transcript.ts";
 import { TranscriptOutline } from "./TranscriptOutline.tsx";
 import { useTranscriptScroll } from "./useTranscriptScroll.ts";
 import { errorText, useAssistantConversation, type AssistantLocalSubmission } from "./useAssistantConversation.ts";
-import type { DocumentGroups } from "../timeseries/shown-groups.ts";
+import type { MessageGroups } from "../timeseries/shown-groups.ts";
+import type { ReferenceRequest } from "../assistant-reference-handoff.ts";
 import { useAssistantProviderOptions } from "./useAssistantProviderOptions.ts";
 import { AssistantProviderSetup } from "./AssistantProviderSetup.tsx";
 import type { useAssistantConversationList, ViewedConversation, AssistantButtonStatus } from "./useAssistantConversationList.ts";
@@ -43,7 +44,7 @@ type AssistantConversationViewState = ReturnType<typeof useAssistantConversation
  * calls this hook, renders `AssistantConversationView` and decides which conversation it shows through the returned
  * actions; the action lock and error are shared with that surface's own actions.
  */
-export function useAssistantConversationView({ client, request, list, open, conversationId, initialMessage, inTab, historyOpen = false, closeHistory = () => {}, navigating = false, onViewing, submissions, setSubmissions, settingsRevision, onSettingsSaved, providerReadRevision, onProviderRecheck, onTurnFinished, onUndoChange, onOpen, referenceRequest, onReferenceConsumed, onSettings, settingsDisabled, windowId, documentPath, documentGroups, folders, container, historyControl }: {
+export function useAssistantConversationView({ client, request, list, open, conversationId, initialMessage, inTab, historyOpen = false, closeHistory = () => {}, navigating = false, onViewing, submissions, setSubmissions, settingsRevision, onSettingsSaved, providerReadRevision, onProviderRecheck, onTurnFinished, onUndoChange, onOpen, referenceRequest, onReferenceConsumed, onSettings, settingsDisabled, windowId, documentPath, messageGroups, folders, container, historyControl }: {
   client: HostClient; request: ReturnType<typeof createAssistantRequest>; list: ReturnType<typeof useAssistantConversationList>;
   /** The place shows this view. A hidden view keeps observing admitted work. */
   open: boolean;
@@ -65,11 +66,11 @@ export function useAssistantConversationView({ client, request, list, open, conv
   onTurnFinished(): void;
   onUndoChange(path: string, undo: () => Promise<unknown>): Promise<boolean>;
   onOpen(path: string, client: HostClient): Promise<void>;
-  referenceRequest?: { path: string };
-  onReferenceConsumed(request: { path: string }): void;
+  referenceRequest?: ReferenceRequest;
+  onReferenceConsumed(request: ReferenceRequest): void;
   /** Opens Assistant settings, on `provider`'s diagnostics when given. */
   onSettings(provider?: AiProvider): void; settingsDisabled?: boolean;
-  windowId: string; documentPath: string; documentGroups?: DocumentGroups; folders: string[];
+  windowId: string; documentPath: string; messageGroups: MessageGroups; folders: string[];
   /** Where the view's popups and errors render. */
   container: RefObject<HTMLElement | null>;
   /** Where resume and history errors point once their own control is gone; without it, the send button. */
@@ -97,7 +98,7 @@ export function useAssistantConversationView({ client, request, list, open, conv
   const { settings, ready, setup, target, owner, resumeProblem, clearResumeProblem, conversation, setConversation, current, provider, permissionMode, model, effort, mode,
     setPermissionMode, setModel, setEffort, setMode, active, unresolved, visibleSubmissions, leaveSubmissionScope, leaveConversation, applyDefaults, switchProvider,
     catalogArrived, send: sendMessage, retry, discard, resume, answer } = useAssistantConversation({ request, open, skipInitialResume: navigating, conversationId, inTab, settingsRevision, submissions, setSubmissions, onProviderRecheck, onTurnFinished, setProblem,
-    folders, windowId, documentPath, documentGroups, catalog: () => models, onChooseProvider: (selected, changed) => { if (changed) clearProviderProblem(); if (selected !== "codex") draft.dropSkills(); } });
+    folders, windowId, documentPath, messageGroups, catalog: () => models, onChooseProvider: (selected, changed) => { if (changed) clearProviderProblem(); if (selected !== "codex") draft.dropSkills(); } });
   const awaitingReceipt = unresolved.some(value => value.receipt.status === "pending");
   const pending = actionPending || uploadingImages || (!owner && awaitingReceipt);
   const { models, setModels, providerProblem, modelProblem, clearProviderProblem, providerStatus, providerConfirmed } = useAssistantProviderOptions({
@@ -219,11 +220,12 @@ export function useAssistantConversationView({ client, request, list, open, conv
     } else await run(isCurrent => sendMessage(value, files, isCurrent));
     void list.load().catch(() => undefined);
   };
-  // Explorer "Add to chat" and the composer file picker attach the same explicit file chip.
+  // "Add to chat", a dropped file or tab and the composer file picker attach the same explicit file chip.
   const addFileReference = (path: string) => { draft.addReference({ path, name: pathName(path), kind: "file" }); closeHistory(); };
   useEffect(() => {
     if (!referenceRequest) return;
     addFileReference(referenceRequest.path);
+    if (referenceRequest.focus) input.current?.focus();
     onReferenceConsumed(referenceRequest);
   }, [referenceRequest, onReferenceConsumed]);
   const [choosingFile, setChoosingFile] = useState(false);

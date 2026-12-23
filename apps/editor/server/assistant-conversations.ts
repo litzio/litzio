@@ -1,5 +1,5 @@
 import { AssistantConversationIndex, ConversationIndexUnavailable, type ConversationIndexEntry } from "./assistant-conversation-index.ts";
-import { checkedDocument, checkedFolders, checkedReferences } from "./assistant-references.ts";
+import { checkedDocument, checkedFolders, checkedReferences, checkGroupsLimit, referencePath, shownReference } from "./assistant-references.ts";
 import { CONTEXT, QUESTION_ANSWER_CONTEXT, boundedWork, itemFrom, pluginOperationItem, questionAnswerFrom, turnFrom } from "./assistant-provider-items.ts";
 import { conversationActivity } from "./assistant-conversation-display.ts";
 export { conversationForDisplay } from "./assistant-conversation-display.ts";
@@ -98,7 +98,7 @@ export class AssistantConversations {
     return result;
   }
   private dispatch(input: AssistantConversationInput, conversation: AssistantConversation) {
-    this.attachments.claim(input.references ?? [], conversation.id);
+    this.attachments.claim((input.references ?? []).map(referencePath), conversation.id);
     const entry = input.submissionId ? this.submissions.get(input.submissionId) : undefined;
     if (entry) { entry.dispatched = true; entry.receipt.conversationId = conversation.id; }
   }
@@ -481,6 +481,7 @@ export class AssistantConversations {
     let folders = checkedFolders(input.folders, this.access, skipped);
     let references = checkedReferences(input.references ?? [], folders, this.access, referenceMode, this.attachments, input.id);
     const document = checkedDocument(input.document, this.access);
+    checkGroupsLimit([document, ...references]);
 
     let conversation = input.id ? this.current(input.id) : undefined;
     const key = this.sendKey(settings.provider, input.id);
@@ -712,7 +713,7 @@ export class AssistantConversations {
     } else if (turn) await this.connection.client.request("turn/interrupt", { threadId: id, turnId: turn.id });
     return conversation;
   }
-  private async sendCopilot(input: AssistantConversationInput, document: AssistantConversationInput["document"], settings: AssistantSettings & { provider: AiProvider }, folders: string[], references: import("../shared/assistant.ts").AssistantFileReference[], conversation: AssistantConversation | undefined, attempt: SendAttempt, workflow?: AssistantWorkflowOrigin, skipped?: string[]) {
+  private async sendCopilot(input: AssistantConversationInput, document: AssistantConversationInput["document"], settings: AssistantSettings & { provider: AiProvider }, folders: string[], references: ReturnType<typeof checkedReferences>, conversation: AssistantConversation | undefined, attempt: SendAttempt, workflow?: AssistantWorkflowOrigin, skipped?: string[]) {
     const acp = this.connection.acp(settings.provider);
     if (conversation?.turns.some(turn => turn.status === "inProgress")) throw new Error("Stop the Copilot response before sending another message.");
     // Read the Ollama address once: validation and launch use the address this send started with.
@@ -810,7 +811,7 @@ export class AssistantConversations {
       references = checkedReferences(input.references ?? [], folders, this.access, settings.permissionMode, this.attachments, conversation?.id);
       const context = { permissionMode: settings.permissionMode, conversationId: conversation?.id, userMessage: input.message, ...(input.submissionId ? { submissionId: input.submissionId } : {}), document: document ?? null,
         folders: !document && settings.permissionMode !== "read-only" ? folders : undefined, references };
-      const turn: AssistantConversationTurn = { id: randomUUID(), status: "inProgress", items: [{ id: randomUUID(), kind: "user", userMessageSource: "host", ...(input.submissionId ? { submissionId: input.submissionId } : {}), text: input.message, references }] };
+      const turn: AssistantConversationTurn = { id: randomUUID(), status: "inProgress", items: [{ id: randomUUID(), kind: "user", userMessageSource: "host", ...(input.submissionId ? { submissionId: input.submissionId } : {}), text: input.message, references: references.map(shownReference) }] };
       const questionAnswer = questionAnswerFrom(input.message);
       if (questionAnswer) {
         const item = turn.items[0]!;
