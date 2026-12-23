@@ -88,7 +88,7 @@ export const format = (value: number | string | null | undefined) =>
   typeof value === "number" ? String(Number(value.toPrecision(7))) : (value ?? "—");
 
 export function samples(trace: Trace) {
-  return trace.columns.flatMap(({ first, last, min, max, gapBefore, gapInside }) => {
+  const inside = trace.columns.flatMap(({ first, last, min, max, gapBefore, gapInside }) => {
     const same = (a: Point, b: Point) => a.time === b.time && a.value === b.value;
     const points = [first, min, max, last]
       .filter((point, i) => i === 0 || i === 3 || (!same(point, first) && !same(point, last)))
@@ -97,10 +97,11 @@ export function samples(trace: Trace) {
     // The summary does not locate a missing sample within a pixel.
     return points.map((point, i) => (i ? gapInside : gapBefore) ? { ...point, gap: true } : point);
   });
+  return [trace.before ?? [], inside, trace.after ?? []].flat();
 }
 
-// A step keeps its previous sample until the next one, so its value exists only where the line is drawn.
-export function valueAt(points: Point[], time: number, step = false, requireCoverage = step) {
+// The index of the first point at or after the time.
+function indexAt(points: Point[], time: number) {
   let lo = 0,
     hi = points.length;
   while (lo < hi) {
@@ -108,11 +109,33 @@ export function valueAt(points: Point[], time: number, step = false, requireCove
     if (points[mid].time < time) lo = mid + 1;
     else hi = mid;
   }
-  const before = points[lo - 1],
-    after = points[lo];
-  if (requireCoverage && after?.time !== time && (!before || !after || after.gap)) return undefined;
-  if (step && after!.time !== time) return before!.value;
-  return (before && (!after || time - before.time <= after.time - time) ? before : after)?.value;
+  return lo;
+}
+
+// The height of the drawn line. A step keeps its previous sample until the next one, other lines are
+// straight between samples, and nothing is drawn across a gap or outside the recording.
+export function valueAt(points: Point[], time: number, step = false) {
+  const i = indexAt(points, time);
+  const before = points[i - 1],
+    after = points[i];
+  if (after?.time === time) return after.value;
+  if (!before || !after || after.gap) return undefined;
+  if (step) return before.value;
+  // This form keeps a constant signal exactly constant.
+  return before.value + (after.value - before.value) * ((time - before.time) / (after.time - before.time));
+}
+
+// The part of a line inside the range, cut at its edges. A sample far outside would lose canvas
+// precision when drawn, and its own value must not widen the automatic axis.
+export function visible({ points, step }: Pick<PlotLine, "points" | "step">, [start, end]: Range) {
+  const first = indexAt(points, start);
+  let last = indexAt(points, end);
+  while (points[last]?.time === end) last++;
+  const line = points.slice(first, last);
+  const low = valueAt(points, start, step), high = valueAt(points, end, step);
+  if (low !== undefined && line[0]?.time !== start) line.unshift({ time: start, value: low });
+  if (high !== undefined && line.at(-1)?.time !== end) line.push({ time: end, value: high });
+  return line;
 }
 
 export function limits(series: Point[][]): Range {
@@ -256,7 +279,8 @@ export function paintPlot(
   const strong = lines.find(line => line.name === emphasized);
   // The emphasized line goes on top of the others.
   for (const line of strong ? [...lines.filter(line => line !== strong), strong] : lines) {
-    const { points, token, dash, step } = line;
+    const { token, dash, step } = line;
+    const points = visible(line, x);
     ctx.strokeStyle = ctx.fillStyle = color(token);
     ctx.lineWidth = line === strong ? 2.8 : 1.4;
     ctx.globalAlpha = strong && line !== strong ? 0.25 : 1;

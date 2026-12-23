@@ -7,7 +7,7 @@ import { createSeriesCache } from "../server/timeseries-cache.ts";
 import { executeTimeseries } from "../server/timeseries.ts";
 import { fitName, imageLayout, imageSize } from "../src/timeseries/graph-image.ts";
 import { shortNames } from "../src/timeseries/names.ts";
-import { samples, valueAt, signalColors, signalDashes } from "../src/timeseries/draw.ts";
+import { limits, samples, valueAt, signalColors, signalDashes, visible } from "../src/timeseries/draw.ts";
 import { parseSI, at, exclusive, fraction, ticks, viewport, type Range } from "../src/timeseries/geometry.ts";
 
 test("graph image sizes preserve composition and make room for legends", () => {
@@ -56,11 +56,10 @@ test("a legend name wider than its line keeps both ends", () => {
   assert.equal(fitName(ctx, "CalibrationGain", 9), "Cali…Gain");
 });
 
-test("pointer values require coverage and keep the first sample at an exact time", () => {
+test("values require a connected line and keep the first sample at an exact time", () => {
   const points = [{ time: 1, value: 3 }, { time: 3, value: 5, gap: true }, { time: 3, value: 7 }];
-  for (const time of [0, 2, 4]) assert.equal(valueAt(points, time, false, true), undefined);
-  assert.equal(valueAt(points, 3, false, true), 5);
-  assert.equal(valueAt(points, 2), 3);
+  for (const time of [0, 2, 4]) assert.equal(valueAt(points, time), undefined);
+  assert.equal(valueAt(points, 3), 5);
 });
 
 test("a step reads the value held from the previous sample and nothing across a gap", () => {
@@ -68,6 +67,39 @@ test("a step reads the value held from the previous sample and nothing across a 
   for (const [time, value] of [[0, undefined], [1, 3], [2.9, 3], [3, 5], [4, undefined], [5, 7], [6, undefined]] as const) {
     assert.equal(valueAt(points, time, true), value);
   }
+});
+
+test("neighbouring samples carry a line to the edges without widening the axis or crossing a gap", () => {
+  const before = { time: 0, value: 0 }, after = { time: 10, value: 100 };
+  const between = samples({ name: "x", columns: [], before, after });
+  assert.deepEqual(visible({ points: between, step: false }, [2, 4]), [{ time: 2, value: 20 }, { time: 4, value: 40 }]);
+  assert.deepEqual(visible({ points: between, step: true }, [2, 4]), [{ time: 2, value: 0 }, { time: 4, value: 0 }]);
+  assert.equal(valueAt(between, 4), 40);
+  assert.equal(valueAt(between, 6), 60);
+  assert.equal(valueAt(between, 10), 100);
+  assert.equal(valueAt(between, 6, true), 0);
+  const [low, high] = limits([visible({ points: between, step: false }, [2, 4])]);
+  assert.ok(low > 0 && high < 50);
+
+  const sample = { time: 5, value: 60 };
+  const column = { pixel: 1, first: sample, last: sample, min: sample, max: sample };
+  const joined = samples({ name: "x", columns: [column], before, after });
+  assert.deepEqual(visible({ points: joined, step: false }, [4, 6]), [{ time: 4, value: 48 }, sample, { time: 6, value: 68 }]);
+  assert.deepEqual(visible({ points: joined, step: true }, [4, 6]), [{ time: 4, value: 0 }, sample, { time: 6, value: 60 }]);
+  // The previous step ends exactly at the left edge, so its value is not on screen.
+  assert.deepEqual(visible({ points: joined, step: true }, [5, 6]), [sample, { time: 6, value: 60 }]);
+
+  // Rounding must not turn a constant signal into a slope that the axis would magnify.
+  const constant = [0, 3, 7, 10].map(time => ({ time, value: 0.1 }));
+  assert.ok(visible({ points: constant, step: false }, [1.1, 8.3]).every(point => point.value === 0.1));
+
+  // Without a neighbour the recording ends or a sample is missing there.
+  for (const trace of [{ before }, { after }]) {
+    assert.deepEqual(visible({ points: samples({ name: "x", columns: [], ...trace }), step: true }, [2, 4]), []);
+  }
+  const broken = samples({ name: "x", columns: [column, { ...column, gapBefore: true }], before });
+  assert.deepEqual(visible({ points: broken, step: false }, [4, 6]).length, 3);
+  assert.equal(visible({ points: [before, { ...after, gap: true }], step: false }, [2, 4]).length, 0);
 });
 
 function csvFixture(t: TestContext, chunkSize?: number) {
@@ -110,6 +142,16 @@ test("CSV non-finite signals become gaps across conversion parts and do not coun
     { pixel: 2, first: { time: 3, value: 6 }, last: { time: 3, value: 6 }, min: { time: 3, value: 6 }, max: { time: 3, value: 6 }, gapBefore: true },
     { pixel: 6, first: { time: 7, value: 10 }, last: { time: 7, value: 10 }, min: { time: 7, value: 10 }, max: { time: 7, value: 10 }, gapBefore: true },
   ] });
+  // Rows 2, 4, 5 and 6 are missing. They separate the interval from its neighbours on either side of an edge.
+  const before = { time: 1, value: 2 }, after = { time: 3, value: 6 };
+  for (const [start, end, neighbours] of [
+    [1.2, 1.8, { before }], [2.2, 2.8, { after }], [2, 4, {}], [2, 7, {}], [4, 7, {}], [3, 3.5, {}], [0, 0.5, { after: before }], [8, 9, { before: { time: 7, value: 10 } }],
+  ] as const) {
+    const data = (await run({ ...range, action: "view", width: 1, start, end })).groups?.[0].data?.[0];
+    assert.ok(data && "columns" in data);
+    const { name, columns, ...rest } = data;
+    assert.deepEqual(rest, neighbours, start + " to " + end);
+  }
   const measurement = await run({ ...range, action: "measure" });
   assert.deepEqual(measurement.groups?.[0].data?.[0],
     { name: "A", count: 3, mean: 6, rms: Math.sqrt(140 / 3), min: 2, max: 10 });
@@ -156,6 +198,12 @@ test("CSV keeps equal times in file order across parts and detects gaps at their
     { pixel: 1, first: b, last: c, min: c, max: b, gapBefore: true },
     { pixel: 2, first: d, last: d, min: d, max: d, gapInside: true, gapBefore: true },
   ] }]);
+  const edges = await run({ ...range, action: "view", signals: ["A", "N"], start: 1, end: 2, width: 1 });
+  assert.deepEqual(edges.groups?.[0].data, [
+    { name: "A", columns: [{ pixel: 0, first: b, last: c, min: c, max: b }] },
+    { name: "N", columns: [{ pixel: 0, first: { time: 1, value: 3 }, last: { time: 1, value: 4 }, min: { time: 1, value: 3 }, max: { time: 1, value: 4 } }],
+      before: { time: 0, value: 2 }, after: { time: 2, value: 5 } },
+  ]);
   const measurement = await run({ ...range, action: "measure", start: 1, end: 2 });
   assert.deepEqual(measurement.groups?.[0].data, [{ name: "A", count: 2, mean: 5.5, rms: Math.sqrt(73 / 2), min: 3, max: 8 }]);
 });

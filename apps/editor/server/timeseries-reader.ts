@@ -5,12 +5,12 @@ import type { DuckDBConnection } from "@duckdb/node-api";
 import { TIMESERIES_BATCH_LIMITS, type TimeseriesBatch, type TimeseriesGroup } from "@litzio/plugin-sdk";
 import { z } from "zod";
 import type { PluginHost } from "./plugins/plugin-host.ts";
-import { remove, saveManifest, writeSamples } from "./timeseries-convert.ts";
+import { remove, saveManifest, writeSamples, type PartRange } from "./timeseries-convert.ts";
 import { SeriesError } from "./timeseries-csv.ts";
 
 export type Reader = Awaited<ReturnType<PluginHost["timeseriesReaders"]>>[number];
 export type ReaderInput = { reader: Reader; file: string; definition?: string; definitionRevision?: string };
-type Group = TimeseriesGroup & { indices: number[]; start?: number; end?: number };
+type Group = TimeseriesGroup & { indices: number[]; ranges: PartRange[]; start?: number; end?: number };
 export type ReaderSnapshot = { id: string; parts: number; ready: boolean; groups: Group[] };
 
 const name = z.string().refine(value => !!value.trim());
@@ -54,8 +54,9 @@ export async function convertReader(connect: () => Promise<DuckDBConnection>, in
     } finally { appender.closeSync(); }
     await writeSamples(c, path.join(dir, id + "-" + (parts + 1) + ".parquet"));
     verify();
-    groups[index] = { ...group, indices: [...group.indices, parts++],
-      start: group.start ?? rows[0][0]!, end: rows.at(-1)![0]! };
+    const start = rows[0][0]!, end = rows.at(-1)![0]!;
+    groups[index] = { ...group, indices: [...group.indices, parts++], ranges: [...group.ranges, [start, end]],
+      start: group.start ?? start, end };
     rows.length = 0;
     publish(snapshot(false));
   }
@@ -69,7 +70,7 @@ export async function convertReader(connect: () => Promise<DuckDBConnection>, in
       if (!parsed.success) throw invalid();
       const names = parsed.data.flatMap(g => g.signals.map(s => s.name));
       if (new Set(names).size !== names.length) throw invalid();
-      groups = parsed.data.map(g => ({ ...g, indices: [] }));
+      groups = parsed.data.map(g => ({ ...g, indices: [], ranges: [] }));
       for (const _ of groups) buffers.push({ rows: [], count: 0 });
     } else if (batch.groups !== undefined) throw invalid();
     const group = groups[batch.group], buffer = buffers[batch.group];

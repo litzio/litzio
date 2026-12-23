@@ -45,7 +45,7 @@ export function useSeries<T>(source: Source, snapshot: Info, names: string[], ra
   const [a, b] = range;
   const bytes = snapshot.conversion.bytes;
   const key = JSON.stringify([source.path, snapshot.receipt.revision, source.csv, source.timeColumn, names, a, b, width, bytes, snapshot.conversion.state, snapshot.reader && snapshot.groups.map(g => g.axis.end)]);
-  const [result, setResult] = useState<{ key: string; data?: T[]; error?: string; converting?: boolean }>();
+  const [result, setResult] = useState<{ key: string; range?: Range; data?: T[]; error?: string; converting?: boolean }>();
 
   useEffect(() => {
     if (snapshot.receipt.path !== source.path || !names.length || width === 0) return;
@@ -53,7 +53,7 @@ export function useSeries<T>(source: Source, snapshot: Info, names: string[], ra
     const timer = window.setTimeout(async () => {
       try {
         const data: T[] = await query(source, snapshot, names, [a, b], width, controller.signal);
-        if (!controller.signal.aborted) setResult({ key, data });
+        if (!controller.signal.aborted) setResult({ key, range: [a, b], data });
       } catch (e) {
         if (controller.signal.aborted) return;
         setResult(
@@ -68,7 +68,7 @@ export function useSeries<T>(source: Source, snapshot: Info, names: string[], ra
   }, [source, key]);
   return result?.key === key
     ? { ...result, pending: false }
-    : { pending: !!names.length, error: undefined, converting: false, data: width ? result?.data : undefined };
+    : { pending: !!names.length, error: undefined, converting: false, data: width ? result?.data : undefined, range: result?.range };
 }
 
 // Finish the current batch, then let interactive views go first. Publish the

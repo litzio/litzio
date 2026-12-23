@@ -8,7 +8,7 @@ import { SignalPanel, useSignalPreference } from "./SignalPanel.tsx";
 import { AxisDialog, Fold, LineSample, NameText, SplitSignal, SignalName, SignalColor, SignalPicker, Signals, type AxisEdit } from "./Controls.tsx";
 import { groupTitle, shortNames } from "./names.ts";
 import { at, span, type Range } from "./geometry.ts";
-import { manualColors, presetColors, signalColors, signalDashes, format, valueAt, samples, limits } from "./draw.ts";
+import { manualColors, presetColors, signalColors, signalDashes, format, valueAt, samples, visible, limits } from "./draw.ts";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "../components/ui/dropdown-menu.tsx";
 import { Tooltip, TooltipContent, TooltipTrigger } from "../components/ui/tooltip.tsx";
 import { MessageArea } from "../shell/MessageArea.tsx";
@@ -145,10 +145,14 @@ export function Charts({ source, snapshot, header, preset, loading, correct, swi
     emphasize();
   });
   const [feedback, report] = useState({ error: "", notice: "", id: 0 });
-  const plots = graphs.map(g => {
+  // The automatic axis follows the received view, so it stays still and costs nothing while the plot is dragged.
+  // Before the first view there are no points to fit.
+  const fitted = useMemo(() => graphs.map(g => limits(g.names.map(name =>
+    visible({ points: series.get(name) ?? [], step: steps.has(name) }, view.range ?? [0, 0])))), [graphs, series, steps, view.range]);
+  const plots = graphs.map((g, i) => {
     const lines = g.names.map(name => ({ name, points: series.get(name) ?? [], token: token(name), dash: dash(name), step: steps.has(name), label: signalLabel(name) }));
     const unit = units.get(g.names[0]);
-    return { lines, unit: g.names.every(name => units.get(name) === unit) ? unit : undefined, y: g.fixed ?? limits(lines.map(line => line.points)) };
+    return { lines, unit: g.names.every(name => units.get(name) === unit) ? unit : undefined, y: g.fixed ?? fitted[i] };
   });
 
   const [savedSize, rememberSize] = useSignalPreference("imageSize");
