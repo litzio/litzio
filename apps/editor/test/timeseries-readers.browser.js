@@ -37,14 +37,15 @@ async (page, { expect, openFolderPicker, screenshots, pluginFixture }) => {
     // Full time range is 0 to 20 s between the plot margins.
     await page.mouse.move(box.x + 96 + (box.width - 118) * time / 20, box.y + box.height / 2);
   };
-  // Record labels and vertical joins of the latest screen paint or exported image.
+  // Record labels, vertical joins and line widths of the latest screen paint or exported image.
   await page.evaluate(() => {
     const proto = CanvasRenderingContext2D.prototype;
-    const { fillText, lineTo, moveTo, clearRect } = proto;
-    const paint = { labels: [], joins: 0, texts: [] };
+    const { fillText, lineTo, moveTo, clearRect, stroke } = proto;
+    const paint = { labels: [], joins: 0, texts: [], widths: [] };
     let last;
     Object.assign(proto, {
-      clearRect(...args) { paint.labels = []; paint.joins = 0; clearRect.apply(this, args); },
+      clearRect(...args) { paint.labels = []; paint.joins = 0; paint.widths = []; clearRect.apply(this, args); },
+      stroke(...args) { paint.widths.push(this.lineWidth); stroke.apply(this, args); },
       fillText(...args) { paint.labels.push(args[0]); paint.texts.push(args[0]); fillText.apply(this, args); },
       moveTo(...args) { last = undefined; moveTo.apply(this, args); },
       lineTo(...args) {
@@ -53,7 +54,7 @@ async (page, { expect, openFolderPicker, screenshots, pluginFixture }) => {
         lineTo.apply(this, args);
       },
     });
-    window.seriesPaint = { paint, restore: () => Object.assign(proto, { fillText, lineTo, moveTo, clearRect }) };
+    window.seriesPaint = { paint, restore: () => Object.assign(proto, { fillText, lineTo, moveTo, clearRect, stroke }) };
   });
   const painted = () => page.evaluate(() => window.seriesPaint.paint);
   try {
@@ -162,8 +163,14 @@ async (page, { expect, openFolderPicker, screenshots, pluginFixture }) => {
       await page.getByRole("menuitem", { name: "Save all graphs as PNG" }).click();
       await (await download).saveAs("tmp/reader-shots/names-image.png");
       await page.evaluate(async () => (await import("/src/theme.ts")).applyTheme("dark"));
+      await page.locator(".series-tags").getByText("FaultLatch_SecondaryOverVoltage").hover();
+      await shot("lines-emphasis-1440-dark");
       await page.setViewportSize({ width: 1920, height: 1080 });
       await capture("names-1920-dark");
+      await button("Move " + enable + " to a new graph below").click();
+      await capture("lines-split-1920-dark");
+      await button("Remove graph 2").click();
+      await checkbox(enable).check();
       await hover(0, 7.4);
       await expect(page.locator(".series-readout")).toBeVisible();
       await shot("names-hover-1920-dark");
@@ -181,7 +188,36 @@ async (page, { expect, openFolderPicker, screenshots, pluginFixture }) => {
     await expect(page.locator(".series-table").getByTitle(gain, { exact: true })).toBeVisible();
     await hover(0, 7.4);
     await expect(page.locator(".series-readout .series-name")).toHaveText(shown);
+    // The palette has seven colors, so the eighth and ninth signals repeat the first two with a dashed line.
+    const samples = area => page.locator(area + " .series-sample path").evaluateAll(lines =>
+      lines.map(line => getComputedStyle(line).stroke + " " + line.getAttribute("stroke-dasharray")));
+    const lines = await samples(".series-tags");
+    expect(lines.map(line => line.endsWith("null"))).toEqual([...Array(7).fill(true), false, false]);
+    expect(new Set(lines).size).toBe(9);
+    expect(await samples(".series-table")).toEqual(lines);
+    expect(await samples(".series-readout")).toEqual(lines);
+    expect((await samples(".series-list")).sort()).toEqual([...lines].sort());
+    // Pointing at or focusing a name only repaints the plots.
     await page.mouse.move(1, 1);
+    const widest = async () => Math.max(...(await painted()).widths);
+    await expect.poll(widest).toBeLessThan(2);
+    let requests = 0;
+    const count = request => { if (request.url().endsWith("/api/timeseries")) requests++; };
+    page.on("request", count);
+    for (const area of [".series-tags", ".series-table"]) {
+      await page.locator(area).getByText("Main_HighSideVoltageGain").hover();
+      await expect.poll(widest).toBeGreaterThan(2);
+      await page.mouse.move(1, 1);
+      await expect.poll(widest).toBeLessThan(2);
+    }
+    await button("Remove " + gain).focus();
+    await page.keyboard.press("Tab");
+    await expect(button("Move " + gain + " to a new graph below")).toBeFocused();
+    await expect.poll(widest).toBeGreaterThan(2);
+    await page.getByRole("textbox", { name: "Search signals" }).focus();
+    await expect.poll(widest).toBeLessThan(2);
+    page.off("request", count);
+    expect(requests).toBe(0);
     // The screen repaints after the download, so read every text drawn since the click.
     await page.evaluate(() => { window.seriesPaint.paint.texts = []; });
     const picture = page.waitForEvent("download");
@@ -211,6 +247,27 @@ async (page, { expect, openFolderPicker, screenshots, pluginFixture }) => {
     await expect(page.locator(".series-tags .series-name")).toHaveCount(10);
     expect(await picker.boundingBox()).toEqual(place);
     await page.keyboard.press("Escape");
+    // The closing list still holds a second row for each signal.
+    await expect(picker).toBeHidden();
+    // Moving a dashed signal out leaves it alone with its color, so its line becomes solid.
+    const moving = states + "FaultLatch_SecondaryOverVoltage";
+    const entry = page.locator(".series-list label").filter({ has: checkbox(moving) });
+    await expect(entry.locator("path")).toHaveAttribute("stroke-dasharray", /\d/);
+    const split = button("Move " + moving + " to a new graph below");
+    const spots = () => page.locator(".series-tags > *").evaluateAll(items => items.map(item => item.getBoundingClientRect().x));
+    const still = await spots();
+    await page.locator(".series-tags").getByText("FaultLatch_SecondaryOverVoltage").hover();
+    await expect(split).toHaveCSS("opacity", "1");
+    expect(await spots()).toEqual(still);
+    await split.press("Enter");
+    await expect(button("Graph 2")).toBeFocused();
+    await expect(button("Graph 2")).toHaveAttribute("aria-current", "true");
+    await expect(plot).toHaveCount(2);
+    await expect(split).toHaveCount(0);
+    await expect(checkbox(moving)).toBeChecked();
+    await expect(entry.locator("path")).not.toHaveAttribute("stroke-dasharray");
+    await expect(page.locator(".series-list label").filter({ has: checkbox(gain) })).toHaveText("Main_HighSideCurrentGainG1");
+    await expect(checkbox(gain)).toHaveAccessibleDescription("In graph 1");
     await button("Close Names.wave").click();
     await page.setViewportSize({ width: 1920, height: 1080 });
     if (screenshots) await page.evaluate(async () => (await import("/src/theme.ts")).applyTheme("dark"));

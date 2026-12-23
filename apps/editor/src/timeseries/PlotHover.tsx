@@ -2,7 +2,7 @@ import { useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode }
 import { i18n } from "../i18n.ts";
 import type { Point } from "./api.ts";
 import { valueAt } from "./draw.ts";
-import { NameText } from "./Controls.tsx";
+import { LineSample, NameText } from "./Controls.tsx";
 import { unitSlot, Value } from "./Value.tsx";
 import { at, bottom, left, right, top, type Range } from "./geometry.ts";
 
@@ -14,6 +14,7 @@ type Props = {
   steps: Set<string>;
   units: Map<string, string>;
   colors: Map<string, string>;
+  dashes: Map<string, number>;
   range: Range;
   digits: number;
   pending: boolean;
@@ -22,7 +23,7 @@ type Props = {
 type Pointer = { index: number; x: number; y: number; fraction: number; height: number; offset: number };
 
 // The charts are stable children during pointer motion. Only the readout renders again.
-export function PlotHover({ children, graphs, series, colors, label, steps, units, range, digits, pending }: Props) {
+export function PlotHover({ children, graphs, series, colors, dashes, label, steps, units, range, digits, pending }: Props) {
   const [pointer, setPointer] = useState<Pointer>();
   const plots = useRef<HTMLDivElement>(null);
   const box = useRef<HTMLDivElement>(null);
@@ -82,7 +83,7 @@ export function PlotHover({ children, graphs, series, colors, label, steps, unit
             const value = valueAt(series.get(name) ?? [], time, steps.has(name), true);
             return (
               <div key={name}>
-                <span className="series-swatch" style={{ color: "var(" + colors.get(name) + ")" }} />
+                <LineSample token={colors.get(name)!} dash={dashes.get(name)!} />
                 <NameText>{label(name)}</NameText>
                 <span>{value !== undefined && "≈ "}<Value value={value} unit={units.get(name)} slot={slot} /></span>
               </div>

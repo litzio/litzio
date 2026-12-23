@@ -1,6 +1,7 @@
-import { useLayoutEffect, useRef } from "react";
+import { useLayoutEffect, useRef, useSyncExternalStore } from "react";
 import { bottom, left, right, span, top, at, fraction, viewport, type Range } from "./geometry.ts";
 import { draw, type PlotLine } from "./draw.ts";
+import type { Emphasis } from "./emphasis.ts";
 import { ContextMenu, type ContextMenuAction } from "../components/ui/context-menu.tsx";
 
 type PlotProps = {
@@ -13,6 +14,7 @@ type PlotProps = {
   tool?: number;
   lines: PlotLine[];
   unit?: string;
+  emphasis: Emphasis;
   resize(width: number): void;
   zoom(x?: Range): void;
   zoomY(y: Range): void;
@@ -25,7 +27,8 @@ export function Plot(props: PlotProps) {
   const ref = useRef<HTMLCanvasElement>(null);
   const drag = useRef<{ start: number; range: Range; cursor: number } | undefined>(undefined);
   const { range, full, cursors, lines, resize, zoom } = props;
-  const { y, unit } = props;
+  const { y, unit, emphasis } = props;
+  const emphasized = useSyncExternalStore(emphasis.subscribe, emphasis.get);
   function zoomX(p: number, factor: number) {
     const length = span(range) * factor;
     zoom(viewport(at(p, range) - p * length, length, full, range));
@@ -52,7 +55,7 @@ export function Plot(props: PlotProps) {
       const width = canvas.clientWidth - left - right;
       if (width <= 0) return;
       resize(Math.min(65536, Math.round(width * devicePixelRatio)));
-      draw(canvas, range, y, cursors, lines, unit);
+      draw(canvas, range, y, cursors, lines, unit, emphasized);
     };
     repaint.current = paint;
     paint();

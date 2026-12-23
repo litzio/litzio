@@ -1,14 +1,14 @@
-import { useMemo, useRef, useState } from "react";
+import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Plus, X, Maximize2, Copy, Download, Image } from "lucide-react";
 import { Button } from "../components/ui/button.tsx";
 import { i18n } from "../i18n.ts";
 import { query, displayName, fullName, presetNames, selectedNames, type Info, type Preset, type Source, type Trace, type Measurement } from "./api.ts";
 import { useConstants, useSeries } from "./useSeries.ts";
 import { SignalPanel, useSignalPreference } from "./SignalPanel.tsx";
-import { AxisDialog, Fold, NameText, SignalName, SignalColor, SignalPicker, Signals, type AxisEdit } from "./Controls.tsx";
+import { AxisDialog, Fold, LineSample, NameText, SplitSignal, SignalName, SignalColor, SignalPicker, Signals, type AxisEdit } from "./Controls.tsx";
 import { groupTitle, shortNames } from "./names.ts";
 import { at, span, type Range } from "./geometry.ts";
-import { manualColors, presetColors, signalColors, format, valueAt, samples, limits } from "./draw.ts";
+import { manualColors, presetColors, signalColors, signalDashes, format, valueAt, samples, limits } from "./draw.ts";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "../components/ui/dropdown-menu.tsx";
 import { Tooltip, TooltipContent, TooltipTrigger } from "../components/ui/tooltip.tsx";
 import { MessageArea } from "../shell/MessageArea.tsx";
@@ -16,6 +16,7 @@ import { splitDocumentPath } from "../shell/document-path.ts";
 import { ImageSizeMenu, ImageSizeDialog } from "./ImageSize.tsx";
 import { graphImage, downloadPng, imageLayout, imageSize } from "./graph-image.ts";
 import { PlotHover } from "./PlotHover.tsx";
+import { createEmphasis } from "./emphasis.ts";
 import { Plot } from "./Plot.tsx";
 import { unitSlot, Value } from "./Value.tsx";
 import { Presets } from "./Presets.tsx";
@@ -26,9 +27,10 @@ function graphsFrom(preset: Preset): Graph[] {
   return preset.graphs.map(({ signals, y }) => ({ names: signals, fixed: y }));
 }
 
-function graphLayout(graphs: Graph[], manual: Map<string, string>, previous?: Map<string, string>) {
+function graphLayout(graphs: Graph[], manual: Map<string, string>, previous?: { colors: Map<string, string>; dashes: Map<string, number> }) {
   const selected = [...new Set(graphs.flatMap((g) => g.names))];
-  return { graphs, selected, colors: signalColors(selected, previous, manual) };
+  const colors = signalColors(selected, previous?.colors, manual);
+  return { graphs, selected, colors, dashes: signalDashes(graphs.map(g => g.names), colors, previous?.dashes) };
 }
 
 export function Charts({ source, snapshot, header, preset, loading, correct, switchAxis, manual, setManual, displayNames, setDisplayNames }: {
@@ -66,7 +68,7 @@ export function Charts({ source, snapshot, header, preset, loading, correct, swi
       : axis.start === Number.MAX_SAFE_INTEGER
         ? [axis.start - 1, axis.start]
         : [axis.start, axis.start + 1];
-  const [{ graphs, selected, colors }, setLayout] = useState(() =>
+  const [{ graphs, selected, colors, dashes }, setLayout] = useState(() =>
     graphLayout(preset ? graphsFrom(preset) : [{ names: names.slice(0, 1) }], manual),
   );
   const [removed, setRemoved] = useState<string[]>([]);
@@ -76,14 +78,15 @@ export function Charts({ source, snapshot, header, preset, loading, correct, swi
     setGraphs(graphs.map(g => ({ ...g, names: g.names.filter(n => names.includes(n)) })));
   }
   function setGraphs(next: Graph[]) {
-    setLayout(graphLayout(next, manual, colors));
+    setLayout(graphLayout(next, manual, { colors, dashes }));
   }
   function chooseColor(name: string, token?: string) {
     const next = new Map(manual);
     if (token) next.set(name, token);
     else next.delete(name);
-    const retained = new Map(colors);
-    retained.delete(name);
+    const retained = { colors: new Map(colors), dashes: new Map(dashes) };
+    retained.colors.delete(name);
+    retained.dashes.delete(name);
     setManual(next);
     setLayout(graphLayout(graphs, next, retained));
   }
@@ -126,10 +129,24 @@ export function Charts({ source, snapshot, header, preset, loading, correct, swi
   const signalLabel = (name: string) => displayName(name, displayNames, short.file.get(name));
   const fullLabel = (name: string) => fullName(name, displayNames);
   const token = (name: string) => colors.get(name)!;
+  const dash = (name: string) => dashes.get(name)!;
+  const root = useRef<HTMLDivElement>(null);
   const stack = useRef<HTMLDivElement>(null);
+  const [emphasis] = useState(createEmphasis);
+  const emphasize = () => emphasis.update(root.current!);
+  const moved = useRef(false);
+  useLayoutEffect(() => {
+    if (moved.current) {
+      moved.current = false;
+      const title = stack.current!.querySelector<HTMLElement>(".series-row > [aria-current]")!;
+      title.focus();
+      title.closest("section")!.scrollIntoView({ block: "nearest" });
+    }
+    emphasize();
+  });
   const [feedback, report] = useState({ error: "", notice: "", id: 0 });
   const plots = graphs.map(g => {
-    const lines = g.names.map(name => ({ name, points: series.get(name) ?? [], token: token(name), step: steps.has(name), label: signalLabel(name) }));
+    const lines = g.names.map(name => ({ name, points: series.get(name) ?? [], token: token(name), dash: dash(name), step: steps.has(name), label: signalLabel(name) }));
     const unit = units.get(g.names[0]);
     return { lines, unit: g.names.every(name => units.get(name) === unit) ? unit : undefined, y: g.fixed ?? limits(lines.map(line => line.points)) };
   });
@@ -196,6 +213,12 @@ export function Charts({ source, snapshot, header, preset, loading, correct, swi
     select(graphs.length);
     setGraphs([...graphs, { names: values }]);
   }
+  function split(i: number, name: string) {
+    moved.current = true;
+    select(i + 1);
+    setGraphs(graphs.flatMap((g, index) => index === i
+      ? [{ ...g, names: g.names.filter(n => n !== name) }, { names: [name] }] : [g]));
+  }
   function drop(i: number) {
     return {
       "data-drop": target === i || undefined,
@@ -226,7 +249,8 @@ export function Charts({ source, snapshot, header, preset, loading, correct, swi
   const slot = unitSlot(selected, units);
   const error = view.error || summary.error || (table && stats.error);
   return (
-    <div className="series-view type-body">
+    <div ref={root} className="series-view type-body"
+      onPointerOver={emphasize} onPointerLeave={emphasize} onFocus={emphasize} onBlur={emphasize}>
       <MessageArea key={feedback.id} error={feedback.error} notice={feedback.notice}
         onNoticeExpired={() => report(previous => ({ ...previous, notice: "" }))} />
       <div className="series-row series-tools">
@@ -300,8 +324,7 @@ export function Charts({ source, snapshot, header, preset, loading, correct, swi
           <Signals source={source}
             groups={groups} displayNames={displayNames} shortNames={short.list}
             foldable={foldable}
-            graph={active}
-            chosen={graphs[active].names}
+            graph={active} graphs={graphs} colors={colors} styles={dashes}
             toggle={(name) => toggle(active, name)}
             drag={(name) => {
               setDrag(name);
@@ -315,7 +338,7 @@ export function Charts({ source, snapshot, header, preset, loading, correct, swi
             </div>)}
           </details>}
         </SignalPanel>
-        <PlotHover graphs={graphs} series={series} colors={colors} label={signalLabel} steps={steps} units={units} range={range} digits={digits} pending={view.pending}>
+        <PlotHover graphs={graphs} series={series} colors={colors} dashes={dashes} label={signalLabel} steps={steps} units={units} range={range} digits={digits} pending={view.pending}>
           <div ref={stack} className="series-stack">
             {graphs.map((g, i) => {
               const label = i18n.t("Graph {{n}}", { n: i + 1 });
@@ -329,10 +352,11 @@ export function Charts({ source, snapshot, header, preset, loading, correct, swi
                     </Button>
                     <div className="series-tags">
                       {g.names.map((name) => (
-                        <div key={name}>
+                        <div key={name} data-signal={name}>
                           <SignalColor
                             name={fullLabel(name)}
                             token={token(name)}
+                            dash={dash(name)}
                             automatic={!manual.has(name)}
                             choose={(color) => chooseColor(name, color)}
                           />
@@ -350,13 +374,14 @@ export function Charts({ source, snapshot, header, preset, loading, correct, swi
                           >
                             <X />
                           </Button>
+                          {g.names.length > 1 && <SplitSignal name={fullLabel(name)} run={() => split(i, name)} />}
                         </div>
                       ))}
                       <SignalPicker label={pick} open={() => select(i)}>
                         <Signals
                           groups={groups} displayNames={displayNames} shortNames={short.list}
                           foldable={foldable}
-                          chosen={g.names}
+                          graph={i} graphs={graphs} colors={colors} styles={dashes}
                           toggle={(name) => toggle(i, name)}
                         />
                       </SignalPicker>
@@ -400,6 +425,7 @@ export function Charts({ source, snapshot, header, preset, loading, correct, swi
                     tool={tool}
                     lines={plots[i].lines}
                     unit={plots[i].unit}
+                    emphasis={emphasis}
                     resize={resize}
                     zoom={(bounds) => (bounds ? zoom(bounds) : reset())}
                     zoomY={(fixed) => change(i, { ...g, fixed })}
@@ -452,7 +478,7 @@ export function Charts({ source, snapshot, header, preset, loading, correct, swi
                 return (
                   <tr key={name}>
                     <th scope="row" title={fullLabel(name)} aria-label={fullLabel(name)} style={{ color: "var(" + token(name) + ")" }}>
-                      <div><span className="series-swatch" /><NameText>{signalLabel(name)}</NameText></div>
+                      <div data-signal={name} tabIndex={0}><LineSample token={token(name)} dash={dash(name)} /><NameText>{signalLabel(name)}</NameText></div>
                     </th>
                     {cell(a)}
                     {cell(b)}

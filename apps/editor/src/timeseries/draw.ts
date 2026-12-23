@@ -52,6 +52,38 @@ export function signalColors(names: string[], previous?: Map<string, string>, ma
   return colors;
 }
 
+/** Line styles in order of preference. The first is solid. */
+export const dashes: readonly (readonly number[])[] = [[], [9, 4], [2, 4], [10, 4, 2, 4]];
+
+/** Gives each signal an index into dashes. Only signals that share both a graph and a color differ. */
+export function signalDashes(graphs: string[][], colors: Map<string, string>, previous?: Map<string, number>) {
+  const rivals = new Map<string, Set<string>>();
+  for (const names of graphs) for (const name of names) {
+    const set = rivals.get(name) ?? new Set();
+    rivals.set(name, set);
+    for (const other of names) if (other !== name && colors.get(other) === colors.get(name)) set.add(other);
+  }
+  const styles = new Map<string, number>();
+  const usage = (name: string) => {
+    const counts = dashes.map(() => 0);
+    for (const rival of rivals.get(name)!) {
+      const style = styles.get(rival);
+      if (style !== undefined) counts[style]++;
+    }
+    return counts;
+  };
+  for (const [name, others] of rivals) {
+    const style = others.size ? previous?.get(name) : 0;
+    if (style !== undefined && !usage(name)[style]) styles.set(name, style);
+  }
+  for (const name of rivals.keys()) {
+    if (styles.has(name)) continue;
+    const counts = usage(name);
+    styles.set(name, counts.indexOf(Math.min(...counts)));
+  }
+  return styles;
+}
+
 export const format = (value: number | string | null | undefined) =>
   typeof value === "number" ? String(Number(value.toPrecision(7))) : (value ?? "—");
 
@@ -96,7 +128,57 @@ export function limits(series: Point[][]): Range {
   return [low - pad, high + pad];
 }
 
-export type PlotLine = { points: Point[]; token: string; step: boolean };
+export type PlotLine = { name: string; points: Point[]; token: string; dash: number; step: boolean };
+
+// Canvas dashes follow the length of a line, so the steep strokes of a dense signal fill each other's gaps.
+// Where a line sweeps the same height three times within a few pixels, leave the gaps at fixed x positions.
+function dashedPen(ctx: CanvasRenderingContext2D, dash: readonly number[]) {
+  const size = 12;
+  const windows = new Map<number, { low: number; high: number; travel: number }>();
+  const segments: { from: [number, number]; to: [number, number]; middle: number }[] = [];
+  let last: [number, number];
+  const period = dash.reduce((a, b) => a + b);
+  function inked(x: number) {
+    let rest = x % period, i = 0;
+    while (rest >= dash[i]) rest -= dash[i++];
+    return i % 2 === 0;
+  }
+  return {
+    moveTo(x: number, y: number) {
+      last = [x, y];
+    },
+    lineTo(x: number, y: number) {
+      const from = last, middle = (from[0] + x) / 2, key = Math.floor(middle / size);
+      last = [x, y];
+      segments.push({ from, to: last, middle });
+      const w = windows.get(key) ?? { low: Infinity, high: -Infinity, travel: 0 };
+      windows.set(key, {
+        low: Math.min(w.low, from[1], y), high: Math.max(w.high, from[1], y), travel: w.travel + Math.abs(y - from[1]),
+      });
+    },
+    stroke() {
+      const sparse = new Path2D(), dense = new Path2D();
+      let end: [number, number] | undefined;
+      for (const { from, to, middle } of segments) {
+        const { low, high, travel } = windows.get(Math.floor(middle / size))!;
+        if (travel > size && travel >= 3 * (high - low)) {
+          end = undefined;
+          if (!inked(middle)) continue;
+          dense.moveTo(...from);
+          dense.lineTo(...to);
+        } else {
+          if (end !== from) sparse.moveTo(...from);
+          sparse.lineTo(...to);
+          end = to;
+        }
+      }
+      ctx.stroke(dense);
+      ctx.setLineDash([...dash]);
+      ctx.stroke(sparse);
+      ctx.setLineDash([]);
+    },
+  };
+}
 
 export function draw(
   canvas: HTMLCanvasElement,
@@ -105,6 +187,7 @@ export function draw(
   cursors: Range,
   lines: PlotLine[],
   unit?: string,
+  emphasized?: string,
 ) {
   const w = canvas.clientWidth,
     h = canvas.clientHeight;
@@ -116,7 +199,7 @@ export function draw(
   const style = getComputedStyle(canvas);
   ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
   ctx.clearRect(0, 0, w, h);
-  paintPlot(ctx, w, h, style.fontFamily, token => style.getPropertyValue(token), x, y, cursors, lines, unit);
+  paintPlot(ctx, w, h, style.fontFamily, token => style.getPropertyValue(token), x, y, cursors, lines, unit, emphasized);
 }
 
 export function paintPlot(
@@ -130,6 +213,7 @@ export function paintPlot(
   cursors: Range,
   lines: PlotLine[],
   unit?: string,
+  emphasized?: string,
 ) {
   const width = w - left - right, height = h - top - bottom;
   const ink = color("--id-color-text-muted");
@@ -169,21 +253,26 @@ export function paintPlot(
   ctx.beginPath();
   ctx.rect(left - 1, top, width + 2, height);
   ctx.clip();
-  for (const { points, token, step } of lines) {
+  const strong = lines.find(line => line.name === emphasized);
+  // The emphasized line goes on top of the others.
+  for (const line of strong ? [...lines.filter(line => line !== strong), strong] : lines) {
+    const { points, token, dash, step } = line;
     ctx.strokeStyle = ctx.fillStyle = color(token);
-    ctx.lineWidth = 1.4;
+    ctx.lineWidth = line === strong ? 2.8 : 1.4;
+    ctx.globalAlpha = strong && line !== strong ? 0.25 : 1;
     ctx.beginPath();
+    const pen = dash ? dashedPen(ctx, dashes[dash]) : ctx;
     points.forEach((point, i) => {
       const x = px(point.time), y = py(point.value);
       if (!i || point.gap) {
-        ctx.moveTo(x, y);
+        pen.moveTo(x, y);
         if (!points[i + 1] || points[i + 1].gap) ctx.fillRect(x - 1, y - 1, 3, 3);
       } else {
-        if (step) ctx.lineTo(x, py(points[i - 1].value));
-        ctx.lineTo(x, y);
+        if (step) pen.lineTo(x, py(points[i - 1].value));
+        pen.lineTo(x, y);
       }
     });
-    ctx.stroke();
+    pen.stroke();
   }
   ctx.restore();
   ctx.strokeStyle = ctx.fillStyle = color("--id-color-text");

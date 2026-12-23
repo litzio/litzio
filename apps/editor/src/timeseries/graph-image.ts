@@ -1,4 +1,4 @@
-import { paintPlot, type PlotLine } from "./draw.ts";
+import { dashes, paintPlot, type PlotLine } from "./draw.ts";
 import { bottom, left, right, top, type Range } from "./geometry.ts";
 
 type ImagePlot = {
@@ -24,6 +24,7 @@ export function validDimension(value: number, min: number, max: number) {
 }
 
 const pad = 16, row = 22, header = 40;
+const sample = 20, labelX = sample + 6;
 
 export function imageLayout(size: string) {
   const [pixels, height] = size.split("×").map(Number);
@@ -66,14 +67,14 @@ export function graphImage(file: string, plots: ImagePlot[], range: Range, curso
     const titleY = height;
     let x = pad + ctx.measureText(title).width + 20;
     ctx.font = body;
-    const legend = lines.map(({ label: name, token }) => {
-      const label = fitName(ctx, name, width - 2 * pad - 20);
-      const size = 20 + ctx.measureText(label).width;
+    const legend = lines.map(({ label: name, token, dash }) => {
+      const label = fitName(ctx, name, width - 2 * pad - labelX);
+      const size = labelX + ctx.measureText(label).width;
       if (x + size > width - pad) {
         height += row;
         x = pad;
       }
-      const item = { x, y: height, label, token };
+      const item = { x, y: height, label, token, dash };
       x += size + 20;
       return item;
     });
@@ -98,10 +99,15 @@ export function graphImage(file: string, plots: ImagePlot[], range: Range, curso
     ctx.fillText(title, pad, titleY + row / 2);
     ctx.font = body;
     for (const item of legend) {
-      ctx.fillStyle = color(item.token);
-      ctx.fillRect(item.x, item.y + row / 2 - 2, 14, 4);
-      ctx.fillStyle = ink;
-      ctx.fillText(item.label, item.x + 20, item.y + row / 2);
+      ctx.strokeStyle = color(item.token);
+      ctx.lineWidth = 2;
+      ctx.setLineDash([...dashes[item.dash]]);
+      ctx.beginPath();
+      ctx.moveTo(item.x, item.y + row / 2);
+      ctx.lineTo(item.x + sample, item.y + row / 2);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.fillText(item.label, item.x + labelX, item.y + row / 2);
     }
     ctx.save();
     ctx.translate(0, plotY);
