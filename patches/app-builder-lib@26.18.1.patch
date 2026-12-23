@@ -1,26 +1,34 @@
 diff --git a/templates/nsis/include/extractAppPackage.nsh b/templates/nsis/include/extractAppPackage.nsh
-index f5470bf52e923dc47266cea4684c76ef78ced451..52c64806bc0545ac53c6c4763049a677dfefc83a 100644
+index f5470bf52e923dc47266cea4684c76ef78ced451..ed8867656db4104cf591574d03b169a1138cdedd 100644
 --- a/templates/nsis/include/extractAppPackage.nsh
 +++ b/templates/nsis/include/extractAppPackage.nsh
-@@ -91,26 +91,58 @@
+@@ -89,28 +89,63 @@
+   !endif
+ !macroend
  
++# The folder inside the destination that this installer extracts into. The name is its own:
++# whatever it holds was left by an interrupted run of this installer.
++!ifndef APP_INCOMING_DIR
++  !define APP_INCOMING_DIR ".${APP_FILENAME}-incoming"
++!endif
++
  !macro extractUsing7za FILE
    Push $OUTDIR
 -  CreateDirectory "$PLUGINSDIR\7z-out"
 +  # Extract inside the destination (same volume) and move by rename: the files are written once.
 +  # A folder left by an interrupted run is removed first.
-+  RMDir /r "$OUTDIR\.incoming"
-+  CreateDirectory "$OUTDIR\.incoming"
++  RMDir /r "$OUTDIR\${APP_INCOMING_DIR}"
++  CreateDirectory "$OUTDIR\${APP_INCOMING_DIR}"
    ClearErrors
 -  SetOutPath "$PLUGINSDIR\7z-out"
-+  SetOutPath "$OUTDIR\.incoming"
++  SetOutPath "$OUTDIR\${APP_INCOMING_DIR}"
    Nsis7z::Extract "${FILE}"
    Pop $R0
    SetOutPath $R0
  
 +  # Nsis7z::Extract reports no failure. Without these files nothing is registered or started.
-+  ${ifNot} ${FileExists} "$OUTDIR\.incoming\${APP_EXECUTABLE_FILENAME}"
-+  ${orIfNot} ${FileExists} "$OUTDIR\.incoming\resources\app.asar"
++  ${ifNot} ${FileExists} "$OUTDIR\${APP_INCOMING_DIR}\${APP_EXECUTABLE_FILENAME}"
++  ${orIfNot} ${FileExists} "$OUTDIR\${APP_INCOMING_DIR}\resources\app.asar"
 +    MessageBox MB_OK|MB_ICONEXCLAMATION "$(decompressionFailed)" /SD IDOK
 +    Goto AbortExtract7za
 +  ${endIf}
@@ -36,27 +44,24 @@ index f5470bf52e923dc47266cea4684c76ef78ced451..52c64806bc0545ac53c6c4763049a677
 +    # Move each top-level entry into place. Entries moved by an earlier attempt are no longer here.
 +    Push $R2
 +    Push $R3
-+    StrCpy $R0 ""
-+    FindFirst $R2 $R3 "$OUTDIR\.incoming\*.*"
++    FindFirst $R2 $R3 "$OUTDIR\${APP_INCOMING_DIR}\*.*"
 +    ${DoWhile} $R3 != ""
 +      ${if} $R3 != "."
 +      ${andIf} $R3 != ".."
-+        ClearErrors
-+        Rename "$OUTDIR\.incoming\$R3" "$OUTDIR\$R3"
-+        ${if} ${Errors}
-+          StrCpy $R0 $R3
-+        ${endIf}
++        Rename "$OUTDIR\${APP_INCOMING_DIR}\$R3" "$OUTDIR\$R3"
 +      ${endIf}
 +      FindNext $R2 $R3
 +    ${Loop}
 +    FindClose $R2
 +    Pop $R3
 +    Pop $R2
++    # Done only when nothing is left behind: the folder is removed without its contents.
 +    ClearErrors
-+    StrCmp $R0 "" DoneExtract7za
++    RMDir "$OUTDIR\${APP_INCOMING_DIR}"
++    IfErrors 0 DoneExtract7za
 +
 +    # An entry that could not be moved has an existing target or a file in use: copy it as before.
-+    CopyFiles /SILENT "$OUTDIR\.incoming\*" $OUTDIR
++    CopyFiles /SILENT "$OUTDIR\${APP_INCOMING_DIR}\*" $OUTDIR
      IfErrors 0 DoneExtract7za
  
      DetailPrint `Can't modify "${PRODUCT_NAME}"'s files.`
@@ -66,7 +71,7 @@ index f5470bf52e923dc47266cea4684c76ef78ced451..52c64806bc0545ac53c6c4763049a677
        Goto RetryExtract7za
      ${else}
        MessageBox MB_RETRYCANCEL|MB_ICONEXCLAMATION "$(appCannotBeClosed)" /SD IDRETRY IDCANCEL AbortExtract7za
-@@ -120,14 +152,22 @@
+@@ -120,14 +155,22 @@
      # intervention - we will just overwrite everything with `Nsis7z::Extract`
      # even though it is not atomic and will ignore errors.
  
@@ -74,7 +79,7 @@ index f5470bf52e923dc47266cea4684c76ef78ced451..52c64806bc0545ac53c6c4763049a677
 +    # Clear the extraction folder first to make sure we don't use twice as
      # much disk space.
 -    RMDir /r "$PLUGINSDIR\7z-out"
-+    RMDir /r "$OUTDIR\.incoming"
++    RMDir /r "$OUTDIR\${APP_INCOMING_DIR}"
  
      Nsis7z::Extract "${FILE}"
 +    # The same check on the destination: this extraction reports no failure either.
@@ -86,16 +91,16 @@ index f5470bf52e923dc47266cea4684c76ef78ced451..52c64806bc0545ac53c6c4763049a677
      Goto DoneExtract7za
  
    AbortExtract7za:
-+    RMDir /r "$OUTDIR\.incoming"
++    RMDir /r "$OUTDIR\${APP_INCOMING_DIR}"
 +    SetErrorLevel 2
      Quit
  
    RetryExtract7za:
-@@ -135,4 +175,5 @@
+@@ -135,4 +178,5 @@
      Goto LoopExtract7za
  
    DoneExtract7za:
-+    RMDir /r "$OUTDIR\.incoming"
++    RMDir /r "$OUTDIR\${APP_INCOMING_DIR}"
  !macroend
 diff --git a/templates/nsis/include/installer.nsh b/templates/nsis/include/installer.nsh
 index 300ef3dd699d0f5a081b1934fcc22dbe12025bdb..3b986f001040a34ec6d73b71ca03653056b92c95 100644

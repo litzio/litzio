@@ -214,13 +214,15 @@ would be needed to restore that specific coverage without redistributing a withd
 
 ### Installer file placement (#2757)
 
-The installer extracts the application archive into `.incoming` inside the installation folder and moves its
-top-level entries into place by rename, so the application files are written once. The previous version is
+The installer extracts the application archive into `.litzio-incoming` inside the installation folder and moves
+its top-level entries into place by rename, so the application files are written once. The previous version is
 still removed first. A [dependency patch](../contributing/dependency-patches.md) to electron-builder's NSIS
-template owns this behavior.
+template owns this behavior and defines the folder name once, as `.` + electron-builder's installation folder
+name + `-incoming`. Stable and Beta share it.
 
-- A `.incoming` folder left by an interrupted run is removed when the next installation starts. Removal and
-  the next update delete it with the rest of the installation folder.
+- The name belongs to this installer: a `.litzio-incoming` folder left by an interrupted run is removed with its
+  contents when the next installation starts. The placement removes nothing else that is already in the
+  destination. Removal and the next update delete the folder with the rest of the installation folder.
 - The archive extractor reports no failure. When the executable or `resources\app.asar` is missing after
   extraction, the installer shows the decompression error (a silent run shows nothing), exits with code 2 and
   neither registers nor starts the app. A failure that leaves both files in place is not detected.

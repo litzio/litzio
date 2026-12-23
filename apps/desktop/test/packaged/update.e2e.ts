@@ -486,7 +486,7 @@ test("installs per user, then updates from Settings only after the open document
       assert.equal(readFileSync(canary, "utf8"), "Preserve existing user data.\n");
       assert.ok(readFileSync(log, "utf8").includes(`started ${NEW} (${prefs.channel})`), "the new app loaded the preserved channel");
       if (!LIVE) verifyPackagedCli(exe, brand.cliCommand, documents, NEW, await freshTerminalEnvironment());
-      assert.equal(existsSync(path.join(installedAt, ".incoming")), false, "the installer's extraction folder is gone");
+      assert.equal(existsSync(path.join(installedAt, `.${brand.appName}-incoming`)), false, "the installer's extraction folder is gone");
       // The next differential download plans against this file.
       if (!LIVE) assert.equal(sha256(path.join(updaterCache, "installer.exe")), sha256(path.join(newBuild, `${brand.executableName}-Setup-${NEW}.exe`)), "the kept installer is the installed version's");
     });
@@ -639,7 +639,7 @@ test("published 0.0.5 Stable upgrades to the candidate and preserves installed d
     desktopRecord("beta", NEW);
     assert.equal(powershell(`(Get-Item -LiteralPath '${exe.replaceAll("'", "''")}').VersionInfo.FileVersion`), NEW);
     assert.equal(readFileSync(documentFile, "utf8"), bytes);
-    assert.equal(existsSync(path.join(install, ".incoming")), false, "the installer's extraction folder is gone");
+    assert.equal(existsSync(path.join(install, `.${brand.appName}-incoming`)), false, "the installer's extraction folder is gone");
     assert.equal(readFileSync(canary, "utf8"), "Preserve existing 0.0.5 Stable user data.\n");
     assert.deepEqual(readPreferences(preferencesFile, NEW), preferences);
     assert.deepEqual((await environment.read()).user, originalPath, "first update does not opt in to CLI/PATH");
