@@ -434,7 +434,7 @@ A file that would show `File` shows the icon [its plugin file action declares](p
 
 [Explorer and save window, 1440 light](assets/plugin-file-icons-2737/after-1440-light.png) · [dark](assets/plugin-file-icons-2737/after-1440-dark.png) · [before](assets/plugin-file-icons-2737/before-1440-light.png)
 
-[한국어 1440px 라이트](assets/explorer-file-cues-2296/after-light.png) · [다크](assets/explorer-file-cues-2296/after-dark.png)
+[한국어 1440px 라이트](assets/explorer-file-cues-2296/after-light.png) · [다크](assets/explorer-file-cues-2296/after-dark.png) · [변경 전 라이트](assets/explorer-file-cues-2296/before-light.png)
 
 ## Explorer path copying (#1336)
 

@@ -22,7 +22,7 @@ Color roles and token ownership follow [DESIGN.md — Colors](../../DESIGN.md#co
 
 `accent` aliases `interaction`; `interaction-soft` aliases `surface-selected`; `text-selected` aliases `accent-hover`. Current Outline numbers inherit selected text; heading text retains normal color. shadcn `accent` means neutral hover and `muted` means a quiet background.
 
-Explorer file icons are an exception to the shared neutral palette. The `--id-color-explorer-file-*` tokens distinguish file types in light and dark themes and apply only to file icons in the Explorer tree. Names and folder icons use the shared text roles. The open file icon inherits selected text.
+Explorer file icons are an exception to the shared neutral palette. The `--id-color-explorer-file-*` tokens distinguish file types in light and dark themes and apply only to file icons in the Explorer tree. PDF is red, word-processing files blue, spreadsheets green, slides orange, audio magenta, images teal and code violet. Documents and other files stay quiet, and archives are a subdued ochre. Every color keeps at least 3:1 contrast with the panel and its hover face. Names and folder icons use the shared text roles. The open file icon inherits selected text.
 
 The table lists `--id-color-` roles; selected roles come from the preset tables below.
 

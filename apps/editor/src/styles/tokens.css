@@ -278,14 +278,14 @@
 
   /* Adjustable Explorer file icon colors. */
   --id-color-explorer-file-document: #47586b;
-  --id-color-explorer-file-pdf: #a44753;
-  --id-color-explorer-file-word: #41689e;
-  --id-color-explorer-file-spreadsheet: #407652;
-  --id-color-explorer-file-slides: #a05231;
-  --id-color-explorer-file-audio: #785699;
-  --id-color-explorer-file-image: #387478;
-  --id-color-explorer-file-code: #59679b;
-  --id-color-explorer-file-archive: #81662f;
+  --id-color-explorer-file-pdf: #d0212f;
+  --id-color-explorer-file-word: #1a5fc8;
+  --id-color-explorer-file-spreadsheet: #0b7f3a;
+  --id-color-explorer-file-slides: #c4500a;
+  --id-color-explorer-file-audio: #c02a86;
+  --id-color-explorer-file-image: #00808f;
+  --id-color-explorer-file-code: #7446d6;
+  --id-color-explorer-file-archive: #7d6a3c;
   --id-color-explorer-file-other: var(--id-color-text-muted);
 
   /* A data-URL SVG cannot inherit color; its stroke matches text-muted in each theme. */
@@ -453,14 +453,14 @@
   --id-color-text-muted: #c3cad5;
 
   --id-color-explorer-file-document: #bac9da;
-  --id-color-explorer-file-pdf: #eb9ca3;
-  --id-color-explorer-file-word: #91b6ee;
-  --id-color-explorer-file-spreadsheet: #95c49f;
-  --id-color-explorer-file-slides: #e4ad8b;
-  --id-color-explorer-file-audio: #c3a6e7;
-  --id-color-explorer-file-image: #8bc4c8;
-  --id-color-explorer-file-code: #a6afdf;
-  --id-color-explorer-file-archive: #ceba8e;
+  --id-color-explorer-file-pdf: #ff7a80;
+  --id-color-explorer-file-word: #6fa8ff;
+  --id-color-explorer-file-spreadsheet: #55cc7e;
+  --id-color-explorer-file-slides: #ff9d57;
+  --id-color-explorer-file-audio: #f58acb;
+  --id-color-explorer-file-image: #3ecbd6;
+  --id-color-explorer-file-code: #b896ff;
+  --id-color-explorer-file-archive: #cbb78a;
   --id-color-explorer-file-other: var(--id-color-text-muted);
 
   --id-image-select-chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%23c3cad5' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
