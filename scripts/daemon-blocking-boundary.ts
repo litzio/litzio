@@ -79,8 +79,8 @@ const exceptions: Record<string, string[]> = {
   ],
   // 저장한 비서 첨부 파일 전체를 읽은 뒤 이미지 검증
   "assistant-attachments.ts": ['fs.readFileSync(record.file)'],
-  // 대화 색인 전체 로드, 읽기 크기 제한 없음
-  "assistant-conversation-index.ts": ['readFileSync(this.file)'],
+  // 대화 색인 전체 로드와 색인 전체가 손상됐을 때의 사본 로드, 읽기 크기 제한 없음
+  "assistant-conversation-index.ts": ['readFileSync(this.file)', 'readFileSync(this.backup)'],
   // 비교할 파일의 크기를 확인한 뒤 변경 내용 읽기
   "assistant-file-changes.ts": ['readFileSync(file)'],
   // 비서 설정 JSON 전체 로드

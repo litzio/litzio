@@ -2,7 +2,7 @@ import { removeTestDirectory, testDirectory } from "../../../test/helpers/test-d
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { createHash } from "node:crypto";
-import fs, { existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
+import fs, { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { syncBuiltinESMExports } from "node:module";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -89,11 +89,6 @@ test("assistant history orders both providers by last send and retains explicit 
 
 test("unreadable conversation indexes are refused with their cause, preserve attachments and leave settings HTTP available", async t => {
   const states = {
-    empty: [/conversations\.json\) is damaged/, "reason=parse"],
-    truncated: [/conversations\.json\) is damaged/, "reason=parse"],
-    "invalid entry": [/conversations\.json\) is damaged/, "reason=invalid item=entry"],
-    "invalid attachment": [/conversations\.json\) is damaged/, "reason=invalid item=attachments"],
-    "wrong owner": [/conversations\.json\) is damaged/, "reason=invalid item=attachments"],
     "newer provider": [/newer version/, "reason=invalid item=provider"],
     unreadable: [/could not be read/, "reason=read code=EISDIR"],
     locked: [/Another program is using/, "reason=read code=EBUSY"],
@@ -116,12 +111,10 @@ test("unreadable conversation indexes are refused with their cause, preserve att
       writeFileSync(image, "saved attachment");
       const index = path.join(agent.cwd, "conversations.json");
       const entry = { id: "saved", title: "Report", folders: [], createdAt: 1, updatedAt: 1 };
-      const record = { file: image, digest: "a".repeat(64), identity: "1:2:3", owner: entry.id };
       const contentsByState: Partial<Record<typeof state, string>> = {
-        empty: "", truncated: "{", "invalid entry": "[null]", locked: JSON.stringify([entry]),
-        "invalid attachment": JSON.stringify([{ ...entry, attachments: [{ ...record, file: 42 }] }]),
-        "wrong owner": JSON.stringify([{ ...entry, attachments: [{ ...record, owner: "other" }] }]),
-        "newer provider": JSON.stringify([{ ...entry, provider: "a-later-provider" }]),
+        locked: JSON.stringify([entry]),
+        // An unreadable entry beside it does not turn a newer history into a damaged one.
+        "newer provider": JSON.stringify([null, { ...entry, provider: "a-later-provider" }]),
       };
       const contents = contentsByState[state];
       if (contents !== undefined) writeFileSync(index, contents);
@@ -148,12 +141,150 @@ test("unreadable conversation indexes are refused with their cause, preserve att
       assert.ok(Object.hasOwn(ko, JSON.parse(text).error), "the screen translates the message by its exact text");
       assert.deepEqual(lines, [`assistant conversation index unavailable ${cause} file=conversations.json`]);
       if (contents !== undefined) assert.equal(readFileSync(index, "utf8"), contents);
+      assert.deepEqual(readdirSync(agent.cwd).filter(name => name.startsWith("conversations.json")), ["conversations.json"], "nothing is recovered or kept");
       if (state !== "locked") return;
       // The next request reads the file again, so a released lock needs no restart.
       history = await fetch(`${origin}/api/assistant/conversations`);
       assert.deepEqual(await history.json(), [entry]);
     });
   }
+});
+
+/** Makes writes to one index file fail with ENOSPC until the returned function runs. */
+function failWrites(t: import("node:test").TestContext, prefix: string) {
+  const write = fs.writeFileSync;
+  const mocked = t.mock.method(fs, "writeFileSync", ((file: fs.PathOrFileDescriptor, ...rest: [any, any]) => {
+    if (path.basename(String(file)).startsWith(prefix)) throw Object.assign(new Error("ENOSPC: no space left on device"), { code: "ENOSPC" });
+    return write(file, ...rest);
+  }) as typeof fs.writeFileSync);
+  syncBuiltinESMExports();
+  return () => { mocked.mock.restore(); syncBuiltinESMExports(); };
+}
+
+function historyHost(t: import("node:test").TestContext) {
+  const root = testDirectory(t, "litzio-history-recovery-");
+  const cwd = path.join(root, "assistant"), index = path.join(cwd, "conversations.json"), lines: string[] = [];
+  mkdirSync(cwd);
+  let host = createAssistantHost(null, path.join(root, "ai.json"), { agent: new ProviderConnections(cwd), log: line => lines.push(line) });
+  return {
+    root, cwd, index, lines,
+    titles: async () => (await host.invoke("assistantConversations")).map((info: any) => info.title),
+    act: (action: string, id: string, title?: string) => host.invoke("assistantConversation", { action, id, title }),
+    notice: () => host.invoke("assistantConversations", { notice: "take" }),
+    kept: () => readdirSync(cwd).filter(name => name.includes(".damaged-")).map(name => readFileSync(path.join(cwd, name), "utf8")),
+    restart: async () => { await host.close(); host = createAssistantHost(null, path.join(root, "ai.json"), { agent: new ProviderConnections(cwd), log: line => lines.push(line) }); },
+    close: () => host.close(),
+  };
+}
+const historyEntry = (id: string, title: string, updatedAt: number) => ({ id, title, folders: [], createdAt: 1, updatedAt });
+
+test("a damaged conversation index is kept and replaced by the Host's own history, the backup or an empty list", async t => {
+  const h = historyHost(t);
+  try {
+    // No earlier contents: the list starts empty and tells it once.
+    writeFileSync(h.index, "{");
+    assert.deepEqual(await h.titles(), []);
+    assert.deepEqual(h.kept(), ["{"]);
+    assert.deepEqual([await h.notice(), await h.notice()], [{ kind: "emptied" }, null]);
+
+    // A save leaves the contents before it as the one backup.
+    const saved = JSON.stringify([historyEntry("report", "Report", 2), historyEntry("outline", "Outline", 1)]);
+    writeFileSync(h.index, saved);
+    await h.act("rename", "report", "Summary");
+    assert.equal(readFileSync(`${h.index}.bak`, "utf8"), saved);
+
+    // While the Host runs, what it last read or wrote is newer than the backup.
+    writeFileSync(h.index, "\0\0");
+    assert.deepEqual(await h.titles(), ["Summary", "Outline"]);
+    assert.deepEqual(await h.notice(), { kind: "restored" });
+    assert.equal(readFileSync(`${h.index}.bak`, "utf8"), saved, "a recovery leaves the backup alone");
+
+    // A new Host has only the backup.
+    await h.restart();
+    writeFileSync(h.index, "");
+    h.lines.length = 0;
+    assert.deepEqual(await h.titles(), ["Report", "Outline"]);
+    assert.equal(readFileSync(h.index, "utf8"), saved);
+    assert.deepEqual(await h.notice(), { kind: "restored" });
+    assert.deepEqual(h.lines, ["assistant conversation index recovered reason=parse source=backup file=conversations.json"]);
+    assert.deepEqual(await h.titles(), ["Report", "Outline"]);
+    assert.deepEqual(h.kept().sort(), ["", "\0\0", "{"], "one kept original per damage");
+
+    // A backup from a newer version may be intact: nothing is recovered over it.
+    await h.restart();
+    writeFileSync(h.index, "{");
+    writeFileSync(`${h.index}.bak`, JSON.stringify([{ ...historyEntry("report", "Report", 1), provider: "a-later-provider" }]));
+    await assert.rejects(h.titles(), /newer version/);
+    assert.equal(readFileSync(h.index, "utf8"), "{");
+    assert.equal(h.kept().length, 3);
+  } finally { await h.close(); }
+});
+
+test("unreadable conversations are left out, and the original index is kept before a save drops them", async t => {
+  const h = historyHost(t);
+  const attachment = (digit: number, owner: string) => {
+    const file = path.join(h.cwd, "attachments", `clipboard-00000000-0000-4000-8000-00000000000${digit}.png`), bytes = Buffer.from(`saved image ${digit}`);
+    mkdirSync(path.dirname(file), { recursive: true }); writeFileSync(file, bytes);
+    const stat = statSync(file, { bigint: true });
+    return { file, owner, identity: `${stat.dev}:${stat.ino}:${stat.birthtimeNs}`, digest: createHash("sha256").update(bytes).digest("hex") };
+  };
+  const own = attachment(1, "report"), left = attachment(2, "broken");
+  const contents = JSON.stringify([
+    { ...historyEntry("report", "Report", 3), attachments: [own] },
+    { ...historyEntry("broken", "Broken", 2), createdAt: "yesterday", attachments: [left] },
+    historyEntry("report", "Same id", 2), null,
+    { ...historyEntry("claims", "Claims", 2), attachments: [{ ...own, owner: "other" }] },
+    historyEntry("outline", "Outline", 1),
+  ]);
+  writeFileSync(h.index, contents);
+  const backup = JSON.stringify([historyEntry("broken", "Broken", 1)]);
+  writeFileSync(`${h.index}.bak`, backup);
+  try {
+    for (let read = 0; read < 3; read++) assert.deepEqual(await h.titles(), ["Report", "Outline"]);
+    assert.equal(readFileSync(h.index, "utf8"), contents, "reading writes nothing");
+    assert.deepEqual(h.kept(), []);
+    assert.deepEqual([await h.notice(), await h.notice()], [{ kind: "skipped", count: 4 }, null]);
+    assert.deepEqual(h.lines, ["assistant conversation index entries left out count=4 items=createdAt,id,entry,attachments file=conversations.json"]);
+
+    // Without a kept original there is no save.
+    const restore = failWrites(t, "conversations.json.damaged-");
+    try {
+      await assert.rejects(h.act("rename", "outline", "Plan"), (error: Error) => /could not keep the original/.test(error.message) && Object.hasOwn(ko, error.message));
+    } finally { restore(); }
+    assert.equal(readFileSync(h.index, "utf8"), contents);
+
+    await h.act("rename", "outline", "Plan");
+    assert.deepEqual(h.kept(), [contents]);
+    assert.equal(readFileSync(`${h.index}.bak`, "utf8"), backup, "an incomplete list never becomes the backup");
+    assert.deepEqual(await h.titles(), ["Report", "Plan"]);
+    await h.act("delete", "report");
+    assert.deepEqual(h.kept(), [contents], "later saves keep no more copies");
+    assert.equal(existsSync(own.file), false);
+    await h.close();
+    assert.equal(readFileSync(left.file, "utf8"), "saved image 2", "neither deletion nor shutdown removes the attachment of a conversation left out");
+  } finally { await h.close(); }
+});
+
+test("a damaged index stays as it is when it cannot be kept, and a failed backup does not fail a save", async t => {
+  const h = historyHost(t);
+  try {
+    writeFileSync(h.index, "{");
+    let restore = failWrites(t, "conversations.json.damaged-");
+    try { await assert.rejects(h.titles(), /could not keep the original/); } finally { restore(); }
+    assert.equal(readFileSync(h.index, "utf8"), "{");
+    assert.deepEqual(h.kept(), []);
+    assert.deepEqual(h.lines, ["assistant conversation index unavailable reason=keep code=ENOSPC file=conversations.json"]);
+    assert.equal(await h.notice(), null);
+
+    writeFileSync(h.index, JSON.stringify([historyEntry("report", "Report", 1)]));
+    assert.deepEqual(await h.titles(), ["Report"]);
+    h.lines.length = 0;
+    restore = failWrites(t, "conversations.json.bak");
+    try { await h.act("rename", "report", "Summary"); } finally { restore(); }
+    assert.deepEqual(await h.titles(), ["Summary"]);
+    assert.deepEqual(h.lines, ["assistant conversation index backup failed code=ENOSPC file=conversations.json.bak"]);
+    assert.deepEqual(readdirSync(h.cwd).filter(name => name.endsWith(".tmp") || name.endsWith(".bak")), []);
+  } finally { await h.close(); }
 });
 
 test("a lost or changed attachment is left out without blocking history or deletion", async t => {
@@ -711,7 +842,9 @@ test("question metadata and answers use the same HTTP and explicit-Host CLI conv
   assert.deepEqual((await host.invoke("assistantConversations"))[0].activity, { status: "waitingForUser", summary: questions[0]!.title });
   const index = path.join(agent.cwd, "conversations.json");
   writeFileSync(index, "{");
-  // The provider can still emit events for an admitted turn if the index later becomes unreadable.
+  // The provider can still emit events for an admitted turn if the index later becomes unreadable and cannot be recovered.
+  const restoreWrites = failWrites(t, "conversations.json.damaged-");
+  t.after(restoreWrites);
   await agent.client.request("fixture/async-question", { threadId: c.id, itemId: "question-after-index-damage", questions });
   const settings = await fetch(`${origin}/api/assistant/settings`);
   assert.equal(settings.status, 200, await settings.text());

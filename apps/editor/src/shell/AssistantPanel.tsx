@@ -7,7 +7,7 @@ import { PanelResize } from "./PanelResize.tsx";
 import { useEffect, useRef, useState, type Dispatch, type MutableRefObject, type SetStateAction } from "react";
 import { useTranslation } from "react-i18next";
 import { Plus, History, ExternalLink, FolderOpen, Ellipsis, X, AppWindow, PanelRightOpen } from "lucide-react";
-import type { AiProvider, AssistantConversation, AssistantConversationInfo, AssistantUserInput, AssistantUserInputAnswers } from "../../shared/assistant.ts";
+import { ASSISTANT, type AiProvider, type AssistantConversation, type AssistantConversationInfo, type AssistantHistoryNotice, type AssistantUserInput, type AssistantUserInputAnswers } from "../../shared/assistant.ts";
 import { Button } from "@/components/ui/button.tsx";
 import { PanelHeader } from "@/components/ui/panel-header.tsx";
 import { DropdownMenu, DropdownMenuTrigger, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator } from "@/components/ui/dropdown-menu.tsx";
@@ -27,6 +27,14 @@ export function rememberAssistantWidth(value: number) { try { localStorage.setIt
 
 export type { AssistantLocalSubmission };
 export type { AssistantButtonStatus };
+
+function historyNoticeText(notice: AssistantHistoryNotice) {
+  switch (notice.kind) {
+    case "restored": return i18n.t("The Assistant conversation list file was damaged, so the earlier list was restored. Recent changes may be missing.");
+    case "emptied": return i18n.t("The Assistant conversation list file was damaged, so the list starts empty. The damaged file was kept.");
+    case "skipped": return i18n.t("{{count}} unreadable conversations were left out of the list. The original records are kept.", { count: notice.count });
+  }
+}
 
 type Props = {
   client: HostClient; request: ReturnType<typeof createAssistantRequest>; list: ReturnType<typeof useAssistantConversationList>;
@@ -97,6 +105,13 @@ export function AssistantPanel({ client, request, list, onViewing, roster, onUnd
   useNotifications(rosterError && !visibleRosterAnchor && view.errorNotice ? [{
     id: view.problemId, severity: "error", message: i18n.t(view.errorNotice, { defaultValue: view.errorNotice }),
   }] : []);
+  const [historyNotice, setHistoryNotice] = useState<{ id: string; notice: AssistantHistoryNotice }>();
+  // The Host hands a notice out once, so a reply is shown even after a newer list read.
+  useEffect(() => {
+    if (list.entries) void request<AssistantHistoryNotice | null>(`${ASSISTANT.conversationsRoute}?notice=take`)
+      .then(notice => { if (notice?.kind) setHistoryNotice({ id: `assistant-history:${Date.now()}`, notice }); }, () => undefined);
+  }, [request, list.entries]);
+  useNotifications(historyNotice ? [{ id: historyNotice.id, severity: "warning", testId: "assistant-history-notice", message: historyNoticeText(historyNotice.notice) }] : []);
   const activateRoster = (control: HTMLButtonElement, entry?: AssistantConversationInfo) => {
     if (entry && tabs.reveal(entry.id)) return;
     if (pending || busy.current || rosterNavigation || open && !ready) return;

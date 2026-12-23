@@ -18,6 +18,7 @@ async (page, { expect, brand, screenshots }) => {
     [failed.id, { ...info, id: failed.id, title: failed.title, activity: { status: 'failed', turnId: failed.turns[0].id, summary: failed.turns[0].error } }],
     ['completed', { ...info, id: 'completed', title: '지난 문서 검토', activity: { status: 'completed', turnId: 'completed-turn', summary: '검토를 마쳤습니다.' } }],
   ]);
+  let historyNotice = null;
   const conversations = new Map([[waiting.id, waiting], [failed.id, failed]]);
   await page.route('**/api/assistant/settings*', r => r.fulfill({ json: settings }));
   await page.route('**/api/assistant/models*', r => r.fulfill({ json: {
@@ -35,6 +36,10 @@ async (page, { expect, brand, screenshots }) => {
         entries.get(waiting.id).activity = { status: 'inProgress', summary: '' };
       }
       return r.fulfill({ json: conversations.get(body.id) });
+    }
+    if (request.url().endsWith('?notice=take')) {
+      const notice = historyNotice; historyNotice = null;
+      return r.fulfill({ json: notice });
     }
     const id = request.url().split('?id=')[1]?.split('&')[0];
     return r.fulfill({ json: id ? conversations.get(id) : [...entries.values()] });
@@ -98,4 +103,18 @@ async (page, { expect, brand, screenshots }) => {
   await trigger.click();
   await expect(panel).toBeHidden();
   await expect(bell).toHaveAccessibleDescription('알림: 없음');
+
+  // A recovered history file is told by the closed panel once: the Host hands it out a single time.
+  entries.clear();
+  historyNotice = { kind: 'skipped', count: 2 };
+  await page.reload();
+  const recovered = center.getByTestId('assistant-history-notice');
+  await expect(recovered).toContainText('읽을 수 없는 대화 2개를 목록에서 뺐습니다. 원본 기록은 보관합니다.');
+  await expect(center).toHaveAttribute('data-presentation', 'automatic');
+  if (screenshots) await page.screenshot({ path: 'tmp/assistant-history-notice-1440-light.png' });
+  const asked = page.waitForResponse(response => response.url().endsWith('?notice=take'));
+  await page.reload();
+  await asked;
+  await expect(bell).toHaveAccessibleDescription('알림: 없음');
+  await expect(recovered).toHaveCount(0);
 }

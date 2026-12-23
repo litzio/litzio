@@ -178,6 +178,8 @@ export function createAssistantHost(access: FileAccess = LOCAL_FILE_ACCESS, sett
     assistantProviderLogin: (args?: { provider?: string }) => providerConnection().updates.state(cli(args), true),
     cancelProviderLogin: (args?: { provider?: string }) => providerConnection().updates.cancel(cli(args)),
     assistantConversations: (args: any) => {
+      // Asked by the panel after a list read; the first window to ask gets it.
+      if (args.notice) return conversations?.index.takeNotice() ?? null;
       if (args.submissionId) return checkHistory().submission(args.submissionId);
       if (!args.id) {
         const selected = args.provider === undefined ? undefined : provider(args);
