@@ -287,6 +287,7 @@ export function Charts({ source, snapshot, header, preset, loading, correct, swi
           <Signals path={source.path}
             groups={groups} displayNames={displayNames}
             foldable={foldable}
+            graph={active}
             chosen={graphs[active].names}
             toggle={(name) => toggle(active, name)}
             drag={(name) => {
