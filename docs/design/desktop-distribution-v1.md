@@ -212,6 +212,28 @@ The existing live uninstall case removes the installed helper and checks the emb
 it does not replace helperless update coverage. A separate controlled helperless update fixture
 would be needed to restore that specific coverage without redistributing a withdrawn installer.
 
+### Installer file placement (#2757)
+
+The installer extracts the application archive into `.litzio-incoming` inside the installation folder and moves
+its top-level entries into place by rename, so the application files are written once. The previous version is
+still removed first. A [dependency patch](../contributing/dependency-patches.md) to electron-builder's NSIS
+template owns this behavior and defines the folder name once, as `.` + electron-builder's installation folder
+name + `-incoming`. Stable and Beta share it.
+
+- The name belongs to this installer: a `.litzio-incoming` folder left by an interrupted run is removed with its
+  contents when the next installation starts. The placement removes nothing else that is already in the
+  destination. Removal and the next update delete the folder with the rest of the installation folder.
+- The archive extractor reports no failure. When the executable or `resources\app.asar` is missing after
+  extraction, the installer shows the decompression error (a silent run shows nothing), exits with code 2 and
+  neither registers nor starts the app. A failure that leaves both files in place is not detected.
+- An entry that cannot be renamed, because its target exists or a file is in use, is copied over the target.
+  When that also fails the installer tries again each second. After five attempts an interactive run asks
+  Retry or Cancel; a silent run, including an update, takes Retry. Retry extracts the archive over the
+  destination, as the unpatched template does: a file still in use keeps its previous content and the
+  installation completes. The check above then applies to the destination. Cancel exits with code 2.
+- An update keeps its downloaded installer for the next differential download as a hard link in the updater
+  cache. Every other installation, and an update whose link cannot be created, copies it.
+
 ## Open folders in File Explorer (#487)
 
 The Desktop preload exposes `openFolderInExplorer` for roots and child folders and
@@ -646,7 +668,7 @@ for the last-successful-record and platform limits.
 - The restart check disables window input and asks the live Editor whether all tabs are safe, using the [session work-protection contract](editing-session-save-v1.md#save-shortcut-and-work-loss-protection-56). No user-input dialog is added inside the timed handshake.
 - Missing/malformed answers, renderer failure or a 5-second timeout refuse and re-enable the window. The existing `beforeunload` remains a second check. `quitAndInstall(false, true)` runs only after the agreed window close; a close veto returns to the downloaded state. Updates never discard or save user work implicitly.
 - The downloaded state tells the user that restarting closes the window, installs the update and reopens the app ([1440px Korean](assets/update-install-2754/after-1440-ko-light.png)). The installer shows its own installing window without a wizard. The new version starts through `autoRunAppAfterInstall` (`--force-run`).
-- If the running-app check fails, its error dialog is shown and the previous version stays. Once an update passes that check, `cli.nsh` sets the installer silent before the previous version is removed. The installing window stays, and later prompts take their silent default. A failed file copy therefore retries by itself; its Cancel would leave no installed app. The previous version's uninstaller always runs with `/S`.
+- If the running-app check fails, its error dialog is shown and the previous version stays. Once an update passes that check, `cli.nsh` sets the installer silent before the previous version is removed. The installing window stays, and later prompts take their silent default. A failed file placement therefore retries by itself ([Installer file placement](#installer-file-placement-2757)); its Cancel would leave no installed app. The previous version's uninstaller always runs with `/S`.
 - Each completed installation overwrites `userData/logs/install-timing.txt` with the version, `new install` or `update`, and the milliseconds of each installer stage. It contains no path or user name, and a write failure does not stop the installation.
 
 ### Save before updating (#770)
