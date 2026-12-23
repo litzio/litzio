@@ -81,12 +81,12 @@ async (page, { expect, openFolderPicker }) => {
   await editing("Voltage").fill("  출력 전압  ");
   expect(await canvas.evaluate(el => el.getBoundingClientRect().height)).toBe(height);
   await editing("Voltage").press("Enter");
-  await expect(rename("출력 전압")).toHaveText("출력 전압");
+  await expect(rename("출력 전압 · Voltage")).toHaveText("출력 전압");
   await expect(page.getByRole("rowheader", { name: "출력 전압" })).toBeVisible();
   await button("Graph 1").click();
   for (const term of ["Voltage", "출력", "전압   vOL"]) {
     await search.fill(term);
-    await expect(page.getByRole("checkbox", { name: /Voltage.*출력 전압/ })).toBeChecked();
+    await expect(page.getByRole("checkbox", { name: /출력 전압.*Voltage/ })).toBeChecked();
   }
   await search.clear();
   // Decode the actual clipboard payload without touching the shared OS clipboard.
@@ -199,13 +199,13 @@ async (page, { expect, openFolderPicker }) => {
   await expect(readout).toBeHidden();
   await expect(guides).toHaveCount(0);
   await page.mouse.move(center.x, center.y);
-  await rename("출력 전압").press("F2");
-  await editing("출력 전압").fill("취소");
-  await editing("출력 전압").press("Escape");
-  await expect(rename("출력 전압")).toBeFocused();
-  await rename("출력 전압").press("Enter");
-  await editing("출력 전압").clear();
-  await editing("출력 전압").press("Enter");
+  await rename("출력 전압 · Voltage").press("F2");
+  await editing("출력 전압 · Voltage").fill("취소");
+  await editing("출력 전압 · Voltage").press("Escape");
+  await expect(rename("출력 전압 · Voltage")).toBeFocused();
+  await rename("출력 전압 · Voltage").press("Enter");
+  await editing("출력 전압 · Voltage").clear();
+  await editing("출력 전압 · Voltage").press("Enter");
   await expect(rename("Voltage")).toHaveText("Voltage");
   await page.mouse.move(center.x, center.y);
   const zoom = request();

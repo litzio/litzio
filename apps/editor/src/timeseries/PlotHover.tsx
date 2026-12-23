@@ -2,6 +2,7 @@ import { useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode }
 import { i18n } from "../i18n.ts";
 import type { Point } from "./api.ts";
 import { valueAt } from "./draw.ts";
+import { NameText } from "./Controls.tsx";
 import { unitSlot, Value } from "./Value.tsx";
 import { at, bottom, left, right, top, type Range } from "./geometry.ts";
 
@@ -82,7 +83,7 @@ export function PlotHover({ children, graphs, series, colors, label, steps, unit
             return (
               <div key={name}>
                 <span className="series-swatch" style={{ color: "var(" + colors.get(name) + ")" }} />
-                <span className="truncate" title={name}>{label(name)}</span>
+                <NameText>{label(name)}</NameText>
                 <span>{value !== undefined && "≈ "}<Value value={value} unit={units.get(name)} slot={slot} /></span>
               </div>
             );

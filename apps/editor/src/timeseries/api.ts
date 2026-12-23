@@ -111,8 +111,14 @@ export async function query(
 
 export type { Preset };
 
-export function displayName(name: string, names?: Preset["displayNames"]) {
-  return names && Object.hasOwn(names, name) ? names[name]! : name;
+export function displayName(name: string, names?: Preset["displayNames"], fallback = name) {
+  return names && Object.hasOwn(names, name) ? names[name]! : fallback;
+}
+
+/** Names a signal unambiguously in titles and accessible names. */
+export function fullName(name: string, names?: Preset["displayNames"]) {
+  const label = displayName(name, names);
+  return label === name ? name : label + " · " + name;
 }
 
 export function selectedNames(selected: string[], names?: Preset["displayNames"]) {

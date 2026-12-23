@@ -1,13 +1,12 @@
 import { useMemo, useRef, useState } from "react";
 import { Plus, X, Maximize2, Copy, Download, Image } from "lucide-react";
-import { Popover as BasePopover } from "@base-ui/react/popover";
-import { Popover, PopoverContent } from "../components/ui/popover.tsx";
 import { Button } from "../components/ui/button.tsx";
 import { i18n } from "../i18n.ts";
-import { query, displayName, presetNames, selectedNames, type Info, type Preset, type Source, type Trace, type Measurement } from "./api.ts";
+import { query, displayName, fullName, presetNames, selectedNames, type Info, type Preset, type Source, type Trace, type Measurement } from "./api.ts";
 import { useConstants, useSeries } from "./useSeries.ts";
 import { SignalPanel, useSignalPreference } from "./SignalPanel.tsx";
-import { AxisDialog, Fold, SignalName, SignalColor, Signals, type AxisEdit } from "./Controls.tsx";
+import { AxisDialog, Fold, NameText, SignalName, SignalColor, SignalPicker, Signals, type AxisEdit } from "./Controls.tsx";
+import { groupTitle, shortNames } from "./names.ts";
 import { at, span, type Range } from "./geometry.ts";
 import { manualColors, presetColors, signalColors, format, valueAt, samples, visible, limits } from "./draw.ts";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "../components/ui/dropdown-menu.tsx";
@@ -51,6 +50,9 @@ export function Charts({ source, snapshot, header, preset, loading, correct, swi
   const axis = { start: Math.min(...axes.map(a => a.start)), end: Math.max(...axes.map(a => a.end)) };
   const { conversion } = snapshot;
   const names = useMemo(() => groups.flatMap(g => g.signals.map(s => s.name)), [groups]);
+  const short = useMemo(() => shortNames(groups.map((group, i) => ({
+    name: group.name, title: groupTitle(group, i), names: group.signals.map(s => s.name),
+  }))), [groups, i18n.language]);
   const { steps, units } = useMemo(() => {
     const signals = groups.flatMap(g => g.signals);
     return {
@@ -121,7 +123,8 @@ export function Charts({ source, snapshot, header, preset, loading, correct, swi
     Math.min(...cursors),
     Math.max(...cursors),
   ]);
-  const signalLabel = (name: string) => displayName(name, displayNames);
+  const signalLabel = (name: string) => displayName(name, displayNames, short.file.get(name));
+  const fullLabel = (name: string) => fullName(name, displayNames);
   const token = (name: string) => colors.get(name)!;
   const stack = useRef<HTMLDivElement>(null);
   const [feedback, report] = useState({ error: "", notice: "", id: 0 });
@@ -290,14 +293,14 @@ export function Charts({ source, snapshot, header, preset, loading, correct, swi
             {i18n.t("Converting")} {conversion.size && conversion.bytes !== undefined ? Number(((conversion.bytes / conversion.size) * 100).toFixed(1)) + "%" : null}
           </span>
         )}
-        {!!removed.length && <span role="status" title={removed.join(", ")}>{i18n.t("Removed signals: {{names}}", { names: removed.map(signalLabel).join(", ") })}</span>}
+        {!!removed.length && <span role="status" title={removed.join(", ")}>{i18n.t("Removed signals: {{names}}", { names: removed.map(name => displayName(name, displayNames)).join(", ") })}</span>}
         {error && <span role="alert">{error}</span>}
       </div>
       <div className="series-main">
         <SignalPanel open={sidebar}>
           <div className="type-item-name">{i18n.t("Add to graph {{n}}", { n: active + 1 })}</div>
           <Signals source={source}
-            groups={groups} displayNames={displayNames}
+            groups={groups} displayNames={displayNames} shortNames={short.list}
             foldable={foldable}
             graph={active}
             chosen={graphs[active].names}
@@ -323,52 +326,21 @@ export function Charts({ source, snapshot, header, preset, loading, correct, swi
               return (
                 <section key={i} {...drop(i)}>
                   <div className="series-row">
-                    <Button size="sm" variant={active === i ? "default" : "ghost"} onClick={() => select(i)}>
+                    <Button size="sm" variant="ghost" aria-current={active === i || undefined} onClick={() => select(i)}>
                       {label}
                     </Button>
-                    <Popover>
-                      <BasePopover.Trigger
-                        render={<Button size="icon-sm" variant="ghost" aria-label={pick} onClick={() => select(i)} />}
-                      >
-                        <Plus />
-                      </BasePopover.Trigger>
-                      <PopoverContent align="start" className="series-picker" aria-label={pick}>
-                        <div className="type-item-name">{pick}</div>
-                        <Signals
-                          groups={groups} displayNames={displayNames}
-                          foldable={foldable}
-                          chosen={g.names}
-                          toggle={(name) => toggle(i, name)}
-                        />
-                      </PopoverContent>
-                    </Popover>
-                    <Button
-                      size="sm"
-                      variant="ghost"
-                      onClick={() =>
-                        setEdit({ graph: i, bounds: plots[i].y })
-                      }
-                    >
-                      {i18n.t(g.fixed ? "Y fixed" : "Y auto")}
-                    </Button>
-                    <Tooltip>
-                      <TooltipTrigger render={<Button size="icon-sm" variant="ghost" disabled={exporting} aria-label={copy} onClick={() => exportImage("copy", i)} />}>
-                        <Copy />
-                      </TooltipTrigger>
-                      <TooltipContent>{copy}</TooltipContent>
-                    </Tooltip>
                     <div className="series-tags">
                       {g.names.map((name) => (
-                        <div key={name} className="flex items-center has-[input]:shrink-0">
+                        <div key={name}>
                           <SignalColor
-                            name={signalLabel(name)}
+                            name={fullLabel(name)}
                             token={token(name)}
                             automatic={!manual.has(name)}
                             choose={(color) => chooseColor(name, color)}
                           />
-                          <SignalName name={name} label={signalLabel(name)} token={token(name)} change={value => {
+                          <SignalName name={fullLabel(name)} label={signalLabel(name)} token={token(name)} change={value => {
                             const next = { ...displayNames, [name]: value };
-                            if (!value || value === name) delete next[name];
+                            if (!value || value === short.file.get(name)) delete next[name];
                             setDisplayNames(next);
                           }} />
                           <Button
@@ -376,26 +348,46 @@ export function Charts({ source, snapshot, header, preset, loading, correct, swi
                             variant="ghost"
                             style={{ color: "var(" + token(name) + ")" }}
                             onClick={() => toggle(i, name)}
-                            aria-label={i18n.t("Remove {{name}}", { name: signalLabel(name) })}
+                            aria-label={i18n.t("Remove {{name}}", { name: fullLabel(name) })}
                           >
                             <X />
                           </Button>
                         </div>
                       ))}
+                      <SignalPicker label={pick} open={() => select(i)}>
+                        <Signals
+                          groups={groups} displayNames={displayNames} shortNames={short.list}
+                          foldable={foldable}
+                          chosen={g.names}
+                          toggle={(name) => toggle(i, name)}
+                        />
+                      </SignalPicker>
                     </div>
-                    {graphs.length > 1 && (
-                      <Button
-                        size="icon-sm"
-                        variant="ghost"
-                        aria-label={i18n.t("Remove graph {{n}}", { n: i + 1 })}
-                        onClick={() => {
-                          setGraphs(graphs.filter((_, j) => i !== j));
-                          select(Math.max(0, active - (active >= i ? 1 : 0)));
-                        }}
-                      >
-                        <X />
+                    <div className="series-actions">
+                      <Button size="sm" variant="ghost" onClick={() => setEdit({ graph: i, bounds: plots[i].y })}>
+                        {i18n.t(g.fixed ? "Y fixed" : "Y auto")}
                       </Button>
-                    )}
+                      <Tooltip>
+                        <TooltipTrigger render={<Button size="icon-sm" variant="ghost" disabled={exporting} aria-label={copy} onClick={() => exportImage("copy", i)} />}>
+                          <Copy />
+                        </TooltipTrigger>
+                        {/* Above, it would cover the toolbar buttons. */}
+                        <TooltipContent side="bottom">{copy}</TooltipContent>
+                      </Tooltip>
+                      {graphs.length > 1 && (
+                        <Button
+                          size="icon-sm"
+                          variant="ghost"
+                          aria-label={i18n.t("Remove graph {{n}}", { n: i + 1 })}
+                          onClick={() => {
+                            setGraphs(graphs.filter((_, j) => i !== j));
+                            select(Math.max(0, active - (active >= i ? 1 : 0)));
+                          }}
+                        >
+                          <X />
+                        </Button>
+                      )}
+                    </div>
                   </div>
                   <Plot
                     label={label}
@@ -461,8 +453,8 @@ export function Charts({ source, snapshot, header, preset, loading, correct, swi
                 const row = stats.data?.find((r) => r.name === name);
                 return (
                   <tr key={name}>
-                    <th scope="row" title={signalLabel(name) === name ? name : signalLabel(name) + " · " + name} style={{ color: "var(" + token(name) + ")" }}>
-                      <span className="series-swatch" /> {signalLabel(name)}
+                    <th scope="row" title={fullLabel(name)} aria-label={fullLabel(name)} style={{ color: "var(" + token(name) + ")" }}>
+                      <div><span className="series-swatch" /><NameText>{signalLabel(name)}</NameText></div>
                     </th>
                     {cell(a)}
                     {cell(b)}

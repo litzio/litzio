@@ -3,9 +3,11 @@ import { GroupHeading, GroupPicker, useHiddenGroups } from "./Groups.tsx";
 import { useMemo, useRef, useState } from "react";
 import { Popover as BasePopover } from "@base-ui/react/popover";
 import { Popover, PopoverContent } from "../components/ui/popover.tsx";
-import { displayName, type Preset, type Source } from "./api.ts";
+import { displayName, fullName, type Preset, type Source } from "./api.ts";
+import { groupTitle } from "./names.ts";
+import { cn } from "@/lib/utils";
 import { palette } from "./draw.ts";
-import { ArrowDownAZ, ListOrdered, X, Check, PanelBottomClose, PanelBottomOpen, PanelLeftClose, PanelLeftOpen } from "lucide-react";
+import { ArrowDownAZ, ListOrdered, Plus, X, Check, PanelBottomClose, PanelBottomOpen, PanelLeftClose, PanelLeftOpen } from "lucide-react";
 import { Button } from "../components/ui/button.tsx";
 import { Input } from "../components/ui/input.tsx";
 import { Dialog, DialogContent, DialogFooter, DialogTitle } from "../components/ui/dialog.tsx";
@@ -13,27 +15,59 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "../components/ui/toolti
 import { i18n } from "../i18n.ts";
 import { parseSI, type Range } from "./geometry.ts";
 
+/** Shortens a long name in the middle, so that the end telling similar signals apart stays visible. */
+export function NameText({ children, className }: { children: string; className?: string }) {
+  const tail = Array.from(children).slice(-10).join("");
+  return (
+    <span className={cn("series-name", className)}>
+      <span>{children.slice(0, children.length - tail.length)}</span>
+      <span><bdi dir="ltr">{tail}</bdi></span>
+    </span>
+  );
+}
+
+export function SignalPicker({ label, open, children }: { label: string; open(): void; children: React.ReactNode }) {
+  const trigger = useRef<HTMLButtonElement>(null);
+  // Adding a signal moves the button. The open list stays where it is, under the pointer.
+  const [rect, setRect] = useState<DOMRect>();
+  return (
+    <Popover onOpenChange={next => { if (next) setRect(trigger.current!.getBoundingClientRect()); }}>
+      <BasePopover.Trigger ref={trigger} render={<Button size="icon-sm" variant="ghost" aria-label={label} onClick={open} />}>
+        <Plus />
+      </BasePopover.Trigger>
+      <PopoverContent align="start" className="series-picker" aria-label={label}
+        anchor={rect && { getBoundingClientRect: () => rect }}>
+        <div className="type-item-name">{label}</div>
+        {children}
+      </PopoverContent>
+    </Popover>
+  );
+}
+
 export function SignalName({ name, label, token, change }: {
+  /** The original name, with the display name if there is one. */
   name: string;
   label: string;
   token: string;
   change(value: string): void;
 }) {
-  const [editing, setEditing] = useState(false);
+  const [editing, setEditing] = useState<number>();
   const restore = useRef(false);
-  const action = i18n.t("Change display name for {{name}}", { name: label });
+  const action = i18n.t("Change display name for {{name}}", { name });
   if (editing) return (
     <Input compact autoFocus aria-label={action} defaultValue={label}
-      className="w-40 shrink-0 px-2 ring-inset"
+      className="px-2 ring-inset" style={{ width: Math.max(160, editing + 12) }}
       onFocus={event => event.currentTarget.select()}
-      onBlur={() => setEditing(false)}
+      onBlur={() => setEditing(undefined)}
       onKeyDown={event => {
         if (event.nativeEvent.isComposing || (event.key !== "Enter" && event.key !== "Escape")) return;
         event.preventDefault();
         event.stopPropagation();
-        if (event.key === "Enter") change(event.currentTarget.value.replace(/[\u0000-\u001f\u0085\u2028\u2029\uD800-\uDFFF]/gu, "").trim());
+        const { value, defaultValue } = event.currentTarget;
+        // Confirming an untouched short name must not save it as a display name.
+        if (event.key === "Enter" && value !== defaultValue) change(value.replace(/[\u0000-\u001f\u0085\u2028\u2029\uD800-\uDFFF]/gu, "").trim());
         restore.current = true;
-        setEditing(false);
+        setEditing(undefined);
       }}
     />
   );
@@ -45,16 +79,16 @@ export function SignalName({ name, label, token, change }: {
           button.focus();
         }
       }}
-      title={name === label ? name : label + " · " + name}
+      title={name}
       style={{ color: "var(" + token + ")" }}
-      onDoubleClick={() => setEditing(true)}
+      onDoubleClick={event => setEditing(event.currentTarget.offsetWidth)}
       onKeyDown={event => {
         if (event.key !== "Enter" && event.key !== "F2") return;
         event.preventDefault();
         event.stopPropagation();
-        setEditing(true);
+        setEditing(event.currentTarget.offsetWidth);
       }}>
-      <span>{label}</span>
+      <NameText>{label}</NameText>
     </Button>
   );
 }
@@ -193,6 +227,7 @@ export function Signals({
   source,
   groups,
   displayNames,
+  shortNames,
   graph,
   chosen,
   foldable,
@@ -200,6 +235,7 @@ export function Signals({
   drag,
 }: {
   displayNames: Preset["displayNames"];
+  shortNames: ReadonlyMap<string, string>;
   groups: import("./api.ts").Info["groups"];
   /** The graph that chosen belongs to, when the same list serves several graphs. */
   graph?: number;
@@ -242,7 +278,7 @@ export function Signals({
   const ordered = useMemo(() => {
     const compare = new Intl.Collator(language, { numeric: true, sensitivity: "base" }).compare;
     const result = groups.map(({ name, signals, axis }, index) => {
-      const label = name ?? (i18n.t("Group {{n}}", { n: index + 1 }) + (axis.name ? " · " + axis.name : ""));
+      const label = groupTitle({ name, axis }, index);
       const names = signals.map(signal => signal.name);
       if (alphabetical) names.sort(compare);
       return { id: name ?? index + 1, index, label, names };
@@ -278,23 +314,25 @@ export function Signals({
     const selected = new Set(chosen);
     const result = new Map<string, React.ReactNode>();
     for (const group of ordered) for (const name of group.names) {
-      const alias = displayName(name, displayNames);
+      const short = shortNames.get(name)!;
+      const label = displayName(name, displayNames, short);
+      const full = fullName(name, displayNames);
       result.set(name, (
-        <label key={name} draggable={!!drag}
+        <label key={name} title={full} draggable={!!drag}
           onDragStart={e => {
             e.dataTransfer.setData("text/plain", name);
             e.dataTransfer.effectAllowed = "copy";
             drag?.(name);
           }}
           onDragEnd={() => drag?.()}>
-          <input type="checkbox" checked={selected.has(name)} onChange={() => toggle(name)} />
-          <span title={name}>{name}</span>
-          {alias !== name && <span className="type-helper" title={alias}>{alias}</span>}
+          <input type="checkbox" aria-label={full} checked={selected.has(name)} onChange={() => toggle(name)} />
+          <NameText>{label}</NameText>
+          {label !== short && <NameText className="type-helper">{short}</NameText>}
         </label>
       ));
     }
     return result;
-  }, [ordered, chosen, displayNames, toggle, drag]);
+  }, [ordered, chosen, displayNames, shortNames, toggle, drag]);
   const row = (name: string) => rows.get(name);
   return (
     <>

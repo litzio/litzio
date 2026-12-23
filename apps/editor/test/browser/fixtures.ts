@@ -70,6 +70,7 @@ export const SCRATCH_DIRS: Record<string, { files: ScratchFile[]; scenarios: str
       ...["First.test.bin", "next/Next.test.bin", "Scope.wave", "Channel.shared"].map(name => ({ name, create: () => "wave" })),
       { name: "Recording-" + "0123456789".repeat(8) + ".test.bin", create: () => "many" },
       { name: "Repeat.test.bin", create: () => "many" },
+      { name: "Names.wave", create: () => "names" },
       { name: "Standard.def", create: () => "3" },
       { name: "Extended.def", create: () => "6" },
     ], scenarios: ["timeseries-readers"],
