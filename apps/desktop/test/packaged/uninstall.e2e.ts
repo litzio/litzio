@@ -5,14 +5,15 @@ import { copyFileSync, existsSync, lstatSync, mkdirSync, readFileSync, readdirSy
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { test } from "node:test";
-import { _electron as electron } from "@playwright/test";
+import { _electron as electron, expect } from "@playwright/test";
 import { cliDaemon, desktopRecord, assertExited, assertNoDiscovery } from "./daemon-fixture.ts";
 import { CliIntegration } from "../../src/cli-integration.ts";
 import { windowsEnvironment } from "../../src/windows-environment.ts";
 import { systemRootEnvironment } from "../../../editor/server/daemon-state.ts";
 import { brand } from "../../../../brand.ts";
 import { removalScenarios } from "./uninstall-scenarios.ts";
-import { installedUninstallCommand } from "./installed-app.ts";
+import { expectedFolderMenus, folderMenus, installedUninstallCommand } from "./installed-app.ts";
+import { folderArguments } from "../../src/first-document.ts";
 
 const desktop = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
 const work = path.resolve(desktop, "../../tmp/desktop-uninstall");
@@ -22,6 +23,25 @@ const local = process.env.LOCALAPPDATA!;
 const logFolder = path.join(local, brand.folders.cli, "uninstall-logs");
 const bin = path.join(local, brand.folders.cli, "bin");
 const environment = windowsEnvironment();
+// Another program's menu beside ours.
+const otherMenu = `HKCU\\Software\\Classes\\Directory\\shell\\${brand.appId}.other`;
+const registry = (...args: string[]) => spawnSync("reg.exe", args, { encoding: "utf8", windowsHide: true });
+
+/** Windows' own argument parsing of the registered command, with each folder in place of %V. */
+function parsedFolders(command: string, folders: string[]): string[] {
+  const tail = command.slice(command.indexOf('" "') + 2);
+  const argv = spawnSync(process.execPath, ["-e", '"process.stdout.write(JSON.stringify(process.argv.slice(1)))"', "--",
+    ...folders.map(folder => tail.replace("%V", () => folder))], { argv0: `"${process.execPath}"`, encoding: "utf8", windowsVerbatimArguments: true });
+  return folderArguments(JSON.parse(argv.stdout), work);
+}
+
+/** Runs the registered command line as File Explorer does. */
+function runFolderMenu(command: string, folder: string): Promise<number | null> {
+  const [, executable, tail] = /^"([^"]+)" (.+)$/.exec(command)!;
+  const child = spawn(executable!, [tail!.replace("%V", () => folder)], { argv0: `"${executable}"`, windowsVerbatimArguments: true, cwd: folder, stdio: "ignore", timeout: 30_000 });
+  return new Promise((resolve, reject) => { child.once("error", reject); child.once("exit", resolve); });
+}
+
 function entries(): string {
   return installedUninstallCommand();
 }
@@ -37,8 +57,10 @@ test("NSIS removal cleans owned CLI entries, preserves user files and survives o
   assert.ok(longPath.value.length > 4000);
   const version = JSON.parse(readFileSync(path.join(desktop, "package.json"), "utf8")).version;
   const installer = path.join(desktop, "release", `${brand.executableName}-Setup-${version}.exe`);
+  assert.deepEqual(folderMenus(), [null, null], "existing File Explorer menus must not be changed");
   mkdirSync(work, { recursive: true });
   try {
+    assert.equal(registry("add", otherMenu, "/ve", "/d", "Other", "/f").status, 0);
     await environment.write(original, longPath);
     assert.deepEqual((await environment.read()).user, longPath, "long raw Unicode/quote/variable PATH round-trips");
     // A stale snapshot must fail without overwriting the longer value.
@@ -56,6 +78,17 @@ test("NSIS removal cleans owned CLI entries, preserves user files and survives o
         ["start installer", "prepare", "check running app", "remove previous version and place files", "register and finish"].join("|")}): \\d+ ms\r\n){5}$`));
       const registration = entries();
       assert.ok(registration.toLowerCase().includes(install.toLowerCase()), `${label}: registration ${registration} must identify ${install}`);
+      assert.deepEqual(folderMenus(), expectedFolderMenus(install), `${label}: File Explorer's folder menus`);
+      if (silent && fault === "empty") {
+        // An update from a version without the menus: the previous version is removed, then ours registers.
+        for (const target of ["Directory", "Directory\\Background"])
+          assert.equal(registry("delete", `HKCU\\Software\\Classes\\${target}\\shell\\${brand.appId}`, "/f").status, 0);
+        assert.deepEqual(folderMenus(), [null, null]);
+        assert.equal(spawnSync(installer, ["--updated", "/S"], { timeout: 60_000 }).status, 0);
+        assert.deepEqual(folderMenus(), expectedFolderMenus(install), "an update registers the menus");
+        const folders = ["C:\\", "C:\\한글 폴더\\R&D 100% %TEMP%", "C:\\notes.md", "\\\\server\\share\\team files", `C:\\${"deep folder\\".repeat(30)}end`];
+        assert.deepEqual(parsedFolders(folderMenus()[0]!.command, folders), folders);
+      }
       const integration = new CliIntegration(path.join(install, `${brand.executableName}.exe`), local, environment);
       await integration.setEnabled(true);
       const registered = (await environment.read()).user;
@@ -91,16 +124,24 @@ test("NSIS removal cleans owned CLI entries, preserves user files and survives o
             const refused = spawnSync(uninstaller, args, { env, encoding: "utf8", timeout: 60_000 });
             assert.equal(refused.status, 1, "CLI-owned daemon blocks removal");
             assert.equal(entries(), registration, "blocked removal preserves registration");
+            assert.deepEqual(folderMenus(), expectedFolderMenus(install), "blocked removal preserves the menus");
             assert.equal(existsSync(integration.executable), true);
             await cli.alive();
           } finally { await cli.stop(); }
           other = await cliDaemon(path.join(desktop, "release/win-unpacked", `${brand.executableName}.exe`), otherChannel);
-          live = await electron.launch({ executablePath: integration.executable, args: [`--user-data-dir=${path.join(work, "profile")}`, "--lang=en-US"], timeout: 60_000 });
+          live = await electron.launch({ executablePath: integration.executable, args: ["--lang=en-US"], timeout: 60_000 });
           // ElectronApplication.process() cannot be called after Playwright disposes it.
           liveProcess = live.process();
           const page = await live.firstWindow();
           await page.locator('[data-testid="document-start"], [data-testid="status"][data-operation="ready" i]').waitFor({ state: "attached", timeout: 30_000 });
           owned = desktopRecord(channel, version);
+          await live.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.close());
+          // The registered command reaches the tray-hidden app; it has no profile override, so neither does the app above.
+          const chosen = path.join(work, "R&D 자료 %TEMP%.md");
+          mkdirSync(chosen, { recursive: true });
+          assert.equal(await runFolderMenu(folderMenus()[1]!.command, chosen), 0);
+          await expect(page.getByTestId("folder")).toHaveAttribute("data-root", chosen);
+          assert.equal(await live.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.isVisible()), true);
           await live.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.close());
           assert.equal(await live.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.isVisible()), false, "uninstall must find a tray-hidden window");
           // The uninstaller must carry its own helper even when the installed copy is gone.
@@ -147,6 +188,8 @@ test("NSIS removal cleans owned CLI entries, preserves user files and survives o
       }
       assert.equal(status!, 0, `${label}: app removal must succeed despite optional cleanup failure`);
       assert.equal(entries(), "", `${label}: uninstall registration removed`);
+      assert.deepEqual(folderMenus(), [null, null], `${label}: File Explorer's folder menus removed`);
+      assert.equal(registry("query", otherMenu, "/ve").status, 0, `${label}: another program's menu remains`);
       assert.equal(existsSync(integration.executable), false, `${label}: app executable removed`);
       if (healthy) {
         assert.deepEqual((await environment.read()).user, longPath, `${label}: only the CLI PATH entry was removed`);
@@ -193,6 +236,7 @@ test("NSIS removal cleans owned CLI entries, preserves user files and survives o
       console.log(`${label}: app removed; warning recorded; uncertain files preserved`);
     }
   } finally {
+    registry("delete", otherMenu, "/f");
     await environment.write((await environment.read()).user, original);
   }
   assert.deepEqual((await environment.read()).user, original);
@@ -238,6 +282,7 @@ test("NSIS retries a transient image lock and refuses success for a persistent i
         assert.equal(status, 1, "persistent lock must never report successful removal");
         assert.equal(existsSync(executable), true);
         assert.equal(entries(), registration, "failed removal retains uninstall registration");
+        assert.deepEqual(folderMenus(), expectedFolderMenus(install), "failed removal keeps the folder menus");
         assert.match(diagnostic, /removal failed/);
         // The lock holder is gone. The registered installation can now be removed normally.
         assert.equal(spawnSync(uninstaller, ["/S", ...args], { timeout: 60_000 }).status, 0);

@@ -659,6 +659,46 @@ test("close hides the same editing session; actual quit still protects unsaved w
   }
 });
 
+test("a folder argument opens at first launch and from a second launch, keeping open work", async () => {
+  const { folder, file } = documentFolder("folder-argument");
+  // A folder named like a document still opens as a folder.
+  const chosen = path.join(folder, "R&D 자료 100%.md"), child = path.join(chosen, "하위 폴더");
+  mkdirSync(child, { recursive: true });
+  const userData = profile("folder-argument");
+  // The shared reset reloads the page, which could drop the folder it is opening. The document argument wins over old tabs.
+  resetProfiles.delete(userData);
+  const { app, page } = await launch(userData, [file, `--open-folder=${chosen}\\.`]);
+  const section = page.locator('[data-testid="folder"]');
+  const secondLaunch = (argument: string) => new Promise<void>((resolve, reject) => {
+    const second = spawn(exe, [`--user-data-dir=${userData}`, argument], { cwd: chosen, stdio: "ignore", timeout: 30_000,
+      env: { ...process.env, LITZIO_DAEMON_DIR: path.join(work, "daemon"), LITZIO_DATA_DIR: path.join(work, "data") } });
+    second.once("error", reject);
+    second.once("exit", code => code === 0 ? resolve() : reject(new Error(`The second launch exited with ${code}`)));
+  });
+  try {
+    await expect(section).toHaveCount(1);
+    await expect(section).toHaveAttribute("data-root", chosen);
+    await expect(section.locator(".sidebar-folder-toggle")).toBeFocused();
+    assert.equal(await page.getByTestId("current-file").getAttribute("title"), file);
+    assert.equal(await app.evaluate(() => process.cwd()), path.dirname(exe), "the app does not hold the chosen folder");
+    await typeAtStart(page, "UNSAVED ");
+    await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.close());
+    // A relative folder belongs to the second process's directory.
+    await secondLaunch("--open-folder=하위 폴더");
+    await expect.poll(() => app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.isVisible())).toBe(true);
+    await expect(section.getByRole("treeitem", { name: "하위 폴더", exact: true })).toBeFocused();
+    await expect(section).toHaveCount(1);
+    await secondLaunch(`--open-folder=${path.join(folder, "missing")}`);
+    await expect(page.getByText("folder does not exist", { exact: true })).toBeVisible();
+    await expect(section).toHaveCount(1);
+    await expect(page.locator(".ProseMirror")).toContainText("UNSAVED ");
+    assert.doesNotMatch(readFileSync(file, "utf8"), /UNSAVED /);
+  } finally {
+    await answerClose(app, 0);
+    await closeApp(app);
+  }
+});
+
 test("the release channel persists across restarts; an update check never blocks editing", async () => {
   const userData = profile("settings");
   const version = process.env.LITZIO_TEST_VERSION ?? JSON.parse(readFileSync(path.join(desktop, "package.json"), "utf8")).version as string;

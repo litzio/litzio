@@ -25,7 +25,7 @@ const popupVisible = (includeMenus: boolean) => [...document.querySelectorAll(
 )].some(element => !element.matches(".app-shell") && element.getClientRects().length > 0);
 const dialogOpen = (exceptCommandCenter: boolean) =>
   Boolean(document.querySelector(exceptCommandCenter ? `${DIALOG_SHORTCUT_BLOCKER}:not(.command-center-dialog)` : DIALOG_SHORTCUT_BLOCKER));
-const modalOpen = () => Boolean(document.querySelector(`${DIALOG_SHORTCUT_BLOCKER}, [aria-modal="true"], dialog[open]`));
+export const modalOpen = () => Boolean(document.querySelector(`${DIALOG_SHORTCUT_BLOCKER}, [aria-modal="true"], dialog[open]`));
 
 function historyTarget(target: EventTarget | null, shell: HTMLElement | null): ReturnType<HistoryShortcutConditions["target"]> {
   if (!(target instanceof HTMLElement) || (target !== document.body && !shell?.contains(target) && !target.closest(".notification-center"))) return "outside";

@@ -44,7 +44,7 @@ import { productName } from "../../../brand.ts";
 import { ASSISTANT_SHORTCUT, ASSISTANT_SWITCH_SHORTCUT, EDITOR_SHORTCUTS, FIND_SHORTCUT, REOPEN_TAB_SHORTCUT, SAVE_SHORTCUT } from "./shortcuts.ts";
 import { PanelResize } from "./shell/PanelResize.tsx";
 import { SPLIT_DIVIDER_WIDTH, SPLIT_GROUP_MIN_WIDTH, useShellLayout } from "./shell/useShellLayout.ts";
-import { useShellShortcuts } from "./shell/useShellShortcuts.ts";
+import { modalOpen, useShellShortcuts } from "./shell/useShellShortcuts.ts";
 import { usePendingOpens } from "./shell/usePendingOpens.ts";
 import { useScreenTabSync, type CheckingScreen } from "./shell/useScreenTabSync.ts";
 import { useSplitPanelGroup } from "./shell/useSplitPanelGroup.ts";
@@ -94,6 +94,7 @@ import { containingRoot, containsFolder, folderChain, knownFolders, useFolderTre
 import { detachedReferenceDraft, normalizeHostPath, referenceFolderChoices } from "./shell/image-reference-scope.ts";
 import { ImageRenameReview, type ImageRenameReviewState } from "./shell/ImageRenameReview.tsx";
 import { useOpenRequests } from "./shell/open-requests.ts";
+import { useFolderRequests } from "./shell/useFolderRequests.ts";
 import { hostFilePath, openedFolderSpelling, openTabSpelling } from "./views/screen-path.ts";
 import { childPath, documentLocation, splitDocumentPath, unquotePath } from "./shell/document-path.ts";
 import { relativeFileLink, resolveRelativeFileLink } from "./link-opening.ts";
@@ -1994,18 +1995,19 @@ function EditorApp() {
     }
   }
 
-  /** Lists the folder the user chose; it becomes the sidebar folder on success. */
-  async function openFolder(path: string): Promise<string> {
+  /** Lists the folder the user chose; it becomes the sidebar folder on success. `reveal` also moves there. */
+  async function openFolder(path: string, reveal = false): Promise<string> {
     const root = unquotePath(path);
     if (!root) return i18n.t("Enter a folder path.");
     try {
       const listed = await requestFolder(root);
       const parent = folders.open(listed, openedPath);
-      if (parent) {
+      if (parent) setNotice({ key: "Already inside the opened folder {{name}}.", values: { name: splitDocumentPath(parent).name || parent } });
+      if (parent || reveal) {
+        if (reveal) setTabFullscreen(false);
         showSidebarView("explorer");
-        setNotice({ key: "Already inside the opened folder {{name}}.", values: { name: splitDocumentPath(parent).name || parent } });
         if (folderDialog) pendingFolderFocus.current = listed.root;
-        else setFolderFocus(listed.root);
+        else if (!modalOpen()) setFolderFocus(listed.root);
       }
       // Responses can overlap; advance the list before another completion or render.
       recentFoldersRef.current = rememberRecentFolder(listed.root, recentFoldersRef.current);
@@ -2015,6 +2017,10 @@ function EditorApp() {
       return messageOf(cause);
     }
   }
+
+  // After startup restoration, so a folder inside a remembered one is recognized as already open.
+  useFolderRequests(desktop, !detached && tabsRestored && folders.restored && hostConnection.get().state === "connected",
+    async folder => { const message = await openFolder(folder, true); if (message) setError(message); });
 
   const createExplorerItem: CreateExplorerItem = async (kind, root, parent, name, client) => {
     if (kind === "file") {

@@ -18,3 +18,22 @@ export function installedDirectory(): string {
   const executable = /^"([^"]+)"(?:\s|$)/.exec(command)?.[1];
   return executable && path.win32.basename(executable) === `Uninstall ${brand.executableName}.exe` ? path.win32.dirname(executable) : command;
 }
+
+const menuShells = ["Directory", "Directory\\Background"].map(target => `HKCU:\\Software\\Classes\\${target}\\shell`);
+/** File Explorer's folder menus of this product: on a folder, then on the empty area inside one. null when absent. */
+export function folderMenus(): ({ label: string; icon: string; command: string; kind: string } | null)[] {
+  return JSON.parse(execFileSync("powershell.exe", ["-NoProfile", "-Command",
+    `[Console]::OutputEncoding = [Text.Encoding]::UTF8; ConvertTo-Json -Compress -InputObject @(foreach ($shell in ${menuShells.map(shell => `'${shell}'`).join(",")}) {
+      $key = Get-Item -LiteralPath "$shell\\${brand.appId}" -ErrorAction SilentlyContinue
+      if (!$key) { $null; continue }
+      $command = $key.OpenSubKey('command')
+      @{ label = $key.GetValue(''); icon = $key.GetValue('Icon'); command = $command.GetValue('', $null, 'DoNotExpandEnvironmentNames'); kind = [string]$command.GetValueKind('') }
+    })`], { encoding: "utf8", windowsHide: true }));
+}
+
+/** What an English Windows account gets from an installation in `directory`. */
+export function expectedFolderMenus(directory: string): ReturnType<typeof folderMenus> {
+  const executable = path.win32.join(directory, `${brand.executableName}.exe`);
+  const menu = { label: `Open with ${brand.name.en}`, icon: executable, command: `"${executable}" "--open-folder=%V\\."`, kind: "String" };
+  return [menu, menu];
+}

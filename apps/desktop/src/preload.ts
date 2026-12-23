@@ -33,6 +33,12 @@ const bridge: DesktopBridge = {
     ipcRenderer.on("desktop:reopened", handler);
     return () => { ipcRenderer.removeListener("desktop:reopened", handler); };
   },
+  nextOpenFolder: () => ipcRenderer.invoke("desktop:next-open-folder"),
+  onOpenFolderRequested(listener) {
+    const handler = () => listener();
+    ipcRenderer.on("desktop:open-folder-requested", handler);
+    return () => { ipcRenderer.removeListener("desktop:open-folder-requested", handler); };
+  },
   daemonRestartTarget: () => ipcRenderer.invoke("desktop:daemon-restart-target"),
   reconnectDaemon: instance => ipcRenderer.invoke("desktop:daemon-reconnect", instance),
   providerSessionLog: (id, provider, action) => ipcRenderer.invoke("desktop:provider-session-log", id, provider, action),

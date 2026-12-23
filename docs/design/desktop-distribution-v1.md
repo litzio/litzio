@@ -417,6 +417,44 @@ cover the UI entry and live language selection. See [sample capture evidence](ed
 For #528, packaged Desktop, install/update/uninstall, Edge and fresh-profile probes are intentionally
 not run locally by owner decision. The packaged regression expectations are updated for CI.
 
+## Open a folder from File Explorer (#2789)
+
+The installer adds **Litzio로 열기** (Korean Windows) or **Open with Litzio** (any other language) to the
+File Explorer menu of a folder and of the empty area inside a folder. On Windows 11 it is under Show more
+options. There is no file menu and no setting for it.
+
+- **Registration.** NSIS writes the label, the icon and the command to
+  `HKCU\Software\Classes\Directory\shell\<appId>` and `…\Directory\Background\shell\<appId>`, for the current
+  user only. The label comes from `productName` and the key from `appId` in [brand.ts](../../brand.ts), so
+  separately branded builds keep their own entries. Every installation and update writes them, which also adds
+  the menu when updating from a version without it. Removal deletes only these two keys, after the app files are
+  gone, so a refused removal keeps a working menu. A registry failure stops neither installation nor removal.
+- **Command.** `"<app>.exe" "--open-folder=%V\."`. The trailing `\.` keeps the closing quote intact for a drive
+  root (`C:\`) and disappears when the path is resolved. The explicit form separates a folder named `x.md` from a
+  document argument. `folderArguments()` resolves each value against the launching process's working directory
+  and skips a lone UTF-16 surrogate with a logged reason.
+- **Running app.** The second launch passes its resolved folders in the `additionalData` of Electron's
+  single-instance lock, because Chromium may reorder argv. The running app reveals its primary window and keeps
+  its tabs and edits.
+- **Once and in order.** Main keeps the requests in memory. The primary window's Editor takes them one at a time
+  once its tabs and favorite folders are restored and the daemon is connected. A request made earlier waits,
+  and a reload repeats none. A hidden sign-in start becomes visible. Main drops requests during exit, update
+  installation and app reset.
+- **Opening.** The Editor uses the same Open folder path as the [folder dialog](folder-picker-v1.md#behavior), so
+  the Host decides access and the messages are the same. Main checks only that the path is absolute and never
+  reads the folder. Success leaves tab full screen, shows the Explorer and focuses the folder. A folder that is
+  already open, or inside an open one, is focused without being added. An open modal keeps its focus.
+- **Working directory.** File Explorer can start the app inside the chosen folder. A launch with a folder
+  argument moves to the app's own folder, so neither the app nor its daemon keeps the user's folder in use.
+
+![Litzio after opening a folder argument, at 1440px](assets/explorer-open-folder-2789/after-1440.png)
+
+Desktop unit tests cover argument parsing, queue order and the exit guards. The `reveal-folder` browser scenario
+covers the Editor side with a Desktop bridge stand-in. The packaged regression opens folders at first and second
+launch. The disposable removal regression checks the registered values, runs the registered command, and checks
+reinstallation and removal; the release update regression checks them across an update. They run on English
+Windows, so the Korean label is not checked automatically.
+
 ## Start-up document path Unicode (#287)
 
 `firstDocument()`는 시작 `.md`·`.txt` 인자의 단독 UTF-16 surrogate를 `assertUnicode()`로 파일 접근·경로 정규화 전에 거부한다. 원본 경로 없이 거부 사유만 `userData/logs/desktop.log`에 기록하고 해당 인자를 건너뛰며, 다른 유효한 문서 인자가 없으면 문서 없이 시작하고 기존 sample 사본을 제공한다. 정상 한글·emoji·리터럴 U+FFFD 파일명은 허용한다([경로 계약](filesystem-host-boundary-v1.md#path-unicode)).
@@ -433,7 +471,7 @@ The native window enforces a minimum width of **640px** (minimum height 480px), 
 
 - App/product name: `Litzio`; App ID: `io.github.litzio.litzio`; updater cache: `%LOCALAPPDATA%\litzio-updater`; preferences/sample/logs: `%APPDATA%\litzio`. These official defaults come from [brand.ts](../../brand.ts); #859 intentionally starts new identities without migrating previous Beta data.
 - Windows EXE, NSIS installer/uninstaller, shortcuts and runtime window use the [Litzio wing/document icon](app-icon-v1.md). Its SVG source and generated ICO are tracked together; this does not replace previously published Beta assets.
-- The per-user one-click NSIS installer requires no separate Node.js/pnpm/browser installation. Uninstall keeps user data. The Host supplies the first valid existing `.md` or `.txt` command-line file (case-insensitive extensions), or start information with writable samples prepared under the [Native sample lifetime](#native-sample). Without an accepted argument it supplies no default document; the Editor may still restore tabs. Startup priority and session protection follow [Editing session and Save](editing-session-save-v1.md#tab-navigation-memory-383); if no tabs open, the Editor shows its [start](editor-ux-shell-v1.md#start-without-a-document-174). The sample opens only when chosen, through the same Open path as any file. Opening another argument into an already running instance and OS file association are not implemented.
+- The per-user one-click NSIS installer requires no separate Node.js/pnpm/browser installation. Uninstall keeps user data. The Host supplies the first valid existing `.md` or `.txt` command-line file (case-insensitive extensions), or start information with writable samples prepared under the [Native sample lifetime](#native-sample). Without an accepted argument it supplies no default document; the Editor may still restore tabs. Startup priority and session protection follow [Editing session and Save](editing-session-save-v1.md#tab-navigation-memory-383); if no tabs open, the Editor shows its [start](editor-ux-shell-v1.md#start-without-a-document-174). The sample opens only when chosen, through the same Open path as any file. A running instance ignores document arguments of another launch and opens only its [folder arguments](#open-a-folder-from-file-explorer-2789). OS file association is not implemented.
 - Electron main owns window lifecycle, protocol, preferences and updater. The sandboxed, isolated renderer has no Node integration; its typed preload exposes the scoped Desktop calls described here. Host/Markdown/file writes never pass through this bridge.
 - IPC accepts the bundled app windows' main frames for their respective bridge methods. Window creation permits the detached tab route described above. Untrusted navigation is denied and http(s) links open in the system browser. Static paths are confined to the production build, including symlinks. CSP permits own scripts, own/inline styles needed by the editor/KaTeX, and local/data/blob plus registered exact-origin images; no remote code or frames.
 - Electron grants `clipboard-sanitized-write` to the primary and detached windows' main frames at the bundled `litzio://app` origin. This includes trusted plugin screen code in either window's main frame. Clipboard read and all other web permission requests and checks are denied.
