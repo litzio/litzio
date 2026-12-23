@@ -1,5 +1,5 @@
 import { AssistantConversationIndex, ConversationIndexUnavailable, type ConversationIndexEntry } from "./assistant-conversation-index.ts";
-import { checkedFolders, checkedReferences } from "./assistant-references.ts";
+import { checkedDocument, checkedFolders, checkedReferences } from "./assistant-references.ts";
 import { CONTEXT, QUESTION_ANSWER_CONTEXT, boundedWork, itemFrom, pluginOperationItem, questionAnswerFrom, turnFrom } from "./assistant-provider-items.ts";
 import { conversationActivity } from "./assistant-conversation-display.ts";
 export { conversationForDisplay } from "./assistant-conversation-display.ts";
@@ -480,10 +480,7 @@ export class AssistantConversations {
     const skipped: string[] | undefined = referenceMode === "full-access" && !workflow && !existing?.workflow ? [] : undefined;
     let folders = checkedFolders(input.folders, this.access, skipped);
     let references = checkedReferences(input.references ?? [], folders, this.access, referenceMode, this.attachments, input.id);
-    if (input.document) {
-      if (typeof input.document.path !== "string") throw new Error("Invalid document context.");
-      accessPath(input.document.path, this.access);
-    }
+    const document = checkedDocument(input.document, this.access);
 
     let conversation = input.id ? this.current(input.id) : undefined;
     const key = this.sendKey(settings.provider, input.id);
@@ -496,7 +493,7 @@ export class AssistantConversations {
       if (conversation && conversationProvider(conversation) !== settings.provider) throw new Error("Start a conversation with the selected provider.");
       if (providerEngine(settings.provider) === "acp") {
         if (input.skills?.length) throw new Error("Skill selection is available only with Codex.");
-        return await this.sendCopilot(input, settings, folders, references, conversation, attempt, workflow, skipped);
+        return await this.sendCopilot(input, document, settings, folders, references, conversation, attempt, workflow, skipped);
       }
       // The ACP path already prepares the environment in models() before creating or checking a session.
       this.connection.environment();
@@ -533,8 +530,8 @@ export class AssistantConversations {
       else if (skipped) folders = checkedFolders(input.folders, this.access); // The active full-access turn ended during preparation.
       references = checkedReferences(input.references ?? [], folders, this.access, permissionMode, this.attachments, conversation.id);
       // Keep all injected text inside the envelope: Codex may flatten text inputs in history.
-      const context = { permissionMode, conversationId: conversation?.id, userMessage: input.message, ...(input.submissionId ? { submissionId: input.submissionId } : {}), document: input.document ? { path: input.document.path } : null,
-        folders: !input.document && permissionMode !== "read-only" ? folders : undefined, references: [...references, ...skills.map(skill => ({ ...skill, kind: "skill" }))] };
+      const context = { permissionMode, conversationId: conversation?.id, userMessage: input.message, ...(input.submissionId ? { submissionId: input.submissionId } : {}), document: document ?? null,
+        folders: !document && permissionMode !== "read-only" ? folders : undefined, references: [...references, ...skills.map(skill => ({ ...skill, kind: "skill" }))] };
       const messages: object[] = [{ type: "text", text: input.message, text_elements: [] }, { type: "text", text: CONTEXT + JSON.stringify(context), text_elements: [] }];
       messages.push(...skills.map(skill => ({ type: "skill", name: skill.name, path: skill.path })));
       messages.push(...references.filter(file => /\.(png|jpe?g|webp|gif)$/i.test(file.path)).map(file => ({ type: "localImage", path: file.path })));
@@ -715,7 +712,7 @@ export class AssistantConversations {
     } else if (turn) await this.connection.client.request("turn/interrupt", { threadId: id, turnId: turn.id });
     return conversation;
   }
-  private async sendCopilot(input: AssistantConversationInput, settings: AssistantSettings & { provider: AiProvider }, folders: string[], references: import("../shared/assistant.ts").AssistantFileReference[], conversation: AssistantConversation | undefined, attempt: SendAttempt, workflow?: AssistantWorkflowOrigin, skipped?: string[]) {
+  private async sendCopilot(input: AssistantConversationInput, document: AssistantConversationInput["document"], settings: AssistantSettings & { provider: AiProvider }, folders: string[], references: import("../shared/assistant.ts").AssistantFileReference[], conversation: AssistantConversation | undefined, attempt: SendAttempt, workflow?: AssistantWorkflowOrigin, skipped?: string[]) {
     const acp = this.connection.acp(settings.provider);
     if (conversation?.turns.some(turn => turn.status === "inProgress")) throw new Error("Stop the Copilot response before sending another message.");
     // Read the Ollama address once: validation and launch use the address this send started with.
@@ -811,8 +808,8 @@ export class AssistantConversations {
       }
       if (settings.permissionMode === "full-access") folders = checkedFolders(folders, this.access, skipped);
       references = checkedReferences(input.references ?? [], folders, this.access, settings.permissionMode, this.attachments, conversation?.id);
-      const context = { permissionMode: settings.permissionMode, conversationId: conversation?.id, userMessage: input.message, ...(input.submissionId ? { submissionId: input.submissionId } : {}), document: input.document ? { path: input.document.path } : null,
-        folders: !input.document && settings.permissionMode !== "read-only" ? folders : undefined, references };
+      const context = { permissionMode: settings.permissionMode, conversationId: conversation?.id, userMessage: input.message, ...(input.submissionId ? { submissionId: input.submissionId } : {}), document: document ?? null,
+        folders: !document && settings.permissionMode !== "read-only" ? folders : undefined, references };
       const turn: AssistantConversationTurn = { id: randomUUID(), status: "inProgress", items: [{ id: randomUUID(), kind: "user", userMessageSource: "host", ...(input.submissionId ? { submissionId: input.submissionId } : {}), text: input.message, references }] };
       const questionAnswer = questionAnswerFrom(input.message);
       if (questionAnswer) {

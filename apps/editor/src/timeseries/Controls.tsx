@@ -1,5 +1,5 @@
 import { useSignalPreference } from "./SignalPanel.tsx";
-import { GroupHeading, GroupPicker, useHiddenGroups } from "./Groups.tsx";
+import { GroupHeading, GroupPicker, groupId, useHiddenGroups } from "./Groups.tsx";
 import { useMemo, useRef, useState } from "react";
 import { Popover as BasePopover } from "@base-ui/react/popover";
 import { Popover, PopoverContent } from "../components/ui/popover.tsx";
@@ -265,7 +265,7 @@ export function Signals({
   const path = source?.path;
   const input = useRef<HTMLInputElement>(null);
   const hideable = groups.length > 1 && groups.some(group => group.name);
-  const [hidden, show] = useHiddenGroups(hideable ? source : undefined);
+  const [hidden, show] = useHiddenGroups(groups, hideable ? source : undefined);
   const picker = useRef<HTMLButtonElement>(null);
   const [picking, pick] = useState(false);
   const [filter, setFilter] = useSignalPreference(path && "search." + path);
@@ -297,7 +297,7 @@ export function Signals({
       const label = groupTitle({ name, axis }, index);
       const names = signals.map(signal => signal.name);
       if (alphabetical) names.sort(compare);
-      return { id: name ?? index + 1, index, label, names };
+      return { id: groupId({ name }, index), index, label, names };
     });
     if (alphabetical) result.sort((a, b) => compare(a.label, b.label));
     return result;

@@ -481,12 +481,41 @@ async (page, { expect, openFolderPicker, screenshots, pluginFixture }) => {
     await button("Close " + recording).click();
     await expect(page.getByRole("tabpanel", { name: recording })).toHaveCount(0);
 
+    // A message to the assistant carries the groups hidden in this file when it is sent. Unnamed groups go by number.
+    const sent = [];
+    const settings = { provider: "codex", permissionMode: "read-only", model: "gpt-6-luna", reasoningEffort: "low" };
+    await page.route("**/api/assistant/settings*", route => route.fulfill({ json: settings }));
+    await page.route("**/api/assistant/models*", route => route.fulfill({ json: { provider: "codex", models: [{ id: "luna", model: settings.model,
+      displayName: "GPT Luna", defaultReasoningEffort: "low", supportedReasoningEfforts: [{ reasoningEffort: "low" }] }] } }));
+    await page.route("**/api/assistant/diagnostics*", route => route.fulfill({ json: { provider: "codex", connected: true, account: { type: "chatgpt" } } }));
+    const conversation = { ...settings, id: "log", title: "Log", folders: [], createdAt: 1, updatedAt: 1, turns: [] };
+    await page.route("**/api/assistant/conversations*", route => {
+      if (route.request().method() !== "POST") return route.fulfill({ json: /[?&]id=/.test(route.request().url()) ? conversation : [] });
+      const body = route.request().postDataJSON();
+      sent.push(body);
+      conversation.turns.push({ id: "turn-" + sent.length, status: "completed", items: [{ id: body.submissionId, kind: "user", submissionId: body.submissionId, text: body.message }] });
+      return route.fulfill({ json: { submission: { id: body.submissionId, status: "accepted", conversationId: "log" }, conversation } });
+    });
+    const carried = async () => {
+      const count = sent.length;
+      const composer = page.getByTestId("assistant-panel").getByRole("textbox", { name: "Message assistant", exact: true });
+      await expect(composer).toBeEnabled();
+      await composer.fill("Average current " + count);
+      await composer.press("Enter");
+      await expect.poll(() => sent.length).toBe(count + 1);
+      const { path, ...groups } = sent.at(-1).document;
+      expect(path.endsWith("Repeat.test.bin")).toBe(true);
+      return groups;
+    };
+
     // Other logs share the choice only through the same definition file.
     await tree("Repeat.test.bin").click();
     await option("Standard.def").dblclick();
     await expect(button("Hidden groups (1)")).toBeVisible();
     await expect(hidden).toBeChecked();
     await expect(lastGroup).toHaveCount(0);
+    await page.keyboard.press("Control+Shift+y");
+    expect(await carried()).toEqual({ hiddenGroups: [200] });
     const define = async (from, to) => {
       await button(from).click();
       await button("Change definition").click();
@@ -496,6 +525,7 @@ async (page, { expect, openFolderPicker, screenshots, pluginFixture }) => {
     await define("Standard.def", "Extended.def");
     await expect(button("Choose groups")).toBeVisible();
     await expect(lastGroup).toBeVisible();
+    expect(await carried()).toEqual({});
     await define("Extended.def", "Standard.def");
     await button("Hidden groups (1)").click();
     await button("Turn all off").click();
@@ -508,6 +538,10 @@ async (page, { expect, openFolderPicker, screenshots, pluginFixture }) => {
     await button("Turn all on").click();
     await expect(page.getByText("1 shown · 198 hidden")).toBeVisible();
     await expect(lastGroup.first()).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(page.getByRole("textbox", { name: "Search groups" })).toHaveCount(0);
+    expect(await carried()).toEqual({ shownGroups: [200] });
+    await button("Hidden groups (198)").click();
     // Empty signals in hidden groups are not counted twice.
     await expect(page.getByRole("checkbox", { name: "Hide empty signals" })).toBeChecked();
     await page.getByRole("textbox", { name: "Search groups" }).fill("");
@@ -515,6 +549,7 @@ async (page, { expect, openFolderPicker, screenshots, pluginFixture }) => {
     await page.keyboard.press("Escape");
     await expect(button("Choose groups")).toBeVisible();
     await expect(hidden).toBeChecked();
+    expect(await carried()).toEqual({});
     await button("Close Repeat.test.bin").click();
     await expect(page.getByRole("tabpanel", { name: "Repeat.test.bin" })).toHaveCount(0);
   } finally {
