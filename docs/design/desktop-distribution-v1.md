@@ -213,8 +213,9 @@ template owns this behavior.
   neither registers nor starts the app. A failure that leaves both files in place is not detected.
 - An entry that cannot be renamed, because its target exists or a file is in use, is copied over the target.
   When that also fails the installer tries again each second. After five attempts an interactive run asks
-  Retry or Cancel, and each Retry gives five more attempts. A silent run, including an update, tries once more
-  and then exits with code 2. The installer never extracts over the destination with errors ignored.
+  Retry or Cancel; a silent run, including an update, takes Retry. Retry extracts the archive over the
+  destination, as the unpatched template does: a file still in use keeps its previous content and the
+  installation completes. The check above then applies to the destination. Cancel exits with code 2.
 - An update keeps its downloaded installer for the next differential download as a hard link in the updater
   cache. Every other installation, and an update whose link cannot be created, copies it.
 
@@ -652,7 +653,7 @@ for the last-successful-record and platform limits.
 - The restart check disables window input and asks the live Editor whether all tabs are safe, using the [session work-protection contract](editing-session-save-v1.md#save-shortcut-and-work-loss-protection-56). No user-input dialog is added inside the timed handshake.
 - Missing/malformed answers, renderer failure or a 5-second timeout refuse and re-enable the window. The existing `beforeunload` remains a second check. `quitAndInstall(false, true)` runs only after the agreed window close; a close veto returns to the downloaded state. Updates never discard or save user work implicitly.
 - The downloaded state tells the user that restarting closes the window, installs the update and reopens the app ([1440px Korean](assets/update-install-2754/after-1440-ko-light.png)). The installer shows its own installing window without a wizard. The new version starts through `autoRunAppAfterInstall` (`--force-run`).
-- If the running-app check fails, its error dialog is shown and the previous version stays. Once an update passes that check, `cli.nsh` sets the installer silent before the previous version is removed. The installing window stays, and later prompts take their silent default. A failed file placement therefore retries by itself, within the limit in [Installer file placement](#installer-file-placement-2757); its Cancel would leave no installed app. The previous version's uninstaller always runs with `/S`.
+- If the running-app check fails, its error dialog is shown and the previous version stays. Once an update passes that check, `cli.nsh` sets the installer silent before the previous version is removed. The installing window stays, and later prompts take their silent default. A failed file placement therefore retries by itself ([Installer file placement](#installer-file-placement-2757)); its Cancel would leave no installed app. The previous version's uninstaller always runs with `/S`.
 
 ### Save before updating (#770)
 
