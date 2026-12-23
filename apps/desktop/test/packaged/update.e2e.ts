@@ -41,9 +41,9 @@ const BETA = LIVE || PUBLISHED_BASE || process.env.LITZIO_TEST_UPDATE_CHANNEL ==
 const sharedData = path.join(os.homedir(), brand.folders.shared);
 process.env.LITZIO_DAEMON_DIR = LIVE ? path.join(work, "daemon") : path.join(sharedData, "daemon");
 process.env.LITZIO_DATA_DIR = LIVE ? path.join(work, "host-data") : sharedData;
-// For the first Beta after a Stable release, LIVE starts from that public Stable.
+// LIVE starts from the latest public Beta and updates on the Beta channel.
 // PUBLISHED_BASE uses the same-source Beta fixture for its Beta daemon and beta.yml checks.
-const [OLD, NEW] = LIVE ? ["0.0.5", "0.0.6-beta.1"]
+const [OLD, NEW] = LIVE ? ["0.0.6-beta.1", "0.0.6-beta.2"]
   : PUBLISHED_BASE ? ["0.0.5", "0.1.0-beta.2"]
   : BETA ? ["0.1.0-beta.1", "0.1.0-beta.2"] : ["0.0.1", "0.0.2"];
 // The public beta.3 predates native documents (#232) and edits leading frontmatter as a body block.
@@ -324,11 +324,7 @@ test("installs per user, then updates from Settings only after the open document
         await cli.getByText("On", { exact: true }).waitFor();
       });
     }
-    if (LIVE) {
-      await selectBetaOnPublishedStable(page);
-    } else {
-      await expect(page.getByRole("combobox", { name: "Release channel", exact: true }), "first install uses its own channel").toHaveValue(channel);
-    }
+    await expect(page.getByRole("combobox", { name: "Release channel", exact: true }), "first install uses its own channel").toHaveValue(channel);
     // CLI verification can outlast the scheduled initial check. Wait for its actual offer,
     // which replaces Check for updates with Download update; local-feed cases exercise
     // manual checking after relaunch below.
