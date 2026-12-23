@@ -42,14 +42,15 @@ async (page, { expect, openFolderPicker, screenshots, pluginFixture }) => {
     const proto = CanvasRenderingContext2D.prototype;
     const { fillText, lineTo, moveTo, clearRect } = proto;
     const paint = { labels: [], joins: 0, slopes: 0 };
-    let last;
+    let last, from;
     Object.assign(proto, {
       clearRect(...args) { paint.labels = []; paint.joins = paint.slopes = 0; clearRect.apply(this, args); },
       fillText(...args) { paint.labels.push(args[0]); fillText.apply(this, args); },
-      moveTo(...args) { last = undefined; moveTo.apply(this, args); },
+      moveTo(...args) { last = undefined; from = args; moveTo.apply(this, args); },
       lineTo(...args) {
-        if (last && last[1] !== args[1]) paint[last[0] === args[0] ? "joins" : "slopes"]++;
-        last = args;
+        if (last && last[0] === args[0] && last[1] !== args[1]) paint.joins++;
+        if (from[0] !== args[0] && from[1] !== args[1]) paint.slopes++;
+        last = from = args;
         lineTo.apply(this, args);
       },
     });
@@ -120,8 +121,11 @@ async (page, { expect, openFolderPicker, screenshots, pluginFixture }) => {
     await page.getByLabel("Start time").fill("1.41");
     await page.getByLabel("End time").fill("1.44");
     await page.keyboard.press("Enter");
-    await expect.poll(painted).toMatchObject({ joins: 0, slopes: 1 });
-    expect((await painted()).labels).not.toContain("-1");
+    // The previous plot keeps its -3 to 3 axis until this view arrives. An empty view would show -1 to 1.
+    await expect.poll(async () => {
+      const { labels, joins, slopes } = await painted();
+      return { joins, slopes, fitted: !labels.includes("-1") };
+    }).toEqual({ joins: 0, slopes: 1, fitted: true });
     await hover(0, 10);
     await expect(readings.filter({ hasText: "Gate" })).toHaveText("Gate≈ 1");
     await expect(readings.filter({ hasText: "Voltage" })).toHaveText(/≈ 2\.99\d* V$/);
