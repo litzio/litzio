@@ -71,6 +71,7 @@ export function createAssistantHost(access: FileAccess = LOCAL_FILE_ACCESS, sett
     const connection = providerConnection();
     const result: AssistantDiagnostics = { provider: selected, checkedAt: Date.now(), connected: false, path: null, version: null };
     try {
+      await connection.beforeAccountCheck(selected);
       if (selected === "codex") result.account = await connection.signedIn();
       // After a lost connection the list read just before it says nothing about the provider now.
       else await readModels.read(selected, lostConnections.delete(selected) ? undefined : "revalidate");
@@ -84,6 +85,7 @@ export function createAssistantHost(access: FileAccess = LOCAL_FILE_ACCESS, sett
         result.ollama = { url: connection.ollamaUrl(), models: unavailable === "no-models" ? 0 : null, unavailable };
       }
     }
+    connection.accountChecked(selected, result);
     // As full diagnostics do: Windows can open a console for the provider's own login when the in-app sign-in does not work.
     if (result.account === null && process.platform === "win32") result.terminalLogin = true;
     return result;
@@ -172,7 +174,7 @@ export function createAssistantHost(access: FileAccess = LOCAL_FILE_ACCESS, sett
      */
     startProviderLogin: (args?: { provider?: string; terminal?: unknown; deviceCode?: unknown }) => {
       for (const option of ["terminal", "deviceCode"] as const) if (args?.[option] !== undefined && typeof args[option] !== "boolean") throw new Error(`Provider login ${option}: expected true or false.`);
-      return args?.terminal ? providerConnection().updates.openLoginTerminal(cli(args)) : startCli(cli(args), { action: "login", ...(args?.deviceCode ? { deviceCode: true } : {}) });
+      return args?.terminal ? providerConnection().openLoginTerminal(cli(args)) : startCli(cli(args), { action: "login", ...(args?.deviceCode ? { deviceCode: true } : {}) });
     },
     /** The sign-in's own read: only here, and only while it runs, does the run carry the address and device code. */
     assistantProviderLogin: (args?: { provider?: string }) => providerConnection().updates.state(cli(args), true),

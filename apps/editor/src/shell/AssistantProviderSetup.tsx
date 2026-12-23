@@ -1,7 +1,7 @@
 import { useMemo, useState } from "react";
 import type { HostClient } from "../host-client.ts";
 import { ASSISTANT, providerCli, type AiProvider } from "../../shared/assistant.ts";
-import { CliActionButton, CliDeviceCode, CliUpdateResult, useCliUpdate } from "../AssistantCliUpdate.tsx";
+import { CliActionButton, CliDeviceCode, CliUpdateResult, signInEnded, useCliUpdate, useTerminalReturn } from "../AssistantCliUpdate.tsx";
 import { Button } from "@/components/ui/button.tsx";
 import { Status } from "@/components/ui/status.tsx";
 import { Tooltip, TooltipTrigger, TooltipContent } from "@/components/ui/tooltip.tsx";
@@ -20,20 +20,25 @@ function cliRequest(client: HostClient) {
   };
 }
 
-/** What stops the provider, from the checks already made; the Host's own reason stays in the tooltip. */
-export function setupStep({ readiness, details }: Partial<ProviderStatus>): { label: MessageKey; tone?: "progress" | "error"; action?: boolean; update?: boolean; address?: boolean } {
+/**
+ * What stops the provider, from the checks already made; the Host's own reason stays in the tooltip. While those are
+ * checked again they no longer say what to do: only that it is being checked (`signIn`: after a sign-in).
+ */
+export function setupStep({ readiness, details, checking }: Partial<ProviderStatus>, signIn = false): { label: MessageKey; tone?: "progress" | "error"; action?: boolean; update?: boolean; address?: boolean; recheck?: boolean } {
+  const pending = { label: signIn ? "Checking sign-in…" : "Checking…", tone: "progress" } as const;
   const unavailable = readiness?.ollama?.unavailable;
   if (unavailable === "unreachable") return { label: "Server connection required", address: true };
   if (unavailable === "no-models") return { label: "No models" };
+  if (checking) return pending;
   if (readiness?.account === null) return { label: "Login required", action: true };
   // Every CLI found does not run: install again. VS Code's launcher refused by policy: nothing to do here.
   if (details?.updateUnavailable === "policy") return { label: "Blocked by policy", tone: "error" };
   if (details?.updateUnavailable === "broken") return { label: "Installation damaged", action: true };
   if (unavailable === "cli-missing" || details?.path === null || details?.updateUnavailable === "missing") return { label: "Install required", action: true };
-  if (readiness && needsDetails(readiness) && details === undefined) return { label: "Checking…", tone: "progress" };
+  if (readiness && needsDetails(readiness) && details === undefined) return pending;
   if (/Codex .+ or later is required\./.test(details?.error ?? readiness?.error ?? "")) return { label: "Update required", action: true, update: true };
   // A check that ran out of time is slow, not refused.
-  if (readiness?.timedOut || details?.updateUnavailable === "slow") return { label: "Slow to respond" };
+  if (readiness?.timedOut || details?.updateUnavailable === "slow") return { label: "Slow to respond", recheck: true };
   return { label: "Unavailable", tone: "error" };
 }
 
@@ -52,16 +57,19 @@ export function AssistantProviderSetup({ client, provider, status, reason, onSet
   const [terminalOpened, setTerminalOpened] = useState(false), [problem, setProblem] = useState("");
   const terminal = () => void request(ASSISTANT.providerLoginRoute, "POST", { provider: cli, terminal: true })
     .then(() => setTerminalOpened(true), (error: Error) => setProblem(error.message));
-  const step = setupStep(status ?? {});
   const running = run.update?.status === "running";
+  const step = setupStep(status ?? {}, signInEnded(provider, run.update, terminalOpened));
+  const checking = step.tone === "progress";
+  useTerminalReturn(terminalOpened && !checking && !running, onRecheck);
   const detail = i18n.t(reason, { defaultValue: reason });
   return <InPlaceStatus className="assistant-provider-status" data-testid="assistant-provider-setup">
     {attached ? null : <span className="type-item-name">{providerLabel(provider)}</span>}
-    <Tooltip><TooltipTrigger render={<span tabIndex={0} aria-description={detail} />}>
+    {checking ? <Status variant="plain" tone="progress" label={i18n.t(step.label)} /> : <Tooltip><TooltipTrigger render={<span tabIndex={0} aria-description={detail} />}>
       <Status variant="plain" tone={step.tone ?? "warning"} label={i18n.t(step.label)} />
-    </TooltipTrigger><TooltipContent>{detail}</TooltipContent></Tooltip>
+    </TooltipTrigger><TooltipContent>{detail}</TooltipContent></Tooltip>}
     {step.action || running ? <CliActionButton provider={cli} diagnostics={status?.details ?? status?.readiness} run={run.update} start={run.start} cancel={run.cancel}
       terminal={terminal} terminalOpened={terminalOpened} offerUpdate={!!step.update} primary={attached} /> : null}
+    {step.recheck && !running ? <Button type="button" size="sm" variant="outline" onClick={onRecheck}>{i18n.t("Check again")}</Button> : null}
     <Button type="button" size="sm" variant="outline" disabled={settingsDisabled} onClick={() => onSettings(provider)}>{i18n.t(step.address ? "Set address" : "Diagnostics")}</Button>
     <CliDeviceCode run={run.update} />
     <CliUpdateResult update={run.update} problem={problem || run.problem} output={false} />

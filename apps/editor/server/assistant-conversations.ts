@@ -144,7 +144,7 @@ export class AssistantConversations {
     const lease = this.mcp.create();
     try {
       const skills = this.connection.skillSnapshot();
-      const session = await acp.call(() => client.newSession({ cwd: this.connection.cwd, mcpServers: lease.servers }));
+      const session = await acp.catalogSession(client, lease.servers);
       this.prepared.set(provider, { skills, session, lease });
       return acp.remember(session);
     } catch (error) { this.mcp.revoke(lease); throw error; }

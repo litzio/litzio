@@ -3,14 +3,14 @@ import { Row, Section } from "./components/ui/row.tsx";
 import { Status } from "./components/ui/status.tsx";
 import { Tooltip, TooltipTrigger, TooltipContent } from "./components/ui/tooltip.tsx";
 import { AssistantAccount, AssistantRateLimits } from "./AssistantAccountUsage.tsx";
-import { CLI_PROBLEMS, CliActionButton, CliDeviceCode, CliUpdateResult, CliVersionStatus, useCliUpdate } from "./AssistantCliUpdate.tsx";
+import { CLI_PROBLEMS, CliActionButton, CliDeviceCode, CliUpdateResult, CliVersionStatus, signInEnded, useCliUpdate, useTerminalReturn } from "./AssistantCliUpdate.tsx";
 import { useHostClient } from "./host-context.tsx";
 import { saveFirstDefault } from "./assistant-api.ts";
 import { Fragment, useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from "react";
 import { ChevronDown, ChevronRight } from "lucide-react";
-import { ASSISTANT, DEFAULT_OLLAMA_URL, PROVIDER_CLIS, checkedOllamaUrl, providerCli, providerEngine, providerHealthy, type AssistantSettings, type AiModels, type AssistantDiagnostics, type AssistantEnvironment, type AiProvider, type ProviderCli } from "../shared/assistant.ts";
+import { ASSISTANT, DEFAULT_OLLAMA_URL, PROVIDER_CLIS, checkedOllamaUrl, providerCli, providerEngine, providerHealthy, type AssistantSettings, type AiModels, type AssistantDiagnostics, type AssistantEnvironment, type AiProvider, type ProviderCli, type ProviderUpdate } from "../shared/assistant.ts";
 import { PROVIDER_CHOICES, providerDescription, providerLabel } from "./shell/AssistantHistory.tsx";
-import { needsDetails, providerIssue, unavailableReason, type ProviderStatus } from "./shell/useAssistantProviderOptions.ts";
+import { latestAnswer, needsDetails, providerIssue, unavailableReason, type ProviderStatus } from "./shell/useAssistantProviderOptions.ts";
 import { AssistantProviderSetup, setupStep } from "./shell/AssistantProviderSetup.tsx";
 import "./assistant-settings.css";
 import { SettingsSelect } from "./components/ui/settings.tsx";
@@ -37,7 +37,7 @@ function createRequest(client: ReturnType<typeof useHostClient>) { return async 
 }; }
 
 /** A provider's check in Settings: readiness, its diagnostics when readiness cannot tell a missing CLI, or the request's error. */
-type SettingsCheck = Partial<ProviderStatus> & { checking?: boolean; error?: string };
+type SettingsCheck = Partial<ProviderStatus> & { error?: string };
 type DiagnosticsPhase = "installation" | "connection" | "full";
 const PHASES: DiagnosticsPhase[] = ["installation", "connection", "full"];
 const statusTone = (step: ReturnType<typeof setupStep>) => step.label === "Install required" ? "neutral" as const : step.tone ?? "warning" as const;
@@ -129,7 +129,7 @@ export function AssistantSettings({ onSaved, providerReadRevision, provider: tar
       const failed = results.find(result => result.status === "rejected");
       if (failed) throw failed.reason;
     };
-    const report = (error: Error) => { if (alive.current) setProblem(error.message); };
+    const report = (error: Error) => { if (alive.current) setProblem(i18n.t(error.message, { defaultValue: error.message })); };
     /**
      * Readiness, and the provider's diagnostics only when readiness cannot tell a missing CLI, as the panel does.
      * A healthy readiness the Host remembers answers at once unless `fresh`.
@@ -141,14 +141,20 @@ export function AssistantSettings({ onSaved, providerReadRevision, provider: tar
       const cache = fresh ? "" : "&cache=healthy";
       setChecks(value => ({ ...value, [provider]: { ...value[provider], checking: true } }));
       return request<AssistantDiagnostics>(`${ASSISTANT.diagnosticsRoute}?provider=${provider}&summary=readiness${cache}`).then(async readiness => {
-        if (!current()) return;
+        if (!alive.current) return;
         const details = needsDetails(readiness);
-        setChecks(value => ({ ...value, [provider]: { provider, readiness, details: details ? value[provider]?.details : undefined, checking: details } }));
+        let answer = readiness;
+        if (current()) setChecks(value => ({ ...value, [provider]: { provider, readiness, details: details ? value[provider]?.details : undefined, checking: details } }));
         if (details) {
           const value = await request<AssistantDiagnostics>(`${ASSISTANT.diagnosticsRoute}?provider=${provider}${cache}`).catch(() => null);
-          if (current()) setChecks(previous => ({ ...previous, [provider]: { provider, readiness, details: value, checking: false } }));
+          answer = latestAnswer(readiness, value);
+          if (current()) setChecks(previous => ({ ...previous, [provider]: { provider, readiness: answer, details: value, checking: false } }));
         }
-        return readiness;
+        if (!alive.current) return answer;
+        // The CLI answers: an earlier timeout no longer stands, and the model list that failed with it is read again.
+        if (!answer.timedOut) setProblem(problem => problem === t("Copilot ACP request timed out.") ? "" : problem);
+        if ((fresh || answer !== readiness) && providerHealthy(answer)) void loadModels(provider).catch(report);
+        return answer;
       }, (error: Error) => { if (current()) setChecks(value => ({ ...value, [provider]: { error: error.message } })); return undefined; });
     };
     const refresh = async () => {
@@ -311,24 +317,33 @@ export function AssistantSettings({ onSaved, providerReadRevision, provider: tar
     const terminal = (cli: ProviderCli) => () => {
       void request(ASSISTANT.providerLoginRoute, "POST", { provider: cli, terminal: true }).then(() => {
         setTerminalOpened(cli);
-        setInspecting(cli);
-        setView("diagnostics");
+        if (view !== "diagnostics") openDiagnostics(cli);
       }, report);
     };
-    /** A finished run: the Host forgot its providers' checks; read again what this screen shows of them. */
-    const cliFinished = (cli: ProviderCli) => {
-      closeTerminalNote(cli);
+    /** Read again what this screen shows of the CLI's providers. `restart`: earlier diagnostics no longer stand meanwhile. */
+    const recheckCli = (cli: ProviderCli, restart: boolean) => {
       for (const provider of PROVIDER_CHOICES) {
         if (providerCli(provider) !== cli) continue;
-        if (view === "diagnostics" && inspecting === provider || provider === cli && connections[provider]) void loadDiagnostics(provider, true).catch(report);
-        if (provider === choice && savedProvider === "") void confirmChoice(provider);
-        else if (provider === savedProvider || opened.current.has(provider)) void check(provider);
+        if (view === "diagnostics" && inspecting === provider || provider === cli && connections[provider]) {
+          if (restart) { setConnections(current => ({ ...current, [provider]: undefined })); setPhases(current => ({ ...current, [provider]: undefined })); }
+          void loadDiagnostics(provider, true).catch(report);
+        }
+        if (provider === choice && savedProvider === "") void confirmChoice(provider, true);
+        else if (provider === savedProvider || opened.current.has(provider)) void check(provider, true);
       }
     };
-    const copilotRun = useCliUpdate("copilot", request, () => cliFinished("copilot"));
-    const codexRun = useCliUpdate("codex", request, () => cliFinished("codex"));
+    /** A finished run: the Host forgot its providers' checks. */
+    const cliFinished = (cli: ProviderCli) => (run: ProviderUpdate) => {
+      closeTerminalNote(cli);
+      recheckCli(cli, run.action !== "update" && run.status !== "failed");
+    };
+    const copilotRun = useCliUpdate("copilot", request, cliFinished("copilot"));
+    const codexRun = useCliUpdate("codex", request, cliFinished("codex"));
     const cliRuns = { codex: codexRun, copilot: copilotRun };
     const cliUpdate = cliRuns[providerCli(inspecting)];
+    const afterSignIn = (provider: AiProvider) => signInEnded(provider, cliRuns[providerCli(provider)].update, terminalOpened === provider);
+    const terminalState = terminalOpened && phases[terminalOpened] === "full" ? connections[terminalOpened] : undefined;
+    useTerminalReturn(!!terminalState && !providerHealthy(terminalState) && cliRuns[terminalOpened!].update?.status !== "running", () => recheckCli(terminalOpened!, true));
     // The list reports the Codex line's own steps; a Codex update's result stays in the diagnostics it ran from.
     const listResult = (cli: ProviderCli) => cli === "codex" && (cliRuns.codex.update?.action ?? "update") === "update" ? undefined : cliRuns[cli].update;
     useNotifications(problem ? [{ id: `assistant-settings:${problem}`, message: problem, severity: "error" }] : []);
@@ -337,7 +352,7 @@ export function AssistantSettings({ onSaved, providerReadRevision, provider: tar
     const phase = phases[inspecting];
     // Phases arrive in order: values the screen has not received yet read "Checking…", never "Unavailable".
     const installed = !!phase, linked = phase === "connection" || phase === "full", complete = phase === "full";
-    const pendingLabel = t("Checking…");
+    const pendingLabel = t("Checking…"), accountPending = afterSignIn(inspecting) ? t("Checking sign-in…") : pendingLabel;
     const cliProblem = diagnostics?.version ? undefined : diagnostics?.updateUnavailable;
     const ollamaCliError = ollama && diagnostics && linked
       ? diagnostics.path === null ? t("Copilot CLI is not installed. Ollama runs through the Copilot CLI.")
@@ -361,7 +376,7 @@ export function AssistantSettings({ onSaved, providerReadRevision, provider: tar
       if (!value?.readiness) return value?.checking || !value && provider === settings?.provider ? { label: t("Checking…"), tone: "progress" }
         : value?.error ? { label: t("Unavailable"), tone: "error" } : undefined;
       if (providerHealthy(value.readiness)) return { label: t("Available"), tone: "ok" };
-      const step = setupStep(value);
+      const step = setupStep(value, afterSignIn(provider));
       return { label: t(step.label === "Install required" ? "Not installed" : step.label), tone: statusTone(step) };
     };
     const statusReason = (provider: AiProvider) => {
@@ -394,6 +409,7 @@ export function AssistantSettings({ onSaved, providerReadRevision, provider: tar
           <TooltipContent>{reason ? <p>{reason}</p> : null}{t("Last checked")}: {date((value?.readiness ?? value?.details ?? undefined)?.checkedAt)}</TooltipContent></Tooltip> : null}
         {action ? <CliActionButton terminal={terminal(cli)} terminalOpened={terminalOpened === cli} provider={cli} diagnostics={value?.details ?? value?.readiness} run={cliRuns[cli].update}
           start={cliRuns[cli].start} cancel={cliRuns[cli].cancel} offerUpdate={!!step?.update} /> : null}
+        {step?.recheck ? <Button variant="outline" size="sm" onClick={() => void check(provider, true)}>{t("Check again")}</Button> : null}
         <Button variant="ghost" onClick={() => openDiagnostics(provider)}>{t("Diagnostics")}</Button>
       </Row>;
     };
@@ -417,8 +433,8 @@ export function AssistantSettings({ onSaved, providerReadRevision, provider: tar
           <CliDeviceCode run={cliUpdate.update} />
           <CliUpdateResult update={cliUpdate.update} problem={cliUpdate.problem} />
           {diagnostics?.storePowerShellOnly ? row("PowerShell 7", <Tooltip><TooltipTrigger render={<span tabIndex={0} />}>{t("Possible shell issue · Install standard PowerShell 7")}</TooltipTrigger><TooltipContent>{t("Only Microsoft Store PowerShell 7 was found. Codex may fail in restricted modes (CreateProcessAsUserW failed: 5). Replace it with the standard PowerShell 7 installer and run diagnostics again.")}</TooltipContent></Tooltip>) : null}
-          {ollama ? null : row(copilot ? "ACP" : "app-server", !linked ? pendingLabel : <DiagnosticStatus label={t(diagnostics?.connected ? "Connected" : copilot && diagnostics?.account === null ? "Login required" : diagnostics?.timedOut ? "Slow to respond" : "Unavailable")} tone={copilot && diagnostics?.account === null || diagnostics?.timedOut ? "warning" : "error"} reason={diagnostics?.error} />)}
-          {inspecting === "codex" ? <>{row(t("Account"), !linked ? pendingLabel : <>{diagnostics?.accountError ?? <AssistantAccount value={diagnostics} />}<code>account/read</code></>)}
+          {ollama ? null : row(copilot ? "ACP" : "app-server", !linked ? accountPending : <DiagnosticStatus label={t(diagnostics?.connected ? "Connected" : copilot && diagnostics?.account === null ? "Login required" : diagnostics?.timedOut ? "Slow to respond" : "Unavailable")} tone={copilot && diagnostics?.account === null || diagnostics?.timedOut ? "warning" : "error"} reason={diagnostics?.error} />)}
+          {inspecting === "codex" ? <>{row(t("Account"), !linked ? accountPending : <>{diagnostics?.accountError ?? <AssistantAccount value={diagnostics} />}<code>account/read</code></>)}
           {row(t("Usage and limits"), !linked ? pendingLabel : <>{diagnostics?.rateLimitsError ?? <AssistantRateLimits value={diagnostics} />}<code>account/rateLimits/read</code></>)}
           {row(t("MCP servers"), !linked ? pendingLabel : <>{diagnostics?.mcpError ?? (diagnostics?.mcp?.length ? diagnostics.mcp.map(server => <div key={server.name}><p>{server.name} · {t(server.status === "connected" ? "Connected" : server.status === "starting" ? "Checking…" : "Unavailable")} · {t(server.authStatus === "oAuth" ? "oAuth" : server.authStatus === "bearerToken" ? "Token authentication" : server.authStatus === "notLoggedIn" ? "Login required" : server.authStatus === "unsupported" ? "No authentication" : "Not checked")}</p><details><summary>{t("Details")}</summary><code>{server.status} · {server.authStatus}</code></details></div>) : t("No MCP servers reported."))}<code>mcpServerStatus/list</code></>)}</> : null}
         </div>
@@ -431,7 +447,7 @@ export function AssistantSettings({ onSaved, providerReadRevision, provider: tar
           </Row>
           {provider === choice ? <div ref={chosenStepArea} tabIndex={-1} className="agent-first-setup-step" data-testid="assistant-first-setup-step">
             {chosen?.checking && !chosen.readiness || chosenReady ? <Status variant="plain" tone="progress" label={t("Checking…")} /> : null}
-            {chosenStep ? <AssistantProviderSetup key={choice} attached client={client} provider={choice} status={{ provider: choice, readiness: chosen?.readiness, details: chosen?.details }} reason={chosenReason}
+            {chosenStep ? <AssistantProviderSetup key={choice} attached client={client} provider={choice} status={{ provider: choice, readiness: chosen?.readiness, details: chosen?.details, checking: chosen?.checking }} reason={chosenReason}
               onSettings={provider => { if (chosenStep.address) addressInput.current?.focus(); else openDiagnostics(provider); }} onRecheck={() => void confirmChoice(choice, true)} /> : null}
             {chosen?.error && !chosen.readiness ? <InPlaceStatus tone="error">{i18n.t(chosen.error, { defaultValue: chosen.error })}</InPlaceStatus> : null}
             {choice === "ollama" && chosenStep?.address ? <div className="agent-diagnostics">{ollamaAddress}</div> : null}
@@ -489,7 +505,8 @@ export function AssistantSettings({ onSaved, providerReadRevision, provider: tar
 
 }
 
-function DiagnosticStatus({ label, reason, tone = "error" }: { label: string; reason?: string; tone?: "error" | "warning" }) {
+function DiagnosticStatus({ label, reason: message, tone = "error" }: { label: string; reason?: string; tone?: "error" | "warning" }) {
+  const reason = message && i18n.t(message, { defaultValue: message });
   return reason ? <Tooltip><TooltipTrigger render={<span tabIndex={0} aria-description={reason} />}>
     <Status variant="plain" tone={tone} label={label} />
   </TooltipTrigger><TooltipContent>{reason}</TooltipContent></Tooltip> : label;

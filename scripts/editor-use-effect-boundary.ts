@@ -81,7 +81,8 @@ export function checkEditorUseEffectFiles(checked: ReadonlySet<string>): void {
 // 아래 수는 검사를 도입할 때 이미 있던 호출이다. 수를 올릴 때는 그 줄 위에 effect가 꼭 필요한 이유를 주석으로 남긴다.
 const allowance: Record<string, number> = {
   "App.tsx": 9,
-  "AssistantCliUpdate.tsx": 1,
+  // 둘째 effect는 터미널 로그인 뒤 창으로 돌아온 것을 window focus와 visibilitychange로 듣는다(#2763).
+  "AssistantCliUpdate.tsx": 2,
   "AssistantSettings.tsx": 2,
   "CommandMenu.tsx": 1,
   "DocumentEditor.tsx": 13,
