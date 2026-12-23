@@ -433,7 +433,7 @@ export function PluginSources({ registry, plugins, applyProgress, change, busy, 
         </form>
         {/* The Host's own folder picker lists any folder the Host can reach, including mapped drives and typed UNC paths. */}
         <FolderDialog open={choosingFolder} client={client} title={i18n.t("Choose folder")} selectOnly initialPath={/^(?:[a-z]:[\\/]|\\\\|\/)/i.test(address.trim()) ? address.trim() : ""}
-          recent={[]} returnFocus={chooseFolderButton} preserveOutsideFocus onClose={() => setChoosingFolder(false)}
+          returnFocus={chooseFolderButton} preserveOutsideFocus onClose={() => setChoosingFolder(false)}
           onOpen={async folder => { setAddress(folder); setProblem(""); return ""; }} />
       </DialogContent>
     </Dialog>

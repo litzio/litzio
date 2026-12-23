@@ -151,7 +151,7 @@ export function PluginSettings({ desktop, browseOfficialPlugins }: {
         <TooltipContent>{i18n.t("Opens the folder for plugin sources. Plugin folders stay here after removal from the list.")}</TooltipContent>
       </Tooltip> : null}
     </div>
-    <FolderDialog open={choosing} client={client} title={i18n.t("Add plugin…")} initialPath="" recent={[]}
+    <FolderDialog open={choosing} client={client} title={i18n.t("Add plugin…")} initialPath=""
       returnFocus={addButton} preserveOutsideFocus pendingLabel={i18n.t("Adding…")}
       onClose={() => setChoosing(false)} onOpen={async directory => {
         try {

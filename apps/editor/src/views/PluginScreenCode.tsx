@@ -8,7 +8,7 @@ import type { HostClient } from "../host-client.ts";
 import { isScreenDocumentPath, saveScreenDocument, type ScreenDocumentInput } from "./screen-document.ts";
 import { DocumentViewScope } from "./screen-document-view.tsx";
 import { preparePluginStorageValue, validatePluginStorageKey, type JsonValue, type PluginStorage, type ScreenConfirmInput, type ScreenFileOpen, type ScreenNotificationOpen, type ScreenOpenDocumentResult, type ScreenPickedPath, type ScreenPickPathInput } from "@litzio/plugin-sdk";
-import { useScreenPathPicker, type ScreenNewFileLocation } from "./screen-path-picker.tsx";
+import { useScreenPathPicker } from "./screen-path-picker.tsx";
 import { useScreenConfirmation } from "./screen-confirmation.tsx";
 import { hostFilePath } from "./screen-path.ts";
 import { createScreenChannel } from "./screen-channel.ts";
@@ -58,9 +58,9 @@ export class ScreenBoundary extends React.Component<{ children: React.ReactNode;
   }
   render() { return this.state.error && this.props.closing ? null : this.state.error ? <InPlaceStatus tone="error"><pre style={{ whiteSpace: "pre-wrap" }}>{this.state.error.stack ?? this.state.error.message}</pre></InPlaceStatus> : this.props.children; }
 }
-export function PluginScreenCode({ diagnostics, code, codeRevision, owner, client, roots, fileOpen, notificationOpen, currentFileRevision, onOpen, onOpenScreen, onCurrentFile, onUnsaved, newFileLocation, onInitialDisplay }: {
+export function PluginScreenCode({ diagnostics, code, codeRevision, owner, client, roots, fileOpen, notificationOpen, currentFileRevision, onOpen, onOpenScreen, onCurrentFile, onUnsaved, newFileDirectory, onInitialDisplay }: {
   diagnostics: ScreenDiagnostics; code: string; codeRevision?: string; owner: string; client: HostClient; roots: string[]; fileOpen?: ScreenFileOpen; notificationOpen?: ScreenNotificationOpen;
-  onOpen?(path: string, signal: AbortSignal): Promise<ScreenOpenDocumentResult>; onOpenScreen: ScreenOpenScreen; onCurrentFile?(path: string | null): void; newFileLocation?: ScreenNewFileLocation;
+  onOpen?(path: string, signal: AbortSignal): Promise<ScreenOpenDocumentResult>; onOpenScreen: ScreenOpenScreen; onCurrentFile?(path: string | null): void; newFileDirectory?: string;
   onUnsaved?(unsaved: boolean, lifetime: AbortSignal, options?: Parameters<ScreenSetUnsaved>[1]): void;
   onInitialDisplay?(): void;
   currentFileRevision?: ScreenFileRevision;
@@ -73,7 +73,7 @@ export function PluginScreenCode({ diagnostics, code, codeRevision, owner, clien
   const latestUnsaved = React.useRef(onUnsaved); latestUnsaved.current = onUnsaved;
   const latestRoots = React.useRef(roots); latestRoots.current = roots;
   const { confirm, dialog: confirmation } = useScreenConfirmation(client, lifetime);
-  const { pickPath, dialog } = useScreenPathPicker(client, roots, lifetime, newFileLocation);
+  const { pickPath, dialog } = useScreenPathPicker(client, roots, lifetime, newFileDirectory);
   const [loaded, setLoaded] = React.useState<Pick<ScreenProps, "channel" | "openScreen" | "setCurrentFile" | "setUnsaved"> & {
     Screen: React.ComponentType<ScreenProps>;
   }>();

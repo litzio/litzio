@@ -37,7 +37,7 @@ export function WorkflowTriggerFields({ client, trigger, path, issue, onChange }
       </div>}
     </WorkflowField>
     <FolderDialog open={picking} client={client} title={i18n.t("Choose folder")} selectOnly initialPath={trigger.folder}
-      recent={[]} returnFocus={choose} onClose={() => setPicking(false)}
+      returnFocus={choose} onClose={() => setPicking(false)}
       onOpen={async folder => { onChange({ ...trigger, folder }); setPicking(false); return ""; }} />
     <WorkflowField label={i18n.t("Extensions")} path={path + ".extensions"} error={issue(path + ".extensions")}>
       {control => <Input {...control} value={extensions ?? trigger.extensions.join(", ")}
@@ -136,13 +136,13 @@ export function WorkflowAssistantFields({ client, step, path, issue, options, on
       </div>}
     </WorkflowField>
     {/* A run may write over an existing file, so its name is as good as a new one. */}
-    {picking === "output" && <NewDialog open busy={false} favorites={[]} folders={{ client }}
+    {picking === "output" && <NewDialog open busy={false} folders={{ client }}
       newFile={{ defaultName: start.name, title: i18n.t("Output path"), submitLabel: i18n.t("Select") }}
       directory={start.directory || step.folders?.[0] || ""} returnFocus={opener} onClose={() => setPicking(undefined)}
       onCreate={async (folder, name) => { onChange({ ...step, output: childPath(folder, name) }); return ""; }} />}
     {(picking === "folders" || picking === "references") && <FolderDialog open client={client} selectOnly choose={picking === "folders" ? "folder" : "file"}
       title={i18n.t(picking === "folders" ? "Choose folder" : "Choose file")} initialPath={step.folders?.[0] ?? ""}
-      recent={[]} returnFocus={opener} onClose={() => setPicking(undefined)}
+      returnFocus={opener} onClose={() => setPicking(undefined)}
       onOpen={async selected => {
         const next = [...(step[picking] ?? []), selected];
         (picking === "folders" ? setFolders : setReferences)(next.join("\n"));

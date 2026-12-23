@@ -7,7 +7,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/u
 import { FieldError } from "../ui/primitives.tsx";
 import { folderName, useFolderBrowser, type FolderBrowserOptions } from "./folder-browser.tsx";
 
-type FolderDialogProps = Pick<FolderBrowserOptions, "open" | "client" | "choose" | "initialFile" | "browseOnly" | "recent" | "restricted" | "allowedRoots" | "browse" | "places"> & {
+type FolderDialogProps = Pick<FolderBrowserOptions, "open" | "client" | "choose" | "initialFile" | "browseOnly" | "limitedTo" | "browse" | "places"> & {
   title?: string;
   description?: string;
   /** File pickers list only the chosen kind beside folders; selection admits that file. */
@@ -33,13 +33,13 @@ type FolderDialogProps = Pick<FolderBrowserOptions, "open" | "client" | "choose"
  * Shared Host picker: the folder browser with a title and a confirmation footer.
  * Browsing and sorting belong to this opening; only explicit confirmation leaves the dialog.
  */
-export function FolderDialog({ open, client, title, description, choose = "folder", extensions, selectOnly = false, initialPath, initialFile, browseOnly, recent, restricted, allowedRoots, browse, places, onOpen, pendingLabel, returnFocus, finalFocus, preserveOutsideFocus, onClose, onClosed }: FolderDialogProps) {
+export function FolderDialog({ open, client, title, description, choose = "folder", extensions, selectOnly = false, initialPath, initialFile, browseOnly, limitedTo, browse, places, onOpen, pendingLabel, returnFocus, finalFocus, preserveOutsideFocus, onClose, onClosed }: FolderDialogProps) {
   useTranslation();
   const openErrorId = useId();
   const [error, setError] = useMessageState("");
   const [pending, setPending] = useState(false);
   const browser = useFolderBrowser({
-    open, client, choose, initialPath, initialFile, browseOnly, recent, restricted, allowedRoots, browse, places, pending,
+    open, client, choose, initialPath, initialFile, browseOnly, limitedTo, browse, places, pending,
     onSelect: () => setError(""), onEnterFile: entry => void submit(entry.path), onReset: () => setError(""),
   });
   const { busy, chosen, target: chosenTarget, result, editing, partial, image } = browser;

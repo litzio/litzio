@@ -186,7 +186,11 @@ async (page, { clickAndWaitForPageClose, expect, openPath, openFolderPicker, plu
 
     // Keep a picker open in the detached window while the main window replaces the client.
     await child.getByRole("button", { name: "Pick twice" }).click();
-    await expect(child.getByRole("dialog", { name: "Choose folder" })).toBeVisible();
+    const childPicker = child.getByRole("dialog", { name: "Choose folder" });
+    await expect(childPicker).toBeVisible();
+    // The detached window lists the main window's folders.
+    await expect(childPicker.getByRole("region", { name: "Favorites", exact: true }).getByRole("button")).toHaveCount(1);
+    await expect(childPicker.getByRole("region", { name: "Recent folders", exact: true }).getByRole("button")).toHaveCount(1);
     expect(await child.evaluate(() => window.duplicatePick)).toBe("Error");
     // An explicit Reconnect still ends both screens before the new binding arrives.
     await page.evaluate(() => { window.offline = true; });

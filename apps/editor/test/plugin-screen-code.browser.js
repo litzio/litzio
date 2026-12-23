@@ -1183,6 +1183,9 @@ async (page, {expect, screenshots, openPath, pluginFixture, withBlockHover}) => 
   const fixtureFolder = dialog.getByRole('option',{name:'fixture',exact:true});
   await expect(fixtureFolder).toBeVisible();
   await expect(dialog.getByRole('button',{name:'Up',exact:true})).toBeDisabled();
+  // The window brings the favorites itself; the plugin passes nothing.
+  await dialog.getByRole('region',{name:'Favorites',exact:true}).getByRole('button',{name:'fixture',exact:true}).click();
+  await expect(dialog.getByRole('option',{name:'README',exact:true})).toBeVisible();
   await dialog.getByRole('button',{name:'Edit path',exact:true}).click();
   const missingPath = inRoot('fixture','missing-picker-folder')+'/';
   const missingListing = /\/api\/folder-browse\?.*missing-picker-folder%2F&metadata=0&files=all$/;
