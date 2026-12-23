@@ -74,8 +74,9 @@ test("neighbouring samples carry a line to the edges without widening the axis o
   const between = samples({ name: "x", columns: [], before, after });
   assert.deepEqual(visible({ points: between, step: false }, [2, 4]), [{ time: 2, value: 20 }, { time: 4, value: 40 }]);
   assert.deepEqual(visible({ points: between, step: true }, [2, 4]), [{ time: 2, value: 0 }, { time: 4, value: 0 }]);
-  assert.equal(valueAt(between, 4), 0);
-  assert.equal(valueAt(between, 6), 100);
+  assert.equal(valueAt(between, 4), 40);
+  assert.equal(valueAt(between, 6), 60);
+  assert.equal(valueAt(between, 10), 100);
   assert.equal(valueAt(between, 6, true), 0);
   const [low, high] = limits([visible({ points: between, step: false }, [2, 4])]);
   assert.ok(low > 0 && high < 50);
@@ -87,6 +88,10 @@ test("neighbouring samples carry a line to the edges without widening the axis o
   assert.deepEqual(visible({ points: joined, step: true }, [4, 6]), [{ time: 4, value: 0 }, sample, { time: 6, value: 60 }]);
   // The previous step ends exactly at the left edge, so its value is not on screen.
   assert.deepEqual(visible({ points: joined, step: true }, [5, 6]), [sample, { time: 6, value: 60 }]);
+
+  // Rounding must not turn a constant signal into a slope that the axis would magnify.
+  const constant = [0, 3, 7, 10].map(time => ({ time, value: 0.1 }));
+  assert.ok(visible({ points: constant, step: false }, [1.1, 8.3]).every(point => point.value === 0.1));
 
   // Without a neighbour the recording ends or a sample is missing there.
   for (const trace of [{ before }, { after }]) {

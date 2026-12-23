@@ -68,26 +68,8 @@ export function samples(trace: Trace) {
   return [trace.before ?? [], inside, trace.after ?? []].flat();
 }
 
-// The part of a line inside the range, cut at its edges. A sample far outside would lose canvas
-// precision when drawn, and its own value must not widen the automatic axis.
-export function visible({ points, step }: Pick<PlotLine, "points" | "step">, [start, end]: Range) {
-  const line: Point[] = [];
-  points.forEach((point, i) => {
-    const previous = points[i - 1];
-    const cross = (edge: number) => {
-      if (!previous || point.gap || previous.time >= edge || point.time <= edge) return;
-      const f = (edge - previous.time) / (point.time - previous.time);
-      line.push({ time: edge, value: step ? previous.value : previous.value * (1 - f) + point.value * f });
-    };
-    cross(start);
-    if (point.time >= start && point.time <= end) line.push(point);
-    cross(end);
-  });
-  return line;
-}
-
-// A value exists only where the line is drawn. A step keeps its previous sample until the next one.
-export function valueAt(points: Point[], time: number, step = false) {
+// The index of the first point at or after the time.
+function indexAt(points: Point[], time: number) {
   let lo = 0,
     hi = points.length;
   while (lo < hi) {
@@ -95,11 +77,33 @@ export function valueAt(points: Point[], time: number, step = false) {
     if (points[mid].time < time) lo = mid + 1;
     else hi = mid;
   }
-  const before = points[lo - 1],
-    after = points[lo];
-  if (after?.time !== time && (!before || !after || after.gap)) return undefined;
-  if (after.time === time) return after.value;
-  return (step || time - before.time <= after.time - time ? before : after).value;
+  return lo;
+}
+
+// The height of the drawn line. A step keeps its previous sample until the next one, other lines are
+// straight between samples, and nothing is drawn across a gap or outside the recording.
+export function valueAt(points: Point[], time: number, step = false) {
+  const i = indexAt(points, time);
+  const before = points[i - 1],
+    after = points[i];
+  if (after?.time === time) return after.value;
+  if (!before || !after || after.gap) return undefined;
+  if (step) return before.value;
+  // This form keeps a constant signal exactly constant.
+  return before.value + (after.value - before.value) * ((time - before.time) / (after.time - before.time));
+}
+
+// The part of a line inside the range, cut at its edges. A sample far outside would lose canvas
+// precision when drawn, and its own value must not widen the automatic axis.
+export function visible({ points, step }: Pick<PlotLine, "points" | "step">, [start, end]: Range) {
+  const first = indexAt(points, start);
+  let last = indexAt(points, end);
+  while (points[last]?.time === end) last++;
+  const line = points.slice(first, last);
+  const low = valueAt(points, start, step), high = valueAt(points, end, step);
+  if (low !== undefined && line[0]?.time !== start) line.unshift({ time: start, value: low });
+  if (high !== undefined && line.at(-1)?.time !== end) line.push({ time: end, value: high });
+  return line;
 }
 
 export function limits(series: Point[][]): Range {
