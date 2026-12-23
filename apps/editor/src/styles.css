@@ -153,7 +153,7 @@ button {
   display: flex;
   flex-direction: column;
   gap: var(--space-4);
-  height: calc(100vh - var(--app-titlebar-height, var(--layout-header-row)));
+  height: calc(100dvh - var(--app-titlebar-height, var(--layout-header-row)));
   /* Shares the first grid column with the Activity bar, to its right. */
   margin-left: var(--layout-activity-bar-width);
   padding: 0 var(--space-3) var(--space-3);
@@ -179,7 +179,7 @@ button {
   flex-direction: column;
   align-items: center;
   width: var(--layout-activity-bar-width);
-  height: calc(100vh - var(--app-titlebar-height, var(--layout-header-row)));
+  height: calc(100dvh - var(--app-titlebar-height, var(--layout-header-row)));
   /* The first icon is centered in the PanelHeader / document tab-row band; its name hangs below. */
   padding: calc((var(--layout-document-tab-height) + var(--border-width) - var(--activity-icon)) / 2 - var(--space-1) - var(--border-width)) var(--space-1) var(--space-3);
   border-right: var(--border-width) solid var(--id-color-border);
@@ -594,7 +594,7 @@ button {
   display: flex;
   flex-direction: column;
   gap: 0;
-  height: calc(100vh - var(--app-titlebar-height, var(--layout-header-row)));
+  height: calc(100dvh - var(--app-titlebar-height, var(--layout-header-row)));
   min-width: 0;
   padding: 0 var(--space-3) var(--space-3);
   border-left: var(--border-width) solid var(--id-color-border);
@@ -611,7 +611,7 @@ button {
   right: 0;
   z-index: 4;
   width: min(var(--document-panel-effective-width), 100vw);
-  height: calc(100vh - var(--app-header-height, var(--layout-header-row)));
+  height: calc(100dvh - var(--app-header-height, var(--layout-header-row)));
   border-top: var(--border-width) solid var(--id-color-border);
   box-shadow: var(--shadow-overlay);
 }
