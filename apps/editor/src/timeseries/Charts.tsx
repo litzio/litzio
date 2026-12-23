@@ -284,7 +284,7 @@ export function Charts({ source, snapshot, header, preset, loading, correct, swi
       <div className="series-main">
         <SignalPanel open={sidebar}>
           <div className="type-item-name">{i18n.t("Add to graph {{n}}", { n: active + 1 })}</div>
-          <Signals path={source.path}
+          <Signals source={source}
             groups={groups} displayNames={displayNames}
             foldable={foldable}
             graph={active}

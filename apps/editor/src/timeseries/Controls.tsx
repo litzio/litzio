@@ -1,8 +1,9 @@
 import { useSignalPreference } from "./SignalPanel.tsx";
+import { GroupHeading, GroupPicker, useHiddenGroups } from "./Groups.tsx";
 import { useMemo, useRef, useState } from "react";
 import { Popover as BasePopover } from "@base-ui/react/popover";
 import { Popover, PopoverContent } from "../components/ui/popover.tsx";
-import { displayName, type Preset } from "./api.ts";
+import { displayName, type Preset, type Source } from "./api.ts";
 import { palette } from "./draw.ts";
 import { ArrowDownAZ, ListOrdered, X, Check, PanelBottomClose, PanelBottomOpen, PanelLeftClose, PanelLeftOpen } from "lucide-react";
 import { Button } from "../components/ui/button.tsx";
@@ -189,7 +190,7 @@ export function AxisDialog({ edit, apply, close }: { edit: AxisEdit; apply(range
 }
 
 export function Signals({
-  path,
+  source,
   groups,
   displayNames,
   graph,
@@ -203,12 +204,18 @@ export function Signals({
   /** The graph that chosen belongs to, when the same list serves several graphs. */
   graph?: number;
   chosen: string[];
-  path?: string;
+  /** Set for the signal panel, which remembers how it is viewed. */
+  source?: Source;
   foldable: { constants: ReadonlySet<string>; empty: ReadonlySet<string>; hasEmpty?: boolean };
   toggle(name: string): void;
   drag?(name?: string): void;
 }) {
+  const path = source?.path;
   const input = useRef<HTMLInputElement>(null);
+  const hideable = groups.length > 1 && groups.some(group => group.name);
+  const [hidden, show] = useHiddenGroups(hideable ? source : undefined);
+  const picker = useRef<HTMLButtonElement>(null);
+  const [picking, pick] = useState(false);
   const [filter, setFilter] = useSignalPreference(path && "search." + path);
   const [order, setOrder] = useSignalPreference(path && "order");
   const [empty, setEmpty] = useSignalPreference(path && "empty");
@@ -238,12 +245,12 @@ export function Signals({
       const label = name ?? (i18n.t("Group {{n}}", { n: index + 1 }) + (axis.name ? " · " + axis.name : ""));
       const names = signals.map(signal => signal.name);
       if (alphabetical) names.sort(compare);
-      return { index, label, names };
+      return { id: name ?? index + 1, index, label, names };
     });
     if (alphabetical) result.sort((a, b) => compare(a.label, b.label));
     return result;
   }, [groups, alphabetical, language]);
-  const visible = ordered.map(group => {
+  const found = ordered.map(group => {
     const label = group.label.toLowerCase();
     const all = !search || (grouped && words.every(word => label.includes(word)));
     const names = group.names.filter(name => {
@@ -255,7 +262,15 @@ export function Signals({
     });
     return { ...group, names };
   }).filter(g => g.names.length);
+  const visible = found.filter(g => !hidden.has(g.id));
   const matches = visible.flatMap(g => g.names);
+  const hiddenMatches = found.reduce((n, g) => hidden.has(g.id) ? n + g.names.length : n, 0);
+  // A signal in a hidden group stays hidden when its checkbox below is cleared, so that count leaves it out.
+  const concealed = ordered.filter(g => hidden.has(g.id));
+  const remaining = (names: ReadonlySet<string>) =>
+    concealed.reduce((n, g) => n - g.names.filter(name => names.has(name)).length, names.size);
+  const constants = remaining(foldable.constants);
+  const empties = remaining(foldable.empty);
   const sort = i18n.t(alphabetical ? "Restore file order" : "Sort by signal name");
   const clear = i18n.t("Clear signal search");
   // Reuse unchanged rows while narrowing a large list.
@@ -315,25 +330,34 @@ export function Signals({
           <TooltipContent>{sort}</TooltipContent>
         </Tooltip>}
       </div>
-      {search && path && <span className="type-helper" role="status">{i18n.t("Found {{n}}", { n: matches.length })}</span>}
+      {search && path && <span className="type-helper" role="status">{i18n.t("Found {{n}}", { n: matches.length })}
+        {hiddenMatches > 0 && <> · {i18n.t("In hidden groups: {{n}}", { n: hiddenMatches })}</>}</span>}
       <label className="series-constants">
         <input type="checkbox" checked={hide} onChange={(e) => setHide(e.target.checked)} />
-        {hide && foldable.constants.size ? i18n.t("Hidden constants ({{n}})", { n: foldable.constants.size }) : i18n.t("Hide constant signals")}
+        {hide && constants ? i18n.t("Hidden constants ({{n}})", { n: constants }) : i18n.t("Hide constant signals")}
       </label>
       {path && foldable.hasEmpty && <label className="series-constants">
         <input type="checkbox" checked={hideEmpty} onChange={e => setEmpty(e.target.checked ? "" : "show")} />
-        {hideEmpty && foldable.empty.size ? i18n.t("Hidden empty signals ({{n}})", { n: foldable.empty.size }) : i18n.t("Hide empty signals")}
+        {hideEmpty && empties ? i18n.t("Hidden empty signals ({{n}})", { n: empties }) : i18n.t("Hide empty signals")}
       </label>}
+      {source && hideable && <GroupPicker open={picking} setOpen={pick} trigger={picker} groups={ordered}
+        hidden={hidden} show={show} definition={!!source.definition} />}
       <div className="series-list" key={grouped && search ? "search" : "all"}>
-        {!matches.length && <span className="type-helper">{i18n.t("No matches")}</span>}
-        {!grouped ? matches.map(row) : visible.map(({ index, label, names }) =>
+        {!matches.length && (!search && concealed.length === groups.length ? <div className="grid justify-items-start gap-2">
+          <span className="type-helper">{i18n.t("All groups are hidden.")}</span>
+          <Button size="sm" variant="outline" onClick={() => pick(true)}>{i18n.t("Choose groups")}</Button>
+        </div> : <span className="type-helper">{i18n.t("No matches")}</span>)}
+        {!grouped ? matches.map(row) : visible.map(({ id, index, label, names }) =>
           <details key={index} open={!!search || unfolded(index)}
             onToggle={event => {
               const { open } = event.currentTarget;
               // Folding search results is temporary.
               if (!search && open !== unfolded(index)) setFolds(previous => new Map(previous).set(index, open));
             }}>
-            <summary className="cursor-pointer truncate py-1 font-medium" title={label}>{label}</summary>
+            <GroupHeading label={label} hide={source && hideable ? () => {
+              show([id], false);
+              picker.current?.focus();
+            } : undefined} />
             {names.map(row)}
           </details>)}
       </div>

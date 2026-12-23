@@ -184,8 +184,69 @@ async (page, { expect, openFolderPicker, screenshots, pluginFixture }) => {
     await search.fill("");
     await expect(last).toBeChecked();
     await kept();
+    // Hiding a group changes only the list, and restoring it brings back its fold.
+    const group = page.getByRole("checkbox", { name: "Group 200", exact: true });
+    const hideLast = async () => {
+      await lastGroup.hover();
+      await button("Hide group Group 200").click();
+      await expect(lastGroup).toHaveCount(0);
+      await expect(button("Hidden groups (1)")).toBeFocused();
+    };
+    await hideLast();
+    await expect(button("Remove Sensor 200")).toBeVisible();
+    await button("Hidden groups (1)").click();
+    await expect(group).not.toBeChecked();
+    await group.check();
+    await page.keyboard.press("Escape");
+    await expect(button("Choose groups")).toBeFocused();
+    await kept();
+    await hideLast();
+    await button("Remove Sensor 200").click();
+    await search.fill("200 sensor");
+    await expect(page.getByText("In hidden groups: 1")).toBeVisible();
+    await expect(last).toHaveCount(0);
+    await search.press("Enter");
+    await search.fill("");
+    await expect(button("Remove Sensor 200")).toHaveCount(0);
     await button("Close " + recording).click();
     await expect(page.getByRole("tabpanel", { name: recording })).toHaveCount(0);
+
+    // Other logs share the choice only through the same definition file.
+    await tree("Repeat.test.bin").click();
+    await option("Standard.def").dblclick();
+    await expect(button("Hidden groups (1)")).toBeVisible();
+    await expect(hidden).toBeChecked();
+    await expect(lastGroup).toHaveCount(0);
+    const define = async (from, to) => {
+      await button(from).click();
+      await button("Change definition").click();
+      await option(to).dblclick();
+      await expect(button(to)).toBeVisible();
+    };
+    await define("Standard.def", "Extended.def");
+    await expect(button("Choose groups")).toBeVisible();
+    await expect(lastGroup).toBeVisible();
+    await define("Extended.def", "Standard.def");
+    await button("Hidden groups (1)").click();
+    await button("Turn all off").click();
+    await expect(page.getByText("0 shown · 199 hidden")).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(page.getByText("All groups are hidden.")).toBeVisible();
+    await button("Choose groups").click();
+    // With a search, the buttons change only the groups found.
+    await page.getByRole("textbox", { name: "Search groups" }).fill("200");
+    await button("Turn all on").click();
+    await expect(page.getByText("1 shown · 198 hidden")).toBeVisible();
+    await expect(lastGroup.first()).toBeVisible();
+    // Empty signals in hidden groups are not counted twice.
+    await expect(page.getByRole("checkbox", { name: "Hide empty signals" })).toBeChecked();
+    await page.getByRole("textbox", { name: "Search groups" }).fill("");
+    await button("Turn all on").click();
+    await page.keyboard.press("Escape");
+    await expect(button("Choose groups")).toBeVisible();
+    await expect(hidden).toBeChecked();
+    await button("Close Repeat.test.bin").click();
+    await expect(page.getByRole("tabpanel", { name: "Repeat.test.bin" })).toHaveCount(0);
   } finally {
     for (const id of ["fixture.stream", "fixture.scope"]) await manage({ action: "unregister", id });
   }

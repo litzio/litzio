@@ -106,6 +106,36 @@
 .series-picker .series-list {
   max-height: 40vh;
 }
+.series-groups {
+  min-height: 0;
+  padding-right: var(--space-1);
+  max-height: 40vh;
+  overflow: auto;
+}
+.series-groups label {
+  padding-block: var(--space-1);
+  cursor: pointer;
+}
+.series-groups label:hover {
+  background: var(--id-color-surface-hover);
+}
+.series-list summary {
+  position: relative;
+}
+.series-list summary button {
+  position: absolute;
+  right: 0;
+  top: 50%;
+  translate: 0 -50%;
+  opacity: 0;
+}
+.series-list summary:has(button):is(:hover, :focus-visible, :has(:focus-visible)) {
+  padding-right: calc(var(--size-control-compact) + var(--space-1));
+}
+.series-list summary:is(:hover, :focus-visible) button,
+.series-list summary button:focus-visible {
+  opacity: 1;
+}
 .series-view .series-constants {
   white-space: normal;
   word-break: keep-all;
