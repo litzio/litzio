@@ -7,19 +7,20 @@ import { TimeseriesCacheSettings } from "./TimeseriesCacheSettings.tsx";
 import { AssistantSettings } from "../AssistantSettings.tsx";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog.tsx";
 import { DaemonStatus } from "./DesktopDaemon.tsx";
+import { NO_USER, type DesktopUserStore } from "./desktop-user.ts";
 import { useTableWrapDefault, setTableWrapDefault } from "../table-wrap.ts";
 import { useMessageState } from "../ui-message.ts";
 import { useTranslation } from "react-i18next";
 import { i18n } from "../i18n.ts";
-import { useEffect, useId, useRef, useState, type ComponentProps, type ReactNode } from "react";
-import { FileText, Highlighter, Info, Palette, History, Server } from "lucide-react";
+import { useEffect, useId, useRef, useState, useSyncExternalStore, type ComponentProps, type ReactNode } from "react";
+import { FileText, Highlighter, Info, Palette, History, RefreshCw, Server } from "lucide-react";
 import { HighlightSetSettings } from "./HighlightSetSettings.tsx";
 import { SettingsRow, SettingsSelect, SettingsProgress } from "@/components/ui/settings.tsx";
 import { ColorSwatches } from "@/components/ui/color-swatches.tsx";
 import { Button } from "@/components/ui/button.tsx";
 import { Tooltip, TooltipTrigger, TooltipContent } from "@/components/ui/tooltip.tsx";
 import type { AiProvider } from "../../shared/assistant.ts";
-import type { CliIntegrationState, DesktopBridge, DesktopInfo, LoginMode, OfferedUpdate, ReleaseChannel, UpdateState } from "../../shared/desktop-bridge.ts";
+import type { CliIntegrationState, DesktopBridge, DesktopInfo, LoginMode, OfferedUpdate, ReleaseChannel, SignedInUser, UpdateState } from "../../shared/desktop-bridge.ts";
 import { RecoveryDeleteDialog } from "./Recovery.tsx";
 import { NotificationProvider, SettingsNotifications, useNotifications } from "../components/ui/notification-center.tsx";
 import { PAGE_BACKGROUND_KEY, ACCENT_COLOR_KEY, ACTIVITY_LABELS_KEY, UI_LANGUAGE_KEY, PAGE_BACKGROUNDS, readPageBackground, writePageBackground, type PageBackground, ACCENT_COLORS, readAccentColor, writeAccentColor, ACTIVITY_LABELS, readActivityLabels, writeActivityLabels, type ActivityLabels, writeUiLanguage, THEME_LABELS, THEMES, type UiLanguage, type ThemePreference } from "../preferences.ts";
@@ -87,7 +88,14 @@ function updateStatusLabel(state: UpdateState): string | undefined {
   }
 }
 
-export type SettingsCategory = "plugins" | "appearance" | "highlights" | "recovery" | "assistant" | "about";
+export type SettingsCategory = "plugins" | "appearance" | "highlights" | "recovery" | "assistant" | "updates" | "about";
+
+function UserFacts({ user }: { user: SignedInUser }) {
+  const facts = [[i18n.t("Name"), user.name], [i18n.t("Department"), user.department], [i18n.t("Job title"), user.title], [i18n.t("Email"), user.email]]
+    .filter(([, value]) => value);
+  const rows = facts.map(([label, value]) => <Row kind="fact" key={label} label={label}><span>{value}</span></Row>);
+  return rows.length > 1 ? <Section title={i18n.t("User")}>{rows}</Section> : <>{rows}</>;
+}
 
 function WindowsStartup({ desktop }: { desktop: DesktopBridge }) {
   const [mode, setMode] = useState<LoginMode | null>(null);
@@ -178,6 +186,8 @@ type SettingsDialogProps = {
   recoveryProblem?: string;
   onClearRecovery?(): Promise<void>;
   info: DesktopInfo | null;
+  /** The signed-in user for About; App asks for it when About opens. */
+  user?: DesktopUserStore;
   onInfo(info: DesktopInfo): void;
   /** Restart to install; resolves to why not, or "" when the app is restarting. */
   onInstall(): Promise<string>;
@@ -206,8 +216,8 @@ export function SettingsDialog({ open, onClose, finalFocus, ...settings }: Setti
   </Dialog>;
 }
 
-/** Shared local recovery settings; About and update controls require the Desktop bridge. */
-function SettingsBody({ categoryControl, onAssistantSaved, assistantProviderRevision, assistantProvider, theme, themeProblem, onThemeChange, highlightUpdate = false, category, onCategoryChange, browseOfficialPlugins, desktop, info, onInfo, onInstall, updateReview, recoveryCount = 0, recoveryProblem: storageProblem, onClearRecovery }: SettingsDialogProps & { categoryControl: React.RefObject<HTMLButtonElement | null> }) {
+/** Shared local recovery settings; Updates and About require the Desktop bridge. */
+function SettingsBody({ categoryControl, onAssistantSaved, assistantProviderRevision, assistantProvider, theme, themeProblem, onThemeChange, highlightUpdate = false, category, onCategoryChange, browseOfficialPlugins, desktop, info, user: userStore = NO_USER, onInfo, onInstall, updateReview, recoveryCount = 0, recoveryProblem: storageProblem, onClearRecovery }: SettingsDialogProps & { categoryControl: React.RefObject<HTMLButtonElement | null> }) {
   useTranslation();
   const [clearConfirm, setClearConfirm] = useState(false);
   const clearButton = useRef<HTMLButtonElement>(null);
@@ -244,12 +254,13 @@ function SettingsBody({ categoryControl, onAssistantSaved, assistantProviderRevi
   }, []);
   const tableWrapDefault = useTableWrapDefault();
   const [tableWrapProblem, setTableWrapProblem] = useState(false);
+  const { user, loading: loadingUser } = useSyncExternalStore(userStore.subscribe, userStore.get, userStore.get);
   const [logBusy, setLogBusy] = useState(false);
   const [logProblem, setLogProblem] = useState(false);
-  useNotifications(category === "about" ? [
-    ...(logProblem ? [{ id: "open-log-folder", severity: "error" as const, message: i18n.t("Could not open the log folder.") }] : []),
-    ...(problem ? [{ id: `desktop-update:${problem}`, severity: "error" as const, message: problem, testId: "update-problem" }] : []),
-  ] : []);
+  useNotifications([
+    ...(category === "about" && logProblem ? [{ id: "open-log-folder", severity: "error" as const, message: i18n.t("Could not open the log folder.") }] : []),
+    ...(category === "updates" && problem ? [{ id: `desktop-update:${problem}`, severity: "error" as const, message: problem, testId: "update-problem" }] : []),
+  ]);
   useNotifications(recoveryProblem ? [{ id: "clear-recovery", severity: "error", message: recoveryProblem }] : []);
   const state = info?.update;
   const offered = state && "version" in state ? state : state?.phase === "error" ? state.update : undefined;
@@ -266,7 +277,10 @@ function SettingsBody({ categoryControl, onAssistantSaved, assistantProviderRevi
     { id: "recovery", label: i18n.t("Saving & recovery"), icon: History },
     { id: "plugins", label: i18n.t("Plugins"), icon: Server },
     { id: "assistant", label: i18n.t("Assistant"), icon: FileText },
-    ...(desktop ? [{ id: "about" as const, label: i18n.t("About & updates"), icon: Info }] : []),
+    ...(desktop ? [
+      { id: "updates" as const, label: i18n.t("Updates"), icon: RefreshCw },
+      { id: "about" as const, label: i18n.t("Settings about"), icon: Info },
+    ] : []),
   ] as const;
 
   return (
@@ -365,22 +379,8 @@ function SettingsBody({ categoryControl, onAssistantSaved, assistantProviderRevi
           {category === "recovery" ? <Section title={i18n.t("Cache")}>
             <TimeseriesCacheSettings label={<>{i18n.t("Time series cache")}<DetailsTip label={i18n.t("Time series cache details")}>{i18n.t("Converted time series files are kept here so they open faster. After clearing, the next open converts the file again.")}</DetailsTip></>} />
           </Section> : null}
-          {category === "about" && info && desktop ? (
+          {category === "updates" && info && desktop ? (
             <>
-              <Section title={i18n.t("Local background service")}>
-                <DaemonStatus desktop={desktop}>
-                <Row label={i18n.t("Log folder")}>
-                  <Button size="sm" variant="outline" disabled={logBusy} onClick={async () => {
-                  setLogBusy(true); setLogProblem(false);
-                  try { await desktop.openLogFolder(); }
-                  catch { setLogProblem(true); }
-                  finally { setLogBusy(false); }
-                }}>{i18n.t("Open log folder")}</Button>
-
-                </Row>
-                </DaemonStatus>
-              </Section>
-              <Section title={i18n.t("Updates")}>
               <div className={highlightUpdate ? "settings-update-highlight" : undefined} data-testid="settings-update-section"
                 ref={highlightUpdate ? node => node?.scrollIntoView({ block: "nearest" }) : undefined}>
                 <Row kind="fact" label={i18n.t("Version")} description={<>
@@ -402,16 +402,36 @@ function SettingsBody({ categoryControl, onAssistantSaved, assistantProviderRevi
                   <SettingsProgress max={100} value={state.percent} aria-label={i18n.t("Update download")} />
                 ) : null}
               </div>
-              {pluginSdkVersion ? <Row kind="fact" label={i18n.t("Plugin SDK")}><span>{pluginSdkVersion}</span></Row> : null}
-              <WindowsStartup desktop={desktop} />
               <SettingsSelect label={i18n.t("Release channel")} testId="release-channel" disabled={busy} value={info.channel}
                 description={CHANNELS.find(channel => channel.value === info.channel)?.hint}
                 options={CHANNELS} onChange={value => run(async () => onInfo(await desktop.setChannel(value as ReleaseChannel)))} />
-              </Section>
-              <CliSettings desktop={desktop} />
               {updateReview}
             </>
-          ) : category === "about" && desktop ? <p className="settings-status">{i18n.t("Loading…")}</p> : null}
+          ) : category === "updates" && desktop ? <p className="settings-status">{i18n.t("Loading…")}</p> : null}
+          {category === "about" && desktop ? (
+            <>
+              {loadingUser ? <Row kind="fact" label={i18n.t("User")}><span role="status"><Status variant="plain" tone="progress" label={i18n.t("Loading…")} /></span></Row> : null}
+              {user ? <UserFacts user={user} /> : null}
+              <Section title={i18n.t("Local background service")}>
+                <DaemonStatus desktop={desktop} user={user}>
+                <Row label={i18n.t("Log folder")}>
+                  <Button size="sm" variant="outline" disabled={logBusy} onClick={async () => {
+                  setLogBusy(true); setLogProblem(false);
+                  try { await desktop.openLogFolder(); }
+                  catch { setLogProblem(true); }
+                  finally { setLogBusy(false); }
+                }}>{i18n.t("Open log folder")}</Button>
+
+                </Row>
+                </DaemonStatus>
+              </Section>
+              <Section title={i18n.t("App")}>
+                {pluginSdkVersion ? <Row kind="fact" label={i18n.t("Plugin SDK")}><span>{pluginSdkVersion}</span></Row> : null}
+                <WindowsStartup desktop={desktop} />
+                <CliSettings desktop={desktop} />
+              </Section>
+            </>
+          ) : null}
         </div>
       </section>
     </div>

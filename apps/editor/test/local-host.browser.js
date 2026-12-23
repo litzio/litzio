@@ -5,10 +5,11 @@ async (page, { closeSettingsDialog, expect, clickAndWaitForPageClose, screenshot
   await page.route('**/daemon/health',route=>route.fulfill({json:health}));
   let online = true, release;
   let pluginSdkVersion = '0.31.0';
+  let account = 'Fixture account';
   const initial = new Promise(resolve => { release = resolve; });
   await page.route('**/api/host-capabilities', async route => {
     await initial;
-    return route.fulfill(online ? {json:{fileDeletion:'trash',pluginSdkVersion,identity:{runAs:'Fixture account'}}} : {status:503,json:{error:'Local Host unavailable'}});
+    return route.fulfill(online ? {json:{fileDeletion:'trash',pluginSdkVersion,identity:{runAs:account}}} : {status:503,json:{error:'Local Host unavailable'}});
   });
   const bridge = await page.context().addInitScript(({version,prefix}) => {
     localStorage.setItem(prefix+'.theme','light');localStorage.setItem(prefix+'.uiLanguage','en');
@@ -16,6 +17,7 @@ async (page, { closeSettingsDialog, expect, clickAndWaitForPageClose, screenshot
     window.litzioDesktop={hostConnection:connection,reconnectDaemon:connection,startup:async()=>({}),
       setTheme:async()=>true,setWindowBackground:async()=>{},reportPendingWork:pending=>{window.pendingWork=pending;},info:async()=>({version,channel:'beta',updatesSupported:false,update:{phase:'idle'},seenUpdate:null}),
       launchAtLogin:async()=>null,
+      signedInUser:()=>new Promise(resolve=>{window.answerUser=resolve;}),
       daemonInfo:async()=>({state:'running',url:location.origin,launcher:'desktop',productVersion:version,protocolVersion:'1',pid:1,startedAt:'2026-11-18T00:00:00Z',daemonHome:'daemon-home',executable:'litzio',roots:[],nonLoopback:false}),cliIntegration:async()=>{
         if (!window.cliRead) { await new Promise(resolve=>window.failCli=resolve); throw new Error('Error invoking remote method desktop:cli-state: powershell.exe -EncodedCommand '+ 'QUJD'.repeat(60)+' #< CLIXML'); }
         return {status:'off'};
@@ -28,18 +30,18 @@ async (page, { closeSettingsDialog, expect, clickAndWaitForPageClose, screenshot
   await expect(status).toHaveText('Connected');
   await page.setViewportSize({width:1440,height:1000});
   // The status dot shares the Activity bar's bottom icon column and opens no hover surface over Settings.
-  const account=page.locator('.activity-bar-status');
+  const statusDot=page.locator('.activity-bar-status');
   const footerColumn=()=>page.locator('.activity-bar-preferences').evaluate(group=>{
     const center=node=>{const box=node.getBoundingClientRect();return box.left+box.width/2;};
     const icons=[...group.querySelectorAll('[data-activity-id] svg')].map(center);
     return {icons,dot:center(group.querySelector('.activity-bar-status [data-status-indicator]'))};
   });
   const expectAligned=async()=>{const {icons,dot}=await footerColumn();expect(icons.length).toBeGreaterThan(0);for(const icon of icons) expect(Math.abs(icon-dot)).toBeLessThanOrEqual(1);};
-  await expect(account).toHaveAccessibleName('Background service · Run as: Fixture account');
+  await expect(statusDot).toHaveAccessibleName('Background service · Run as: Fixture account');
   await expectAligned();
-  await account.hover();await page.waitForTimeout(300);
+  await statusDot.hover();await page.waitForTimeout(300);
   await expect(page.locator('[data-slot="tooltip-content"][data-open]')).toHaveCount(0);
-  await expect(account).not.toHaveAttribute('title');
+  await expect(statusDot).not.toHaveAttribute('title');
   await page.getByRole('button',{name:'Collapse Explorer'}).click();
   await expectAligned();
   await page.getByRole('button',{name:'Expand Explorer'}).click();
@@ -60,7 +62,7 @@ async (page, { closeSettingsDialog, expect, clickAndWaitForPageClose, screenshot
   await expect(page.getByRole('heading',{name:'Appearance & language',exact:true})).toBeVisible();
   await capture('settings');
   // The account row's former hover explanation lives with the background service facts.
-  await page.getByTestId('settings-dialog').getByRole('button',{name:'About & updates',exact:true}).click();
+  await page.getByTestId('settings-dialog').getByRole('button',{name:'About',exact:true}).click();
   const cliStatus = page.getByTestId('cli-status');
   const refresh = page.getByRole('button',{name:'Refresh status',exact:true});
   await expect(cliStatus).toHaveText('Loading…');
@@ -76,11 +78,28 @@ async (page, { closeSettingsDialog, expect, clickAndWaitForPageClose, screenshot
   await expect(runAs).toContainText("This Host performs file operations and assistant execution with this account's permissions.");
   const sdkRow = page.getByTestId('settings-dialog').locator('dl').filter({has:page.getByText('Plugin SDK',{exact:true})});
   await expect(sdkRow).toContainText('0.31.0');
+  // Everything above was shown and used while the user lookup had no answer.
+  const settingsDialog=page.getByTestId('settings-dialog');
+  const person=settingsDialog.getByRole('region',{name:'User',exact:true});
+  const loadingUser=settingsDialog.locator('dl').filter({has:page.getByText('User',{exact:true})});
+  await expect(loadingUser).toContainText('Loading…');
+  await page.evaluate(()=>window.answerUser(null));
+  await expect(loadingUser).toHaveCount(0);
+  await expect(person).toHaveCount(0);
+  await expect(runAs.locator('dd')).toHaveText('Fixture account');
+  // Reopening About asks again. A user other than the Host's account does not name that account.
+  await settingsDialog.getByRole('button',{name:'Updates',exact:true}).click();
+  await settingsDialog.getByRole('button',{name:'About',exact:true}).click();
+  await page.evaluate(()=>window.answerUser({account:'EXAMPLE\\gildong',name:'홍길동',title:'책임',department:'개발팀'}));
+  await expect(person.locator('dl')).toHaveText([/Name.*홍길동/,/Department.*개발팀/,/Job title.*책임/]);
+  await expect(runAs.locator('dd')).toHaveText('Fixture account');
   if (screenshots) {
     await page.screenshot({path:'tmp/plugin-settings-2125/about-1440-light.png',mask:[page.locator('.document-location'),page.locator('.sidebar-folder-header')]});
   }
   pluginSdkVersion = '9.8.7';
+  account = 'example\\GILDONG';
   await expect(sdkRow).toContainText('9.8.7',{timeout:12000});
+  await expect(runAs.locator('dd > *')).toHaveText(['홍길동 · 책임 · 개발팀','example\\GILDONG']);
   await page.getByRole('button',{name:'Plugins',exact:true}).click();
   const sdk = page.getByText(/^Plugin SDK /);
   await expect(sdk).toHaveText('Plugin SDK 9.8.7');
@@ -91,7 +110,7 @@ async (page, { closeSettingsDialog, expect, clickAndWaitForPageClose, screenshot
   online = true;
   await expect(status).toHaveText('Connected',{timeout:12000});
   await expect(sdk).toHaveCount(0);
-  await page.getByRole('button',{name:'About & updates',exact:true}).click();
+  await page.getByRole('button',{name:'About',exact:true}).click();
   await expect(sdkRow).toHaveCount(0);
   await closeSettingsDialog(page);
   await page.route('**/api/assistant/settings',route=>route.fulfill({json:{provider:'codex',model:'fixture',reasoningEffort:'low',permissionMode:'opened-folders'}}));

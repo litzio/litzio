@@ -79,7 +79,7 @@ Viewport support and the 640px acceptance rule follow [DESIGN.md — Layout](../
   reveals its keyboard-active choice through its own scroll, preserving the
   document's scroll position and the menu's scroll offset during refitting.
 
-- The bottom Settings icon carries an 8px update dot in the same icon slot in the Activity bar in both Explorer states (#665), without changing button targets or bottom-group placement. Dot activation opens About & updates; its update actions receive an inset accent outline and selected-surface background. See the [update contract and captures](../reviews/desktop-distribution-history-2026-11.md#settings-update-cue-verification-665).
+- The bottom Settings icon carries an 8px update dot in the same icon slot in the Activity bar in both Explorer states (#665), without changing button targets or bottom-group placement. Dot activation opens Settings → Updates; its update actions receive an inset accent outline and selected-surface background. See the [update contract and captures](../reviews/desktop-distribution-history-2026-11.md#settings-update-cue-verification-665).
 
 - Folder sections retain a 28px compact disclosure target (#425) around the 16px chevron,
   followed by the same folder icon and name slots as subfolder rows (#582, #2296). The chevron

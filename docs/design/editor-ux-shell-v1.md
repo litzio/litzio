@@ -1,7 +1,7 @@
 # Editor UX Shell v1
 
 - Status: Implemented
-- Last verified: 2026-12-22 — #2728의 새 문서·다른 이름으로 저장 창을 `new-document`·`save-as`·`command-center`·`folder-memory-restoration` 브라우저 시험으로 확인했다. 2026-12-18 — #2662의 파일 탐색기 대상 검사를 Desktop 단위 시험으로, 문서 탭과 탐색기 행의 요청을 브라우저의 대체 브리지로 확인했다. 트리 간 파일 이동·거절, 사본의 그림 표시와 폴더 삭제 확인은 `file-move`·`save-as`·`file-actions`로 검증했다. 실제 Windows 탐색기 실행과 다른 Shell 계약 전체의 실행은 확인하지 않았다.
+- Last verified: 2026-12-24 — #2795의 설정 업데이트·정보 범주와 로그인 사용자 표시를 합성 Desktop 브리지로 `desktop-updates`·`local-host`·`save-before-update`·`layout-rules` 브라우저 시험에서 확인했다. 실제 도메인 계정과 다른 Shell 계약 전체의 실행은 확인하지 않았다.
 
 - Scope: existing Editor interactions. [Visual Language](editor-visual-language-v1.md) and [Layout Rules v1](editor-layout-rules-v1.md) define presentation and geometry.
 
@@ -714,7 +714,7 @@ operation or CLI parity command is needed.
 
 ## Structure
 
-The Activity bar has a Settings entry in both Explorer states (also available through the command center), opening the [Settings modal](#settings-modal-2410). The start screen adds a minimal recovery list/empty state; matching Open offers the newest record in a shared recovery dialog. Standing recording failures use MessageArea. The [recovery contract](editing-session-save-v1.md#local-recovery-records) owns retention and lifecycle. The typed Desktop bridge additionally provides About and update notice/actions. Update notices do not take editor focus. Version/channel/progress/retry/restart policy is defined by [Desktop distribution](desktop-distribution-v1.md).
+The Activity bar has a Settings entry in both Explorer states (also available through the command center), opening the [Settings modal](#settings-modal-2410). The start screen adds a minimal recovery list/empty state; matching Open offers the newest record in a shared recovery dialog. Standing recording failures use MessageArea. The [recovery contract](editing-session-save-v1.md#local-recovery-records) owns retention and lifecycle. The typed Desktop bridge additionally provides Settings → Updates and About, and the update notice/actions. Update notices do not take editor focus. Version/channel/progress/retry/restart policy is defined by [Desktop distribution](desktop-distribution-v1.md).
 
 Each document tab keeps one Tiptap/ProseMirror document state owning selection, history and editing; typed blocks use NodeViews and overlays.
 
@@ -1900,7 +1900,7 @@ descriptive file names. No CLI surface is added because no new semantic operatio
 
 ## Desktop log folder (#712)
 
-Desktop Settings → About & updates also offers **Open log folder** / **로그 폴더 열기**
+Desktop Settings → About also offers **Open log folder** / **로그 폴더 열기**
 (#712), using the existing small outline button. It disables during the request and
 reports a localized failure in the window notification center. This control is absent from HTTP Host and
 Vite; the [Desktop diagnostic contract](desktop-distribution-v1.md#log-folder-and-process-diagnostics-712)
@@ -2071,7 +2071,7 @@ verified independently in two groups at 1280px, without changing that rule.
 
 The Activity bar and Command Center open Settings over the current workbench. The normal
 entry opens Appearance. The update notice and the Activity bar's unseen-update cue open
-About & updates. Manage sets… opens [Highlight sets](#highlight-sets-2020), the Assistant's setup
+Updates. Manage sets… opens [Highlight sets](#highlight-sets-2020), the Assistant's setup
 action opens Assistant, and Browse official plugins opens the [Official source](#plugin-settings-2125).
 Opening an already open Settings changes its category in place. Window-level loading, file operations
 and a pending continuation disable entry. Tab-owned Save and Source work still allow Settings
@@ -2116,10 +2116,10 @@ the Host OS permissions. Hover or keyboard focus reveals the explanation. First-
 shows the OS permissions warning and the update trust policy in the trust confirmation dialog.
 
 The Plugins header shows the connected Host's plugin SDK version as helper text. Desktop
-Settings → About & updates shows the same value on a fact row immediately below the app version.
+Settings → About shows the same value on a fact row.
 Both read `pluginSdkVersion` from `GET /api/host-capabilities`. When the connection or field is
 absent, the version label and value are omitted.
-[About & updates capture](assets/plugin-settings-2125/about-1440-light.png).
+[About capture](assets/settings-about-updates-2795/about-none-1440-light.png).
 
 플러그인 설정 본문은 **설치된 플러그인**, **공식 배포처**, **기타 배포처** 탭으로 나뉜다.
 설치된 플러그인 탭에서 켜기·끄기와 설정, 업데이트 확인·적용, 다시 설치와 제거를 한다.
@@ -2281,9 +2281,19 @@ document meaning or CLI interaction is introduced.
 
 Desktop의 로컬 Host 상태도 관측 완료 5초 뒤 읽기 전용 health/capability 검사를 반복한다(#1487). 시작 시 한 번 실패한 관측이 계속 남지 않으며, 다음 성공에서 상태·실행 계정을 복원한다. 연결된 창과 앱은 각각 배경 확인이 한 번 시간 초과하면 연결을 유지하고, 연속 두 번이면 끊김과 이유를 표시한다. 성공하면 횟수를 초기화한다. 첫 연결·수동 다시 연결의 실패와 시간 초과 외의 오류는 즉시 알린다. daemon 탐색·spawn·수동 다시 연결과 별개의 상태 관측이며 상세 계약은 [Desktop distribution](desktop-distribution-v1.md)을 따른다.
 
-연결됨 상태의 점은 정상 의미 색(`--id-color-success`)을 쓴다. 공통 HostStatus 상태 점과 기존 control 높이·문자색 토큰을 사용하며, 상태 점의 가운데는 작업 막대 아래 묶음의 아이콘 가운데와 같은 세로선에 둔다. 실행 계정은 화면에 글자로 표시하지 않는다. 상태 점은 바로 위 설정 진입을 가리지 않도록 툴팁·`title`을 띄우지 않고 평소에는 막대 항목·Tab 정지점도 아니다. Desktop 연결 실패 시에만 막대 단추로 바뀌며 닫은 알림도 다시 열어 **다시 연결**에 초점을 둔다. 백그라운드 서비스와 연결된 Host의 실행 계정(`identity.runAs`)은 보조기술 이름으로 제공하며, 연결되지 않거나 계정이 없는 Host는 상태만 제공한다. 설명은 Desktop 설정 정보·업데이트의 로컬 백그라운드 서비스 절에 실행 계정 사실 행으로 둔다. 한국어 명칭은 **실행 계정**, 설명은 “이 Host의 파일 작업과 비서 실행은 이 계정 권한으로 수행됩니다”이다. 기준 캡처(1440px 밝음): [설정 정보](assets/sidebar-host-row-1766/after-settings-about-1440-light.png). 접속자 신원은 제공하지 않는다. 공통 구현은 HostStatus이며 별도 아이콘·팔레트·상호작용 예외는 없다.
+연결됨 상태의 점은 정상 의미 색(`--id-color-success`)을 쓴다. 공통 HostStatus 상태 점과 기존 control 높이·문자색 토큰을 사용하며, 상태 점의 가운데는 작업 막대 아래 묶음의 아이콘 가운데와 같은 세로선에 둔다. 실행 계정은 화면에 글자로 표시하지 않는다. 상태 점은 바로 위 설정 진입을 가리지 않도록 툴팁·`title`을 띄우지 않고 평소에는 막대 항목·Tab 정지점도 아니다. Desktop 연결 실패 시에만 막대 단추로 바뀌며 닫은 알림도 다시 열어 **다시 연결**에 초점을 둔다. 백그라운드 서비스와 연결된 Host의 실행 계정(`identity.runAs`)은 보조기술 이름으로 제공하며, 연결되지 않거나 계정이 없는 Host는 상태만 제공한다. 설명은 Desktop 설정 정보의 로컬 백그라운드 서비스 절에 실행 계정 사실 행으로 둔다. 한국어 명칭은 **실행 계정**, 설명은 “이 Host의 파일 작업과 비서 실행은 이 계정 권한으로 수행됩니다”이다. Host는 접속자 신원을 제공하지 않는다. Desktop이 자기 로그인 사용자를 조회해 이 행에 이름을 더하는 규칙은 [로그인 사용자](#로그인-사용자-2795)를 따른다. 공통 구현은 HostStatus이며 별도 아이콘·팔레트·상호작용 예외는 없다.
 
 단일 연결 화면 캡처: [탐색기](assets/single-host-connection/after-explorer.png), [설정](assets/single-host-connection/after-settings.png), [비서](assets/single-host-connection/after-assistant.png).
+
+### 로그인 사용자 (#2795)
+
+Desktop 설정의 정보는 Windows 도메인에 로그인한 사용자를 먼저 보인다. 순서는 사용자(이름·부서·직책·이메일), 로컬 백그라운드 서비스, 앱(플러그인 SDK, Windows 시작, CLI)이다. 값이 없는 항목은 줄을 만들지 않는다. 조회 방법과 캐시·로그는 [Desktop 계약](desktop-distribution-v1.md#signed-in-user-2795)이 소유한다.
+
+- 정보를 열 때 조회한다. 0.2초 안에 답이 없으면 사용자 자리에 ‘불러오는 중…’ 줄 하나를 두며, 다른 줄은 바로 보이고 조작할 수 있다.
+- 로컬 계정, 도메인에 가입하지 않은 PC, 조회 실패에서는 사용자 묶음 없이 계정만 표시한다. 실패 알림은 띄우지 않고 정보를 다시 열면 다시 조회한다.
+- 실행 계정 행은 조회한 계정과 Host의 `identity.runAs`가 대소문자를 무시하고 같을 때만 `이름 · 직책 · 부서`를 보이고 계정 원문을 보조 글씨로 함께 둔다. 이 행은 파일 권한의 주체를 뜻하므로 다르면 계정만 표시한다. 작업 막대 상태 점의 보조기술 이름은 계정 그대로다.
+
+한국어 기준 캡처(합성 Desktop bridge와 지어낸 사용자): 도메인 사용자 [1440 밝음](assets/settings-about-updates-2795/about-user-1440-light.png) · [1440 어두움](assets/settings-about-updates-2795/about-user-1440-dark.png) · [1920 밝음](assets/settings-about-updates-2795/about-user-1920-light.png) · [640 밝음](assets/settings-about-updates-2795/about-user-640-light.png) · [640 어두움](assets/settings-about-updates-2795/about-user-640-dark.png), [불러오는 중](assets/settings-about-updates-2795/about-pending-1440-light.png), [사용자 없음](assets/settings-about-updates-2795/about-none-1440-light.png). 업데이트 [1440 밝음](assets/settings-about-updates-2795/updates-1440-light.png), 나누기 전 [1440 밝음](assets/settings-about-updates-2795/before-1440-light.png).
 
 ## Document read lifetime and Host isolation (#1243)
 

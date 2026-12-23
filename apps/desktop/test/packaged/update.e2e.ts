@@ -80,6 +80,15 @@ function packageVersion(version: string): string {
   return out;
 }
 
+/** Builds of this source have Updates and About; public releases up to 0.0.6-beta.4 have one About & updates. */
+async function openCategory(page: Page, category: "Updates" | "About"): Promise<void> {
+  const navigation = page.getByTestId("settings-dialog").getByRole("navigation");
+  const combined = navigation.getByRole("button", { name: "About & updates", exact: true });
+  const own = navigation.getByRole("button", { name: category, exact: true });
+  await combined.or(own).waitFor();
+  await (LIVE && await combined.count() ? combined : own).click();
+}
+
 async function selectBetaOnPublishedStable(page: Page): Promise<void> {
   const channel = page.getByRole("combobox", { name: "Release channel", exact: true });
   await expect(channel, "public Stable starts on Stable").toHaveValue("stable");
@@ -291,9 +300,10 @@ test("installs per user, then updates from Settings only after the open document
     await page.evaluate(prefix => localStorage.setItem(`${prefix}.uiLanguage`, "en"), brand.storagePrefix);
     const phase = () => page.getByTestId("update-status").getAttribute("data-phase");
     await page.getByRole("button", { name: /^Settings/ }).click();
-    await page.getByRole("button", { name: "About & updates", exact: true }).click();
+    await openCategory(page, "Updates");
     assert.equal(await page.getByTestId("app-version").innerText(), OLD);
     if (!LIVE) {
+      await openCategory(page, "About");
       assert.deepEqual((await cliEnvironment.read()).user, originalUserPath, "installation must not opt in");
       const cli = page.getByTestId("cli-integration");
       await cli.getByText("Off", { exact: true }).waitFor();
@@ -312,7 +322,7 @@ test("installs per user, then updates from Settings only after the open document
         await page.reload();
         await page.locator('[data-testid="document-start"], [data-testid="status"][data-operation="ready" i]').waitFor({ state: "attached" });
         await page.getByRole("button", { name: /^Settings/ }).click();
-        await page.getByRole("button", { name: "About & updates", exact: true }).click();
+        await openCategory(page, "About");
         await cli.getByText("Broken path", { exact: true }).waitFor();
         assert.equal(await cli.getByRole("button", { name: "Repair", exact: true }).isDisabled(), true);
         await cli.getByRole("button", { name: "Turn off", exact: true }).click();
@@ -328,6 +338,7 @@ test("installs per user, then updates from Settings only after the open document
         await cli.getByText("On", { exact: true }).waitFor();
       });
     }
+    await openCategory(page, "Updates");
     await expect(page.getByRole("combobox", { name: "Release channel", exact: true }), "first install uses its own channel").toHaveValue(channel);
     // CLI verification can outlast the scheduled initial check. Wait for its actual offer,
     // which replaces Check for updates with Download update; local-feed cases exercise
@@ -374,8 +385,7 @@ test("installs per user, then updates from Settings only after the open document
     page.on("dialog", () => {});
     await page.locator('[data-testid="document-start"], [data-testid="status"][data-operation="ready" i]').waitFor({ state: "attached" });
     await page.getByRole("button", { name: /^Settings/ }).click();
-    if (await page.getByRole("button", { name: "About & updates", exact: true }).count())
-      await page.getByRole("button", { name: "About & updates", exact: true }).click();
+    await openCategory(page, "Updates");
     assert.equal(await page.getByTestId("app-version").innerText(), OLD);
     const download = page.getByRole("button", { name: "Download update" });
     if (LIVE) {
@@ -430,7 +440,7 @@ test("installs per user, then updates from Settings only after the open document
       await page.keyboard.press("End");
       await page.keyboard.type(" Saved before the update.");
       await page.getByRole("button", { name: /^Settings/ }).click();
-      await page.getByRole("button", { name: "About & updates", exact: true }).click();
+      await openCategory(page, "Updates");
       await page.getByRole("button", { name: "Restart to update" }).click();
       const review = page.getByTestId("save-before-update");
       await review.or(page.getByTestId("update-problem")).waitFor();
@@ -450,13 +460,13 @@ test("installs per user, then updates from Settings only after the open document
       }
       assert.equal(await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().length), 1);
       const savedPreferences = readPreferences(preferencesFile, OLD);
-      if (!LIVE) assert.equal(savedPreferences.seenUpdate, NEW, "viewing About acknowledges the offered update");
+      if (!LIVE) assert.equal(savedPreferences.seenUpdate, NEW, "viewing Updates acknowledges the offered update");
       const oldDaemon = !LIVE ? desktopRecord(channel, OLD) : undefined;
       let closed = false;
       app.once("close", () => { closed = true; });
       if (!asks) {
         await page.getByRole("button", { name: /^Settings/ }).click();
-        await page.getByRole("button", { name: "About & updates", exact: true }).click();
+        await openCategory(page, "Updates");
       }
       const restarted = Date.now();
       await page.getByRole("button", { name: "Restart to update" }).click();

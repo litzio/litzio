@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { Monitor } from "lucide-react";
-import type { DesktopBridge } from "../../shared/desktop-bridge.ts";
+import type { DesktopBridge, SignedInUser } from "../../shared/desktop-bridge.ts";
 import { DangerConfirmation } from "@/components/ui/danger-confirmation.tsx";
 import { Button } from "@/components/ui/button.tsx";
 import { DropdownMenu, DropdownMenuTrigger, DropdownMenuContent, DropdownMenuItem } from "@/components/ui/dropdown-menu.tsx";
@@ -117,7 +117,8 @@ export function DesktopMenu({ desktop, reveal, tabIndex }: { desktop: DesktopBri
   </DropdownMenu></>;
 }
 
-export function DaemonStatus({ desktop, children }: { desktop: DesktopBridge; children?: ReactNode }) {
+/** `user` names the run-as account only when it is that same account. */
+export function DaemonStatus({ desktop, user, children }: { desktop: DesktopBridge; user?: SignedInUser | null; children?: ReactNode }) {
   const [info, setInfo] = useState<Awaited<ReturnType<DesktopBridge["daemonInfo"]>>>();
   useEffect(() => {
     let active = true;
@@ -128,10 +129,12 @@ export function DaemonStatus({ desktop, children }: { desktop: DesktopBridge; ch
   if (!info) return <>{children}</>;
   const host = hostConnection.get();
   const runAs = host.state === "connected" ? host.identity?.runAs : undefined;
+  const person = runAs && user?.account.toLowerCase() === runAs.toLowerCase()
+    ? [user.name, user.title, user.department].filter(Boolean).join(" · ") : "";
   return <>
     <Row kind="fact" label={i18n.t("Status")}><Status variant="plain" tone={info.state === "running" ? "ok" : "error"} label={i18n.t(info.state === "running" ? "Running" : "Unreachable")} /><span className="type-helper">{i18n.t(info.launcher === "desktop" ? "Desktop" : info.launcher === "cli-start" ? "CLI (start)" : "CLI (run)")} · {info.productVersion}</span></Row>
     <Row kind="fact" label={i18n.t("Address")}><span className="break-all">{info.url}</span></Row>
-    {runAs ? <Row kind="fact" label={i18n.t("Run as")} description={i18n.t("This Host performs file operations and assistant execution with this account's permissions.")}><span className="break-all">{runAs}</span></Row> : null}
+    {runAs ? <Row kind="fact" label={i18n.t("Run as")} description={i18n.t("This Host performs file operations and assistant execution with this account's permissions.")}>{person ? <span>{person}</span> : null}<span className={person ? "type-helper break-all" : "break-all"}>{runAs}</span></Row> : null}
     {children}
     <details className="settings-section"><summary>{i18n.t("Details")}</summary>
 

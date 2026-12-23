@@ -214,7 +214,7 @@ async function start(options: { args?: string[]; loginWriteFails?: boolean; back
       cancelInstall() { daemonCalls.push("cancel-install"); }
       finishInstall() { daemonCalls.push("install"); }
     } },
-    "./update-policy.ts": {}, "./signatures.ts": {}, "./github-provider.ts": {}, "./cli-integration.ts": {}, "./windows-environment.ts": {},
+    "./update-policy.ts": {}, "./signatures.ts": {}, "./github-provider.ts": {}, "./cli-integration.ts": {}, "./windows-environment.ts": {}, "./signed-in-user.ts": { signedInUser: () => async () => null },
   };
   runInNewContext(source, {
     require: (name: string) => {

@@ -59,6 +59,19 @@ export type HostConnection = { url: string; instanceId: string; productVersion: 
 
 export type ScreenBounds = { x: number; y: number; width: number; height: number };
 
+/**
+ * The Windows user signed in to this app, from the domain's directory. Fields without a value are absent.
+ * Shown in Settings only: never sent to a Host or the Assistant, and never stored.
+ */
+export type SignedInUser = {
+  /** `DOMAIN\user`, the form a Host reports as its run-as account. */
+  account: string;
+  name?: string;
+  department?: string;
+  title?: string;
+  email?: string;
+};
+
 export type DesktopBridge = {
   capturePluginScreen?(bounds: ScreenBounds): Promise<import("./screen-check.ts").ScreenImage>;
   resetPlan?(): Promise<import("./app-reset.ts").AppResetPlan>;
@@ -93,6 +106,8 @@ export type DesktopBridge = {
   /** Opaque sRGB #rrggbb canvas and caption roles; also marks the initial appearance ready to show. */
   setWindowBackground(color: string, overlay: { color: string; symbolColor: string }): Promise<void>;
   info(): Promise<DesktopInfo>;
+  /** Looks the user up on demand; null for a local account, outside a domain or when the lookup failed. */
+  signedInUser?(): Promise<SignedInUser | null>;
   launchAtLogin(): Promise<LoginMode | null>;
   setLaunchAtLogin(mode: LoginMode): Promise<LoginMode>;
   cliIntegration(): Promise<CliIntegrationState>;
@@ -102,7 +117,7 @@ export type DesktopBridge = {
   downloadUpdate(): Promise<void>;
   /** Asks the Editor (onRestartCheck) and restarts to install only if it agrees; otherwise why not. */
   installUpdate(): Promise<RestartCheck>;
-  /** Record that the user viewed this offered version in About & updates. */
+  /** Record that the user viewed this offered version in Settings → Updates. */
   markUpdateSeen(version: string): Promise<void>;
   /** Opens the GitHub release page of a version, or the releases list, in the system browser. */
   openReleaseNotes(version?: string): Promise<void>;

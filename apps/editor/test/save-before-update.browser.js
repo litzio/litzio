@@ -62,7 +62,7 @@ async (page, { expect, brand, assistantFixture, openPath, clickAndWaitForPageClo
     const saveAll = review.getByRole('button', {name:'Save all and update', exact:true});
     const askToUpdate = async () => {
       await settings.click();
-      await dialog.getByRole('button', {name:'About & updates', exact:true}).click();
+      await dialog.getByRole('button', {name:'Updates', exact:true}).click();
       await restart.click();
       await review.waitFor();
     };
