@@ -1,7 +1,10 @@
 import { useState, type MutableRefObject } from "react";
+import type { DroppedFile } from "./shell/dropped-files.ts";
 
-/** A file to attach to one conversation view; `focus` moves the focus to its composer. */
-export type ReferenceRequest = { path: string; focus?: boolean };
+/** A file of this app, or files dropped from another program that the conversation view still has to check. */
+export type ChatFiles = { path: string } | { dropped: DroppedFile[] };
+/** Files to attach to one conversation view; `focus` moves the focus to its composer. */
+export type ReferenceRequest = ChatFiles & { focus?: boolean };
 
 /** Owns explicit file handoff independently of active tab changes. */
 export function useAssistantReferenceHandoff({ assistantReturn, setAssistantOpen }: {
@@ -10,9 +13,9 @@ export function useAssistantReferenceHandoff({ assistantReturn, setAssistantOpen
 }) {
   const [referenceRequest, setReferenceRequest] = useState<ReferenceRequest>();
 
-  function addToChat(path: string, returnFocus: HTMLElement | null, focus = false): void {
+  function addToChat(files: ChatFiles, returnFocus: HTMLElement | null, focus = false): void {
     assistantReturn.current = returnFocus;
-    setReferenceRequest({ path, focus });
+    setReferenceRequest({ ...files, focus });
     setAssistantOpen(true);
   }
 

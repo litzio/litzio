@@ -32,6 +32,7 @@ import { useTranscriptScroll } from "./useTranscriptScroll.ts";
 import { errorText, useAssistantConversation, type AssistantLocalSubmission } from "./useAssistantConversation.ts";
 import type { MessageGroups } from "../timeseries/shown-groups.ts";
 import type { ReferenceRequest } from "../assistant-reference-handoff.ts";
+import { listedFile, refusedFilesText, type DroppedFile } from "./dropped-files.ts";
 import { useAssistantProviderOptions } from "./useAssistantProviderOptions.ts";
 import { AssistantProviderSetup } from "./AssistantProviderSetup.tsx";
 import type { useAssistantConversationList, ViewedConversation, AssistantButtonStatus } from "./useAssistantConversationList.ts";
@@ -90,9 +91,10 @@ export function useAssistantConversationView({ client, request, list, open, conv
   /** The provider the person chose in this view's provider choice while there was no default, until it is saved. */
   const chosen = useRef<AiProvider>(undefined);
   const [actionPending, setPending] = useState(false);
+  const [attaching, setAttaching] = useState(false);
   const [uploadingImages, setUploadingImages] = useState(false);
-  const imageUploads = useRef(Promise.resolve());
-  const pendingImageUploads = useRef(0);
+  const attachments = useRef(Promise.resolve());
+  const pendingAttachments = useRef(0);
   const busy = useRef(false);
   // `models`, `clearProviderProblem` and `draft` come from the hooks below; these callbacks run only after this render.
   const { settings, ready, setup, target, owner, resumeProblem, clearResumeProblem, conversation, setConversation, current, provider, permissionMode, model, effort, mode,
@@ -153,35 +155,39 @@ export function useAssistantConversationView({ client, request, list, open, conv
   // Hiding the view is not a provider/scope change: a late send reply still belongs here.
   useEffect(() => () => {
     providerVersion.current++; busy.current = false; setPending(false);
-    imageUploads.current = Promise.resolve(); pendingImageUploads.current = 0; setUploadingImages(false);
+    attachments.current = Promise.resolve(); pendingAttachments.current = 0; setAttaching(false); setUploadingImages(false);
   }, [settingsRevision]);
-  // The upload queue and its provider-change invalidation stay together with `providerVersion`.
-  const pasteImages = (images: File[]) => {
+  // The attachment queue and its provider-change invalidation stay together with `providerVersion`.
+  const attach = (work: (isCurrent: () => boolean) => Promise<void>, images: boolean) => {
     const version = providerVersion.current, isCurrent = () => version === providerVersion.current;
-    pendingImageUploads.current++;
-    setUploadingImages(true); setProblem("");
-    // Chain paste batches separately from other actions; never discard an accepted paste.
-    imageUploads.current = imageUploads.current.then(async () => {
-      for (const image of images) {
-        if (!isCurrent()) return;
-        const data = await new Promise<string>((resolve, reject) => {
-          const reader = new FileReader();
-          reader.onload = () => resolve(String(reader.result).split(",")[1]);
-          reader.onerror = () => reject(reader.error);
-          reader.readAsDataURL(image);
-        });
-        const file = await request<AssistantFileReference>(ASSISTANT.conversationsRoute, { action: "upload-image", mime: image.type, data });
-        if (isCurrent()) {
-          setImagePreviews(previous => ({ ...previous, [file.path]: `data:${image.type};base64,${data}` }));
-          draft.addReference(file);
-        }
-      }
-    }).catch(error => {
+    pendingAttachments.current++;
+    setAttaching(true); if (images) setUploadingImages(true); setProblem("");
+    // Chain batches separately from other actions; never discard an accepted paste.
+    attachments.current = attachments.current.then(() => work(isCurrent)).catch(error => {
       if (isCurrent()) { setProblemControl(input.current); setHistoryAction(false); setProblem(i18n.t(error.message, { defaultValue: error.message })); }
     }).finally(() => {
-      if (isCurrent() && --pendingImageUploads.current === 0) setUploadingImages(false);
+      if (isCurrent() && --pendingAttachments.current === 0) { setAttaching(false); setUploadingImages(false); }
     });
   };
+  const uploadImage = async (image: File, isCurrent: () => boolean) => {
+    const data = await new Promise<string>((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(String(reader.result).split(",")[1]);
+      reader.onerror = () => reject(reader.error);
+      reader.readAsDataURL(image);
+    });
+    const file = await request<AssistantFileReference>(ASSISTANT.conversationsRoute, { action: "upload-image", mime: image.type, data });
+    if (isCurrent()) {
+      setImagePreviews(previous => ({ ...previous, [file.path]: `data:${image.type};base64,${data}` }));
+      draft.addReference(file);
+    }
+  };
+  const pasteImages = (images: File[]) => attach(async isCurrent => {
+    for (const image of images) {
+      if (!isCurrent()) return;
+      await uploadImage(image, isCurrent);
+    }
+  }, true);
   useLayoutEffect(() => {
     if (open && ready && enabled && !setup && initialFocus.current) {
       initialFocus.current = false;
@@ -207,7 +213,7 @@ export function useAssistantConversationView({ client, request, list, open, conv
   };
   const canSend = ready && enabled && !setup && !navigating && (!!target || !!provider && !!model) && !awaitingReceipt;
   const send = async () => {
-    if (busy.current || pendingImageUploads.current || !canSend || active && acp) return;
+    if (busy.current || pendingAttachments.current || !canSend || active && acp) return;
     const value = message.trim(); if (!value && !references.length) return;
     const files = references.filter(file => file.kind !== "skill" || provider === "codex" && hasSkillToken(value, file.name));
     draft.clear(); closeHistory(); input.current?.focus();
@@ -224,7 +230,8 @@ export function useAssistantConversationView({ client, request, list, open, conv
   const addFileReference = (path: string) => { draft.addReference({ path, name: pathName(path), kind: "file" }); closeHistory(); };
   useEffect(() => {
     if (!referenceRequest) return;
-    addFileReference(referenceRequest.path);
+    if ("path" in referenceRequest) addFileReference(referenceRequest.path);
+    else addDropped(referenceRequest.dropped);
     if (referenceRequest.focus) input.current?.focus();
     onReferenceConsumed(referenceRequest);
   }, [referenceRequest, onReferenceConsumed]);
@@ -244,6 +251,35 @@ export function useAssistantConversationView({ client, request, list, open, conv
     if (!entry || entry.kind === "folder") return i18n.t("Unavailable");
     filePicked.current = true; addFileReference(entry.path);
     return "";
+  };
+  /** Adds what "Add file" would, or a pasted image when the path is unknown, and reports the rest together. */
+  const addDropped = (dropped: DroppedFile[]) => {
+    const image = ({ folder, path, file }: DroppedFile) => !folder && !path && file.type.startsWith("image/");
+    const place = draft.place.current;
+    attach(async sameSettings => {
+      // A result must not follow the composer to another conversation.
+      const isCurrent = () => sameSettings() && place === draft.place.current;
+      const refused: { name: string; reason: string }[] = [];
+      const listings = new Map<string, ReturnType<typeof browseFiles>>();
+      const browse = (folder: string) => {
+        if (!listings.has(folder)) listings.set(folder, browseFiles(folder, client));
+        return listings.get(folder)!;
+      };
+      for (const item of dropped) {
+        if (!isCurrent()) return;
+        try {
+          if (item.folder) throw new Error("Folders cannot be added.");
+          if (image(item)) await uploadImage(item.file, isCurrent);
+          else if (item.path) {
+            const path = await listedFile(item.path, fileLimits, browse);
+            if (isCurrent()) addFileReference(path);
+          } else throw new Error(window.litzioDesktop ? "The file is not saved on this PC. Save it first, then add it."
+            : "The browser does not share the file’s location. Use Add file.");
+        } catch (error) { refused.push({ name: item.file.name, reason: errorText(error) }); }
+      }
+      // The whole composer is the anchor: the list opens above it and leaves the added chips, Add file and Send visible.
+      if (refused.length && isCurrent()) showProblem(input.current?.form ?? null, refusedFilesText(refused), false);
+    }, dropped.some(image));
   };
   const copilot = conversation?.copilot ?? models?.copilot;
   const effortHelp: MessageKey = copilot?.reasoningEffortSource === "cli"
@@ -346,7 +382,7 @@ export function useAssistantConversationView({ client, request, list, open, conv
     conversationId, client, request, fileLimits, open, historyOpen, closeHistory, onOpen, onUndoChange, container, changeFocus, changeComparison, setChangeComparison, imagePreviews,
     transcript, transcriptContent, away, unread, jumpToBottom, readPosition, holdDisclosure, followLayout, releaseOnWheel,
     setConversation, enabled, draft, input, message, references, changeLabels, unresolved, submitAnswer, retrySubmission, discard, send, pasteImages,
-    uploadingImages, models, setModels, catalogModel, provider, providerControl, leaveSubmissionScope, switchProvider, active, acp, copilot, effortHelp, currentEffortHelp,
+    attaching, uploadingImages, models, setModels, catalogModel, provider, providerControl, leaveSubmissionScope, switchProvider, active, acp, copilot, effortHelp, currentEffortHelp,
     efforts, effectiveEffort, effortLabel, model, setModel, effort, setEffort, permissionMode, setPermissionMode, settings, mode, setMode,
     fileButton, filePicked, choosingFile, setChoosingFile, fileStart, browseFiles, fileRoots, chooseFile, usage, percent, sendControl, showStop, composerAction,
   };
@@ -358,7 +394,7 @@ export function AssistantActionError({ view, portalContainer }: { view: Assistan
   return errorAnchor && errorNotice ? <FieldError
       id={problemId} anchor={errorAnchor} portalContainer={portalContainer}>
       <div className="grid justify-items-start gap-2">
-        <span>{i18n.t(errorNotice, { defaultValue: errorNotice })}</span>
+        <span className="whitespace-pre-line">{i18n.t(errorNotice, { defaultValue: errorNotice })}</span>
         {resumeProblem?.providerUnavailable ? <Button type="button" size="sm" variant="outline" disabled={settingsDisabled} onClick={() => onSettings(target?.provider)}>{i18n.t("Open Assistant settings")}</Button> : null}
       </div>
     </FieldError> : null;
@@ -369,7 +405,7 @@ export function AssistantConversationView({ view, history }: { view: AssistantCo
   const { conversationId, client, request, fileLimits, open, historyOpen, closeHistory, onOpen, onUndoChange, container, changeFocus, changeComparison, setChangeComparison, imagePreviews,
     transcript, transcriptContent, away, unread, jumpToBottom, readPosition, holdDisclosure, followLayout, releaseOnWheel,
     conversation, setConversation, ready, enabled, setup, target, canSend, modelProblem, awaitingReceipt, pending, run, draft, input, message, references, changeLabels, unresolved, submitAnswer, retrySubmission, discard,
-    send, pasteImages, uploadingImages, models, setModels, catalogModel, provider, providerControl, leaveSubmissionScope, switchProvider, active, acp, copilot,
+    send, pasteImages, attaching, uploadingImages, models, setModels, catalogModel, provider, providerControl, leaveSubmissionScope, switchProvider, active, acp, copilot,
     effortHelp, currentEffortHelp, efforts, effectiveEffort, effortLabel, model, setModel, effort, setEffort, permissionMode, setPermissionMode, settings, mode, setMode,
     choicesOpen, setChoicesOpen, providerNotice, onSettings, settingsDisabled, providerStatus, providerProblem, onProviderRecheck, chooseProvider,
     fileButton, filePicked, choosingFile, setChoosingFile, fileStart, browseFiles, fileRoots, chooseFile, usage, percent, sendControl, showStop, composerAction } = view;
@@ -511,7 +547,7 @@ export function AssistantConversationView({ view, history }: { view: AssistantCo
           <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9" /><circle cx="12" cy="12" r="9" pathLength="100" strokeDasharray={`${percent ?? 0} 100`} /></svg>
         </AssistantUsageTooltip>
         <Tooltip><TooltipTrigger render={<Button ref={sendControl} type={showStop ? "button" : "submit"} variant={showStop ? "outline" : "default"} size="icon-sm" aria-label={composerAction}
-          disabled={pending || awaitingReceipt || !showStop && (!canSend || (!message.trim() && !references.length))} />}
+          disabled={pending || awaitingReceipt || !showStop && (attaching || !canSend || (!message.trim() && !references.length))} />}
           onClick={showStop ? () => void run(async isCurrent => { const next = await request<AssistantConversation>(ASSISTANT.conversationsRoute, { action: "interrupt", id: conversation!.id }); if (isCurrent()) setConversation(next); }, sendControl.current) : undefined}>
           {showStop ? <Square /> : <ArrowUp />}
         </TooltipTrigger><TooltipContent>{showStop ? composerAction : i18n.t("{{action}} (Enter) · New line Shift+Enter", { action: composerAction })}</TooltipContent></Tooltip>

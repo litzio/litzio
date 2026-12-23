@@ -234,6 +234,13 @@ name + `-incoming`. Stable and Beta share it.
 - An update keeps its downloaded installer for the next differential download as a hard link in the updater
   cache. Every other installation, and an update whose link cannot be created, copies it.
 
+## Paths of dropped files (#2788)
+
+The Desktop preload exposes `pathForFile`, which returns Electron's `webUtils.getPathForFile` for a `File` the user
+dropped, or an empty string when it is not on disk. It gives the path only: no content, listing or IPC. The Editor uses it
+for [files dropped on the Assistant](editor-ux-shell-v1.md#drop-files-from-another-program-on-the-assistant-2788), where
+the Host checks the path like any other. Browsers have no bridge and no path.
+
 ## Open folders in File Explorer (#487)
 
 The Desktop preload exposes `openFolderInExplorer` for roots and child folders and

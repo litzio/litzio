@@ -1,6 +1,6 @@
 // The Desktop bridge in the sandboxed page: typed calls to the main process, nothing else.
 // No Node.js API or document content is exposed. OS folder actions are validated in main.
-import { contextBridge, ipcRenderer } from "electron";
+import { contextBridge, ipcRenderer, webUtils } from "electron";
 import type { DesktopBridge, RestartCheck, UpdateState } from "../../editor/shared/desktop-bridge.ts";
 
 let restartCheck: (() => RestartCheck) | null = null;
@@ -44,6 +44,7 @@ const bridge: DesktopBridge = {
   providerSessionLog: (id, provider, action) => ipcRenderer.invoke("desktop:provider-session-log", id, provider, action),
   openFolderInExplorer: folder => ipcRenderer.invoke("desktop:open-folder", folder),
   showFileInExplorer: file => ipcRenderer.invoke("desktop:show-file", file),
+  pathForFile: file => webUtils.getPathForFile(file),
   openLogFolder: () => ipcRenderer.invoke("desktop:open-log-folder"),
   openPluginFolder: () => ipcRenderer.invoke("desktop:open-plugin-folder"),
   setTheme: (theme) => ipcRenderer.invoke("desktop:set-theme", theme),

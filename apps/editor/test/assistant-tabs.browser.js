@@ -230,6 +230,21 @@ async (page, { expect, openPath, assistantFixture, screenshots, brand }) => {
   // A conversation has no file: its tab is refused there instead of being moved.
   await dragTo(tab('주간 보고 정리', 1), composer, { refused: true });
   expect(await tabOrder()).toEqual(placed);
+  // #2788: files from another program follow the same places; over the transcript they are refused, not opened by the browser.
+  const cdp = await page.context().newCDPSession(page), address = page.url();
+  const dropFile = async area => {
+    const to = await area.boundingBox();
+    for (const type of ['dragEnter', 'dragOver', 'dragOver', 'drop']) await cdp.send('Input.dispatchDragEvent', { type, x: to.x + to.width / 2, y: to.y + to.height / 2,
+      data: { items: [], files: [assistantFixture.document], dragOperationsMask: 1 } });
+    await expect(indicator).toHaveCount(0);
+  };
+  const refusal = page.getByRole('alert').filter({ hasText: 'document.md: 브라우저에서는 파일의 위치를 알 수 없습니다.' });
+  await dropFile(view('report').locator('.assistant-transcript'));
+  await expect(refusal).toHaveCount(0);
+  await dropFile(composer);
+  await expect(refusal).toBeVisible();
+  await expect(message('report')).toBeFocused();
+  expect(page.url()).toBe(address);
   await message('report').press('Enter');
   await expect.poll(() => sends.at(-1).message).toBe('쓰던 글 이어서');
   expect(sends.at(-1).references).toEqual([assistantFixture.document, sends.at(-1).document.path]);

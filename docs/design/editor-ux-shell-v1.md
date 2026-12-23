@@ -193,6 +193,25 @@ Korean captures: [tab menu](assets/add-to-chat-2787/menu-1440-ko-light.png) ·
 [file over a conversation tab's composer](assets/add-to-chat-2787/drag-composer-1920-ko-light.png) ·
 [two chips at 640px](assets/add-to-chat-2787/chips-640-ko-dark.png)
 
+### Drop files from another program on the Assistant (#2788)
+
+Files dragged from File Explorer or another program can be dropped on the same places as a tab, with the same highlight
+and focus, also while a tab is full screen. The highlight shows for any files, since a drag does not tell which ones they
+are; the drop decides. Elsewhere in a conversation tab the pointer shows not-allowed and nothing happens. Other areas keep
+their own handling, such as an image dropped in a document.
+
+In Desktop each file on disk gets the chip **Add file** would give it: the Host lists the file's folder again and limited
+access takes files in favorite folders only. An image that is not on disk is added like a pasted image. A browser does not
+share paths, so it adds images the same way and points to **Add file** for the rest. Desktop always connects to the Host of
+the same PC, so its paths are the Host's.
+
+Everything that can be added is added. The names and reasons of the rest, including folders, show together above the
+composer. Sending waits for the check. When the composer moves to another conversation meanwhile, the result is dropped.
+
+Korean captures: [files over the panel](assets/os-drop-2788/drag-panel-1440-ko-light.png) ·
+[some files not added](assets/os-drop-2788/partial-1440-ko-dark.png) ·
+[the same at 640px](assets/os-drop-2788/partial-640-ko-dark.png)
+
 ### Save as (#775)
 
 **Save as…** uses the clicked document tab or the active tab in Command Center.
