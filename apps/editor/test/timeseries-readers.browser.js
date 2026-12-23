@@ -247,6 +247,8 @@ async (page, { expect, openFolderPicker, screenshots, pluginFixture }) => {
     await expect(page.locator(".series-tags .series-name")).toHaveCount(10);
     expect(await picker.boundingBox()).toEqual(place);
     await page.keyboard.press("Escape");
+    // The closing list still holds a second row for each signal.
+    await expect(picker).toBeHidden();
     // Moving a dashed signal out leaves it alone with its color, so its line becomes solid.
     const moving = states + "FaultLatch_SecondaryOverVoltage";
     const entry = page.locator(".series-list label").filter({ has: checkbox(moving) });
