@@ -101,6 +101,7 @@
 }
 .series-list {
   min-height: 0;
+  padding-right: var(--space-1);
   overflow: auto;
 }
 .series-picker .series-list {
@@ -150,9 +151,16 @@
 .series-list label:hover {
   background: var(--id-color-surface-hover);
 }
-.series-list label > .series-name:first-of-type {
-  flex-shrink: 0;
-  max-width: calc(100% - 2rem);
+/* The original name gives way first, so that the row's name keeps its end. */
+.series-list .series-name.type-helper {
+  flex-shrink: 9999;
+}
+.series-place {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--space-1);
+  margin-left: auto;
 }
 .series-name {
   display: flex;
@@ -219,6 +227,25 @@
 .series-swatch svg {
   color: var(--id-color-surface);
 }
+.series-view .series-sample,
+.series-picker .series-sample {
+  flex: none;
+  width: 20px;
+  height: var(--size-icon-slot);
+}
+/* Its place is always kept, so showing it moves nothing. */
+.series-split {
+  opacity: 0;
+}
+.series-tags > :hover > .series-split,
+.series-tags > :focus-within > .series-split {
+  opacity: 1;
+}
+@media (hover: none) {
+  .series-split {
+    opacity: 1;
+  }
+}
 .series-main {
   container-type: size;
 }
@@ -281,9 +308,6 @@
     line-height: var(--line-height-meta);
   }
 }
-.series-readout .series-swatch {
-  flex: none;
-}
 .series-readout .series-name {
   max-width: 20rem;
   margin-right: auto;
@@ -326,8 +350,9 @@
   gap: var(--space-1);
   max-width: min(24rem, 40vw);
 }
-.series-table .series-swatch {
-  flex: none;
+.series-table tbody th > div:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring-inset);
 }
 .series-unit {
   display: inline-grid;
