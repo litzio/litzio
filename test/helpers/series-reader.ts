@@ -40,6 +40,16 @@ export function writeSeriesReader(directory: string, id: string, simple = false)
           await context.appendTimeseries(id,{group:1,rows:Array.from({length:41}, (_,i)=>[i%6<3 ? 1 : 0])});
           return;
         }
+        if (input === "names") {
+          const sensors = ["Main_HighSideCurrentGain","Main_HighSideCurrentOffset","Main_HighSideVoltageGain","Main_HighSideVoltageOffset","Aux_LowSideCurrentGain","Aux_LowSideCurrentOffset","Aux_LowSideVoltageGain","Aux_LowSideVoltageOffset","Aux_BusVoltageScale","Enable"];
+          const states = ["StateMachine_OperatingPhase","FaultLatch_PrimaryOverCurrent","FaultLatch_SecondaryOverVoltage","ControlLoop_DeratingLevel","ControlLoop_TargetCurrent","Enable"];
+          const temperatures = Array.from({length:8}, (_,i)=>"Plate_Temperature_"+(i+1));
+          const groups = [["Bench_Tx04_CalibrationSensors","BENCH_CAL_TX04_",sensors],["Bench_DetailStatus","BENCH_DET_",states],["Bench_Thermal","",temperatures]]
+            .map(([name,prefix,names])=>({name,axis:{kind:"uniform",start:0,interval:0.1},signals:names.map(signal=>({name:name+"."+prefix+signal,kind:"analog",...(signal.includes("Voltage") && {unit:"V"})}))}));
+          await context.appendTimeseries(id,{groups,group:0,rows:Array.from({length:201}, (_,i)=>sensors.map((_,j)=>j + Math.sin(i/(12+j))))});
+          for (const group of [1,2]) await context.appendTimeseries(id,{group,rows:Array.from({length:201}, (_,i)=>groups[group].signals.map((_,j)=>j + group * Math.cos(i/(15+j))))});
+          return;
+        }
         if (input === "wide") {
           const signals = Array.from({length:257}, (_,i)=>({name:"s"+i,kind:"analog"}));
           const rows = Array(4096).fill(Array(257).fill(1));

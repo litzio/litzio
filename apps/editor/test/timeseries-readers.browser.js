@@ -41,11 +41,11 @@ async (page, { expect, openFolderPicker, screenshots, pluginFixture }) => {
   await page.evaluate(() => {
     const proto = CanvasRenderingContext2D.prototype;
     const { fillText, lineTo, moveTo, clearRect } = proto;
-    const paint = { labels: [], joins: 0 };
+    const paint = { labels: [], joins: 0, texts: [] };
     let last;
     Object.assign(proto, {
       clearRect(...args) { paint.labels = []; paint.joins = 0; clearRect.apply(this, args); },
-      fillText(...args) { paint.labels.push(args[0]); fillText.apply(this, args); },
+      fillText(...args) { paint.labels.push(args[0]); paint.texts.push(args[0]); fillText.apply(this, args); },
       moveTo(...args) { last = undefined; moveTo.apply(this, args); },
       lineTo(...args) {
         if (last && last[0] === args[0] && last[1] !== args[1]) paint.joins++;
@@ -141,6 +141,78 @@ async (page, { expect, openFolderPicker, screenshots, pluginFixture }) => {
     await expect(page.getByRole("menuitem", { name: "Time series viewer" })).toBeVisible();
     await page.keyboard.press("Escape");
     await button("Close Scope.wave").click();
+    // Long names stay distinct everywhere, and the header grows without shrinking the plot.
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await tree("Names.wave").click();
+    const sensors = "Bench_Tx04_CalibrationSensors.BENCH_CAL_TX04_", states = "Bench_DetailStatus.BENCH_DET_";
+    const checkbox = name => page.getByRole("checkbox", { name, exact: true });
+    const enable = states + "Enable", gain = sensors + "Main_HighSideCurrentGain";
+    await expect(checkbox(gain)).toBeChecked();
+    const plot = page.locator(".series-stack canvas");
+    for (const name of ["Main_HighSideCurrentOffset", "Main_HighSideVoltageGain", "Aux_BusVoltageScale", "Enable"]) await checkbox(sensors + name).check();
+    for (const name of ["StateMachine_OperatingPhase", "FaultLatch_PrimaryOverCurrent", "FaultLatch_SecondaryOverVoltage", "Enable"]) await checkbox(states + name).check();
+    await expect(page.locator(".series-table tbody tr")).toHaveCount(9);
+    await expect(page.locator(".series-table tbody tr").last().getByRole("cell").last()).toHaveText(/\d/);
+    if (screenshots) {
+      const shot = name => page.screenshot({ path: "tmp/reader-shots/" + name + ".png", animations: "disabled",
+        style: "[data-brand-dark] + span { visibility: hidden }" });
+      await capture("names-1440-light");
+      const download = page.waitForEvent("download");
+      await button("Graph images").click();
+      await page.getByRole("menuitem", { name: "Save all graphs as PNG" }).click();
+      await (await download).saveAs("tmp/reader-shots/names-image.png");
+      await page.evaluate(async () => (await import("/src/theme.ts")).applyTheme("dark"));
+      await page.setViewportSize({ width: 1920, height: 1080 });
+      await capture("names-1920-dark");
+      await hover(0, 7.4);
+      await expect(page.locator(".series-readout")).toBeVisible();
+      await shot("names-hover-1920-dark");
+      await page.setViewportSize({ width: 640, height: 900 });
+      await capture("names-640-dark");
+      await page.setViewportSize({ width: 1440, height: 900 });
+      await page.evaluate(async () => (await import("/src/theme.ts")).applyTheme("light"));
+    }
+    const shown = ["Main_HighSideCurrentGain", "Main_HighSideCurrentOffset", "Main_HighSideVoltageGain", "Aux_BusVoltageScale",
+      "Bench_Tx04_CalibrationSensors · Enable", "StateMachine_OperatingPhase", "FaultLatch_PrimaryOverCurrent",
+      "FaultLatch_SecondaryOverVoltage", "Bench_DetailStatus · Enable"];
+    await expect(page.locator(".series-tags .series-name")).toHaveText(shown);
+    await expect(page.locator(".series-table .series-name")).toHaveText(shown);
+    await expect(page.locator(".series-list label").filter({ has: checkbox(enable) })).toHaveText("Enable");
+    await expect(page.locator(".series-table").getByTitle(gain, { exact: true })).toBeVisible();
+    await hover(0, 7.4);
+    await expect(page.locator(".series-readout .series-name")).toHaveText(shown);
+    await page.mouse.move(1, 1);
+    // The screen repaints after the download, so read every text drawn since the click.
+    await page.evaluate(() => { window.seriesPaint.paint.texts = []; });
+    const picture = page.waitForEvent("download");
+    await button("Graph images").click();
+    await page.getByRole("menuitem", { name: "Save all graphs as PNG" }).click();
+    await picture;
+    expect((await painted()).texts).toEqual(expect.arrayContaining(shown));
+    const tops = await page.locator(".series-tags > *").evaluateAll(items => items.map(item => item.getBoundingClientRect().top));
+    expect(new Set(tops).size).toBeGreaterThan(1);
+    const close = await button("Copy graph 1 as image").boundingBox();
+    expect(Math.abs(close.y - tops[0])).toBeLessThan(2);
+    expect(await plot.evaluate(el => el.clientHeight)).toBeGreaterThanOrEqual(174);
+    // Closing the editor untouched keeps the short name out of the saved names.
+    const rename = page.getByRole("button", { name: "Change display name for " + enable, exact: true });
+    await rename.press("F2");
+    await page.keyboard.press("Enter");
+    await expect(rename).toBeFocused();
+    await rename.press("F2");
+    await page.getByRole("textbox", { name: "Change display name for " + enable }).fill("Run");
+    await page.keyboard.press("Enter");
+    await expect(page.locator(".series-list label").filter({ has: checkbox("Run · " + enable) })).toHaveText("RunEnable");
+    // The open list stays put while the added signals push its button away.
+    await button("Select signals for graph 1").click();
+    const picker = page.getByRole("dialog", { name: "Select signals for graph 1" });
+    const place = await picker.boundingBox();
+    await picker.getByRole("checkbox", { name: sensors + "Main_HighSideVoltageOffset", exact: true }).check();
+    await expect(page.locator(".series-tags .series-name")).toHaveCount(10);
+    expect(await picker.boundingBox()).toEqual(place);
+    await page.keyboard.press("Escape");
+    await button("Close Names.wave").click();
+    await page.setViewportSize({ width: 1920, height: 1080 });
     if (screenshots) await page.evaluate(async () => (await import("/src/theme.ts")).applyTheme("dark"));
     await tree("Channel.shared").click();
     await expect(button("Waveforms · Recorder")).toBeVisible();

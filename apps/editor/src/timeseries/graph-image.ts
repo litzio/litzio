@@ -35,6 +35,17 @@ export function imageLayout(size: string) {
   return { width, scale, plotHeight, queryWidth: Math.round((width - left - right) * scale) };
 }
 
+/** Shortens a name in the middle until it fits, keeping its end at full size. */
+export function fitName(ctx: Pick<CanvasRenderingContext2D, "measureText">, name: string, width: number) {
+  const chars = Array.from(name);
+  let text = name;
+  for (let keep = chars.length - 1; keep > 0 && ctx.measureText(text).width > width; keep--) {
+    const head = keep >> 1;
+    text = chars.slice(0, head).join("") + "…" + chars.slice(head - keep).join("");
+  }
+  return text;
+}
+
 export function graphImage(file: string, plots: ImagePlot[], range: Range, cursors: Range, fixed: ReturnType<typeof imageLayout> | undefined, all: boolean) {
   const output = document.createElement("canvas");
   const ctx = output.getContext("2d")!;
@@ -55,7 +66,8 @@ export function graphImage(file: string, plots: ImagePlot[], range: Range, curso
     const titleY = height;
     let x = pad + ctx.measureText(title).width + 20;
     ctx.font = body;
-    const legend = lines.map(({ label, token }) => {
+    const legend = lines.map(({ label: name, token }) => {
+      const label = fitName(ctx, name, width - 2 * pad - 20);
       const size = 20 + ctx.measureText(label).width;
       if (x + size > width - pad) {
         height += row;
@@ -89,7 +101,7 @@ export function graphImage(file: string, plots: ImagePlot[], range: Range, curso
       ctx.fillStyle = color(item.token);
       ctx.fillRect(item.x, item.y + row / 2 - 2, 14, 4);
       ctx.fillStyle = ink;
-      ctx.fillText(item.label, item.x + 20, item.y + row / 2, width - 2 * pad - 20);
+      ctx.fillText(item.label, item.x + 20, item.y + row / 2);
     }
     ctx.save();
     ctx.translate(0, plotY);
