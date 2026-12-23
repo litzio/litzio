@@ -4,6 +4,7 @@ import type { HostClient } from "../host-client.ts";
 import type { createAssistantRequest } from "../assistant-api.ts";
 import type { AiProvider } from "../../shared/assistant.ts";
 import type { AssistantLocalSubmission } from "./useAssistantConversation.ts";
+import type { DocumentGroups } from "../timeseries/shown-groups.ts";
 import { conversationState, type useAssistantConversationList, type ShownConversation, type ViewedConversation } from "./useAssistantConversationList.ts";
 import { conversationStateLabel, StateMark } from "./AssistantHistory.tsx";
 import type { ConversationTab, ConversationTabView } from "./conversation-tabs.ts";
@@ -30,7 +31,7 @@ export function AssistantConversationTab({ tab, visible, active, groupIndex, onF
   onOpen(path: string, client: HostClient): Promise<void>;
   referenceRequest?: { path: string }; onReferenceConsumed(request: { path: string }): void;
   onSettings(provider?: AiProvider): void; settingsDisabled?: boolean;
-  windowId: string; documentPath: string; folders: string[]; documentDirty: boolean;
+  windowId: string; documentPath: string; documentGroups?: DocumentGroups; folders: string[]; documentDirty: boolean;
 }) {
   useTranslation();
   const container = useRef<HTMLDivElement>(null);

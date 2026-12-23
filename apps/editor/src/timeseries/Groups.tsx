@@ -1,4 +1,4 @@
-import { useState, type RefObject } from "react";
+import { useLayoutEffect, useState, type RefObject } from "react";
 import { EyeOff, ListFilter } from "lucide-react";
 import { Popover as BasePopover } from "@base-ui/react/popover";
 import { Popover, PopoverContent } from "../components/ui/popover.tsx";
@@ -6,12 +6,15 @@ import { Button } from "../components/ui/button.tsx";
 import { Input } from "../components/ui/input.tsx";
 import { Tooltip, TooltipContent, TooltipTrigger } from "../components/ui/tooltip.tsx";
 import { i18n } from "../i18n.ts";
-import type { Source } from "./api.ts";
+import type { Info, Source } from "./api.ts";
 import { useSignalPreference } from "./SignalPanel.tsx";
+import { trackSignalList, type GroupId } from "./shown-groups.ts";
 
-/** A group's name, or its number in the file when the reader gives no name. */
-export type GroupId = string | number;
 type Group = { id: GroupId; label: string; names: string[] };
+
+export function groupId({ name }: { name?: string }, index: number): GroupId {
+  return name ?? index + 1;
+}
 
 function parseHidden(saved: string): GroupId[] {
   try {
@@ -21,9 +24,11 @@ function parseHidden(saved: string): GroupId[] {
   return [];
 }
 
-export function useHiddenGroups(source?: Source) {
+export function useHiddenGroups(groups: Info["groups"], source?: Source) {
   const [saved, remember] = useSignalPreference(source && "groups." + JSON.stringify([source.reader, source.definition ?? source.path]));
   const hidden: ReadonlySet<GroupId> = new Set(source ? parseHidden(saved) : []);
+  // The assistant reads the list as it is on screen when a message is sent.
+  useLayoutEffect(() => source && trackSignalList({ client: source.client, path: source.path, ids: groups.map(groupId), hidden }));
   // Saved groups that this file lacks stay hidden for the other logs.
   function show(ids: GroupId[], shown: boolean) {
     const next = new Set(hidden);
