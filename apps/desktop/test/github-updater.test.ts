@@ -420,7 +420,7 @@ test("a check that started before a channel change does not decide the new chann
 });
 
 test("configureUpdater sets the channel before turning downgrades off", () => {
-  const settings = { channel: null as string | null, allowPrerelease: true, allowDowngrade: false, autoDownload: true, autoInstallOnAppQuit: true,
+  const settings = { channel: null as string | null, allowPrerelease: true, allowDowngrade: false, autoDownload: true, autoInstallOnAppQuit: true, autoRunAppAfterInstall: false,
     disableWebInstaller: false, fullChangelog: true };
   // The library's channel setter turns allowDowngrade on; it must end off.
   const updater = new Proxy(settings, { set(target, key, value) {
@@ -429,6 +429,6 @@ test("configureUpdater sets the channel before turning downgrades off", () => {
     return true;
   } });
   configureUpdater(updater, "stable");
-  assert.deepEqual(settings, { channel: "latest", allowPrerelease: false, allowDowngrade: false, autoDownload: false, autoInstallOnAppQuit: false,
+  assert.deepEqual(settings, { channel: "latest", allowPrerelease: false, allowDowngrade: false, autoDownload: false, autoInstallOnAppQuit: false, autoRunAppAfterInstall: true,
     disableWebInstaller: true, fullChangelog: false });
 });

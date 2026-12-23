@@ -460,10 +460,14 @@ test("installs per user, then updates from Settings only after the open document
       // The installer starts the new version without arguments, so it logs to the default user data.
       const log = path.join(appData, "logs", "desktop.log");
       const shown = () => (!oldDaemon || readDaemonRecord(daemonDirectory(channel))?.productVersion === NEW) && existsSync(log) && new RegExp(`started ${NEW.replaceAll(".", "\\.")} [^\\n]*\\n[^\\n]*window shown`).test(readFileSync(log, "utf8"));
+      let installingWindow = false;
       while (!shown()) {
+        // The installer keeps its installing window visible; public releases may still install silently.
+        installingWindow ||= !LIVE && powershell(`@(Get-Process -Name '${brand.executableName}-Setup-${NEW}' -ErrorAction SilentlyContinue | Where-Object { $_.MainWindowHandle -ne 0 }).Count`) !== "0";
         if (Date.now() - restarted > 180_000) throw new Error(`The updated app/daemon did not start: ${JSON.stringify(readDaemonRecord(daemonDirectory(channel)))}\n${existsSync(log) ? readFileSync(log, "utf8") : "no log"}`);
         await new Promise((resolve) => setTimeout(resolve, 500));
       }
+      if (!LIVE) assert.ok(installingWindow, "the installing window was visible during the update");
       if (oldDaemon) {
         assertExited(oldDaemon);
         const current = desktopRecord(channel, NEW);

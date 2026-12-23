@@ -158,10 +158,10 @@ export class UpdateController {
     if (this.state.phase === "installing") this.set({ ...this.offered()!, phase: "downloaded" });
   }
 
-  /** Every window has closed: run the installer silently and start the new version afterwards. */
+  /** Every window has closed: run the installer with its installing window, then start the new version. */
   finishInstall(): void {
     if (this.state.phase !== "installing") return;
-    this.updater.quitAndInstall(true, true);
+    this.updater.quitAndInstall(false, true);
   }
 
   private offered(): OfferedUpdate | null {

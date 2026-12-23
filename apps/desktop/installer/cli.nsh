@@ -31,6 +31,13 @@
     Delete "$6"
     ClearErrors
   ${endif}
+  !ifndef BUILD_UNINSTALLER
+    ; The installing window is already open and stays. From here the previous version gets removed,
+    ; so later prompts take their /SD default: cancelling a failed file copy would leave no app.
+    ${if} ${isUpdated}
+      SetSilent silent
+    ${endif}
+  !endif
 !macroend
 
 !macro customUnInstall

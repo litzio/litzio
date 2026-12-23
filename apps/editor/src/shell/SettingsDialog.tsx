@@ -63,7 +63,7 @@ function updateStatusText(info: DesktopInfo): string {
     case "downloading":
       return i18n.t("Downloading {{product}} {{version}}… {{percent}}%", { version: state.version, percent: Math.floor(state.percent) });
     case "downloaded":
-      return i18n.t("{{product}} {{version}} is downloaded and verified. Restart to install it.", { version: state.version });
+      return i18n.t("{{product}} {{version}} is downloaded and verified. Restarting closes the window and installs it. This can take about a minute, and {{product}} reopens when it is done.", { version: state.version });
     case "installing":
       return i18n.t("Restarting to install {{product}} {{version}}…", { version: state.version });
     case "error":
