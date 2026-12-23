@@ -12,8 +12,6 @@
   --ease-motion: cubic-bezier(0.2, 0, 0, 1);
   /* Initial assistant dock width; an explicit 340–560px user resize overrides it. */
   --layout-assistant-width: 24.5rem;
-  /* Title-strip width below which Assistant keeps only its icon beside Notifications. */
-  --layout-assistant-label-breakpoint: 30rem;
   /* Composer clipboard image preview; large enough to recognize before sending. */
   --size-assistant-image-thumbnail: 4rem;
   /* Paper and canvas are independent of floating surfaces (surface). #593 can flatten the
@@ -150,6 +148,10 @@
   /* Start without a document: its centered column and the product mark above its title. */
   --layout-start-width: 40rem;
   --size-start-mark: 2rem;
+  /* The user button in the Activity bar, and its card with a larger circle. */
+  --size-user-button: 2.25rem;
+  --size-user-mark-large: 2.75rem;
+  --layout-user-card-width: 19rem;
   /* Inline math size relative to its text. KaTeX's own 1.21em stands out beside Pretendard;
    * display equations keep it. */
   --math-inline-size: 1.1em;
@@ -386,7 +388,7 @@
   --size-view-segment: calc(var(--size-control-compact) - 4px);
   --layout-gutter-gap: var(--space-1);
   --size-drop-indicator: 2px;
-  /* Update dot on the Activity bar Settings icon, and the Assistant status mark. */
+  /* Update dot on the Activity bar Settings icon, the Assistant status mark and the connection dot. */
   --size-update-dot: 8px;
   /* Gap that cuts those marks and the notification count out of the icon behind them. */
   --size-mark-cutout: 2px;

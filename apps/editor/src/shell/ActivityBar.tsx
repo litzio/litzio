@@ -1,18 +1,17 @@
-import { useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode, type RefObject } from "react";
+import { useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
 import type { PluginBadge } from "@litzio/plugin-sdk";
 import { useTranslation } from "react-i18next";
 import { Popover as PopoverPrimitive } from "@base-ui/react/popover";
-import { Ellipsis, Files as FilesIcon, MessageSquare, Moon, Settings, Sun } from "lucide-react";
+import { Ellipsis, Files as FilesIcon, MessagesSquare, Moon, Settings, Sun } from "lucide-react";
 import { Button } from "@/components/ui/button.tsx";
 import { Input } from "@/components/ui/input.tsx";
 import { Popover, PopoverContent } from "@/components/ui/popover.tsx";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip.tsx";
-import { HostStatus } from "../components/HostStatus.tsx";
-import { hostConnection } from "../host-client.ts";
 import { i18n } from "../i18n.ts";
 import { ACTIVITY_ORDER_KEY, readActivityOrder, writeActivityOrder, THEME_LABELS, type ThemePreference } from "../preferences.ts";
-import { desktopConnection } from "../desktop-connection.ts";
-import { DesktopMenu } from "./DesktopDaemon.tsx";
+import { DesktopDaemon } from "./DesktopDaemon.tsx";
+import { UserButton } from "./UserButton.tsx";
+import type { DesktopUserStore } from "./desktop-user.ts";
 import type { AssistantButtonStatus } from "./AssistantPanel.tsx";
 import { assistantStatusLabel } from "./TopBar.tsx";
 
@@ -50,6 +49,10 @@ type ActivityBarProps = {
   updateVersion?: string;
   /** Reserved place of the window notification button, which stays outside the shell history boundary. */
   notificationSlot?: RefObject<HTMLSpanElement | null>;
+  /** The signed-in Desktop user; the browser Editor has none. */
+  user?: DesktopUserStore & { read(): void };
+  /** Desktop only: Settings → About. Names the control focus returns to. */
+  onUserSettings?(returnFocus: HTMLElement): void;
 };
 
 const ACTIVITY_TYPE = "application/x-litzio-activity";
@@ -93,12 +96,11 @@ export function moveActivityFocus(event: React.KeyboardEvent) {
 }
 
 /**
- * Always-visible left bar: Sidebar views, a pinned task, screen entries, then Notifications, Settings, Color mode, Desktop menu and
- * connection status. One Tab stop; Up/Down/Home/End move between items (roving tabindex).
+ * Always-visible left bar: Sidebar views, a pinned task, screen entries, then Notifications, Settings, Color mode and
+ * the user button. One Tab stop; Up/Down/Home/End move between items (roving tabindex).
  */
-export function ActivityBar({ explorerOpen, onExplorer, explorerRef, assistant, pinnedItem, items: screens, itemsDisabled, theme, onThemeChange, onSettings, settingsActive, settingsDisabled, updateVersion, notificationSlot }: ActivityBarProps) {
+export function ActivityBar({ explorerOpen, onExplorer, explorerRef, assistant, pinnedItem, items: screens, itemsDisabled, theme, onThemeChange, onSettings, settingsActive, settingsDisabled, updateVersion, notificationSlot, user, onUserSettings }: ActivityBarProps) {
   const { i18n: language } = useTranslation();
-  useSyncExternalStore(hostConnection.subscribe, hostConnection.snapshot, hostConnection.snapshot);
   const group = useRef<HTMLDivElement>(null);
   const [saved, setSaved] = useState(readActivityOrder);
   useLayoutEffect(() => {
@@ -161,16 +163,11 @@ export function ActivityBar({ explorerOpen, onExplorer, explorerRef, assistant, 
   }
   const overflow = fit < items.length;
   const desktop = typeof window !== "undefined" ? window.litzioDesktop : undefined;
-  const connection = useSyncExternalStore(desktopConnection.subscribe, desktopConnection.get, desktopConnection.get);
-  const [reveal, setReveal] = useState(0);
-  const runtime = hostConnection.get();
-  const failed = desktop && (connection.phase === "disconnected" || (connection.phase === "connected" && runtime.state === "disconnected"));
   const stops = ["explorer", ...(assistant ? ["assistant"] : []),
     ...(itemsDisabled ? [] : [pinnedItem.id, ...items.slice(0, fit).map(item => item.id)]), ...(overflow && !itemsDisabled ? [MORE] : []),
-    ...(settingsDisabled ? [] : ["settings"]), "theme", ...(desktop ? ["desktop"] : []), ...(failed ? ["connection"] : [])];
+    ...(settingsDisabled ? [] : ["settings"]), "theme", "user"];
   const stop = stops.includes(current) ? current : "explorer";
   const tabIndex = (id: string) => id === stop ? 0 : -1;
-  const account = runtime.state === "connected" ? runtime.identity?.runAs : undefined;
   const settingsLabel = updateVersion ? i18n.t("Settings, new version available") : i18n.t("Settings");
   const themeLabel = `${i18n.t("Color mode")}: ${i18n.t(THEME_LABELS[theme])}`;
   const explorerLabel = i18n.t(explorerOpen ? "Collapse Explorer" : "Expand Explorer");
@@ -180,6 +177,7 @@ export function ActivityBar({ explorerOpen, onExplorer, explorerRef, assistant, 
     hidden={hidden} draggable={!hidden && !itemsDisabled && item !== pinnedItem} disabled={itemsDisabled} active={item.active} loading={item.loading}
     ariaLabel={badgeLabel(item.label, item.badge)}
     tooltip={badgeLabel(item.loading ? `${item.label} · ${i18n.t("Loading")}` : item.label, item.badge)} onClick={event => item.run(event.currentTarget)}>{item.icon}<ActivityBadge badge={item.badge} /></BarItem>;
+  const userProps = { user, tabIndex: tabIndex("user"), settingsDisabled, onSettings: onUserSettings };
   return <div className="activity-bar" role="toolbar" aria-orientation="vertical" aria-label={i18n.t("Activity bar")} data-testid="activity-bar"
     onFocus={event => { const id = (event.target as Element).closest<HTMLElement>("[data-activity-id]")?.dataset.activityId; if (id) setCurrent(id); }}
     onKeyDown={moveActivityFocus}>
@@ -188,7 +186,7 @@ export function ActivityBar({ explorerOpen, onExplorer, explorerRef, assistant, 
         selected={explorerOpen} aria-expanded={explorerOpen} aria-controls="sidebar-files" onClick={onExplorer}><FilesIcon aria-hidden="true" /></BarItem>
       {assistant ? <BarItem id="assistant" buttonRef={assistant.ref} label={i18n.t("Assistant")} tooltip={assistantLabel} ariaLabel={assistantLabel} tabIndex={tabIndex("assistant")}
         selected={assistant.open} aria-expanded={assistant.open} aria-controls="sidebar-assistant" onClick={assistant.onToggle}>
-        <MessageSquare aria-hidden="true" />
+        <MessagesSquare aria-hidden="true" />
         {assistant.status ? <span className="assistant-status agent-dot" data-status={assistant.status} aria-hidden="true" /> : null}
       </BarItem> : null}
       {itemButton(pinnedItem, false)}
@@ -237,13 +235,7 @@ export function ActivityBar({ explorerOpen, onExplorer, explorerRef, assistant, 
       <IconItem id="theme" label={themeLabel} tooltip={themeLabel} tabIndex={tabIndex("theme")} onClick={() => onThemeChange(theme === "dark" ? "light" : "dark")}>
         {theme === "dark" ? <Moon aria-hidden="true" /> : <Sun aria-hidden="true" />}
       </IconItem>
-      {desktop ? <DesktopMenu desktop={desktop} reveal={reveal} tabIndex={tabIndex("desktop")} /> : null}
-      {failed ? <Button variant="ghost" size="icon-sm" className="activity-bar-status" data-activity-id="connection"
-        aria-label={i18n.t("Disconnected from daemon") + " · " + i18n.t("Connection details")} tabIndex={tabIndex("connection")} onClick={() => setReveal(value => value + 1)}>
-        <HostStatus runtime={{ state: "disconnected", failure: runtime.failure }} compact showDetails={false} iconOnly />
-      </Button> : <div role="group" className="activity-bar-status" aria-label={`${i18n.t("Background service")} · ${i18n.t("Run as")}${account ? `: ${account}` : ""}`}>
-        <HostStatus runtime={runtime} compact showDetails={false} iconOnly />
-      </div>}
+      {desktop ? <DesktopDaemon desktop={desktop}>{daemon => <UserButton {...userProps} daemon={daemon} />}</DesktopDaemon> : <UserButton {...userProps} />}
     </div>
   </div>;
 }

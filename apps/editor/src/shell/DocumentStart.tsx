@@ -5,11 +5,15 @@ import type { ReactNode } from "react";
 import { BookOpen, Folder, FolderOpen } from "lucide-react";
 import { Button } from "@/components/ui/button.tsx";
 import { splitDocumentPath } from "./document-path.ts";
+import type { DesktopUserStore } from "./desktop-user.ts";
+import { StartUser } from "./UserButton.tsx";
 
 type DocumentStartProps = {
   /** The product mark's URL; the start is the app's, not a document's. */
   mark?: string;
   darkMark?: string;
+  /** The signed-in Desktop user, beside the product name. */
+  user?: DesktopUserStore;
   recovery?: ReactNode;
   /** Folders opened in this browser, newest first. */
   recent: string[];
@@ -27,14 +31,17 @@ type DocumentStartProps = {
  * canvas with the product mark rather than on a document's paper, so it never reads as an open
  * document (#298). The sample is a separate choice, never opened for them.
  */
-export function DocumentStart({ mark, darkMark, recovery, recent, sample, busy, onNewDocument, onOpenFolder, onOpenRecent, onOpenSample }: DocumentStartProps) {
+export function DocumentStart({ mark, darkMark, user, recovery, recent, sample, busy, onNewDocument, onOpenFolder, onOpenRecent, onOpenSample }: DocumentStartProps) {
   useTranslation();
   return (
     <section className="document-start" aria-labelledby="document-start-title" data-testid="document-start">
-      <p className="document-start-product">
-        {mark ? <><img data-brand-light="" className="document-start-mark" src={mark} alt="" />{darkMark ? <img data-brand-dark="" className="document-start-mark" src={darkMark} alt="" /> : null}</> : null}
-        {productName(i18n.language)}
-      </p>
+      <div className="document-start-head">
+        <p className="document-start-product">
+          {mark ? <><img data-brand-light="" className="document-start-mark" src={mark} alt="" />{darkMark ? <img data-brand-dark="" className="document-start-mark" src={darkMark} alt="" /> : null}</> : null}
+          {productName(i18n.language)}
+        </p>
+        <StartUser user={user} />
+      </div>
       <h1 id="document-start-title" className="document-start-title">{i18n.t("Start a {{product}} document")}</h1>
       <div className="document-start-actions">
         <Button size="sm" disabled={busy} onClick={event => onNewDocument(event.currentTarget)}>{i18n.t("New document…")}</Button>

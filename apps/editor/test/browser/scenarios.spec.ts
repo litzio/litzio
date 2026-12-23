@@ -177,6 +177,7 @@ const test = base.extend<{}, { session: BrowserContext; inputEvents: string }>({
         localStorage.removeItem("litzio.theme");
         localStorage.removeItem("litzio.pageBackground");
         localStorage.removeItem("litzio.activityLabels");
+        localStorage.removeItem("litzio.userMark");
 
         localStorage.removeItem("litzio.tableWrapDefault");
         localStorage.removeItem("litzio.tableWrapDocuments.v2");

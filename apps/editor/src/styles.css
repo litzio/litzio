@@ -164,7 +164,7 @@ button {
 /* Collapsed Explorer keeps its tree mounted; the Activity bar Explorer item expands it. */
 .sidebar--collapsed { display: none; }
 
-/* Activity bar: Explorer, Assistant, Workflows | Plugin screens | Settings, Color mode, Desktop menu, connection. */
+/* Activity bar: Explorer, Assistant, Workflows | Plugin screens | Notifications, Settings, Color mode, user. */
 .activity-bar {
   --activity-icon: calc(var(--size-icon-slot) + var(--space-1));
   /* The face behind a status mark; items below follow their own hover and selected faces. */
@@ -271,7 +271,37 @@ button {
 :root[data-activity-labels="hidden"] .activity-bar-screens { min-height: calc(var(--activity-icon) + 2 * var(--space-1) + 2 * var(--border-width)); }
 /* scroll-margin carries the list gap (--space-2) to the shell as a resolved length; it never affects layout. */
 .notification-slot { flex-shrink: 0; width: var(--size-control-compact); height: var(--size-control-compact); scroll-margin-right: var(--space-2); }
-.activity-bar-status { display: flex; align-items: center; justify-content: center; height: var(--size-control-compact); }
+.user-button { position: relative; width: var(--size-user-button); height: var(--size-user-button); border-radius: 50%; }
+.activity-bar .user-button[aria-expanded="true"] { --mark-behind: var(--id-color-surface-pressed); }
+/* Names keep the label roles' sizes; two letters fit the circle at the metadata size. */
+.user-mark { display: inline-flex; align-items: center; justify-content: center; flex: none; width: var(--size-control-compact); height: var(--size-control-compact); border-radius: 50%; background: var(--id-color-surface-selected); color: var(--id-color-text-selected); box-shadow: inset 0 0 0 var(--border-width) color-mix(in srgb, var(--id-color-text-selected) 28%, transparent); font-size: var(--font-size-xs); font-weight: var(--font-weight-semibold); line-height: 1; letter-spacing: -.02em; white-space: nowrap; }
+.user-mark[data-letters="1"] { font-size: var(--font-size-sm); }
+.user-mark > svg { width: var(--size-icon-slot); height: var(--size-icon-slot); }
+.user-mark[data-large] { width: var(--size-user-mark-large); height: var(--size-user-mark-large); font-size: var(--font-size-md); }
+.user-mark[data-large][data-letters="1"] { font-size: var(--font-size-lg); }
+.user-mark[data-large] > svg { width: var(--space-6); height: var(--space-6); }
+/* The connection at the circle's corner. A lost connection also changes shape, so color is not the only cue. */
+.activity-bar-status { position: absolute; right: var(--size-mark-cutout); bottom: var(--size-mark-cutout); width: var(--size-update-dot); height: var(--size-update-dot); border-radius: 50%; background: var(--id-color-success); box-shadow: 0 0 0 var(--size-mark-cutout) var(--mark-behind); pointer-events: none; }
+.activity-bar-status[data-tone="progress"] { background: var(--mark-behind); border: 2px solid var(--id-color-text-muted); }
+.activity-bar-status[data-tone="warning"] { background: var(--id-color-warning); }
+.activity-bar-status[data-tone="error"] { right: calc(-1 * var(--space-1)); bottom: calc(-1 * var(--space-1)); width: var(--size-icon-slot); height: var(--size-icon-slot); background: var(--id-color-surface); color: var(--id-color-danger); }
+.activity-bar-status > svg { display: block; width: 100%; height: 100%; }
+.activity-bar-status > svg > circle { fill: currentColor; }
+.activity-bar-status > svg > line { stroke: var(--id-color-surface); stroke-width: 3; }
+.user-card { width: var(--layout-user-card-width); padding: 0; gap: 0; outline: none; }
+.user-card-person { display: flex; align-items: center; gap: var(--space-3); padding: var(--space-4); }
+:is(.user-card-person, .document-start-user) > div { display: flex; flex-direction: column; min-width: 0; line-height: var(--line-height-label); overflow-wrap: anywhere; }
+.user-card-section { display: flex; flex-direction: column; padding: var(--space-3) var(--space-4); border-top: var(--border-width) solid var(--id-color-border-subtle); }
+.user-card-section:first-child { border-top: 0; }
+.user-card-section > button { align-self: flex-end; margin-top: var(--space-2); }
+/* A short name beside its value fits this width, so facts keep one line here. */
+.user-card .shared-row.settings-row { grid-template-columns: max-content minmax(0, 1fr); gap: var(--space-4); padding-block: var(--space-1); border-bottom: 0; }
+.user-card .shared-row > .settings-label { grid-column: 1; }
+.user-card .shared-row > .settings-row-control { grid-column: 2; justify-content: flex-end; text-align: end; }
+.user-card-section.user-card-actions { padding: var(--space-2); }
+.user-card-actions > button { align-self: stretch; justify-content: flex-start; margin: 0; padding-inline: var(--space-2); font-weight: var(--font-weight-normal); }
+.user-card-section.user-card-foot { flex-direction: row; align-items: center; justify-content: space-between; padding: var(--space-2) var(--space-1) var(--space-2) var(--space-4); }
+.user-card-foot > button { margin: 0 0 0 auto; align-self: center; }
 .activity-more { width: var(--layout-sidebar-width); gap: var(--space-2); padding: var(--space-2); }
 .activity-more-list { display: flex; flex-direction: column; gap: var(--space-1); min-height: 0; margin: 0; padding: 0; list-style: none; overflow-y: auto; }
 .activity-more-item { width: 100%; justify-content: flex-start; font-weight: var(--font-weight-normal); }
@@ -1364,6 +1394,29 @@ body:has(.ui-portal [role="menu"]) :is(.app-titlebar, .top-bar) {
   max-width: var(--layout-start-width);
   margin: 0 auto;
   padding: var(--space-12) var(--space-4) var(--space-8);
+}
+
+/* The user shares the product line, whose height the mark already sets: a late answer moves nothing below. */
+.document-start-head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-6);
+  width: 100%;
+  height: var(--size-start-mark);
+}
+
+.document-start-user {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+  margin-left: auto;
+}
+
+.document-start-user > div > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .document-start-product {
@@ -3665,7 +3718,6 @@ html[data-theme="dark"] [data-brand-dark] { display: block; }
 .host-status[data-tone="warning"] { color: var(--id-color-warning); }
 .host-status[data-tone="danger"] { color: var(--id-color-danger); }
 .host-status .agent-dot { background: currentColor; }
-.host-status[data-compact] { font-size: var(--font-size-xs); gap: var(--space-1); flex-shrink: 0; }
 
 /* Full read-only snapshots participate in one shared block grid. No document nodes
    are moved or split; presentation wrappers alone use display:contents. */

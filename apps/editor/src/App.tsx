@@ -108,7 +108,7 @@ import { CommandCenter, type CommandCenterMode } from "./shell/CommandCenter.tsx
 import { activityLine } from "./shell/AssistantHistory.tsx";
 import { KeyboardShortcutsDialog } from "./shell/KeyboardShortcutsDialog.tsx";
 import type { CommandCenterItem } from "./shell/command-center.ts";
-import { ChevronsDown, ChevronsUp, CaseSensitive, MessageSquare, Maximize, Minimize, Monitor, Bookmark, Quote, Columns3, Copy, FileDiff, FileText, FolderOpen, Highlighter, Keyboard, PanelLeft, PanelRight, PanelRightOpen, ArrowLeftRight, RotateCcw, RotateCw, Save, Search, Settings2, SlidersHorizontal, SquareCode, StretchHorizontal, Workflow, X } from "lucide-react";
+import { ChevronsDown, ChevronsUp, CaseSensitive, MessageSquare, MessagesSquare, Maximize, Minimize, Monitor, Bookmark, Quote, Columns3, Copy, FileDiff, FileText, FolderOpen, Highlighter, Keyboard, PanelLeft, PanelRight, PanelRightOpen, ArrowLeftRight, RotateCcw, RotateCw, Save, Search, Settings2, SlidersHorizontal, SquareCode, StretchHorizontal, Workflow, X } from "lucide-react";
 import type {
   EditorFileResponse,
   DocumentStartResponse,
@@ -2209,6 +2209,8 @@ function EditorApp() {
     },
   }) : undefined);
   const [desktopUser] = useState(() => desktop && !detached ? createDesktopUser(desktop) : undefined);
+  // The window and its documents come first; until the answer the user button shows a person.
+  useEffect(() => { if (tabsRestored) desktopUser?.read(); }, [desktopUser, tabsRestored]);
   const detachedScreen = detached && viewTabs.some(tab => tab.screen);
   const readDesktopInfo = desktopRuntime?.get ?? noDesktopInfo;
   const desktopInfo = useSyncExternalStore(
@@ -2496,7 +2498,7 @@ function EditorApp() {
     { id: "sidebar", kind: "command", label: i18n.t(sidebarOpen && sidebarView === "explorer" ? "Collapse Explorer" : "Expand Explorer"), icon: PanelLeft,
       keywords: ["sidebar", "사이드바"], takesFocus: true, disabled: fullscreen,
       run: () => { sidebarToggle.current?.focus(); toggleSidebarView("explorer"); } },
-    ...(assistantAvailable ? [{ id: "assistant-roster", kind: "command" as const, label: i18n.t(sidebarOpen && sidebarView === "assistant" ? "Collapse Assistant roster" : "Expand Assistant roster"), icon: MessageSquare,
+    ...(assistantAvailable ? [{ id: "assistant-roster", kind: "command" as const, label: i18n.t(sidebarOpen && sidebarView === "assistant" ? "Collapse Assistant roster" : "Expand Assistant roster"), icon: MessagesSquare,
       keywords: ["sidebar", "사이드바", "assistant", "비서"], takesFocus: true, disabled: fullscreen,
       run: () => { assistantToggle.current?.focus(); toggleSidebarView("assistant"); } }] : []),
     { id: "table-wrap", kind: "command", label: i18n.t("This document’s tables: wrap long text"), icon: FileText,
@@ -2594,6 +2596,8 @@ function EditorApp() {
         settingsActive={settingsOpen} settingsDisabled={settingsDisabled}
         updateVersion={unseenUpdate}
         notificationSlot={notificationSlot}
+        user={desktopUser}
+        onUserSettings={desktop ? returnFocus => openSettings("about", returnFocus) : undefined}
         onSettings={openSettingsFromActivityBar} />
       <Sidebar view={sidebarView} assistantRosterSlot={assistant.setRosterSlot} onCopyPath={path => void copyPath(path)}
         onAddToChat={assistantAvailable ? assistant.addToChat : undefined}
@@ -2763,7 +2767,7 @@ function EditorApp() {
         }}>
           {tabs.length === 0 && !workflowGroup && !viewTabs.length && !assistant.tabs.open.length && start ? (
             <DocumentScroll data-active="true"><div className="document-column"><DocumentStart
-              mark={productMark} darkMark={darkIcon}
+              mark={productMark} darkMark={darkIcon} user={desktopUser}
               recovery={<RecoveryList records={recoveryRecords.filter(record => !tabs.some(tab => tab.recoveryId === record.id))} unavailable={Boolean(recoveryProblem)} onReview={reviewRecovery} />}
               recent={visibleRecent}
               sample={samplePath}

@@ -47,20 +47,9 @@ export function TopBar({ onOpenCommandCenter, documentPath, location = [], fulls
     if (!button) return;
     let active = true;
     const header = button.parentElement!;
-    const titlebar = header.closest<HTMLElement>(".app-titlebar") ?? header;
-    const shell = header.closest<HTMLElement>(".app-shell");
     const actions = header.querySelector(".title-actions");
-    // Resolve the adjustable CSS length through layout (including rem and root-font changes).
-    const labelBreakpoint = document.createElement("span");
-    labelBreakpoint.setAttribute("aria-hidden", "true");
-    labelBreakpoint.style.cssText = "position:fixed;left:calc(-1 * var(--layout-assistant-label-breakpoint));top:0;visibility:hidden;pointer-events:none;height:0;width:calc(var(--layout-assistant-label-breakpoint) + var(--layout-activity-bar-width))";
-    header.append(labelBreakpoint);
     const measure = () => {
       if (!active) return;
-      if (shell) {
-        const width = titlebar.clientWidth - parseFloat(getComputedStyle(titlebar).paddingRight);
-        shell.dataset.assistantCompact = String(width < labelBreakpoint.getBoundingClientRect().width);
-      }
       const style = getComputedStyle(button);
       const gap = parseFloat(style.columnGap);
       const available = button.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
@@ -75,11 +64,10 @@ export function TopBar({ onOpenCommandCenter, documentPath, location = [], fulls
     const observer = new ResizeObserver(measure);
     observer.observe(button);
     observer.observe(header);
-    observer.observe(labelBreakpoint);
     if (actions) observer.observe(actions);
     measure();
     void document.fonts.ready.then(measure);
-    return () => { active = false; observer.disconnect(); labelBreakpoint.remove(); };
+    return () => { active = false; observer.disconnect(); };
   }, [documentPath, name, location.join("/"), i18n.resolvedLanguage, Boolean(onAssistant)]);
   return (
     <header className="top-bar">
@@ -108,11 +96,10 @@ export function TopBar({ onOpenCommandCenter, documentPath, location = [], fulls
           <TooltipContent side="bottom">{fullscreenLabel} (F11)</TooltipContent>
         </Tooltip>
         {onAssistant ? <Tooltip>
-          <TooltipTrigger render={<Button variant="ghost" size="sm" className="assistant-trigger" aria-label={assistantLabel}
+          <TooltipTrigger render={<Button variant="ghost" size="icon-sm" className="assistant-trigger" aria-label={assistantLabel}
             aria-expanded={assistantOpen} aria-keyshortcuts={ASSISTANT_SHORTCUT.aria} data-status={assistantStatus} />}
             onMouseDown={event => { if (event.button === 0) event.preventDefault(); }} onClick={onAssistant}>
             <MessageSquare aria-hidden="true" />
-            <span className="assistant-trigger-label">{i18n.t("Assistant")}</span>
             {assistantStatus ? <span className="assistant-status agent-dot" aria-hidden="true" /> : null}
           </TooltipTrigger>
           <TooltipContent>{assistantLabel} ({ASSISTANT_SHORTCUT.label})</TooltipContent>

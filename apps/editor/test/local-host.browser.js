@@ -25,38 +25,39 @@ async (page, { closeSettingsDialog, expect, clickAndWaitForPageClose, screenshot
       onUpdateState:()=>()=>{},onRestartCheck:check=>{window.restartCheck=check;return ()=>{delete window.restartCheck;};}};
   },{version:health.productVersion,prefix:brand.storagePrefix});
   await page.reload();
-  const status=page.locator('.activity-bar-status .host-status');
-  await expect(status).toHaveText('Connecting');release();
-  await expect(status).toHaveText('Connected');
+  const status=page.locator('.activity-bar-status');
+  await expect(status).toHaveAttribute('data-tone','progress');release();
+  await expect(status).toHaveAttribute('data-tone','ok');
   await page.setViewportSize({width:1440,height:1000});
-  // The status dot shares the Activity bar's bottom icon column and opens no hover surface over Settings.
-  const statusDot=page.locator('.activity-bar-status');
+  // The user button shares the Activity bar's bottom icon column; its card names the Host's account while no user is known.
+  const userButton=page.getByRole('button',{name:'User info',exact:true}), userCard=page.getByRole('dialog',{name:'User info',exact:true});
   const footerColumn=()=>page.locator('.activity-bar-preferences').evaluate(group=>{
     const center=node=>{const box=node.getBoundingClientRect();return box.left+box.width/2;};
-    const icons=[...group.querySelectorAll('[data-activity-id] svg')].map(center);
-    return {icons,dot:center(group.querySelector('.activity-bar-status [data-status-indicator]'))};
+    const icons=[...group.querySelectorAll('[data-activity-id]:not(.user-button) svg')].map(center);
+    return {icons,mark:center(group.querySelector('.user-mark'))};
   });
-  const expectAligned=async()=>{const {icons,dot}=await footerColumn();expect(icons.length).toBeGreaterThan(0);for(const icon of icons) expect(Math.abs(icon-dot)).toBeLessThanOrEqual(1);};
-  await expect(statusDot).toHaveAccessibleName('Background service · Run as: Fixture account');
+  const expectAligned=async()=>{const {icons,mark}=await footerColumn();expect(icons.length).toBeGreaterThan(0);for(const icon of icons) expect(Math.abs(icon-mark)).toBeLessThanOrEqual(1);};
   await expectAligned();
-  await statusDot.hover();await page.waitForTimeout(300);
-  await expect(page.locator('[data-slot="tooltip-content"][data-open]')).toHaveCount(0);
-  await expect(statusDot).not.toHaveAttribute('title');
+  await userButton.click();
+  await expect(userCard).toContainText('Run asFixture account');
+  await userButton.click();
+  await expect(userCard).toHaveCount(0);
   await page.getByRole('button',{name:'Collapse Explorer'}).click();
   await expectAligned();
   await page.getByRole('button',{name:'Expand Explorer'}).click();
   await page.mouse.move(720,500);
   for(const theme of ['light','dark']) {
     await page.evaluate(theme=>{document.documentElement.dataset.theme=theme;document.documentElement.dataset.accent='plum';},theme);
-    await expect(status).toHaveCSS('color',theme==='light'?'rgb(20, 115, 75)':'rgb(112, 212, 165)');
+    await expect(status).toHaveCSS('background-color',theme==='light'?'rgb(20, 115, 75)':'rgb(112, 212, 165)');
     if(screenshots) await page.screenshot({path:`tmp/status-host-${theme}.png`,mask:[page.locator('.sidebar-folder-header'),page.locator('.document-location')]});
   }
   await page.evaluate(()=>document.documentElement.dataset.theme='light');
-  online=false;await expect(status).toHaveText('Unreachable',{timeout:12000});
-  online=true;await expect(status).toHaveText('Connected',{timeout:12000});
+  online=false;await expect(status).toHaveAttribute('data-tone','error',{timeout:12000});
+  online=true;await expect(status).toHaveAttribute('data-tone','ok',{timeout:12000});
   await expect(page.getByLabel('Host',{exact:true})).toHaveCount(0);
   const capture=async name=>{if(screenshots){await page.setViewportSize({width:1440,height:1000});await page.screenshot({path:`docs/design/assets/single-host-connection/after-${name}.png`,mask:[page.locator('.document-location'),page.locator('.sidebar-folder-header')]});}};
-  await capture('explorer');
+  await page.getByRole('button',{name:'Close technical-document.md',exact:true}).click();
+  await page.getByTestId('document-start').waitFor();
   await page.getByRole('button',{name:'Settings',exact:true}).click();
   await expect(page.getByTestId('settings-dialog').getByRole('button',{name:'Hosts',exact:true})).toHaveCount(0);
   await expect(page.getByRole('heading',{name:'Appearance & language',exact:true})).toBeVisible();
@@ -90,8 +91,42 @@ async (page, { closeSettingsDialog, expect, clickAndWaitForPageClose, screenshot
   // Reopening About asks again. A user other than the Host's account does not name that account.
   await settingsDialog.getByRole('button',{name:'Updates',exact:true}).click();
   await settingsDialog.getByRole('button',{name:'About',exact:true}).click();
-  await page.evaluate(()=>window.answerUser({account:'EXAMPLE\\gildong',name:'홍길동',title:'책임',department:'개발팀'}));
-  await expect(person.locator('dl')).toHaveText([/Name.*홍길동/,/Department.*개발팀/,/Job title.*책임/]);
+  // A late answer joins the start screen's product line and moves nothing the user may be about to press.
+  const startUser=page.getByTestId('start-user'), userMark=page.locator('.user-button .user-mark');
+  const startButtons=()=>page.getByTestId('document-start').evaluate(start=>[...start.querySelectorAll('button')].map(button=>{const {x,y,width,height}=button.getBoundingClientRect();return [x,y,width,height];}));
+  const beforeUser=await startButtons();
+  expect(beforeUser.length).toBeGreaterThan(0);
+  await expect(startUser).toHaveCount(0);
+  await expect(userMark.locator('svg')).toHaveCount(1);
+  await page.evaluate(()=>window.answerUser({account:'EXAMPLE\\gildong',name:'홍길동',title:'책임',department:'개발팀',email:'gildong@example.com',initials:{name:'길동',surname:'홍'}}));
+  await expect(person.locator('dl')).toHaveText([/Name.*홍길동/,/Department.*개발팀/,/Job title.*책임/,/Email.*gildong@example.com/]);
+  await expect(startUser).toContainText('홍길동 책임개발팀');
+  expect(await startButtons()).toEqual(beforeUser);
+  // The mark is a choice of this device. The person icon also takes the name off the start screen and out of the button's name.
+  await expect(userMark).toHaveText('길동');
+  const markChoice=page.getByTestId('user-mark');
+  await expect(markChoice).toHaveValue('name');
+  await markChoice.selectOption('surname');
+  await expect(userMark).toHaveText('홍');
+  await expect(startUser).toContainText('홍길동');
+  await page.evaluate(()=>{
+    const original=Storage.prototype.setItem;
+    window.restoreStorage=()=>{Storage.prototype.setItem=original;};
+    Storage.prototype.setItem=function(key,value){if(key==='litzio.userMark')throw Error('Storage refused');return original.call(this,key,value);};
+  });
+  await markChoice.selectOption('person');
+  await expect(userMark.locator('svg')).toHaveCount(1);
+  await expect(page.getByRole('alert').filter({hasText:'The user button choice could not be saved.'})).toBeVisible();
+  await page.evaluate(()=>window.restoreStorage());
+  await markChoice.selectOption('name');
+  await expect(page.getByRole('alert').filter({hasText:'The user button choice could not be saved.'})).toHaveCount(0);
+  // Another window's choice arrives as a storage event.
+  await page.evaluate(()=>{
+    localStorage.setItem('litzio.userMark','person');
+    window.dispatchEvent(new StorageEvent('storage',{key:'litzio.userMark',newValue:'person',storageArea:localStorage}));
+  });
+  await expect(markChoice).toHaveValue('person');
+  await expect(startUser).toHaveCount(0);
   await expect(runAs.locator('dd')).toHaveText('Fixture account');
   if (screenshots) {
     await page.screenshot({path:'tmp/plugin-settings-2125/about-1440-light.png',mask:[page.locator('.document-location'),page.locator('.sidebar-folder-header')]});
@@ -104,15 +139,42 @@ async (page, { closeSettingsDialog, expect, clickAndWaitForPageClose, screenshot
   const sdk = page.getByText(/^Plugin SDK /);
   await expect(sdk).toHaveText('Plugin SDK 9.8.7');
   online = false;
-  await expect(status).toHaveText('Unreachable',{timeout:12000});
+  await expect(status).toHaveAttribute('data-tone','error',{timeout:12000});
   await expect(sdk).toHaveCount(0);
   pluginSdkVersion = undefined;
   online = true;
-  await expect(status).toHaveText('Connected',{timeout:12000});
+  await expect(status).toHaveAttribute('data-tone','ok',{timeout:12000});
   await expect(sdk).toHaveCount(0);
   await page.getByRole('button',{name:'About',exact:true}).click();
   await expect(sdkRow).toHaveCount(0);
   await closeSettingsDialog(page);
+  // A new start asks for the user by itself, keeps the choice, and the card still tells everything the user opened it for.
+  const withoutDocument=route=>route.request().method()==='GET'?route.fulfill({json:{start:true}}):route.continue();
+  await page.route(/\/api\/document$/,withoutDocument);
+  await page.reload();
+  await page.getByTestId('document-start').waitFor();
+  await page.waitForFunction(()=>!!window.answerUser);
+  await page.evaluate(()=>window.answerUser({account:'EXAMPLE\\gildong',name:'홍길동',title:'책임',department:'개발팀',email:'gildong@example.com',initials:{name:'길동',surname:'홍'}}));
+  await userButton.click();
+  await expect(userCard).toContainText('홍길동책임 · 개발팀');
+  await expect(userCard).toContainText('gildong@example.com');
+  await expect(userCard).toContainText('AccountEXAMPLE\\gildong');
+  await expect(userCard).toContainText('Windows account information');
+  await expect(userMark.locator('svg')).toHaveCount(1);
+  await expect(startUser).toHaveCount(0);
+  await page.mouse.click(190,400);
+  await expect(userCard).toHaveCount(0);
+  await expect(userButton).toBeFocused();
+  await userButton.click();
+  await userCard.getByRole('button',{name:'View in Settings',exact:true}).click();
+  await expect(userCard).toHaveCount(0);
+  await expect(person).toBeVisible();
+  await markChoice.selectOption('name');
+  await closeSettingsDialog(page);
+  await expect(userButton).toBeFocused();
+  await expect(startUser).toBeVisible();
+  await page.evaluate(()=>localStorage.removeItem('litzio.userMark'));
+  await page.unroute(/\/api\/document$/,withoutDocument);
   await page.route('**/api/assistant/settings',route=>route.fulfill({json:{provider:'codex',model:'fixture',reasoningEffort:'low',permissionMode:'opened-folders'}}));
   await page.route('**/api/assistant/models*',route=>route.fulfill({json:{provider:'codex',models:[{id:'fixture',model:'fixture',displayName:'Fixture model',supportedReasoningEfforts:[{reasoningEffort:'low'}],defaultReasoningEffort:'low'}]}}));
   await page.route('**/api/assistant/diagnostics*',route=>route.fulfill({json:{connected:true,account:'Fixture'}}));
@@ -159,7 +221,7 @@ async (page, { closeSettingsDialog, expect, clickAndWaitForPageClose, screenshot
   await expect(page.locator(`[data-document-tab="${originalTab}"]`)).toHaveCount(1);
   await fileName.press('Escape');
   await page.evaluate(async url=>(await import('/src/host-client.ts')).setDesktopHost(url),origin);
-  await expect(status).toHaveText('Connected');
+  await expect(status).toHaveAttribute('data-tone','ok');
   await tab.click({button:'right'});
   await expect(move).toBeEnabled();
   const popup = page.waitForEvent('popup');

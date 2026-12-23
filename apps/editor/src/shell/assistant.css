@@ -142,7 +142,6 @@
 .assistant-trigger { --mark-behind: var(--id-color-surface-subtle); position: relative; }
 .assistant-trigger:hover { --mark-behind: var(--id-color-surface-hover); }
 .assistant-trigger[aria-expanded="true"] { --mark-behind: var(--id-color-surface-pressed); }
-/* Half a step from the edge, so the cutout clears the label's last letter. */
 .assistant-trigger .assistant-status { position: absolute; top: var(--space-1); right: calc(var(--space-1) / 2); }
 /* The Activity bar Assistant item carries the same mark at its icon's top-right corner. */
 .activity-bar-icon:has(> .assistant-status) { position: relative; }
@@ -151,7 +150,6 @@
 :is(.assistant-trigger[data-status="working"] .assistant-status, .assistant-status[data-status="working"]) { background: var(--mark-behind); border: 2px solid var(--id-color-text-muted); }
 :is(.assistant-trigger[data-status="completed"] .assistant-status, .assistant-status[data-status="completed"]) { background: var(--id-color-signal); }
 :is(.assistant-trigger[data-status="attention"] .assistant-status, .assistant-status[data-status="attention"]) { border-radius: 0; background: var(--id-color-warning); }
-.app-shell[data-assistant-compact="true"] .assistant-trigger-label { display: none; }
 
 body:has(.assistant-panel--overlay:not([hidden])) .notification-center { visibility: hidden; }
 

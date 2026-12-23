@@ -47,6 +47,15 @@ async (page, { closeSettingsDialog, screenshots = false, fullLayout = true, open
   await page.getByRole('button',{name:'Saving & recovery',exact:true}).click();
   check(await page.getByRole('heading',{name:'Local recovery',exact:true}).isVisible() && !await page.getByTestId('app-version').count(), 'Browser settings mixed recovery with Desktop-only information');
   await page.keyboard.press('Escape');
+  // Without the bridge the same button shows the connected Host's account and nothing to act on.
+  const userButton = page.getByRole('button', {name:/^User info/});
+  const userCard = page.getByRole('dialog', {name:'User info', exact:true});
+  await userButton.click();
+  await expect(userCard).toContainText('Run as');
+  await expect(userCard.getByRole('status')).toHaveText('Connected');
+  await expect(userCard.getByRole('button')).toHaveCount(0);
+  await page.keyboard.press('Escape');
+  await expect(userButton).toBeFocused();
   const capture = async name => {
     if (!screenshots) return;
     await page.evaluate(async () => {
@@ -124,11 +133,15 @@ async (page, { closeSettingsDialog, screenshots = false, fullLayout = true, open
   const protocolVersion = await page.evaluate(async () => (await import('/shared/daemon-version.ts')).DAEMON_PROTOCOL);
   await page.route("**/daemon/health", route => route.fulfill({json:{protocolVersion, productVersion:"0.2.0"}}));
   await page.reload();
-  const failedStatus = page.locator('button.activity-bar-status');
-  await expect(failedStatus).toContainText("Unreachable");
+  await expect(userButton).toHaveAccessibleName('User info — Unreachable');
   await page.getByRole("listitem").filter({has:page.getByTestId("daemon-disconnected")}).getByRole("button", {name:"Dismiss notification"}).click();
-  await failedStatus.press("Enter");
+  // A failed Reconnect in the card hands over to the dismissed notice, which has the reason and Force restart.
+  await page.evaluate(() => { window.__desktop.failure = 'Daemon startup failed'; });
+  await userButton.press("Enter");
+  await userCard.getByRole("button", {name:"Reconnect",exact:true}).click();
+  await expect(userCard).toHaveCount(0);
   await expect(page.getByTestId("daemon-disconnected").getByRole("button", {name:"Reconnect"})).toBeFocused();
+  await page.evaluate(() => { window.__desktop.failure = null; });
   expect(await page.evaluate(() => ({
     pending: window.__desktop.pendingWork,
     restart: window.__desktop.restart().ok,
@@ -136,8 +149,20 @@ async (page, { closeSettingsDialog, screenshots = false, fullLayout = true, open
   }))).toEqual({pending:false, restart:true, prevented:false});
   await page.evaluate(() => window.__desktop.reopen());
   await ready();
-  expect(await page.evaluate(() => window.__desktop.calls.filter(([name]) => name === "reconnect").length)).toBe(1);
+  expect(await page.evaluate(() => window.__desktop.calls.filter(([name]) => name === "reconnect").length)).toBe(2);
   await page.waitForFunction(() => window.__desktop.pendingWork === false);
+  // The connection is watched while the card is closed, and the card itself can restore it.
+  await page.evaluate(() => { window.__desktop.connected = false; });
+  await expect(userButton).toHaveAccessibleName('User info — Unreachable', {timeout:12000});
+  await expect(userCard).toHaveCount(0);
+  await userButton.click();
+  await capture('user-card-disconnected');
+  await userCard.getByRole("button", {name:"Reconnect",exact:true}).click();
+  await expect(userCard.getByRole('status')).toHaveText('Connected');
+  await expect(userCard).toBeFocused();
+  await expect(userButton).toHaveAccessibleName('User info');
+  await page.keyboard.press('Escape');
+  await expect(userButton).toBeFocused();
   await page.getByRole('button',{name:'Settings',exact:true}).click();
   await page.getByRole('button',{name:'Plugins',exact:true}).click();
   await page.getByRole('tab',{name:'Other sources',exact:true}).click();
@@ -157,16 +182,24 @@ async (page, { closeSettingsDialog, screenshots = false, fullLayout = true, open
   await page.keyboard.press('Escape');
   await page.getByTestId('settings-dialog').waitFor({state:'detached'});
   // Shared production controls; only the native boundary is a bridge stand-in.
-  await page.getByRole('button', {name:'Desktop menu',exact:true}).click();
-  await page.getByRole('menuitem', {name:'Open in browser',exact:true}).click();
-  check(await page.evaluate(() => window.__desktop.calls.some(call => call[0] === 'browser')), 'Browser menu did not call the Desktop opener');
+  await userButton.click();
+  await userCard.getByRole('button', {name:'Open in browser',exact:true}).click();
+  await expect(userCard).toHaveCount(0);
+  check(await page.evaluate(() => window.__desktop.calls.some(call => call[0] === 'browser')), 'Open in browser did not call the Desktop opener');
   for (const width of screenshots ? [1440,640] : [640]) {
     await page.setViewportSize({width,height:1000});
-    await page.getByRole('button', {name:'Desktop menu',exact:true}).click();
-    await page.getByRole('menuitem', {name:'Open in browser',exact:true}).waitFor();
-    await capture(`daemon-menu-${width}`);
-    await page.keyboard.press('Escape');
-    await page.getByRole('menu').waitFor({state:'hidden'});
+    // A window lower than the card keeps all of it on screen and scrolls inside.
+    for (const height of [260, 1000]) {
+      await page.setViewportSize({width,height});
+      await userButton.click();
+      const box = await userCard.boundingBox();
+      expect(box.x).toBeGreaterThanOrEqual(0); expect(box.y).toBeGreaterThanOrEqual(0);
+      expect(box.x + box.width).toBeLessThanOrEqual(width); expect(box.y + box.height).toBeLessThanOrEqual(height);
+      await userCard.getByRole('button', {name:'View in Settings',exact:true}).scrollIntoViewIfNeeded();
+      if (height === 1000) await capture(`user-card-${width}`);
+      await page.keyboard.press('Escape');
+      await expect(userCard).toHaveCount(0);
+    }
     await page.getByRole('button', {name:'Settings',exact:true}).click();
     await page.getByRole('button', {name:'About',exact:true}).click();
     await page.getByText('Running', {exact:true}).waitFor();
@@ -218,8 +251,8 @@ async (page, { closeSettingsDialog, screenshots = false, fullLayout = true, open
   await pluginBell.click();
   await page.getByRole('listitem').filter({hasText:'Update available: Weather 2.0'}).getByRole('button', {name:'Dismiss notification'}).click();
   await expect(pluginBell).toHaveAttribute('aria-description', 'Notifications: none');
-  await page.getByRole('button', {name:'Desktop menu',exact:true}).click();
-  await page.getByRole('menuitem', {name:'Stop background service',exact:true}).click();
+  await userButton.click();
+  await userCard.getByRole('button', {name:'Stop background service',exact:true}).click();
   await page.getByTestId('daemon-disconnected').waitFor();
   if (screenshots) { await page.setViewportSize({width:1440,height:1000}); await capture('daemon-disconnected-1440'); await page.setViewportSize({width:640,height:1000}); }
   await capture('daemon-disconnected-640');

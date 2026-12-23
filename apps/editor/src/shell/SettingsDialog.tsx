@@ -8,6 +8,7 @@ import { AssistantSettings } from "../AssistantSettings.tsx";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog.tsx";
 import { DaemonStatus } from "./DesktopDaemon.tsx";
 import { NO_USER, type DesktopUserStore } from "./desktop-user.ts";
+import { setUserMark, useUserMark } from "./user-mark.ts";
 import { useTableWrapDefault, setTableWrapDefault } from "../table-wrap.ts";
 import { useMessageState } from "../ui-message.ts";
 import { useTranslation } from "react-i18next";
@@ -23,7 +24,7 @@ import type { AiProvider } from "../../shared/assistant.ts";
 import type { CliIntegrationState, DesktopBridge, DesktopInfo, LoginMode, OfferedUpdate, ReleaseChannel, SignedInUser, UpdateState } from "../../shared/desktop-bridge.ts";
 import { RecoveryDeleteDialog } from "./Recovery.tsx";
 import { NotificationProvider, SettingsNotifications, useNotifications } from "../components/ui/notification-center.tsx";
-import { PAGE_BACKGROUND_KEY, ACCENT_COLOR_KEY, ACTIVITY_LABELS_KEY, UI_LANGUAGE_KEY, PAGE_BACKGROUNDS, readPageBackground, writePageBackground, type PageBackground, ACCENT_COLORS, readAccentColor, writeAccentColor, ACTIVITY_LABELS, readActivityLabels, writeActivityLabels, type ActivityLabels, writeUiLanguage, THEME_LABELS, THEMES, type UiLanguage, type ThemePreference } from "../preferences.ts";
+import { PAGE_BACKGROUND_KEY, ACCENT_COLOR_KEY, ACTIVITY_LABELS_KEY, UI_LANGUAGE_KEY, USER_MARK_KEY, USER_MARKS, type UserMark, PAGE_BACKGROUNDS, readPageBackground, writePageBackground, type PageBackground, ACCENT_COLORS, readAccentColor, writeAccentColor, ACTIVITY_LABELS, readActivityLabels, writeActivityLabels, type ActivityLabels, writeUiLanguage, THEME_LABELS, THEMES, type UiLanguage, type ThemePreference } from "../preferences.ts";
 import { hostConnection } from "../host-client.ts";
 import { applyPageBackground } from "../theme.ts";
 import { FieldError } from "../ui/primitives.tsx";
@@ -36,6 +37,7 @@ function DetailsTip({ label, children }: { label: string; children: ReactNode })
 const ACCENT_LABELS = { blue: "Blue", violet: "Violet", plum: "Plum", teal: "Teal", green: "Green", graphite: "Graphite" } as const;
 const PAGE_LABELS = { paper: "Paper", flat: "Flat" } as const;
 const ACTIVITY_LABEL_CHOICES = { shown: "Show", hidden: "Hide" } as const;
+const USER_MARK_LABELS = { name: "Name", surname: "Surname", person: "Person icon" } as const;
 
 const CHANNELS: { value: ReleaseChannel; label: string; hint: string }[] = [
   { value: "stable", get label() { return i18n.t("Stable"); }, get hint() { return i18n.t("Tested releases."); } },
@@ -90,11 +92,11 @@ function updateStatusLabel(state: UpdateState): string | undefined {
 
 export type SettingsCategory = "plugins" | "appearance" | "highlights" | "recovery" | "assistant" | "updates" | "about";
 
-function UserFacts({ user }: { user: SignedInUser }) {
+function UserFacts({ user, children }: { user: SignedInUser; children: ReactNode }) {
   const facts = [[i18n.t("Name"), user.name], [i18n.t("Department"), user.department], [i18n.t("Job title"), user.title], [i18n.t("Email"), user.email]]
     .filter(([, value]) => value);
   const rows = facts.map(([label, value]) => <Row kind="fact" key={label} label={label}><span>{value}</span></Row>);
-  return rows.length > 1 ? <Section title={i18n.t("User")}>{rows}</Section> : <>{rows}</>;
+  return rows.length ? <Section title={i18n.t("User")}>{rows}{children}</Section> : null;
 }
 
 function WindowsStartup({ desktop }: { desktop: DesktopBridge }) {
@@ -186,7 +188,7 @@ type SettingsDialogProps = {
   recoveryProblem?: string;
   onClearRecovery?(): Promise<void>;
   info: DesktopInfo | null;
-  /** The signed-in user for About; App asks for it when About opens. */
+  /** The signed-in user for About. */
   user?: DesktopUserStore;
   onInfo(info: DesktopInfo): void;
   /** Restart to install; resolves to why not, or "" when the app is restarting. */
@@ -248,10 +250,13 @@ function SettingsBody({ categoryControl, onAssistantSaved, assistantProviderRevi
         setActivityLabelsProblem(false);
       }
       if (event.key === null || event.key === UI_LANGUAGE_KEY) setLanguageProblem(false);
+      if (event.key === null || event.key === USER_MARK_KEY) setUserMarkProblem(false);
     };
     window.addEventListener("storage", onStorage);
     return () => window.removeEventListener("storage", onStorage);
   }, []);
+  const userMark = useUserMark();
+  const [userMarkProblem, setUserMarkProblem] = useState(false);
   const tableWrapDefault = useTableWrapDefault();
   const [tableWrapProblem, setTableWrapProblem] = useState(false);
   const { user, loading: loadingUser } = useSyncExternalStore(userStore.subscribe, userStore.get, userStore.get);
@@ -411,7 +416,12 @@ function SettingsBody({ categoryControl, onAssistantSaved, assistantProviderRevi
           {category === "about" && desktop ? (
             <>
               {loadingUser ? <Row kind="fact" label={i18n.t("User")}><span role="status"><Status variant="plain" tone="progress" label={i18n.t("Loading…")} /></span></Row> : null}
-              {user ? <UserFacts user={user} /> : null}
+              {user ? <UserFacts user={user}>
+                <SettingsSelect label={i18n.t("User button shows")} testId="user-mark"
+                  error={userMarkProblem ? i18n.t("The user button choice could not be saved. This choice applies until you close this page.") : undefined}
+                  value={userMark} onChange={value => setUserMarkProblem(!setUserMark(value as UserMark))}
+                  options={USER_MARKS.map(value => ({ value, label: i18n.t(USER_MARK_LABELS[value]) }))} />
+              </UserFacts> : null}
               <Section title={i18n.t("Local background service")}>
                 <DaemonStatus desktop={desktop} user={user}>
                 <Row label={i18n.t("Log folder")}>
