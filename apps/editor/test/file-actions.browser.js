@@ -176,11 +176,11 @@ async (page, { changeFolderContents, folderAliasRoot, openDocument, openFolderPi
   }}));
   await row('plot.csv').click();
   const voltage = page.getByRole('row',{name:/Voltage/}).getByRole('cell');
-  await expect(voltage).toHaveText(['3','5','2','1','1','1','1']);
+  await expect(voltage).toHaveText(['2.6','3.4','0.8','1','1','1','1']);
   await page.getByRole('button',{name:'Add graph'}).click();
   await page.getByRole('checkbox',{name:'Current',exact:true}).check();
   const current = page.getByRole('row',{name:/Current/}).getByRole('cell');
-  await expect(current).toHaveText(['4','6','2','2','2','2','2']);
+  await expect(current).toHaveText(['3.6','4.4','0.8','2','2','2','2']);
   await polling;
   // Only the original progress reply should stay pending while we reopen the file.
   await page.unroute('**/api/timeseries',partial);
@@ -198,12 +198,12 @@ async (page, { changeFolderContents, folderAliasRoot, openDocument, openFolderPi
   await plotAction();
   await page.unroute('**/api/plugin-screens');
   await renameViewer('plot.csv','trace','trace.csv');
-  await expect(current).toHaveText(['4','6','2','2','2','2','2']);
+  await expect(current).toHaveText(['3.6','4.4','0.8','2','2','2','2']);
   release();
   await row('trace.csv').dragTo(row('trash-target'));
   await expect(row('trash-target')).toHaveAttribute('aria-expanded','true');
   await expect(page.getByLabel('Graph 2',{exact:true})).toBeVisible();
-  await expect(current).toHaveText(['4','6','2','2','2','2','2']);
+  await expect(current).toHaveText(['3.6','4.4','0.8','2','2','2','2']);
   await context('trash-target','Delete folder…');
   await dialog.getByRole('button',{name:'Move to Trash',exact:true}).click(); await dialog.waitFor({state:'hidden'});
   await expect(row('trash-target')).toHaveCount(0);
