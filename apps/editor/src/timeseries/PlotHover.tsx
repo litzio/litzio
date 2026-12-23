@@ -1,7 +1,8 @@
 import { useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { i18n } from "../i18n.ts";
 import type { Point } from "./api.ts";
-import { format, nearest } from "./draw.ts";
+import { valueAt } from "./draw.ts";
+import { unitSlot, Value } from "./Value.tsx";
 import { at, bottom, left, right, top, type Range } from "./geometry.ts";
 
 type Props = {
@@ -9,6 +10,8 @@ type Props = {
   graphs: { names: string[] }[];
   series: Map<string, Point[]>;
   label(name: string): string;
+  steps: Set<string>;
+  units: Map<string, string>;
   colors: Map<string, string>;
   range: Range;
   digits: number;
@@ -18,7 +21,7 @@ type Props = {
 type Pointer = { index: number; x: number; y: number; fraction: number; height: number; offset: number };
 
 // The charts are stable children during pointer motion. Only the readout renders again.
-export function PlotHover({ children, graphs, series, colors, label, range, digits, pending }: Props) {
+export function PlotHover({ children, graphs, series, colors, label, steps, units, range, digits, pending }: Props) {
   const [pointer, setPointer] = useState<Pointer>();
   const plots = useRef<HTMLDivElement>(null);
   const box = useRef<HTMLDivElement>(null);
@@ -40,6 +43,8 @@ export function PlotHover({ children, graphs, series, colors, label, range, digi
   }
   const active = pointer && !pending ? pointer : undefined;
   const names = active && graphs[active.index]?.names;
+  const shown = names?.slice(0, 12) ?? [];
+  const slot = unitSlot(shown, units);
   const time = active && at(active.fraction, range);
   useLayoutEffect(() => {
     const panel = plots.current!;
@@ -72,13 +77,13 @@ export function PlotHover({ children, graphs, series, colors, label, range, digi
       {names && time !== undefined && (
         <div ref={box} className="series-readout" aria-hidden="true">
           <div className="type-item-name">{i18n.t("Time")} {Number(time.toPrecision(digits))}</div>
-          {names.slice(0, 12).map(name => {
-            const value = nearest(series.get(name) ?? [], time, true);
+          {shown.map(name => {
+            const value = valueAt(series.get(name) ?? [], time, steps.has(name), true);
             return (
               <div key={name}>
                 <span className="series-swatch" style={{ color: "var(" + colors.get(name) + ")" }} />
                 <span className="truncate" title={name}>{label(name)}</span>
-                <span>{value !== undefined && "≈ "}{format(value)}</span>
+                <span>{value !== undefined && "≈ "}<Value value={value} unit={units.get(name)} slot={slot} /></span>
               </div>
             );
           })}

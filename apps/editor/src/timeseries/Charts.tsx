@@ -9,7 +9,7 @@ import { useConstants, useSeries } from "./useSeries.ts";
 import { SignalPanel, useSignalPreference } from "./SignalPanel.tsx";
 import { AxisDialog, Fold, SignalName, SignalColor, Signals, type AxisEdit } from "./Controls.tsx";
 import { at, span, type Range } from "./geometry.ts";
-import { manualColors, presetColors, signalColors, format, nearest, samples, limits } from "./draw.ts";
+import { manualColors, presetColors, signalColors, format, valueAt, samples, limits } from "./draw.ts";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "../components/ui/dropdown-menu.tsx";
 import { Tooltip, TooltipContent, TooltipTrigger } from "../components/ui/tooltip.tsx";
 import { MessageArea } from "../shell/MessageArea.tsx";
@@ -18,6 +18,7 @@ import { ImageSizeMenu, ImageSizeDialog } from "./ImageSize.tsx";
 import { graphImage, downloadPng, imageLayout, imageSize } from "./graph-image.ts";
 import { PlotHover } from "./PlotHover.tsx";
 import { Plot } from "./Plot.tsx";
+import { unitSlot, Value } from "./Value.tsx";
 import { Presets } from "./Presets.tsx";
 
 type Graph = { names: string[]; fixed?: Range };
@@ -50,6 +51,13 @@ export function Charts({ source, snapshot, header, preset, loading, correct, swi
   const axis = { start: Math.min(...axes.map(a => a.start)), end: Math.max(...axes.map(a => a.end)) };
   const { conversion } = snapshot;
   const names = useMemo(() => groups.flatMap(g => g.signals.map(s => s.name)), [groups]);
+  const { steps, units } = useMemo(() => {
+    const signals = groups.flatMap(g => g.signals);
+    return {
+      steps: new Set(signals.filter(s => s.kind !== "analog").map(s => s.name)),
+      units: new Map(signals.flatMap(s => s.unit?.trim() ? [[s.name, s.unit.trim()] as const] : [])),
+    };
+  }, [groups]);
   const full: Range =
     axis.end > axis.start
       ? [axis.start, axis.end]
@@ -118,8 +126,9 @@ export function Charts({ source, snapshot, header, preset, loading, correct, swi
   const stack = useRef<HTMLDivElement>(null);
   const [feedback, report] = useState({ error: "", notice: "", id: 0 });
   const plots = graphs.map(g => {
-    const lines = g.names.map(name => ({ name, points: series.get(name) ?? [], token: token(name), label: signalLabel(name) }));
-    return { lines, y: g.fixed ?? limits(lines.map(line => line.points)) };
+    const lines = g.names.map(name => ({ name, points: series.get(name) ?? [], token: token(name), step: steps.has(name), label: signalLabel(name) }));
+    const unit = units.get(g.names[0]);
+    return { lines, unit: g.names.every(name => units.get(name) === unit) ? unit : undefined, y: g.fixed ?? limits(lines.map(line => line.points)) };
   });
 
   const [savedSize, rememberSize] = useSignalPreference("imageSize");
@@ -211,6 +220,7 @@ export function Charts({ source, snapshot, header, preset, loading, correct, swi
     zoom(undefined);
     setTool(undefined);
   }
+  const slot = unitSlot(selected, units);
   const error = view.error || summary.error || (table && stats.error);
   return (
     <div className="series-view type-body">
@@ -302,7 +312,7 @@ export function Charts({ source, snapshot, header, preset, loading, correct, swi
             </div>)}
           </details>}
         </SignalPanel>
-        <PlotHover graphs={graphs} series={series} colors={colors} label={signalLabel} range={range} digits={digits} pending={view.pending}>
+        <PlotHover graphs={graphs} series={series} colors={colors} label={signalLabel} steps={steps} units={units} range={range} digits={digits} pending={view.pending}>
           <div ref={stack} className="series-stack">
             {graphs.map((g, i) => {
               const label = i18n.t("Graph {{n}}", { n: i + 1 });
@@ -397,6 +407,7 @@ export function Charts({ source, snapshot, header, preset, loading, correct, swi
                     cursors={cursors}
                     tool={tool}
                     lines={plots[i].lines}
+                    unit={plots[i].unit}
                     resize={resize}
                     zoom={(bounds) => (bounds ? zoom(bounds) : reset())}
                     zoomY={(fixed) => change(i, { ...g, fixed })}
@@ -443,24 +454,25 @@ export function Charts({ source, snapshot, header, preset, loading, correct, swi
             <tbody>
               {selected.map((name) => {
                 const points = series.get(name) ?? [];
-                const [a, b] = cursors.map((t) => (t < range[0] || t > range[1] ? undefined : nearest(points, t)));
+                const [a, b] = cursors.map((t) => (t < range[0] || t > range[1] ? undefined : valueAt(points, t, steps.has(name))));
+                const cell = (value?: number | string | null) => <td><Value value={value} unit={units.get(name)} slot={slot} /></td>;
                 const row = stats.data?.find((r) => r.name === name);
                 return (
                   <tr key={name}>
                     <th scope="row" title={signalLabel(name) === name ? name : signalLabel(name) + " · " + name} style={{ color: "var(" + token(name) + ")" }}>
                       <span className="series-swatch" /> {signalLabel(name)}
                     </th>
-                    <td>{format(a)}</td>
-                    <td>{format(b)}</td>
-                    <td>{format(a === undefined || b === undefined ? undefined : b - a)}</td>
+                    {cell(a)}
+                    {cell(b)}
+                    {cell(a === undefined || b === undefined ? undefined : b - a)}
                     {stats.converting || source.reader && conversion.state === "partial" ? (
                       <td colSpan={4}>{i18n.t("Converting")}</td>
                     ) : (
                       <>
-                        <td>{format(row?.mean)}</td>
-                        <td>{format(row?.rms)}</td>
-                        <td>{format(row?.min)}</td>
-                        <td>{format(row?.max)}</td>
+                        {cell(row?.mean)}
+                        {cell(row?.rms)}
+                        {cell(row?.min)}
+                        {cell(row?.max)}
                       </>
                     )}
                   </tr>

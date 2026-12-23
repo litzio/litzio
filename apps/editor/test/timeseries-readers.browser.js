@@ -31,8 +31,87 @@ async (page, { expect, openFolderPicker, screenshots, pluginFixture }) => {
       await expect(page.getByRole("row", { name: new RegExp(name) }).getByRole("cell").last()).toHaveText(/\d/);
     }
   };
+  const mode = page.getByRole("checkbox", { name: "Mode", exact: true });
+  const hover = async (graph, time) => {
+    const box = await page.locator(".series-stack canvas").nth(graph).boundingBox();
+    // Full time range is 0 to 20 s between the plot margins.
+    await page.mouse.move(box.x + 96 + (box.width - 118) * time / 20, box.y + box.height / 2);
+  };
+  // Record labels and vertical joins of the latest screen paint or exported image.
+  await page.evaluate(() => {
+    const proto = CanvasRenderingContext2D.prototype;
+    const { fillText, lineTo, moveTo, clearRect } = proto;
+    const paint = { labels: [], joins: 0 };
+    let last;
+    Object.assign(proto, {
+      clearRect(...args) { paint.labels = []; paint.joins = 0; clearRect.apply(this, args); },
+      fillText(...args) { paint.labels.push(args[0]); fillText.apply(this, args); },
+      moveTo(...args) { last = undefined; moveTo.apply(this, args); },
+      lineTo(...args) {
+        if (last && last[0] === args[0] && last[1] !== args[1]) paint.joins++;
+        last = args;
+        lineTo.apply(this, args);
+      },
+    });
+    window.seriesPaint = { paint, restore: () => Object.assign(proto, { fillText, lineTo, moveTo, clearRect }) };
+  });
+  const painted = () => page.evaluate(() => window.seriesPaint.paint);
   try {
     await tree("Scope.wave").dblclick();
+    await draw();
+    if (screenshots) {
+      await gate.uncheck();
+      await page.getByRole("checkbox", { name: "Supply" }).check();
+      await button("Add graph").click();
+      await gate.check();
+      await mode.check();
+      await expect(page.getByRole("row", { name: /Mode/ }).getByRole("cell").last()).toHaveText(/\d/);
+      await capture("units-1920-light");
+      await page.setViewportSize({ width: 1440, height: 900 });
+      await capture("units-1440-light");
+      await page.evaluate(async () => (await import("/src/theme.ts")).applyTheme("dark"));
+      await hover(0, 7.4);
+      await expect(page.locator(".series-readout")).toBeVisible();
+      await page.screenshot({ path: "tmp/reader-shots/units-hover-1440-dark.png", animations: "disabled",
+        style: "[data-brand-dark] + span { visibility: hidden }" });
+      await page.evaluate(async () => (await import("/src/theme.ts")).applyTheme("light"));
+      const download = page.waitForEvent("download");
+      await button("Graph images").click();
+      await page.getByRole("menuitem", { name: "Save all graphs as PNG" }).click();
+      await (await download).saveAs("tmp/reader-shots/units-image.png");
+      await page.setViewportSize({ width: 1920, height: 1080 });
+      await button("Remove graph 2").click();
+      await page.getByRole("checkbox", { name: "Supply" }).uncheck();
+      await draw();
+    }
+    // Units follow the values, and rows without one keep their digits in the same column.
+    const voltage = page.getByRole("row", { name: /Voltage/ }).getByRole("cell");
+    await expect(voltage).toHaveText(Array(7).fill(/^-?\d[\d.e-]* V$/));
+    await expect(page.getByRole("row", { name: /Gate/ }).getByRole("cell").last()).toHaveText("1");
+    const edges = await page.locator(".series-table tbody tr").evaluateAll(rows => rows.map(row => {
+      const digits = document.createRange();
+      digits.selectNodeContents(row.lastElementChild.firstChild);
+      return Math.round(digits.getBoundingClientRect().right);
+    }));
+    expect(new Set(edges).size).toBe(1);
+    // Gate falls at 1.5 s. Just before that the drawn value is still 1, though the next sample is nearer.
+    await hover(0, 1.4);
+    const readings = page.locator(".series-readout > div");
+    await expect(readings.filter({ hasText: "Gate" })).toHaveText("Gate≈ 1");
+    await expect(readings.filter({ hasText: "Voltage" })).toHaveText(/≈ -?[\d.]+ V$/);
+    await page.mouse.move(1, 1);
+    // Gate has no unit, so the shared axis has none. It steps 13 times while Voltage stays sloped.
+    await expect.poll(painted).toMatchObject({ joins: 13 });
+    expect((await painted()).labels).not.toContain("V");
+    await gate.uncheck();
+    await expect.poll(painted).toMatchObject({ joins: 0, labels: expect.arrayContaining(["V"]) });
+    await page.evaluate(() => { window.seriesPaint.paint.labels = []; });
+    const saved = page.waitForEvent("download");
+    await button("Graph images").click();
+    await page.getByRole("menuitem", { name: "Save all graphs as PNG" }).click();
+    await saved;
+    expect((await painted()).labels).toContain("V");
+    await gate.check();
     await draw();
     await expect(button("Reading settings")).toHaveCount(0);
     await button("Presets").click();
@@ -187,6 +266,7 @@ async (page, { expect, openFolderPicker, screenshots, pluginFixture }) => {
     await button("Close " + recording).click();
     await expect(page.getByRole("tabpanel", { name: recording })).toHaveCount(0);
   } finally {
+    await page.evaluate(() => window.seriesPaint.restore());
     for (const id of ["fixture.stream", "fixture.scope"]) await manage({ action: "unregister", id });
   }
 }
