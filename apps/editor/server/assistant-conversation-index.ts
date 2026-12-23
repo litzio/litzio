@@ -15,7 +15,7 @@ export const attachmentFileName = /^clipboard-[a-f0-9-]{36}\.(png|jpg|gif|webp)$
 
 /** What the user can do about an index the Host refuses to read; the Host log has the cause. */
 const UNAVAILABLE = {
-  damaged: "The Assistant conversation history file (conversations.json) is damaged, and the Host could not keep the original under another name, so it changed nothing. Check the free disk space and write access of the Assistant working folder, then try again.",
+  damaged: "The Assistant conversation history file (conversations.json) is damaged, and the Host could not keep the original under another name, so it changed nothing. Check the free disk space and whether files can be saved in the Assistant working folder, then try again.",
   busy: "Another program is using the Assistant conversation history file (conversations.json). Try again in a moment.",
   unreadable: "The Assistant conversation history file (conversations.json) could not be read. Check the file in the Assistant working folder, then try again.",
   newer: "The Assistant conversation history file (conversations.json) has records from a newer version of the app. Update the app to open it.",

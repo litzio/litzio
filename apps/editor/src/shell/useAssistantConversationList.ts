@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { createAssistantRequest } from "../assistant-api.ts";
-import { ASSISTANT, type AssistantConversationInfo, type AssistantConversationListEntry } from "../../shared/assistant.ts";
+import { ASSISTANT, type AssistantConversationInfo, type AssistantConversationListEntry, type AssistantHistoryNotice } from "../../shared/assistant.ts";
 import { brand } from "../../../../brand.ts";
 
 type Request = ReturnType<typeof createAssistantRequest>;
@@ -88,6 +88,8 @@ export function useAssistantConversationList({ request, enabled, open, viewing }
   viewing: readonly ViewedConversation[];
 }) {
   const [entries, setEntries] = useState<AssistantConversationListEntry[] | null>(null);
+  const [notice, setNotice] = useState<{ id: string; value: AssistantHistoryNotice }>();
+  const lastRead = useRef<string>(undefined);
   const [seen, setSeen] = useState(readSeen);
   const seenNow = useRef(seen);
   const latestRequest = useRef(request); latestRequest.current = request;
@@ -108,6 +110,13 @@ export function useAssistantConversationList({ request, enabled, open, viewing }
     catch (error) { failed.current = true; throw error; }
     if (!Array.isArray(next)) { failed.current = true; throw new Error("Unavailable"); }
     failed.current = false;
+    const read = JSON.stringify(next);
+    if (read !== lastRead.current) {
+      lastRead.current = read;
+      // The Host hands out once what it recovered or left out of the list.
+      void latestRequest.current<AssistantHistoryNotice | null>(`${ASSISTANT.conversationsRoute}?notice=take`)
+        .then(value => { if (value?.kind) setNotice({ id: `assistant-history:${Date.now()}`, value }); }, () => undefined);
+    }
     // A rename or archive answered during this read is newer than the read; the next read carries both.
     if (edit !== edits.current) return;
     setEntries(previous => JSON.stringify(previous) === JSON.stringify(next) ? previous : next);
@@ -169,5 +178,5 @@ export function useAssistantConversationList({ request, enabled, open, viewing }
   useEffect(() => {
     if (enabled && newerKey !== "[]") void load().catch(() => undefined);
   }, [enabled, newerKey, load]);
-  return { entries, seen, load, update, loadFailed: () => failed.current };
+  return { entries, notice, seen, load, update, loadFailed: () => failed.current };
 }
