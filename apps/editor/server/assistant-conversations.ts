@@ -41,7 +41,7 @@ type SendAttempt = { stage: "check" | "prepare" | "resume" | "session" | "config
 /** Providers own message content. Litzio's index also owns correlated question interactions. */
 export class AssistantConversations {
   readonly attachments: AssistantAttachments;
-  private index: AssistantConversationIndex;
+  readonly index: AssistantConversationIndex;
   private readonly copilotRoot = copilotLogRoot();
   private fileChanges = new Map<string, AssistantFileChanges>();
   fileChange(id: string, turnId: string, file: string, undo = false) {

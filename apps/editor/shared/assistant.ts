@@ -20,6 +20,8 @@ export function providerEngine(provider: AiProvider): ProviderEngine { return EN
 export type ProviderCli = "codex" | "copilot";
 export const PROVIDER_CLIS: readonly ProviderCli[] = ["codex", "copilot"];
 export function providerCli(provider: AiProvider): ProviderCli { return providerEngine(provider) === "acp" ? "copilot" : "codex"; }
+/** What the Host did about unreadable or missing conversation history: earlier contents or an empty list replaced the file, or single conversations were left out. */
+export type AssistantHistoryNotice = { kind: "restored" | "emptied" } | { kind: "skipped"; count: number };
 export type AssistantSettings = AssistantExecutionSettings & { provider: AiProvider | ""; permissionMode: "opened-folders" | "read-only" | "full-access";
   /** Ollama provider: the Ollama server the Host reaches. */
   ollamaUrl?: string };

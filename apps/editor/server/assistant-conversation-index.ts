@@ -1,7 +1,7 @@
-import { readFileSync, writeFileSync, renameSync, existsSync, unlinkSync } from "node:fs";
+import { readFileSync, writeFileSync, renameSync, rmSync } from "node:fs";
 import { randomUUID } from "node:crypto";
 import path from "node:path";
-import { isAiProvider, type AssistantConversationInfo, type AssistantConversation, type AssistantQuestionRecord } from "../shared/assistant.ts";
+import { isAiProvider, type AssistantConversationInfo, type AssistantHistoryNotice, type AssistantConversation, type AssistantQuestionRecord } from "../shared/assistant.ts";
 import type { AttachmentRecord } from "./assistant-attachments.ts";
 import { conversationProvider, providerEngine } from "./provider-engine.ts";
 import { token } from "./provider-daemon-log.ts";
@@ -15,7 +15,7 @@ export const attachmentFileName = /^clipboard-[a-f0-9-]{36}\.(png|jpg|gif|webp)$
 
 /** What the user can do about an index the Host refuses to read; the Host log has the cause. */
 const UNAVAILABLE = {
-  damaged: "The Assistant conversation history file (conversations.json) is damaged. Restore it from a backup, or move it out of the Assistant working folder to start without it. Attachment files are kept.",
+  damaged: "The Assistant conversation history file (conversations.json) is damaged, and the Host could not keep the original under another name, so it changed nothing. Check the free disk space and whether files can be saved in the Assistant working folder, then try again.",
   busy: "Another program is using the Assistant conversation history file (conversations.json). Try again in a moment.",
   unreadable: "The Assistant conversation history file (conversations.json) could not be read. Check the file in the Assistant working folder, then try again.",
   newer: "The Assistant conversation history file (conversations.json) has records from a newer version of the app. Update the app to open it.",
@@ -28,43 +28,62 @@ export class ConversationIndexUnavailable extends Error {
 /** Codes Windows and POSIX report while another program holds or guards the file. */
 const BUSY = new Set(["EBUSY", "EPERM", "EACCES"]);
 const LOG_GROUP = "conversation index";
+const BACKUP_LOG_GROUP = "conversation index backup";
 
 function object(value: unknown): value is Record<string, unknown> {
   return value !== null && typeof value === "object" && !Array.isArray(value);
 }
 
-/** The first item that fails validation, named for the Host log. An attachment's folder is not checked here: a record of another folder is only an unusable attachment. */
-function invalidItem(value: unknown): string | undefined {
-  if (!Array.isArray(value)) return "entries";
-  const ids = new Set<string>(), files = new Set<string>();
-  for (const entry of value as unknown[]) {
-    if (!object(entry)) return "entry";
-    if (typeof entry.id !== "string" || !entry.id || ids.has(entry.id)) return "id";
-    if (typeof entry.title !== "string") return "title";
-    if (!Array.isArray(entry.folders) || !entry.folders.every(folder => typeof folder === "string")) return "folders";
-    if (!Number.isFinite(entry.createdAt)) return "createdAt";
-    if (!Number.isFinite(entry.updatedAt)) return "updatedAt";
-    if (entry.archivedAt !== undefined && !Number.isFinite(entry.archivedAt)) return "archivedAt";
-    if (entry.provider !== undefined && !isAiProvider(entry.provider)) return "provider";
-    if (entry.questions !== undefined && (!Array.isArray(entry.questions) || !entry.questions.every(record =>
-      object(record) && typeof record.itemId === "string" && typeof record.text === "string" && object(record.question)))) return "questions";
-    ids.add(entry.id);
-    if (entry.attachments === undefined) continue;
+/** The first item of one entry that fails validation, named for the Host log. `ids` and `files` belong to the entries before it. An attachment's folder is not checked here: a record of another folder is only an unusable attachment. */
+function invalidItem(entry: unknown, ids: Set<string>, files: Set<string>): string | undefined {
+  if (!object(entry)) return "entry";
+  if (typeof entry.id !== "string" || !entry.id || ids.has(entry.id)) return "id";
+  if (typeof entry.title !== "string") return "title";
+  if (!Array.isArray(entry.folders) || !entry.folders.every(folder => typeof folder === "string")) return "folders";
+  if (!Number.isFinite(entry.createdAt)) return "createdAt";
+  if (!Number.isFinite(entry.updatedAt)) return "updatedAt";
+  if (entry.archivedAt !== undefined && !Number.isFinite(entry.archivedAt)) return "archivedAt";
+  if (entry.questions !== undefined && (!Array.isArray(entry.questions) || !entry.questions.every(record =>
+    object(record) && typeof record.itemId === "string" && typeof record.text === "string" && object(record.question)))) return "questions";
+  const own = new Set<string>();
+  if (entry.attachments !== undefined) {
     if (!Array.isArray(entry.attachments)) return "attachments";
     for (const record of entry.attachments as unknown[]) {
       if (!object(record) || record.owner !== entry.id || typeof record.file !== "string" ||
         !attachmentFileName.test(path.basename(record.file)) ||
         typeof record.digest !== "string" || !/^[a-f0-9]{64}$/.test(record.digest) ||
-        typeof record.identity !== "string" || !/^\d+:\d+:-?\d+$/.test(record.identity) || files.has(record.file)) return "attachments";
-      files.add(record.file);
+        typeof record.identity !== "string" || !/^\d+:\d+:-?\d+$/.test(record.identity) || files.has(record.file) || own.has(record.file)) return "attachments";
+      own.add(record.file);
     }
   }
+  ids.add(entry.id);
+  for (const file of own) files.add(file);
+}
+
+type Contents = { text: string; entries: ConversationIndexEntry[]; /** The failed item of each entry left out. */ skipped: string[] };
+/** The readable entries, or why none of the file can be used. */
+function parse(bytes: Buffer): Contents | { problem: "damaged" | "newer"; cause: string } {
+  let text: string, value: unknown;
+  try { text = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(bytes); value = JSON.parse(text); }
+  catch { return { problem: "damaged", cause: "reason=parse" }; }
+  if (!Array.isArray(value)) return { problem: "damaged", cause: "reason=invalid item=entries" };
+  if (value.some(entry => object(entry) && entry.provider !== undefined && !isAiProvider(entry.provider))) return { problem: "newer", cause: "reason=invalid item=provider" };
+  const ids = new Set<string>(), files = new Set<string>(), skipped: string[] = [];
+  const entries = value.filter(entry => {
+    const item = invalidItem(entry, ids, files);
+    if (item) skipped.push(item);
+    return !item;
+  });
+  return { text, entries, skipped };
 }
 
 /** Owns metadata file I/O; live conversations and attachment lifetimes stay with their existing owners. */
 export class AssistantConversationIndex {
-  /** The text of the last successful read or write. It rewrites the file when the file disappears while the Host runs. */
+  /** The last complete history read or written; only a Host that has seen none keeps one with unreadable entries. It rewrites the file when the file disappears or is damaged while the Host runs. */
   private last?: string;
+  /** The file as last read, while it has entries left out of the list. It is kept under another name before a save drops them. */
+  private incomplete?: Buffer;
+  private notice?: AssistantHistoryNotice;
   /** Share the first read with attachment initialization without retaining the entries. */
   static open(cwd: string, log?: Pick<ReturnType<typeof repeatLog>, "report" | "end">) {
     const index = new AssistantConversationIndex(cwd, log);
@@ -73,6 +92,10 @@ export class AssistantConversationIndex {
   /** `log`: the daemon log. The cause of a refusal is a code or the failed item and the file name, never contents or a folder. */
   constructor(private readonly cwd: string, readonly log?: Pick<ReturnType<typeof repeatLog>, "report" | "end">) {}
   private get file() { return path.join(this.cwd, "conversations.json"); }
+  /** The complete history before the last save. */
+  private get backup() { return `${this.file}.bak`; }
+  /** What was recovered or left out, handed out once. */
+  takeNotice() { const notice = this.notice; this.notice = undefined; return notice; }
   private unavailable(problem: ConstructorParameters<typeof ConversationIndexUnavailable>[0], cause: string) {
     // A panel that keeps asking repeats the same cause; the log folds it.
     this.log?.report(LOG_GROUP, `assistant conversation index unavailable ${cause} file=conversations.json`);
@@ -87,20 +110,51 @@ export class AssistantConversationIndex {
     try { bytes = readFileSync(this.file); }
     catch (error) {
       if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw this.failed(error, "read");
-      if (this.last === undefined) return undefined;
+      if (this.last === undefined) return this.recover(undefined, "reason=missing");
       // Removed while the Host runs: the Host's last known history replaces it.
+      bytes = Buffer.from(this.last);
       try { this.writeText(this.last); } catch (error) { throw this.failed(error, "rewrite"); }
       this.log?.report(LOG_GROUP, "assistant conversation index rewritten reason=missing file=conversations.json");
-      return JSON.parse(this.last);
     }
-    let text: string, entries: unknown;
-    try { text = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(bytes); entries = JSON.parse(text); }
-    catch { throw this.unavailable("damaged", "reason=parse"); }
-    const invalid = invalidItem(entries);
-    if (invalid) throw this.unavailable(invalid === "provider" ? "newer" : "damaged", `reason=invalid item=${invalid}`);
-    this.last = text;
-    this.log?.end(LOG_GROUP);
-    return entries as ConversationIndexEntry[];
+    const contents = parse(bytes);
+    if (!("problem" in contents)) return this.accept(bytes, contents);
+    if (contents.problem === "newer") throw this.unavailable("newer", contents.cause);
+    return this.recover(bytes, contents.cause);
+  }
+  private accept(bytes: Buffer, { text, entries, skipped }: Contents) {
+    if (skipped.length) {
+      // Repeated reads of the same file are one event.
+      if (!this.incomplete?.equals(bytes)) this.notice = { kind: "skipped", count: skipped.length };
+      this.log?.report(LOG_GROUP, `assistant conversation index entries left out count=${skipped.length} items=${[...new Set(skipped)].join(",")} file=conversations.json`);
+    } else this.log?.end(LOG_GROUP);
+    this.incomplete = skipped.length ? bytes : undefined;
+    if (!skipped.length || this.last === undefined) this.last = text;
+    return entries;
+  }
+  /** Nothing in the file is readable: this Host's last known history, else the backup, else an empty list replaces it. Without a file (`damaged` undefined) or a backup there is no history yet. */
+  private recover(damaged: Buffer | undefined, cause: string) {
+    let source = "memory", bytes = this.last === undefined ? undefined : Buffer.from(this.last);
+    if (!bytes) {
+      source = "backup";
+      try { bytes = readFileSync(this.backup); }
+      catch (error) { if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw this.failed(error, "read-backup"); }
+      if (!damaged && !bytes) return undefined;
+    }
+    const originals = damaged ? [damaged] : [];
+    let contents = bytes && parse(bytes);
+    // A backup this version cannot judge may be intact, like the file itself.
+    if (contents && "problem" in contents && contents.problem === "newer") throw this.unavailable("newer", `${contents.cause} source=backup`);
+    if (!contents || "problem" in contents) {
+      // Later saves replace the backup, so a damaged one is kept too.
+      if (bytes) originals.push(bytes);
+      source = "empty"; contents = { text: "[]\n", entries: [], skipped: [] };
+    }
+    try { this.replaceKeeping(originals, contents.text); }
+    catch (error) { throw error instanceof ConversationIndexUnavailable ? error : this.failed(error, "rewrite"); }
+    this.log?.report(LOG_GROUP, `assistant conversation index recovered ${cause} source=${source} file=conversations.json`);
+    const entries = this.accept(Buffer.from(contents.text), contents);
+    this.notice = { kind: source === "empty" ? "emptied" : "restored" };
+    return entries;
   }
   save(conversation: AssistantConversation, attachments: AttachmentRecord[]) {
     const { id, folders, createdAt, updatedAt, provider, permissionMode, permissionFallback, archivedAt, workflow } = conversation;
@@ -124,10 +178,37 @@ export class AssistantConversationIndex {
     return entry;
   }
   remove(id: string) { this.write((this.read() ?? []).filter(entry => entry.id !== id)); }
-  write(entries: ConversationIndexEntry[]) { this.writeText(JSON.stringify(entries) + "\n"); }
-  private writeText(text: string) {
-    const temporary = `${this.file}.${randomUUID()}.tmp`;
-    try { writeFileSync(temporary, text, { flag: "wx" }); renameSync(temporary, this.file); this.last = text; }
-    finally { if (existsSync(temporary)) unlinkSync(temporary); }
+  write(entries: ConversationIndexEntry[]) {
+    const text = JSON.stringify(entries) + "\n";
+    if (this.incomplete) {
+      this.replaceKeeping([this.incomplete], text);
+      this.incomplete = undefined;
+      return;
+    }
+    if (this.last !== undefined) {
+      // The backup only helps a later recovery; the save goes on without it.
+      try { this.put(this.backup, this.last, true); this.log?.end(BACKUP_LOG_GROUP); }
+      catch (error) { this.log?.report(BACKUP_LOG_GROUP, `assistant conversation index backup failed code=${token(String((error as NodeJS.ErrnoException).code ?? "unknown"))} file=conversations.json.bak`); }
+    }
+    this.writeText(text);
+  }
+  /** The originals are on disk under other names before the file is replaced; a failure leaves no extra copies. */
+  private replaceKeeping(originals: Buffer[], text: string) {
+    const kept: string[] = [];
+    try {
+      for (const original of originals) {
+        const file = `${this.file}.damaged-${randomUUID()}`;
+        try { this.put(file, original, true); kept.push(file); }
+        catch (error) { throw this.unavailable("damaged", `reason=keep code=${token(String((error as NodeJS.ErrnoException).code ?? "unknown"))}`); }
+      }
+      this.writeText(text);
+    } catch (error) { for (const file of kept) rmSync(file, { force: true }); throw error; }
+  }
+  private writeText(text: string) { this.put(this.file, text); this.last = text; }
+  /** `flush`: the copy reaches the disk before the file it protects is replaced. */
+  private put(file: string, data: string | Buffer, flush = false) {
+    const temporary = `${file}.${randomUUID()}.tmp`;
+    try { writeFileSync(temporary, data, { flag: "wx", flush }); renameSync(temporary, file); }
+    finally { rmSync(temporary, { force: true }); }
   }
 }
