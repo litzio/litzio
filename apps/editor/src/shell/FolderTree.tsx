@@ -314,7 +314,6 @@ export function FolderTree({ onCopyPath, onAddToChat, onFileAction, onDuplicateF
               aria-posinset={item.position}
               aria-setsize={item.size}
               aria-expanded={folder ? expanded : undefined}
-              aria-selected={folder ? entry.path === focused : undefined}
               aria-current={!folder && entry.path === documentPath ? "page" : undefined}
               draggable={draggable}
               onDragStart={draggable ? event => onDragFile?.(event, entry, tree.root, opensInDocument ? placement => activateRef.current(item, placement) : undefined) : undefined}

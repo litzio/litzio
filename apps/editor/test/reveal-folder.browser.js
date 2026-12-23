@@ -131,7 +131,7 @@ async (page, { openFolderPicker, screenshots = false, expect }) => {
   await expect(page.getByRole('menu')).toBeHidden();
   await expect(rootNames).toHaveText(byType);
   await expect(assets).toHaveAttribute('aria-expanded', 'true');
-  await expect(assets).toHaveAttribute('aria-selected', 'true');
+  await expect(assets).toHaveAttribute('tabindex', '0');
   const plan = sortRoot.getByRole('treeitem', {name:'Plan.doc', exact:true});
   await plan.focus();
   await plan.press('ArrowDown');
@@ -198,6 +198,30 @@ async (page, { openFolderPicker, screenshots = false, expect }) => {
   await expect(navigation.getByRole('treeitem', {name:'guides', exact:true})).toBeFocused();
   await expect(page.getByTestId('notice')).toHaveText('Already inside the opened folder folder-navigation.');
   await expect(page.locator('[data-testid="folder"]')).toHaveCount(2);
+  // Only the open file is tinted (#2802). Each tree still remembers its own last position.
+  const materials = navigation.getByRole('treeitem', {name:'자료', exact:true});
+  const openFile = sortRoot.getByRole('treeitem', {name:'Notes.md', exact:true});
+  const tinted = () => page.locator('[data-testid="folder"] [role="treeitem"]').evaluateAll(rows => rows
+    .filter(row => getComputedStyle(row).backgroundColor !== 'rgba(0, 0, 0, 0)').map(row => row.querySelector('.sidebar-tree-name').textContent));
+  await materials.click();
+  await assets.click();
+  await openFile.click();
+  await expect(openFile).toHaveAttribute('aria-current', 'page');
+  await ready();
+  await page.mouse.move(700, 850);
+  await expect.poll(tinted).toEqual(['Notes.md']);
+  await navigation.getByRole('button', {name:'More actions', exact:true}).focus();
+  await page.keyboard.press('Tab');
+  await expect(materials).toBeFocused();
+  await expect(materials).not.toHaveCSS('box-shadow', 'none');
+  await expect.poll(tinted).toEqual(['Notes.md']);
+  // Its context menu marks the folder only while open.
+  await page.keyboard.press('Shift+F10');
+  await expect(page.getByRole('menu')).toBeVisible();
+  await expect.poll(tinted).toEqual(['Notes.md', '자료']);
+  await closeMenu();
+  await expect(materials).toBeFocused();
+  await expect.poll(tinted).toEqual(['Notes.md']);
   // An open dialog keeps its place and focus while the folder opens behind it.
   await sortMenu.click();
   await page.getByRole('menuitem', {name:'Close folder', exact:true}).click();
