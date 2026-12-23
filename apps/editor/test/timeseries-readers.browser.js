@@ -37,17 +37,17 @@ async (page, { expect, openFolderPicker, screenshots, pluginFixture }) => {
     // Full time range is 0 to 20 s between the plot margins.
     await page.mouse.move(box.x + 96 + (box.width - 118) * time / 20, box.y + box.height / 2);
   };
-  // Record labels, vertical joins and line widths of the latest screen paint or exported image.
+  // Record labels, vertical joins, sloped lines and line widths of the latest screen paint or exported image.
   await page.evaluate(() => {
     const proto = CanvasRenderingContext2D.prototype;
     const { fillText, lineTo, moveTo, clearRect, stroke } = proto;
-    const paint = { labels: [], joins: 0, times: [], exported: [], widths: [] };
-    let last;
+    const paint = { labels: [], joins: 0, slopes: 0, times: [], exported: [], widths: [] };
+    let last, from;
     Object.assign(proto, {
       // The time labels have their own canvas, which is painted after the plots.
       clearRect(...args) {
         if (this.canvas.closest(".series-axis")) paint.times = [];
-        else { paint.labels = []; paint.joins = 0; paint.widths = []; }
+        else { paint.labels = []; paint.joins = paint.slopes = 0; paint.widths = []; }
         clearRect.apply(this, args);
       },
       stroke(...args) { paint.widths.push(this.lineWidth); stroke.apply(this, args); },
@@ -57,10 +57,11 @@ async (page, { expect, openFolderPicker, screenshots, pluginFixture }) => {
         if (!this.canvas.isConnected) paint.exported.push(args[0]);
         fillText.apply(this, args);
       },
-      moveTo(...args) { last = undefined; moveTo.apply(this, args); },
+      moveTo(...args) { last = undefined; from = args; moveTo.apply(this, args); },
       lineTo(...args) {
         if (last && last[0] === args[0] && last[1] !== args[1]) paint.joins++;
-        last = args;
+        if (from[0] !== args[0] && from[1] !== args[1]) paint.slopes++;
+        last = from = args;
         lineTo.apply(this, args);
       },
     });
@@ -124,6 +125,21 @@ async (page, { expect, openFolderPicker, screenshots, pluginFixture }) => {
     expect((await painted()).labels).toContain("V");
     await gate.check();
     await draw();
+    // No sample lies in this range. Gate holds 1 from 1 s and Voltage joins 1.4 s and 1.45 s.
+    await page.locator(".series-axis canvas").dblclick();
+    await page.getByLabel("Start time").fill("1.41");
+    await page.getByLabel("End time").fill("1.44");
+    await page.keyboard.press("Enter");
+    // The previous plot keeps its -3 to 3 axis until this view arrives. An empty view would show -1 to 1.
+    await expect.poll(async () => {
+      const { labels, joins, slopes } = await painted();
+      return { joins, slopes, fitted: !labels.includes("-1") };
+    }).toEqual({ joins: 0, slopes: 1, fitted: true });
+    await hover(0, 10);
+    await expect(readings.filter({ hasText: "Gate" })).toHaveText("Gate≈ 1");
+    await expect(readings.filter({ hasText: "Voltage" })).toHaveText(/≈ 2\.99\d* V$/);
+    await page.mouse.move(1, 1);
+    await button("Fit time axis").click();
     await expect(button("Reading settings")).toHaveCount(0);
     await button("Presets").click();
     await page.getByLabel("Preset name", { exact: true }).fill("Both channels");

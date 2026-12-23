@@ -1,7 +1,7 @@
 # 시계열 조회
 
 - Status: Implemented
-- Last verified: 2026-12-14 합성 CSV로 같은 시각의 행 순서와 결측, 중복 머리글, 비유한 신호의 부분 변환·보기·측정, 시간축 거절과 CLI 연결을 검사했다.
+- Last verified: 2026-12-23 합성 CSV와 검사용 해석기로 구간 바로 앞뒤 표본과 결측 경계를 검사했다. 2026-12-14 합성 CSV로 같은 시각의 행 순서와 결측, 중복 머리글, 비유한 신호의 부분 변환·보기·측정, 시간축 거절과 CLI 연결을 검사했다.
 - Scope: [ADR-0026 결정 2~5](../adr/0026-timeseries-viewer.md)와 [ADR-0028 3절](../adr/0028-timeseries-open-paths.md)에 따른 [Host 공용 작업](../adr/0015-shared-host-operations.md). CSV의 시각과 값은 원본 열의 단위를 따르고 해석기의 시각은 초다.
 
 ## 호출
@@ -19,7 +19,7 @@ litzio timeseries view --input query.json --host http://127.0.0.1:8080 --json
 | 작업 | action 및 CLI 하위 명령 | 공통 입력 외 필수 입력 | groups 안의 data |
 | --- | --- | --- | --- |
 | timeseries.info | info | 없음 | 생략 |
-| timeseries.view | view | signals, start, end, width | 신호별 {name, columns} 배열 |
+| timeseries.view | view | signals, start, end, width | 신호별 {name, columns, before?, after?} 배열 |
 | timeseries.measure | measure | signals, start, end | 신호별 {name, count, mean, rms, min, max} 배열 |
 
 위 세 질의는 Host의 `path`와 선택적인 `timeColumn`, `csv`를 받는다. 매번 Root 접근을 검사한다. `signals`는 축과 제외 열을 뺀 신호 이름을 중복 없이 한 개 이상 담으며 결과는 그 순서를 따른다. 이름은 정확히 비교한다.
@@ -76,6 +76,7 @@ UTF-8 CSV(LF 또는 CRLF)의 앞 1 MiB 안에 머리 줄과 첫 표본이 있어
 - `groups`의 각 묶음은 자체 axis와 signals를 갖는다. CSV는 한 묶음이며 axis는 `{kind:"explicit", name, start, end}`로 현재 읽을 수 있는 첫·마지막 시각을 포함한다. signals는 `{name, kind:"analog"}` 배열이다.
 - 두 질의의 구간은 **[start, end)** 이다. start와 end는 유한한 수이며 start가 작아야 한다. Host 보기는 변환 중에도 공개된 표본을 반환한다. `partial`일 때 axis.end 뒤는 미변환 구간이다. axis.end까지 표본이 없는 구간과 구별한다.
 - 보기는 구간을 width(1~65536 정수)개의 같은 폭으로 나눈다. columns에는 해당 신호의 유효 표본이 있는 열만 pixel(0부터) 순으로 담는다. 각 열의 first, last, min, max는 각각 `{time, value}`이며 유효값에서만 뽑고 극값이 같으면 이른 시각을 택한다. CSV에서 시각까지 같으면 파일에서 먼저 나온 극값을 택한다. 같은 시각의 first는 먼저 나온 행, last는 나중에 나온 행을 따른다. 이전 유효 열의 마지막 값과 이번 열의 첫 값 사이에 결측이 있으면 `gapBefore:true`, 열 안에 결측이 있으면 `gapInside:true`를 붙인다.
+- 보기의 `before`와 `after`는 같은 묶음에서 구간 바로 앞 행과 바로 뒤 행의 `{time, value}`다. 구간 안에 표본이 없어도 준다. 그 행이 없거나 값이 결측이면 생략하고 더 먼 유효값을 찾지 않는다. 구간의 첫 행이 결측이면 `before`를, 마지막 행이 결측이면 `after`를 생략하므로 주어진 이웃은 구간 안의 가장 가까운 유효 표본과, 구간에 행이 없으면 서로 이어진다. CSV에서 시각이 같은 행이 여럿이면 앞쪽은 파일에서 나중에, 뒤쪽은 먼저 나온 행이다. `partial`에서 아직 변환하지 않은 뒤쪽 행은 생략한다. 측정에는 넣지 않는다.
 - Host는 `partial`일 때 요청 구간 전체가 공개 범위에 들어오는 경우(`axis.start ≤ start`이고 `end ≤ axis.end`)에만 측정한다. 그 밖에는 통계를 반환하지 않고 `converting`으로 거절한다. `ready`이면 파일 밖까지 걸친 요청도 전체 자료를 기준으로 계산한다. 측정은 신호별 원본 유효 표본의 개수, 산술평균, 제곱의 평균의 제곱근, 최솟값과 최댓값을 준다. 표본이 없으면 count는 0이고 나머지 통계는 null이다.
 
 ## 오류와 캐시
@@ -93,7 +94,7 @@ UTF-8 CSV(LF 또는 CRLF)의 앞 1 MiB 안에 머리 줄과 첫 표본이 있어
 
 시계열 화면에서 `csv`, `time` 오류를 표시할 때는 Host의 `error` 문장을 쓴다. 문장이 비어 있으면 코드별 기본 안내를 보여 준다.
 
-Host는 원본을 읽기 전용으로 열고 Host 데이터의 `timeseries` 아래에 시간순 Parquet 조각과 완성 목록을 둔다. 원본 revision, 확정한 머리 줄·구분자·축 종류와 시간 열 이름, 읽기 규칙 버전으로 구별한다. 자동과 수동의 설정이 같으면 공유하며 완성 목록에 제외 사유도 보관한다. DuckDB가 읽을 캐시 경로의 대괄호·별표·물음표는 문자 그대로 처리한다. DuckDB는 Parquet 메타데이터를 캐시한다. 변환 실패나 Host 종료 시 미완성 조각을 정리하고 같은 원본을 다시 열 때 이전 revision과 중단된 해당 변환의 잔여 파일을 지운다. 같은 크기와 수정 시각으로 원본을 덮어쓴 경우는 구별할 수 없다.
+Host는 원본을 읽기 전용으로 열고 Host 데이터의 `timeseries` 아래에 시간순 Parquet 조각과 완성 목록을 둔다. 원본 revision, 확정한 머리 줄·구분자·축 종류와 시간 열 이름, 읽기 규칙 버전으로 구별한다. 자동과 수동의 설정이 같으면 공유하며 완성 목록에 제외 사유와 조각별 첫·마지막 시각도 보관한다. 보기의 이웃 행은 이 시각으로 고른 조각에서만 읽는다. DuckDB가 읽을 캐시 경로의 대괄호·별표·물음표는 문자 그대로 처리한다. DuckDB는 Parquet 메타데이터를 캐시한다. 변환 실패나 Host 종료 시 미완성 조각을 정리하고 같은 원본을 다시 열 때 이전 revision과 중단된 해당 변환의 잔여 파일을 지운다. 같은 크기와 수정 시각으로 원본을 덮어쓴 경우는 구별할 수 없다.
 
 ### 사용자 프리셋
 

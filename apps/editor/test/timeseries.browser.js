@@ -15,7 +15,7 @@ async (page, { expect, openFolderPicker }) => {
   const canvas = page.getByLabel("Graph 1", { exact: true }).filter({ visible: true });
   const timeAxis = page.locator(".series-axis canvas").filter({ visible: true });
   const row = page.getByRole("row", { name: /Voltage/ });
-  await expect(row.getByRole("cell")).toHaveText(["1", "3", "2", "2", "2", "2", "2"]);
+  await expect(row.getByRole("cell")).toHaveText(["1.2", "2.6", "1.4", "2", "2", "2", "2"]);
   const search = page.getByRole("textbox", { name: "Search signals" });
   await search.fill("Voltage");
   await search.press("Enter");
@@ -67,9 +67,9 @@ async (page, { expect, openFolderPicker }) => {
   await expect(folded).toBeChecked();
   await expect(reference).toHaveCount(0);
   await expect(page.getByRole("row", { name: /Current/ }).getByRole("cell")).toHaveText([
-    "2",
-    "4",
-    "2",
+    "2.2",
+    "3.6",
+    "1.4",
     "3",
     "3",
     "3",
@@ -191,7 +191,10 @@ async (page, { expect, openFolderPicker }) => {
   await page.mouse.move(center.x, center.y);
   const readout = page.locator(".series-readout");
   await expect(readout.getByText("출력 전압", { exact: true })).toBeVisible();
-  await expect(readout.getByText("≈ 2", { exact: true })).toBeVisible();
+  // Voltage equals the time here, so a value between samples reads the height of the line.
+  const time = (await readout.getByText(/^Time /).textContent()).slice(5);
+  expect(Number.isInteger(Number(time))).toBe(false);
+  await expect(readout.getByText("≈ " + time, { exact: true })).toBeVisible();
   const guides = page.locator(".series-guide:visible");
   await expect(guides).toHaveCount(2);
   const positions = await guides.evaluateAll(lines => lines.map(line => line.getBoundingClientRect().x));
@@ -402,7 +405,7 @@ async (page, { expect, openFolderPicker }) => {
   ready = true;
   await expect(page.getByText("Removed signals: East")).toBeVisible();
   await expect(button("Remove East")).toHaveCount(0);
-  await expect(row.getByRole("cell")).toHaveText(["1", "2", "1", "1.5", "1.581139", "1", "2"]);
+  await expect(row.getByRole("cell")).toHaveText(["0.6", "2", "1.4", "1.5", "1.581139", "1", "2"]);
   await expect(button("Show signals")).toBeVisible();
   await button("Show signals").click();
   await expect(folded).toBeChecked();
