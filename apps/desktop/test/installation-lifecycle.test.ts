@@ -9,13 +9,14 @@ import { checkInstallation, prepareInstallation, installationPort, type Installa
 import { daemonDirectory, processStart, type DaemonRecord } from "../../editor/server/daemon-state.ts";
 
 const record = { pid: 42, processStartedAt: "creation", launcher: "desktop", daemonHome: "isolated/beta" } as DaemonRecord;
-const daemon: InstalledProcess = { pid: 42, started: "creation", command: '"app.exe" "cli.mjs" daemon run', window: false };
+const daemon: InstalledProcess = { pid: 42, started: "creation", command: '"app.exe" "cli.mjs" daemon run' };
 function fixture(records = [record]) {
   let processes = [daemon];
   const closed: number[][] = [];
-  const port: InstallationPort = { records: () => records, processes: () => processes,
+  let queries = 0;
+  const port: InstallationPort = { records: () => records, processes: () => { queries++; return processes; },
     closeWindows: owners => { closed.push(owners.map(p => p.pid)); processes = []; }, cleanUpRecords: () => true };
-  return { port, closed, setProcesses: (value: InstalledProcess[]) => { processes = value; } };
+  return { port, closed, queries: () => queries, setProcesses: (value: InstalledProcess[]) => { processes = value; } };
 }
 
 test("installation refuses both CLI launchers and unregistered manual daemons without closing Desktop", async () => {
@@ -27,11 +28,17 @@ test("installation refuses both CLI launchers and unregistered manual daemons wi
   assert.throws(() => checkInstallation(fixture([]).port), /CLI daemon.*PID 42/);
 });
 
-test("installation requests close only for window owners", async () => {
+test("installation requests close once for the checked processes, and queries once when there are none", async () => {
   const h = fixture();
-  h.setProcesses([daemon, { pid: 9, started: "desktop", window: true, command: "app.exe" }]);
+  h.setProcesses([daemon, { pid: 9, started: "desktop", command: "app.exe" }]);
   await prepareInstallation(h.port);
-  assert.deepEqual(h.closed, [[9]]);
+  assert.deepEqual(h.closed, [[42, 9]]);
+
+  const idle = fixture();
+  idle.setProcesses([]);
+  await prepareInstallation(idle.port);
+  assert.deepEqual(idle.closed, []);
+  assert.equal(idle.queries(), 1);
 });
 
 function daemonFiles(t: TestContext) {
@@ -42,7 +49,10 @@ function daemonFiles(t: TestContext) {
     if (previous === undefined) delete process.env.LITZIO_DAEMON_DIR; else process.env.LITZIO_DAEMON_DIR = previous;
     rmSync(base, { recursive: true, force: true });
   });
-  const port = { ...installationPort(process.execPath), processes: () => [], closeWindows: () => {} };
+  // One closing process, so that a record can change during the close request.
+  let processes: InstalledProcess[] = [{ pid: 9, started: "desktop", command: "app.exe" }];
+  const port = { ...installationPort(process.execPath), closeWindows: () => {},
+    processes: () => { const current = processes; processes = []; return current; } };
   return { port, write: (channel: "stable" | "beta", changes: Partial<DaemonRecord> = {}, lockChanges: Partial<DaemonRecord> = {}) => {
     const daemonHome = daemonDirectory(channel);
     const discovery = path.join(daemonHome, "instance.json"), lock = path.join(daemonHome, "daemon.lock");

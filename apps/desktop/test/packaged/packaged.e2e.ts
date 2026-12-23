@@ -881,7 +881,7 @@ test("complete reset closes the packaged app, deletes isolated owned data and re
       // This also exercises the bundled intent hook in the reset-relaunched process.
       const port = installationPort(exe);
       const owner = port.processes().find(owner => owner.pid === restarted!.pid && owner.started === restarted!.processStartedAt);
-      assert.ok(owner?.window, "The reset-relaunched Desktop window must be identifiable for explicit exit");
+      assert.ok(owner, "The reset-relaunched Desktop must be identifiable for explicit exit");
       port.closeWindows([owner]);
       proof.exitRequest = "installation-intent-and-wm-close";
       await expect.poll(() => processStart(restarted!.pid), { timeout: 15_000 }).not.toBe(restarted!.processStartedAt);

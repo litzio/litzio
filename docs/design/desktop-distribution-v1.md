@@ -129,15 +129,28 @@ ADR-0016 ownership without adding another confirmation/force-stop policy. A CLI 
 another installation can stay running. The final owned-daemon close waits for process exit as
 well as record removal; a shutdown failure prevents `quitAndInstall`.
 
-NSIS setup and removal replace electron-builder's image-name process termination with a shared
-installation helper. Both binaries embed their own built helper, extract it to their temporary
+NSIS setup and removal replace electron-builder's image-name process termination with a quick
+check followed, when needed, by a shared installation helper. The quick check opens the installed
+executable for reading and writing without changing it. Windows refuses this while any process
+runs that file, including a CLI daemon and a process started through the CLI shim's junction. It
+retries every 100ms for at most 3 seconds, because the app may still be exiting. If the file opens
+and no daemon discovery record exists in any channel, the operation continues. Otherwise,
+including when another program such as antivirus software holds the file, the helper decides.
+App startup does not remove discovery that has no lock, so any discovery record goes to the helper.
+A removal checks once, right before deletion and after the registered location is known. This
+includes silent removal and the removal of the previous version during an update. If an
+interactive removal is refused, its dialog is shown.
+
+Both binaries embed their own built helper, extract it to their temporary
 `$PLUGINSDIR`, and run it with the installed exe as RunAsNode. They never depend on an installed
 copy of the helper. The original public `v0.0.2-beta.6` regression covered a first update from an
 in-process-Host version without a helper or Desktop-owned daemon. Its installer is no longer
-available; the current public-baseline test below does not establish that historical path. No stop check is skipped.
+available; the current public-baseline test below does not establish that historical path.
 The installed helper remains available for diagnostics/tests. It compares canonical installed executable paths (including the CLI shim's junction), checks CLI ownership and OS
 creation identity, then requests installation exit intent and `WM_CLOSE` only from windows (including hidden ones) of that installation (rechecking
 path and creation identity before the request). The existing unsaved-work confirmation remains.
+It queries processes by executable name and compiles its window lookup only to close windows.
+Without a matching process it does not query again.
 The helper excludes itself and waits for all other processes using that executable to exit.
 If discovery or a lock remains where the helper observed discovery for that installed
 executable, it uses the shared stale-daemon cleanup regardless of channel. Cleanup requires
@@ -147,7 +160,7 @@ and removes it without creating a lock. A lock without any observed discovery ca
 identify the installation and is left alone. When cleanup cannot be confirmed, the installer asks
 the user to open the existing app, quit it fully (from the tray if needed), and retry.
 The helper fails closed on an execution failure, unknown CLI listener, cleanup failure or a
-window that stays open. Silent removal uses the same gate. Optional CLI/PATH cleanup remains a
+window that stays open. Optional CLI/PATH cleanup remains a
 separate best-effort operation.
 The mandatory OS-query child uses SystemRoot matching its Windows executable; the parent and optional CLI cleanup keep their original environment and failures. There is no image-name kill, automatic restart or remote Host handling.
 A live CLI daemon using the same installed executable blocks the operation in any channel and
@@ -634,6 +647,7 @@ for the last-successful-record and platform limits.
 - Missing/malformed answers, renderer failure or a 5-second timeout refuse and re-enable the window. The existing `beforeunload` remains a second check. `quitAndInstall(false, true)` runs only after the agreed window close; a close veto returns to the downloaded state. Updates never discard or save user work implicitly.
 - The downloaded state tells the user that restarting closes the window, installs the update and reopens the app ([1440px Korean](assets/update-install-2754/after-1440-ko-light.png)). The installer shows its own installing window without a wizard. The new version starts through `autoRunAppAfterInstall` (`--force-run`).
 - If the running-app check fails, its error dialog is shown and the previous version stays. Once an update passes that check, `cli.nsh` sets the installer silent before the previous version is removed. The installing window stays, and later prompts take their silent default. A failed file copy therefore retries by itself; its Cancel would leave no installed app. The previous version's uninstaller always runs with `/S`.
+- Each completed installation overwrites `userData/logs/install-timing.txt` with the version, `new install` or `update`, and the milliseconds of each installer stage. It contains no path or user name, and a write failure does not stop the installation.
 
 ### Save before updating (#770)
 
