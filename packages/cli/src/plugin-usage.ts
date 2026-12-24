@@ -1,3 +1,9 @@
+/** Global options may precede the action. Classify the same tokens that the Host request uses. */
+export function pluginCommandTokens(args: string[]) {
+  const index = args.indexOf("--host");
+  return args.filter((arg, i) => arg !== "--json" && (index < 0 || (i !== index && i !== index + 1)));
+}
+
 export const PLUGINS_USAGE = "plugins " + [
   "list",
   "notifications",

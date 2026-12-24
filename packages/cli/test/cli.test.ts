@@ -11,7 +11,8 @@ import { DAEMON_INSTANCE_HEADER, DAEMON_PROTOCOL } from "../../../apps/editor/sh
 import { requestOriginAllowed } from "../../../apps/editor/server/host-request-policy.ts";
 import { syncBuiltinESMExports } from "node:module";
 import assert from "node:assert/strict";
-import { execFileSync, spawn, spawnSync } from "node:child_process";
+import { promisify } from "node:util";
+import { execFile, execFileSync, spawn, spawnSync } from "node:child_process";
 import { createServer } from "node:http";
 import { copyFileSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import fs from "node:fs";
@@ -109,18 +110,35 @@ test("inspect appends both counts without changing the file or revision", () => 
   assert.equal(readFileSync(file, "utf8"), source);
 });
 
-test("read-only CLI commands run without a reset lease while writers still refuse a blocked guard", () => {
+test("read-only CLI commands run without a reset lease while writers still refuse a blocked guard", async t => {
   const blockedGuard = path.join(fixtures, "guard-is-a-file");
   writeFileSync(blockedGuard, "blocked");
   const document = path.join(fixtures, "read-only-guard.md");
   writeFileSync(document, nativeSource("Keep this document."));
   const cli = fileURLToPath(new URL("../src/cli.ts", import.meta.url));
-  const execute = (args: string[]) => spawnSync(process.execPath, ["--import", "tsx", cli, ...args], {
-    encoding: "utf8", env: { ...process.env, LITZIO_RESET_DIR: blockedGuard }, windowsHide: true,
-  });
+  const options = { encoding: "utf8", env: { ...process.env, LITZIO_RESET_DIR: blockedGuard }, windowsHide: true } as const;
+  const execute = (args: string[]) => spawnSync(process.execPath, ["--import", "tsx", cli, ...args], options);
   for (const args of [["check", document, "--format", "json"], ["inspect", document, "--format", "json"], ["compare", document, document, "--json"], ["insert-figure", "-h"], ["--help"], ["-h"], ["--version"]]) {
     const result = execute(args);
     assert.equal(result.status, 0, result.stderr);
+  }
+  const requests: string[] = [];
+  const server = createServer((req, res) => {
+    if (req.url === "/daemon/health") return res.end(JSON.stringify({ protocolVersion: DAEMON_PROTOCOL, instanceId: "instance" }));
+    requests.push(req.method + " " + req.url);
+    res.end("{}");
+  });
+  await listenForFetch(server);
+  t.after(() => new Promise<void>((resolve, reject) => server.close(error => error ? reject(error) : resolve())));
+  const origin = "http://127.0.0.1:" + (server.address() as { port: number }).port;
+  for (const [args, route] of [
+    [["assistant", "file-change-compare", "chat", "turn", document], "/api/assistant/conversations"],
+    [["plugins", "sources", "publications", "source"], "/api/plugins"],
+  ] as const) {
+    await t.test(args[0], async () => {
+      await promisify(execFile)(process.execPath, ["--import", "tsx", cli, ...args, "--host", origin, "--json"], options);
+      assert.deepEqual(requests.splice(0), ["POST " + route]);
+    });
   }
   const target = path.join(fixtures, "guard-refused.md"), write = execute(["create", target]);
   assert.equal(write.status, 1);
