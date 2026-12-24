@@ -103,7 +103,7 @@ placeholder는 예시·빈 값 표시이며 label·필수 조건을 대신하지
 - **플러그인 새 버전:** 기본 창의 종에 설치 가능한 새 내용을 정보 알림 한 건으로 모은다. 목록을 자동으로 펼치지 않는다. [플러그인 설정]으로 설정을 열면 기존 행에서 [업데이트]를 누를 수 있다. 플러그인 분류가 열린 동안 확인한 내용 식별자를 이 브라우저에 플러그인별로 기억해 알림을 내리고, 같은 버전이라도 내용이 바뀌면 다시 알린다. [알림 한 건](../reviews/assets/plugin-updates-2581/light-one.png) · [여러 플러그인](../reviews/assets/plugin-updates-2581/dark-many.png) · [설치된 플러그인](../reviews/assets/plugin-updates-2581/light-settings.png).
 - **Desktop 새 버전:** 설정 버튼에 원이 표시되는 동안 같은 버전 문구를 정보 알림 한 건으로 등록한다. 종에 개수를 표시하며 목록을 자동으로 펼치지 않는다. 카드의 테두리 버튼은 설정 버튼과 같은 경로로 업데이트를 열고 버전과 동작 영역을 강조한다. 화면에서 버전을 확인하면 원과 알림을 함께 내린다. 카드만 닫으면 그 버전의 알림을 창에서 숨기고 원은 남긴다. 더 새 버전은 새 알림으로 표시한다. [Desktop 업데이트 계약](desktop-distribution-v1.md#update-lifecycle-and-work-protection).
 - **플러그인 화면:** 화면의 작업 알림은 [`ui.Notifications`](plugin-screens-v1.md#화면-알림-2056)로 등록한다. 입력과 대화상자 오류는 `ui.FieldError`, 대상의 로딩·연결·읽기 상태는 `ui.InPlaceStatus`를 쓴다. [화면 계약](plugin-screens-v1.md#피드백의-세-자리-2206)을 따른다. 알림 카드에 화면 제목을 표시하고 해당 소스가 내려갈 때 정리한다. 새 거절은 이전 거절을 목록에서 빼고 새 ID로 올려, 이전 카드를 닫은 뒤에도 표시한다.
-- **플러그인 정보 카드 (#2543, #2545):** 화면과 처리 코드의 새 `info`는 창 가운데에 폭이 일정한 카드 한 장으로 탭 줄 아래에서 내려왔다가 5초 뒤 위로 사라진다. 위에는 출처를 보조 글씨로, 아래에는 최신 문구를 본문 글씨로 두 줄까지 표시한다. 긴 출처와 두 줄을 넘는 문구는 말줄임하고, 포인터를 올리거나 키보드 초점을 주면 Tooltip에 전문을 표시한다. 초점을 옮기지 않고 기존 polite 영역으로 문구를 한 번 알린다. 시간이 지나도 종의 개수와 목록에는 남고, ✕를 누르면 카드에 모인 항목을 모두 목록에서도 숨긴다. 같은 원인 ID의 갱신과 첫 연결·재연결 때 이미 있던 알림은 카드를 띄우지 않는다.
+- **플러그인 정보 카드 (#2543, #2545):** 화면과 처리 코드의 새 `info`는 창 가운데에 폭이 일정한 카드 한 장으로 탭 줄 아래에서 내려왔다가 5초 뒤 위로 사라진다. 배경은 연한 강조색, 테두리는 강조색이며 목록에 경고·오류가 있어도 같다. 왼쪽 강조색 동그라미에는 소식을 보낸 플러그인의 아이콘을 작업 막대와 같은 한 가지 색 모양으로 표시한다. 대표 화면이 없어 아이콘을 알 수 없는 플러그인과 여러 플러그인의 묶음에는 종을 표시한다. 아이콘은 장식이며 접근성 이름을 더하지 않는다. 위에는 출처를 보조 글씨로, 아래에는 최신 문구를 본문 글씨로 두 줄까지 표시한다. 긴 출처와 두 줄을 넘는 문구는 말줄임하고, 포인터를 올리거나 키보드 초점을 주면 Tooltip에 전문을 표시한다. 초점을 옮기지 않고 기존 polite 영역으로 문구를 한 번 알린다. 시간이 지나도 종의 개수와 목록에는 남고, ✕를 누르면 카드에 모인 항목을 모두 목록에서도 숨긴다. 같은 원인 ID의 갱신과 첫 연결·재연결 때 이미 있던 알림은 카드를 띄우지 않는다.
   - 창이 보이지 않거나 초점이 없거나 설정이 열려 있으면 보류한다. 돌아오면 아직 남은 항목 중 현재 어느 분할 그룹에서도 화면 탭이 보이지 않는 플러그인의 소식만 함께 표시한다.
   - 같은 플러그인 여러 건은 윗줄에 ‘출처 · 새 알림 N개’를 표시한다. 한 건과 같은 플러그인 묶음 모두 열 화면이 있으면 최신 항목의 [열기] 단추를 둔다. 접근성 이름은 [플러그인 화면 열기]다. 여러 플러그인이면 윗줄에 ‘새 알림 N개’, 아래에 ‘출처: 최신 문구’를 표시하고 종 목록을 여는 [알림 보기]를 둔다. 여러 건의 화면 읽기 알림은 ‘새 알림 N건’이다. 새 항목이 더 오거나 카드에서 포인터와 키보드 초점이 모두 떠나면 5초를 처음부터 센다. 둘 중 하나라도 머무는 동안은 사라지지 않는다.
   - 자동·수동 목록을 보는 중이면 목록에만 추가한다. 카드를 보는 중에 경고·오류가 오면 자동 목록으로, 종을 누르면 수동 목록으로 바꾸고 카드를 다시 띄우지 않는다.
@@ -112,7 +112,7 @@ placeholder는 예시·빈 값 표시이며 label·필수 조건을 대신하지
 
 한국어 라이트 1440px [열기](assets/markdown-normalization-2068/01-open-1440.png) · [호버](assets/markdown-normalization-2068/02-hover-1440.png) · [소스 비교](assets/markdown-normalization-2068/03-comparison-1440.png) · [저장 결과](assets/markdown-normalization-2068/04-saved-1440.png), [1920px 열기](assets/markdown-normalization-2068/05-open-1920.png).
 
-플러그인 정보 카드 한국어 1920×1080 [어두움](assets/plugin-news-2545/wide-dark.png) · [밝음](assets/plugin-news-2545/wide-light.png) · [긴 문구](assets/plugin-news-2545/long.png) · [묶음](assets/plugin-news-2545/group.png), 1440px [탐색기 펼침](assets/plugin-news-2545/dark.png) · [접힘](assets/plugin-news-2545/collapsed.png), [640px](assets/plugin-news-2545/narrow.png).
+플러그인 정보 카드 한국어 1440px 한 건 [밝음](assets/plugin-news-2545/one-light.png) · [어두움](assets/plugin-news-2545/one-dark.png), 여러 플러그인 [밝음](assets/plugin-news-2545/group-light.png) · [어두움](assets/plugin-news-2545/group-dark.png), 긴 문구 [밝음](assets/plugin-news-2545/long-light.png) · [어두움](assets/plugin-news-2545/long-dark.png), [640px 밝음](assets/plugin-news-2545/narrow-light.png), [1920×1080 어두움](assets/plugin-news-2545/wide-dark.png).
 
 새 버전 알림 1440px [한국어 라이트](assets/settings-about-updates-2795/notification-1440-ko-light.png) · [한국어 다크](assets/settings-about-updates-2795/notification-1440-ko-dark.png) · [영어 라이트](assets/settings-about-updates-2795/notification-1440-en-light.png) · [영어 다크](assets/settings-about-updates-2795/notification-1440-en-dark.png).
 
@@ -260,7 +260,7 @@ GitHub에서 추가하거나 업데이트를 적용하는 동안 해당 작업 �
 
 일반 설정은 Dialog 안의 Row·Input·SettingsSwitch·FieldError를 사용한다. 필드별 저장 중·저장됨·실패를 가까이에 표시하고 실패 시 초안을 보존한다. 연결 확인은 순차 저장 완료 뒤 저장값으로 실행하며 저장 실패·꺼짐·미실행이면 막고 이유를 Tooltip으로 보인다. secret은 password Input에 명시적으로 저장한 뒤 비우며 값을 재조회하거나 비서에 입력하지 않는다. 목록 갱신은 picker 초안·focus를 초기화하지 않으며 선택한 등록이 외부에서 제거될 때만 Dialog를 닫고 알림 센터에 표시한다.
 
-첫 켜기 확인의 registrationId·신뢰 수명과 secret 저장은 [플러그인 계약](plugin-stage1-v1.md#수명과-공용-작업), [설정·비밀값 계약](plugin-stage1-v1.md#설정비밀값비서-지침)이 소유한다. PluginIcon은 탭·설정 목록의 장식용 16px 아이콘을 공유하고 비율을 contain하며 기존 화면 아이콘으로 fallback한다. 작업 막대와 설정의 플러그인 목록(PluginHeading)에서는 그림의 모양을 글자색 한 가지로 칠하고(mask), 투명한 부분이 없는 그림은 manifest의 아이콘 이름(없으면 기본 아이콘)으로 보인다. 형식·크기·Host 전달은 [신분증 계약](plugin-stage1-v1.md#신분증), 화면 부품은 [화면 계약](plugin-screens-v1.md#화면-부품)이 소유한다.
+첫 켜기 확인의 registrationId·신뢰 수명과 secret 저장은 [플러그인 계약](plugin-stage1-v1.md#수명과-공용-작업), [설정·비밀값 계약](plugin-stage1-v1.md#설정비밀값비서-지침)이 소유한다. PluginIcon은 탭·설정 목록의 장식용 16px 아이콘을 공유하고 비율을 contain하며 기존 화면 아이콘으로 fallback한다. 작업 막대, 플러그인 정보 카드와 설정의 플러그인 목록(PluginHeading)에서는 그림의 모양을 그 자리의 글자색 한 가지로 칠하고(mask), 투명한 부분이 없는 그림은 manifest의 아이콘 이름(없으면 기본 아이콘)으로 보인다. 형식·크기·Host 전달은 [신분증 계약](plugin-stage1-v1.md#신분증), 화면 부품은 [화면 계약](plugin-screens-v1.md#화면-부품)이 소유한다.
 
 ### 비서 질문과 보조 작업
 

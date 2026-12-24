@@ -3688,11 +3688,16 @@ body:has(.ui-portal [role="menu"]) :is(.app-titlebar, .top-bar) {
   translate: -50% 0;
   width: min(var(--layout-plugin-news-width), calc(100vw - 2 * var(--space-4)));
 }
+/* The disc keeps its shape beside two-line text and in narrow windows. */
+.notification-news-icon { display: flex; align-items: center; justify-content: center; flex: none; width: var(--size-plugin-news-icon); height: var(--size-plugin-news-icon); border-radius: 50%; background: var(--id-color-accent); color: var(--id-color-text-on-accent); }
+.notification-news-icon > :is(svg, .plugin-icon) { width: 50%; height: 50%; }
 .notification-news-text { flex: 1; min-width: 0; }
-.notification-news-text .type-helper { display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.notification-news-text .type-helper { display: block; color: var(--id-color-text); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .notification-news-text .type-body { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
-.notification-center .notification-news > ul { border-inline-start: var(--size-current-marker) solid var(--id-color-accent); }
-.notification-center .notification-news li { align-items: center; transition: none; }
+.notification-center .notification-news > ul { border-color: var(--id-color-accent); border-inline-start-width: var(--size-current-marker); background: var(--id-color-surface-selected); }
+.notification-center .notification-news li { align-items: center; gap: var(--space-3); transition: none; }
+/* The shared ghost hover color disappears on the tinted card. */
+.notification-news li > button:last-child:hover { background: var(--id-color-surface); }
 .notification-center[data-severity="error"] { color: var(--id-color-danger); }
 .notification-center[data-severity="warning"] { color: var(--id-color-warning); }
 

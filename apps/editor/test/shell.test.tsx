@@ -1143,11 +1143,13 @@ test("plugin news links to the latest source or opens the list for multiple plug
   const same = pluginNewsCard([first, last], noop);
   assert.equal(same.context, "Mail · 2 new notifications");
   assert.equal(same.message, "Second");
+  assert.equal(same.plugin, "mail");
   const calendar = { ...last, plugin: "calendar", context: "Calendar" };
   assert.equal(pluginNewsRow([first, calendar], noop).context, undefined);
   const mixed = pluginNewsCard([first, calendar], noop);
   assert.equal(mixed.context, "2 new notifications");
   assert.equal(mixed.message, "Calendar: Second");
+  assert.equal(mixed.plugin, undefined);
   assert.equal(mixed.actionLabel, "Show notifications");
   assert.equal(mixed.reveal, noop);
 });

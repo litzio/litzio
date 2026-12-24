@@ -42,7 +42,11 @@ export function NotificationProvider({ children }: { children: ReactNode }) {
   return <Registry value={register}><Items value={Object.values(sources).flat()}>{children}</Items></Registry>;
 }
 
-type NewsOptions = { settingsOpen?: boolean; visiblePlugins?: string[] };
+type NewsOptions = {
+  settingsOpen?: boolean; visiblePlugins?: string[];
+  /** The plugin's Activity bar icon; nothing when the window does not know one. */
+  pluginIcon?(plugin: string): ReactNode;
+};
 
 /**
  * Keep the history boundary outside the shell. The button is placed over its reserved Activity bar
@@ -90,7 +94,7 @@ function expandsAutomatically(item: Notification) {
 }
 
 /** Warnings/errors and explicitly named actions expand once without moving focus. */
-export function NotificationCenter({ items, inSettings = false, settingsOpen = false, visiblePlugins = [] }: NewsOptions & { items: RegisteredNotification[]; inSettings?: boolean }) {
+export function NotificationCenter({ items, inSettings = false, settingsOpen = false, visiblePlugins = [], pluginIcon }: NewsOptions & { items: RegisteredNotification[]; inSettings?: boolean }) {
   useTranslation();
   const scopedListId = useId();
   const listId = inSettings ? scopedListId : "notification-list";
@@ -233,7 +237,8 @@ export function NotificationCenter({ items, inSettings = false, settingsOpen = f
       hidden={!news.active} inert={!news.active}
       onMouseEnter={() => news.setHover(true)} onMouseLeave={() => news.setHover(false)}
       onFocus={() => news.setFocus(true)} onBlur={event => news.setFocus(event.currentTarget.contains(event.relatedTarget))}>
-      <ul><NotificationRow item={newsRow} showContext ending={false} news onDismiss={() => dismiss(entries)} /></ul>
+      <ul><NotificationRow item={newsRow} showContext ending={false}
+        newsIcon={(newsRow.plugin && pluginIcon?.(newsRow.plugin)) || <Bell />} onDismiss={() => dismiss(entries)} /></ul>
     </section> : presentation === "manual" || manualMounted ? <PopoverContent anchor={toggle} portalContainer={outlet} side={inSettings ? "bottom" : "right"} align="end"
       // The shell aligns the list with the automatic cards: its offset clears the Activity bar edge.
       sideOffset={() => parseFloat(outlet ? getComputedStyle(outlet).getPropertyValue("--notification-list-offset") : "") || 8}
@@ -249,11 +254,12 @@ export function NotificationCenter({ items, inSettings = false, settingsOpen = f
   </aside></Popover></>;
 }
 
-function NotificationRow({ item, ending, showContext, news, onDismiss }: {
-  item: Notification; ending: boolean; news?: boolean; showContext: boolean; onDismiss(): void;
+function NotificationRow({ item, ending, showContext, newsIcon, onDismiss }: {
+  item: Notification; ending: boolean; newsIcon?: ReactNode; showContext: boolean; onDismiss(): void;
 }) {
   return <li data-severity={item.severity} data-ending-style={ending ? "" : undefined} inert={ending} aria-hidden={ending || undefined}>
-    {news ? <>
+    {newsIcon ? <>
+      <span className="notification-news-icon" aria-hidden="true">{newsIcon}</span>
       <Tooltip>
         <TooltipTrigger render={<span tabIndex={0} className="notification-news-text" />}>
           {item.context ? <span className="type-helper">{item.context}</span> : null}
