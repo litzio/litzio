@@ -15,13 +15,13 @@ function cachedValidator(compile: typeof compileSchema) {
   };
 }
 
-export const operationValidator = cachedValidator(compileOperationInputSchema);
-const outputValidator = cachedValidator(compileSchema);
+export const operationValidator = cachedValidator(compileSchema);
+export const operationInputValidator = cachedValidator(compileOperationInputSchema);
 
 /** Common publication boundary, independent of plugin transport and lifetime. */
 export function publicOperationResult(operation: Pick<OperationDefinition, "outputSchema">, result: unknown, secrets: readonly string[]): unknown {
   result = safePluginValue(result, secrets);
-  if (!outputValidator(operation.outputSchema)(result)) throw new Error("Invalid operation result");
+  if (!operationValidator(operation.outputSchema)(result)) throw new Error("Invalid operation result");
   return result;
 }
 
