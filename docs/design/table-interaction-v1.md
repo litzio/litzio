@@ -147,9 +147,10 @@ retaining local horizontal scroll, fades and measured handle positioning.
 Settings → Appearance & language chooses the default for paths without remembered
 choices. A choice equal to the default removes that path's override; changing the
 default also removes matching overrides. Explicit overrides for other values stay.
-The browser preference store remembers choices across reopening, and successful
-file Rename moves them to the new path. Storage failure still permits live display
-choices for this page. No Core or CLI surface is needed for Editor-only presentation.
+Each save applies the change to the latest browser preferences. A document toggle
+updates only its path, and a successful rename or move transfers the stored choice
+from the old path to the new one. Other windows keep their live choices until reload.
+Storage failure still permits live display choices for this page. No Core or CLI surface is needed for Editor-only presentation.
 
 ### Verification (#902)
 
