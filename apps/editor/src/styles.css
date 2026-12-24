@@ -1079,8 +1079,8 @@ button {
 
 .command-center-trigger[data-slot="button"] {
   flex-shrink: 1;
-  /* If the caption reservation reaches the center, shift only enough to fit the icon. */
-  margin-left: min(var(--title-edge) - var(--brand-width), 100% - var(--actions-space) - var(--size-control));
+  /* If the actions and caption reservation reach the center, shift only enough to keep a readable name. */
+  margin-left: min(var(--title-edge) - var(--brand-width), 100% - var(--actions-space) - 10rem);
   margin-right: calc(var(--title-edge) - var(--window-controls-width));
   width: 100%;
   max-width: var(--layout-command-center-width);
@@ -1115,6 +1115,7 @@ button {
 @container (width < 22rem) {
   .command-center-trigger[data-slot="button"] {
     width: var(--size-control);
+    margin-left: min(var(--title-edge) - var(--brand-width), 100% - var(--actions-space) - var(--size-control));
     padding-inline: 0;
     justify-content: center;
   }
@@ -3635,18 +3636,7 @@ body:has(.ui-portal [role="menu"]) :is(.app-titlebar, .top-bar) {
 /* The Table metadata is its object-selection surface; cells retain text editing. */
 :where(.document-editor) .table-block:is(:hover, :focus-within, [data-selected="true"], [data-editing="true"]) > .block-metadata { pointer-events: auto; }
 
-/* Settings update cue on the Activity bar Settings icon slot. */
-.settings-entry-icon { position: relative; display: inline-flex; flex-shrink: 0; }
-.settings-update-dot {
-  position: absolute;
-  top: -2px;
-  right: -2px;
-  width: var(--size-update-dot);
-  height: var(--size-update-dot);
-  border-radius: 50%;
-  background: var(--id-color-signal);
-  box-shadow: 0 0 0 var(--size-mark-cutout) var(--mark-behind);
-}
+/* Settings → Updates opened from the title-strip Update button after a failed download. */
 .settings-update-highlight {
   background: var(--id-color-surface-selected);
   outline: 1px solid var(--id-color-interaction);
@@ -3690,11 +3680,16 @@ body:has(.ui-portal [role="menu"]) :is(.app-titlebar, .top-bar) {
   translate: -50% 0;
   width: min(var(--layout-plugin-news-width), calc(100vw - 2 * var(--space-4)));
 }
+/* The disc keeps its shape beside two-line text and in narrow windows. */
+.notification-news-icon { display: flex; align-items: center; justify-content: center; flex: none; width: var(--size-plugin-news-icon); height: var(--size-plugin-news-icon); border-radius: 50%; background: var(--id-color-accent); color: var(--id-color-text-on-accent); }
+.notification-news-icon > :is(svg, .plugin-icon) { width: 50%; height: 50%; }
 .notification-news-text { flex: 1; min-width: 0; }
-.notification-news-text .type-helper { display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.notification-news-text .type-helper { display: block; color: var(--id-color-text); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .notification-news-text .type-body { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
-.notification-center .notification-news > ul { border-inline-start: var(--size-current-marker) solid var(--id-color-accent); }
-.notification-center .notification-news li { align-items: center; transition: none; }
+.notification-center .notification-news > ul { border-color: var(--id-color-accent); border-inline-start-width: var(--size-current-marker); background: var(--id-color-surface-selected); }
+.notification-center .notification-news li { align-items: center; gap: var(--space-3); transition: none; }
+/* The shared ghost hover color disappears on the tinted card. */
+.notification-news li > button:last-child:hover { background: var(--id-color-surface); }
 .notification-center[data-severity="error"] { color: var(--id-color-danger); }
 .notification-center[data-severity="warning"] { color: var(--id-color-warning); }
 

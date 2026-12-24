@@ -4,7 +4,7 @@ import { fileActionFailure, requestFileAction, requestFileDuplicate, requestSave
 import { createFileDeletion } from "./shell/file-deletion.ts";
 import { useDeletions } from "./shell/deletions.ts";
 import { ScreenBoundary } from "./views/PluginScreenCode.tsx";
-import { PluginIcon } from "./PluginIcon.tsx";
+import { PluginIcon, PluginScreenIcon } from "./PluginIcon.tsx";
 import { PluginUpdateNotice } from "./views/PluginUpdateNotice.tsx";
 import { PluginNotificationSource } from "./views/PluginNotificationSource.tsx";
 import { WorkflowNotifications } from "./workflows/WorkflowNotifications.tsx";
@@ -35,7 +35,7 @@ import { HostClientContext } from "./host-context.tsx";
 import { getHostClient, hostConnection, sameHostAddress, waitingForDesktopHost, type HostClient } from "./host-client.ts";
 import { bindDesktopConnection, disconnectDesktop } from "./desktop-connection.ts";
 import { createDesktopUser } from "./shell/desktop-user.ts";
-import { createDesktopRuntime, monitorDetachedScreenHost, unseenUpdateVersion } from "./shell/desktop-runtime.ts";
+import { createDesktopRuntime, monitorDetachedScreenHost, updateButton } from "./shell/desktop-runtime.ts";
 import { createOutsideFolderRevisionMonitor } from "./shell/outside-folder-revisions.ts";
 import { narrowWindow } from "./shell/media-query.ts";
 import type { RenameFileRequest } from "../shared/file-operations.ts";
@@ -87,7 +87,7 @@ import { NewDialog } from "./shell/NewDialog.tsx";
 import { FolderDialog } from "./shell/FolderDialog.tsx";
 import { SettingsDialog, type SettingsCategory } from "./shell/SettingsDialog.tsx";
 import { UnsavedChangesDialog } from "./shell/UnsavedChangesDialog.tsx";
-import { SaveBeforeUpdateDialog, type UnsavedTab } from "./shell/SaveBeforeUpdateDialog.tsx";
+import { AssistantWorkingDialog, SaveBeforeUpdateDialog, type UnsavedTab } from "./shell/SaveBeforeUpdateDialog.tsx";
 import type { DuplicateFileHandler } from "./shell/FileActionDialog.tsx";
 import type { CreateExplorerItem } from "./shell/ExplorerNameInput.tsx";
 import { ImageRenameCancelled, type ImageRenamer } from "./image-rename.ts";
@@ -1699,6 +1699,9 @@ function EditorApp() {
     if (continuation.kind === "document" ? !tabs.some(tab => tab.id === continuation.id)
       : screenUnsaved.get(continuation.id)?.lifetime !== continuation.lifetime) advanceCloseRequest();
   }, [continuation, screenUnsaved, tabs]);
+  /** The question the update restart waits for, and the button that asked for the restart. */
+  const [updateReview, setUpdateReview] = useState<{ kind: "assistant"; close(update: boolean): void } | { kind: "save"; close(problem: string): void } | null>(null);
+  const updateReturnFocus = useRef<HTMLElement | null>(null);
   const settingsReturnFocus = useRef<HTMLElement | null>(null);
   /** `assistantProvider` opens Assistant settings on that provider's diagnostics, without checking the other providers. */
   function openSettings(category: SettingsCategory, returnFocus: HTMLElement | null, options?: { highlightUpdate?: boolean; officialPlugins?: boolean; assistantProvider?: AiProvider }): void {
@@ -1713,7 +1716,6 @@ function EditorApp() {
     if (category === "appearance" || category === "updates") void refreshRecovery();
   }
   function viewSettingsCategory(category: SettingsCategory): void {
-    desktopRuntime?.viewUpdates(category === "updates");
     if (category === "about") desktopUser?.read();
   }
   function openHighlightSettings(returnFocus: HTMLElement | null): void {
@@ -2150,9 +2152,10 @@ function EditorApp() {
     if (openedPath) folders.reveal(openedPath, tabMemory.hasExplicitNavigation);
   }, [openedPath]);
 
+  const dialogDecision = Boolean(folderDialog || newDialog || reloadDialog || openRefusal || continuation || recoveryReview || saveComparison);
   useShellShortcuts({
     desktop: Boolean(desktop), detached, fullscreen, settingsOpen, fileOperationPending, assistantAvailable, activeId, groups: navigation.groups,
-    decisionPending: Boolean(folderDialog || newDialog || reloadDialog || openRefusal || continuation || recoveryReview || saveComparison),
+    decisionPending: dialogDecision || Boolean(updateReview),
     shell, editor: editorRef, historyAvailable: !documentBusy && Boolean(document) && view === "visual",
     enterFullscreen: () => enterFullscreen(), exitFullscreen: () => setTabFullscreen(false),
     activateTab, closeTab, reopenClosedTab: () => void reopenClosedTab(),
@@ -2242,8 +2245,6 @@ function EditorApp() {
     return [...here, ...elsewhere];
   }
 
-  const [updateReview, setUpdateReview] = useState<{ close(problem: string): void } | null>(null);
-
   async function restartToUpdate(): Promise<string> {
     if (!desktop) return "";
     // Commit what the saves just changed, including effects where screens report it, before Desktop asks.
@@ -2252,8 +2253,17 @@ function EditorApp() {
     return result.ok ? "" : result.reason;
   }
 
-  /** Resolves to why the app did not restart, or "" when it is restarting to install or the user cancelled. */
-  async function installUpdate(): Promise<string> {
+  /**
+   * The restart of the title-strip button and of Settings → Updates. Resolves to why the app did not restart, or ""
+   * when it is restarting to install or the user cancelled. A press during a running request joins it.
+   */
+  function installUpdate(): Promise<string> {
+    updateReturnFocus.current = globalThis.document.activeElement as HTMLElement | null;
+    return updateRequest.current ??= continueUpdate("assistant").finally(() => { updateRequest.current = undefined; });
+  }
+  const updateRequest = useRef<Promise<string>>(undefined);
+  /** One step of `installUpdate`. The window stays usable while the list is read, so each step starts from the refusals. */
+  async function continueUpdate(step: "assistant" | "ask" | "save"): Promise<string> {
     if (awaitingRestore() || operationRef.current) return restartToUpdate();
     // Work in progress refuses without a question; it finishes on its own.
     for (const [id, owner] of sessions.current) {
@@ -2261,15 +2271,36 @@ function EditorApp() {
       if (!reason || !owner.busyRef.current && owner.editorRef.current?.hasUnsavedChanges()) continue;
       return i18n.t("“{{name}}”: {{reason}}", { name: tabNames(tabs)[tabs.findIndex(tab => tab.id === id)] ?? splitDocumentPath(owner.openedPath).name, reason });
     }
+    if (dialogDecision) return i18n.t("Wait for the current operation to finish.");
+    if (step === "assistant" && !assistant.working) {
+      const working = await assistant.readWorking();
+      flushSync(refreshShell);
+      return latestContinueUpdate.current(working ? "ask" : "save");
+    }
+    if (step !== "save") {
+      const update = await new Promise<boolean>(resolve => setUpdateReview({ kind: "assistant", close(update) { setUpdateReview(null); resolve(update); } }));
+      return update ? latestContinueUpdate.current("save") : "";
+    }
     if (!unsavedTabs().length) return restartToUpdate();
-    return new Promise(resolve => setUpdateReview({ close(problem) { setUpdateReview(null); resolve(problem); } }));
+    return new Promise(resolve => setUpdateReview({ kind: "save", close(problem) { setUpdateReview(null); resolve(problem); } }));
   }
+  /** Tabs can change while a step waits; the next one reads the current ones. */
+  const latestContinueUpdate = useRef(continueUpdate); latestContinueUpdate.current = continueUpdate;
+  /** Opens over Settings while they are open. */
+  const updateDialog = updateReview?.kind === "assistant" ? <AssistantWorkingDialog returnFocus={updateReturnFocus.current} onClose={updateReview.close} />
+    : updateReview ? <SaveBeforeUpdateDialog returnFocus={updateReturnFocus.current} unsavedTabs={unsavedTabs} restart={restartToUpdate}
+      onSaveFailed={id => activateTab(id)} onClose={updateReview.close} /> : null;
 
-  const unseenUpdate = unseenUpdateVersion(desktopInfo);
   const [highlightUpdate, setHighlightUpdate] = useState(false);
-
-  function openSettingsFromActivityBar(returnFocus: HTMLElement | null): void {
-    openSettings(unseenUpdate ? "updates" : "appearance", returnFocus, { highlightUpdate: !!unseenUpdate });
+  const newVersion = updateButton(desktopInfo);
+  const [updatePending, setUpdatePending] = useState(false);
+  const [updateProblem, setUpdateProblem] = useState("");
+  async function updateFromTitle(): Promise<void> {
+    setUpdateProblem("");
+    setUpdatePending(true);
+    try { setUpdateProblem(await installUpdate()); }
+    catch (cause) { setUpdateProblem(messageOf(cause)); }
+    finally { setUpdatePending(false); }
   }
 
   useLayoutEffect(() => {
@@ -2528,12 +2559,10 @@ function EditorApp() {
   ];
 
   const workflowItem: ActivityItem = { id: "workflows", label: i18n.t("Workflows"), icon: <Workflow aria-hidden="true" />, active: workflowsFocused, run: openWorkflows };
-  const activityItems = screens
-    .filter((screen, index, all) => screen.primary && all.findIndex(s => s.primary && s.plugin === screen.plugin) === index).map(screen => {
-      const Icon = viewScreenIcon(screen.icon);
-      return { badge: pluginBadges?.[screen.plugin], plugin: screen.plugin, id: `screen-${screen.plugin}`, label: screen.title, loading: Boolean(screen.activation), active: activeId === screenTabId(screen), run: () => openScreen(screen),
-        icon: <PluginIcon client={getHostClient()} plugin={screen.plugin} digest={screen.iconDigest} mono fallback={<Icon aria-hidden="true" />} /> };
-    });
+  const mainScreens = screens
+    .filter((screen, index, all) => screen.primary && all.findIndex(s => s.primary && s.plugin === screen.plugin) === index);
+  const activityItems = mainScreens.map(screen => ({ badge: pluginBadges?.[screen.plugin], plugin: screen.plugin, id: `screen-${screen.plugin}`, label: screen.title, loading: Boolean(screen.activation), active: activeId === screenTabId(screen), run: () => openScreen(screen),
+    icon: <PluginScreenIcon client={getHostClient()} screen={screen} /> }));
 
   /** What the window does for an Assistant view, the panel or a conversation tab. */
   const assistantActions = {
@@ -2581,11 +2610,10 @@ function EditorApp() {
         pinnedItem={workflowItem} items={activityItems} itemsDisabled={busy || Boolean(continuation)}
         theme={theme} onThemeChange={changeTheme}
         settingsActive={settingsOpen} settingsDisabled={settingsDisabled}
-        updateVersion={unseenUpdate}
         notificationSlot={notificationSlot}
         user={desktopUser}
         onUserSettings={desktop ? returnFocus => openSettings("about", returnFocus) : undefined}
-        onSettings={openSettingsFromActivityBar} />
+        onSettings={returnFocus => openSettings("appearance", returnFocus)} />
       <Sidebar view={sidebarView} assistantRosterSlot={assistant.setRosterSlot} onCopyPath={path => void copyPath(path)}
         onAddToChat={assistantAvailable ? assistant.addToChat : undefined}
         pluginScreens={screens} onOpenPluginFile={openPluginFile}
@@ -2641,7 +2669,8 @@ function EditorApp() {
             fullscreen={fullscreen} fullscreenDisabled={!activeId || fileOperationPending}
             onFullscreen={() => { if (fullscreen) setTabFullscreen(false); else enterFullscreen(); }}
             onAssistant={assistantAvailable ? () => toggleAssistant() : undefined} assistantOpen={assistantOpen} assistantStatus={assistant.status}
-
+            update={newVersion && { ...newVersion, disabled: newVersion.failed ? settingsDisabled : updatePending || newVersion.installing,
+              onPress: button => newVersion.failed ? openSettings("updates", button, { highlightUpdate: true }) : void updateFromTitle() }}
             location={documentLocation(activeViewPath ?? openedPath, folders.rootOf(activeViewPath ?? openedPath) ?? (activeViewPath ? activeViewTab?.root : undefined))} />
         </div>
       </div></>}
@@ -2852,7 +2881,7 @@ function EditorApp() {
           }}
         />
       <SettingsDialog open={settingsOpen} onClose={() => {
-          setSettingsOpen(false); desktopRuntime?.viewUpdates(false);
+          setSettingsOpen(false);
           // An install or sign-in finished in Assistant settings: each Assistant view checks its own provider again.
           if (settingsCategory === "assistant") assistant.recheckProviders();
         }}
@@ -2871,9 +2900,9 @@ function EditorApp() {
         user={desktopUser}
         onInfo={info => desktopRuntime?.setInfo(info)}
         onInstall={installUpdate}
-        updateReview={updateReview && <SaveBeforeUpdateDialog unsavedTabs={unsavedTabs} restart={restartToUpdate}
-          onSaveFailed={id => activateTab(id)} onClose={updateReview.close} />}
+        updateReview={settingsOpen && updateDialog}
       />
+      {settingsOpen ? null : updateDialog}
       {seriesDialog}
       {fileOpenDialog ? <FileOpenDialogs dialog={fileOpenDialog} screens={screens} disabled={busy || Boolean(continuation)}
         onOpenPluginFile={openChosenFile} onBrowseOfficialPlugins={() => {
@@ -2889,14 +2918,7 @@ function EditorApp() {
       <NotificationSource items={pendingOpens.map(({ group, path }) => ({ id: `open-${group}`, severity: "info" as const, message: `${i18n.t("Opening…")} ${path}`, render: () => <><p>{i18n.t("Opening…")} {path}</p><Button variant="ghost" size="sm" onClick={() => opens.cancel(group)}>{i18n.t("Cancel")}</Button></> }))} />
       <NotificationSource items={deletions.failures().map(({ id, name, message }) => ({ id: `delete-${id}`, testId: "delete-error",
         severity: "error" as const, context: name, message, dismissLabel: i18n.t("Dismiss error") }))} />
-      <NotificationSource items={!detached && unseenUpdate ? [{
-        id: `desktop-update:${unseenUpdate}`,
-        severity: "info",
-        message: i18n.t("New version {{version}} available", { version: unseenUpdate }),
-        actionLabel: i18n.t("Updates"),
-        autoExpand: false,
-        reveal: () => openSettingsFromActivityBar(notifications.current?.querySelector<HTMLButtonElement>(".notification-center > button") ?? null),
-      }] : []} />
+      <NotificationSource items={updateProblem ? [{ id: `desktop-update:${updateProblem}`, severity: "error", message: updateProblem }] : []} />
       {!detached && <PluginUpdateNotice updates={pluginUpdates} viewing={settingsOpen && settingsCategory === "plugins"}
         onOpen={() => openSettings("plugins", notifications.current?.querySelector<HTMLButtonElement>(".notification-center > button") ?? null)} />}
       <PluginNotificationSource initial={initialNotifications} items={detached ? [] : pluginNotifications} screens={screens} onOpen={(screen, id) => {
@@ -3002,6 +3024,10 @@ function EditorApp() {
       <ReloadChangesDialog reloadDialog={reloadDialog} switching={switching} setReloadDialog={setReloadDialog} fileActionsToggle={fileActionsToggle} reloadFromDisk={reloadFromDisk} />
     </div>
     <ShellNotificationCenter ref={notifications} settingsOpen={settingsOpen} visiblePlugins={visiblePlugins}
+      pluginIcon={plugin => {
+        const screen = mainScreens.find(screen => screen.plugin === plugin);
+        return screen && <PluginScreenIcon client={getHostClient()} screen={screen} />;
+      }}
       fullscreen={fullscreen || detached} onKeyDown={fullscreen || detached ? undefined : moveActivityFocus} documentPanelWidth={documentPanelSize} panelWidth={!detached && assistantOpen
       ? (assistantSize ? `${assistantSize}px` : "var(--layout-assistant-width)")
       : !fullscreen && documentPanelShown && !splitLeftFocus ? "var(--document-panel-effective-width)" : "0px"} />

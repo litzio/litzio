@@ -79,7 +79,7 @@ Viewport support and the 640px acceptance rule follow [DESIGN.md — Layout](../
   reveals its keyboard-active choice through its own scroll, preserving the
   document's scroll position and the menu's scroll offset during refitting.
 
-- The bottom Settings icon carries an 8px update dot in the same icon slot in the Activity bar in both Explorer states (#665), without changing button targets or bottom-group placement. Dot activation opens Settings → Updates; its update actions receive an inset accent outline and selected-surface background. See the [update contract and captures](../reviews/desktop-distribution-history-2026-11.md#settings-update-cue-verification-665).
+- When the title strip's Update button opens Settings → Updates after a failed download, the update actions receive an inset accent outline and selected-surface background. See the [update contract](desktop-distribution-v1.md#update-lifecycle-and-work-protection).
 
 - Folder sections retain a 28px compact disclosure target (#425) around the 16px chevron,
   followed by the same folder icon and name slots as subfolder rows (#582, #2296). The chevron
@@ -136,7 +136,8 @@ interactive descendants are no-drag. No fixed caption-button width is used in pr
 The Command Center entry centers on the window independently of Explorer width.
 The title strip reserves the actual brand width on the left and the action buttons
 plus native caption controls on the right. Search shrinks to clear the wider side,
-keeping the icon-only layout when the remaining strip is narrow.
+keeping the icon-only layout when the remaining strip is narrow. When the Update button leaves
+less than 160px around the window center, search keeps 160px and moves off center.
 
 Figure metadata (#757, #1626) is anchored to the full Figure and caption, below when its
 largest preview fits and otherwise on the roomier side, with its width/height capped to the owning group's available viewport. Single-group
@@ -329,8 +330,10 @@ When Find is visible, the card clears the bottom of the entire bar, including an
 The card uses `--layout-plugin-news-width` (32rem) regardless of content or actions,
 shrinking only to leave `--space-4` at each window edge. A helper line names the source
 or group above up to two body lines of the latest message. Actions center vertically on the right.
-It uses the automatic list shadow and border with `--size-current-marker` and
-`--id-color-accent` on the leading edge. The card slides down and back up by `--space-5` with `--duration-normal` and `--ease-motion`. Reduced
+It uses the automatic list shadow on `--id-color-surface-selected`, with an
+`--id-color-accent` border that widens to `--size-current-marker` on the leading edge.
+A `--size-plugin-news-icon` accent disc sits left of the text, centered vertically; it never shrinks,
+its icon is half as wide, and `--space-3` separates the disc, text and actions. The card slides down and back up by `--space-5` with `--duration-normal` and `--ease-motion`. Reduced
 motion skips both transitions and keeps the five-second display time.
 [Plugin information cards](ui-patterns-v1.md#p07-입력-오류와-알림-센터) follow the
 window's focus, visible plugin tabs and Settings modal.
@@ -374,4 +377,5 @@ then a warning and an error in dark mode.
 In the title strip, Assistant is an icon button at every width; its name is in the Tooltip and
 accessible name. At 640px + 138px native-caption reservation, the command button is at
 least 160px and both rectangles are disjoint and left of caption controls
-([capture](assets/user-button-2797/window-controls-640-light.png)).
+([capture](assets/user-button-2797/window-controls-640-light.png)). This also holds while the
+[Update button](assets/update-button-2810/ready-640-light.png) is shown.

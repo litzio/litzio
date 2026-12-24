@@ -45,7 +45,7 @@ The table lists `--id-color-` roles; selected roles come from the preset tables 
 | `danger` / `surface-danger` | `#a12b32` / `#fff1f0` | `#ffa4aa` / `#422b30` | Errors and destructive actions |
 | `success` / `surface-success` | `#14734b` / `#e8f7ef` | `#70d4a5` / `#1e3c34` | Normal, successful and connected status text, dots and tinted badges |
 | `warning` / `surface-warning` | `#875717` / `#fff8ed` | `#efc079` / `#3e3323` | Caution |
-| `signal` | `#1d5fe0` | `#5c9dff` | Something new to look at: the notification center's information count, the Settings update dot and the Assistant's unread completion. Fixed per theme, independent of the accent preset; count digits use `text-on-accent` (5.58:1 / 6.61:1) |
+| `signal` | `#1d5fe0` | `#5c9dff` | Something new to look at: the notification center's information count and the Assistant's unread completion. Fixed per theme, independent of the accent preset; count digits use `text-on-accent` (5.58:1 / 6.61:1) |
 | `info` / `surface-info` | Alias `text-muted` / `surface-subtle` | Same aliases | Neutral information |
 | `backdrop` | Black 10% | Black 45% | Modal backdrop |
 
@@ -183,7 +183,7 @@ completion, a `warning` square for attention. Shape and localized Tooltip/access
 name supplement color. The indicator reserves no layout space, introduces no
 animation, and does not change the control variant or size.
 
-The Assistant status, the Settings update dot and the notification count are cut out of the
+The Assistant status and the notification count are cut out of the
 icon by a 2px gap (`--size-mark-cutout`). The gap, and the inside of the work circle, take the
 color of the face behind the mark (`--mark-behind`): the bar or title strip at rest, and the
 button's own hover, selected or open face. The count overhangs its button, so its gap keeps the
@@ -217,7 +217,7 @@ Document input, IME composition and document-changing keydown commands suppress 
 
 Buttons use the solid 2px outer `--focus-ring`; list/menu rows, tab-group controls, checkboxes and table tools use `--focus-ring-inset`. Both use opaque `border-focus` (chosen accent). Current/error/pressed faces remain visible alongside focus. Primary controls separate accent face from ring with an inner surface boundary. Figure metadata's quiet filled fields are an explicit exception to always-visible field boundaries; [P05](ui-patterns-v1.md#p05-입력칸placeholder위계) tracks other current form differences.
 
-Clean available Save is ghost, unsaved is accent, unavailable muted without hover. Saving preserves position/width/name while a spinner overlays a transparent label. The fixed status slot conveys unsaved/saved/operation/failure with localized text/tooltip; clean Ready is blank. Settings' unseen-update dot uses accent with localized tooltip/name; About actions use selected fill/interaction outline without animation. [Shell](editor-ux-shell-v1.md#title-strip-and-tab-row-actions-695) and [Desktop](../reviews/desktop-distribution-history-2026-11.md#settings-update-cue-verification-665) own the operations.
+Clean available Save is ghost, unsaved is accent, unavailable muted without hover. Saving preserves position/width/name while a spinner overlays a transparent label. The fixed status slot conveys unsaved/saved/operation/failure with localized text/tooltip; clean Ready is blank. A failed update download highlights the actions in Settings → Updates with selected fill/interaction outline without animation. [Shell](editor-ux-shell-v1.md#title-strip-and-tab-row-actions-695) and [Desktop](desktop-distribution-v1.md#update-lifecycle-and-work-protection) own the operations.
 
 ### 블록 윤곽과 연결 띠
 
@@ -252,7 +252,7 @@ Values tuned by hand or changed by taste live under **Adjustable values** in `st
 | Block outlines | `--id-color-block-hover-outline`, `--size-block-hover-outline`, `--id-radius-block-hover`, `--space-block-hover-inline/block`; geometry in [Layout Rules](editor-layout-rules-v1.md#alignment-and-ownership) |
 | Document column/padding | `--layout-content-width`, `--layout-content-width-wide`, `--layout-content-gutter`, `--layout-document-block-padding`, `--layout-document-block-padding-narrow`, `--layout-document-end-space`; blank end space also controls caret clearance |
 | Shell/navigation | `--layout-activity-bar-width`, `--layout-activity-bar-width-icons` (names hidden), `--layout-sidebar-width`, `--layout-sidebar-width-narrow`, `--layout-document-panel-width`, `--layout-assistant-width`, `--layout-sidebar-min-width`, `--layout-sidebar-max-width` (viewport-relative resize ceiling), `--layout-document-panel-min-width`, `--layout-document-panel-max-width`, `--layout-document-tab-height`, `--layout-document-tab-max-width`, `--space-sidebar-tree-indent`, `--space-outline-indent` |
-| Plugin news card | `--layout-plugin-news-width` |
+| Plugin news card | `--layout-plugin-news-width`, `--size-plugin-news-icon` |
 | Command Center | `--layout-command-center-width`, `--layout-command-center-popup-width`, `--layout-command-center-list-height` |
 | Settings | `--layout-settings-content-width`, `--layout-settings-control-width`, `--layout-document-settings-label-width`, `--layout-document-settings-label-width-narrow`, `--space-document-settings-after` |
 | Figure metadata | `--layout-figure-popover-width`, `--size-figure-property-thumbnail-max-width/height`, `--space-figure-popover-gap`; preview retains intrinsic ratio |

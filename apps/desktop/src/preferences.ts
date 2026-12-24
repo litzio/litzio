@@ -6,8 +6,6 @@ import type { ReleaseChannel } from "../../editor/shared/desktop-bridge.ts";
 
 export type Preferences = {
   channel: ReleaseChannel;
-  /** Last viewed offered version; a newer version shows the Settings dot again. */
-  seenUpdate: string | null;
   /** The first close-to-tray explanation has been displayed in this app profile. */
   backgroundNoticeShown: boolean;
 };
@@ -16,7 +14,6 @@ export type Preferences = {
 export function readPreferences(file: string, installedVersion: string): Preferences {
   const defaults: Preferences = {
     channel: semver.prerelease(installedVersion)?.[0] === "beta" ? "beta" : "stable",
-    seenUpdate: null,
     backgroundNoticeShown: false,
   };
   let value: unknown;
@@ -28,7 +25,6 @@ export function readPreferences(file: string, installedVersion: string): Prefere
   const record = typeof value === "object" && value !== null ? value as Record<string, unknown> : {};
   return {
     channel: record.channel === "stable" || record.channel === "beta" ? record.channel : defaults.channel,
-    seenUpdate: typeof record.seenUpdate === "string" && semver.valid(record.seenUpdate) ? record.seenUpdate : null,
     backgroundNoticeShown: record.backgroundNoticeShown === true,
   };
 }

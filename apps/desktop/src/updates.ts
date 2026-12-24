@@ -45,7 +45,7 @@ export class UpdateController {
     configureUpdater(updater, this.channel);
     updater.on("download-progress", (progress) => {
       if (this.state.phase !== "downloading") return;
-      this.set({ ...this.offered()!, phase: "downloading", percent: progress.percent, transferred: progress.transferred, total: progress.total });
+      this.set({ ...this.state, percent: progress.percent, transferred: progress.transferred, total: progress.total });
     });
     updater.on("update-downloaded", (info) => { this.downloadedVersion = info.version; });
   }
@@ -54,7 +54,7 @@ export class UpdateController {
     return this.options.unsupported === undefined;
   }
 
-  /** Check soon after launch, then periodically; a failed check retries sooner. */
+  /** Check soon after launch, then periodically; a failed check or download retries sooner. */
   start(): void {
     if (!this.supported) return;
     this.schedule(FIRST_CHECK_DELAY_MS);
@@ -105,14 +105,19 @@ export class UpdateController {
     // A download in progress or a downloaded update stays; nothing newer replaces it mid-way.
     if (phase === "downloading" || phase === "downloaded" || phase === "installing") return;
     const generation = this.generation;
-    this.set({ phase: "checking" });
+    // A version that could not be downloaded stays named until this check answers for it.
+    const failed = this.offered();
+    const kept = failed ? { update: failed } : {};
+    this.set({ phase: "checking", ...kept });
     try {
       const result = await this.updater.checkForUpdates();
       if (generation !== this.generation) return;
       const latest = result?.updateInfo.version;
       const offered = result?.isUpdateAvailable && latest ? offerFor(this.options.installed, this.channel, latest) : null;
-      this.set(offered ? { phase: "available", ...offered } : { phase: "up-to-date", ...(latest ? { latest } : {}) });
       this.schedule(CHECK_INTERVAL_MS);
+      if (!offered) this.set({ phase: "up-to-date", ...(latest ? { latest } : {}) });
+      // The check has its answer; a caller, e.g. the channel change, does not wait for the download.
+      else void this.downloadOffered(offered, failed !== null);
     } catch (error) {
       if (generation !== this.generation) return;
       if (this.channel === "stable" && error instanceof NoStableReleaseError) {
@@ -121,18 +126,21 @@ export class UpdateController {
         return;
       }
       this.options.log?.(`update check failed: ${messageOf(error)}`);
-      this.set({ phase: "error", message: messageOf(error), during: "check" });
+      this.set({ phase: "error", message: messageOf(error), during: "check", ...kept });
       this.schedule(RETRY_INTERVAL_MS);
     }
   }
 
-  /** Download the offered update after the user asked for it; progress is the updater's. */
+  /** Download again, on request, the version whose download failed. */
   async download(): Promise<void> {
-    const offered = this.offered();
-    if (!offered || (this.state.phase !== "available" && !(this.state.phase === "error" && this.state.during === "download"))) return;
+    if (this.state.phase === "error" && this.state.update) await this.downloadOffered(this.state.update, true);
+  }
+
+  /** Download a version `offerFor` accepted; a failure checks again later, and that check downloads. */
+  private async downloadOffered(offered: OfferedUpdate, retry: boolean): Promise<void> {
     const generation = this.generation;
     this.downloadedVersion = null;
-    this.set({ phase: "downloading", ...offered, percent: 0, transferred: 0, total: 0 });
+    this.set({ phase: "downloading", ...offered, percent: 0, transferred: 0, total: 0, ...(retry ? { retry } : {}) });
     try {
       const files = await this.updater.downloadUpdate();
       await this.options.verifyDownloaded?.(files);
@@ -142,6 +150,7 @@ export class UpdateController {
     } catch (error) {
       this.options.log?.(`update download failed: ${messageOf(error)}`);
       this.set({ phase: "error", message: messageOf(error), during: "download", update: offered });
+      this.schedule(RETRY_INTERVAL_MS);
     }
   }
 
@@ -166,7 +175,7 @@ export class UpdateController {
 
   private offered(): OfferedUpdate | null {
     const state = this.state;
-    if (state.phase === "error") return state.update ?? null;
+    if (state.phase === "error" || state.phase === "checking") return state.update ?? null;
     return "version" in state ? { version: state.version, prerelease: state.prerelease } : null;
   }
 

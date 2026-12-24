@@ -21,7 +21,7 @@ import { ColorSwatches } from "@/components/ui/color-swatches.tsx";
 import { Button } from "@/components/ui/button.tsx";
 import { Tooltip, TooltipTrigger, TooltipContent } from "@/components/ui/tooltip.tsx";
 import type { AiProvider } from "../../shared/assistant.ts";
-import type { CliIntegrationState, DesktopBridge, DesktopInfo, LoginMode, OfferedUpdate, ReleaseChannel, SignedInUser, UpdateState } from "../../shared/desktop-bridge.ts";
+import type { CliIntegrationState, DesktopBridge, DesktopInfo, LoginMode, ReleaseChannel, SignedInUser, UpdateState } from "../../shared/desktop-bridge.ts";
 import { RecoveryDeleteDialog } from "./Recovery.tsx";
 import { NotificationProvider, SettingsNotifications, useNotifications } from "../components/ui/notification-center.tsx";
 import { PAGE_BACKGROUND_KEY, ACCENT_COLOR_KEY, ACTIVITY_LABELS_KEY, UI_LANGUAGE_KEY, USER_MARK_KEY, USER_MARKS, type UserMark, PAGE_BACKGROUNDS, readPageBackground, writePageBackground, type PageBackground, ACCENT_COLORS, readAccentColor, writeAccentColor, ACTIVITY_LABELS, readActivityLabels, writeActivityLabels, type ActivityLabels, writeUiLanguage, THEME_LABELS, THEMES, type UiLanguage, type ThemePreference } from "../preferences.ts";
@@ -44,8 +44,6 @@ const CHANNELS: { value: ReleaseChannel; label: string; hint: string }[] = [
   { value: "beta", get label() { return i18n.t("Beta"); }, get hint() { return i18n.t("New features earlier, and every Stable release."); } },
 ];
 
-const kind = (update: OfferedUpdate) => (update.prerelease ? i18n.t("Beta") : i18n.t("Stable"));
-
 /** What updating is doing, in one sentence. Every phase comes from the Desktop updater. */
 function updateStatusText(info: DesktopInfo): string {
   const state: UpdateState = info.update;
@@ -61,8 +59,6 @@ function updateStatusText(info: DesktopInfo): string {
       return state.latest && state.latest !== info.version
         ? i18n.t("You have {{version}}. The newest {{channel}} release is {{latest}}; {{product}} updates when a newer {{channel}} release is published.", { version: info.version, channel: channel, latest: state.latest })
         : i18n.t("{{product}} is up to date.");
-    case "available":
-      return i18n.t("{{product}} {{version}} ({{channel}}) is available. You have {{current}}.", { version: state.version, channel: kind(state), current: info.version });
     case "downloading":
       return i18n.t("Downloading {{product}} {{version}}… {{percent}}%", { version: state.version, percent: Math.floor(state.percent) });
     case "downloaded":
@@ -71,8 +67,7 @@ function updateStatusText(info: DesktopInfo): string {
       return i18n.t("Restarting to install {{product}} {{version}}…", { version: state.version });
     case "error":
       return state.during === "check" ? i18n.t("Could not check for updates: {{reason}}", { reason: state.message })
-        : state.during === "download" ? i18n.t("Could not download the update: {{reason}}", { reason: state.message })
-        : i18n.t("Could not install the update: {{reason}}", { reason: state.message });
+        : i18n.t("Could not download the update: {{reason}}", { reason: state.message });
   }
 }
 
@@ -82,7 +77,6 @@ function updateStatusLabel(state: UpdateState): string | undefined {
     case "checking": return i18n.t("Checking…");
     case "no-stable-release": return i18n.t("No Stable release");
     case "up-to-date": return i18n.t("Up to date");
-    case "available": return i18n.t("Update available");
     case "downloading": return i18n.t("Downloading…");
     case "downloaded": return i18n.t("Downloaded");
     case "installing": return i18n.t("Installing…");
@@ -193,7 +187,7 @@ type SettingsDialogProps = {
   onInfo(info: DesktopInfo): void;
   /** Restart to install; resolves to why not, or "" when the app is restarting. */
   onInstall(): Promise<string>;
-  /** Confirmation opened by onInstall. It is nested so that Escape in it keeps Settings open. */
+  /** Confirmation of an update, in any category. It is nested so that Escape in it keeps Settings open. */
   updateReview?: ReactNode;
 };
 
@@ -389,11 +383,11 @@ function SettingsBody({ categoryControl, onAssistantSaved, assistantProviderRevi
               <div className={highlightUpdate ? "settings-update-highlight" : undefined} data-testid="settings-update-section"
                 ref={highlightUpdate ? node => node?.scrollIntoView({ block: "nearest" }) : undefined}>
                 <Row kind="fact" label={i18n.t("Version")} description={<>
-                  {updateStatusLabel(info.update) ? <><Status variant="plain" tone={state?.phase === "error" ? "error" : state?.phase === "checking" || busy ? "progress" : state?.phase === "up-to-date" || state?.phase === "downloaded" ? "ok" : state?.phase === "available" ? "warning" : "neutral"} label={updateStatusLabel(info.update)} />{" "}</> : null}
+                  {updateStatusLabel(info.update) ? <><Status variant="plain" tone={state?.phase === "error" ? "error" : state?.phase === "checking" || busy ? "progress" : state?.phase === "up-to-date" || state?.phase === "downloaded" ? "ok" : "neutral"} label={updateStatusLabel(info.update)} />{" "}</> : null}
                   <span role={state?.phase === "idle" ? undefined : "status"} data-testid="update-status" data-phase={state?.phase}>{updateStatusText(info)}</span>
                 </>}>
                   <span data-testid="app-version">{info.version}</span>
-                  {state?.phase === "available" || (state?.phase === "error" && state.during === "download") ? (
+                  {state?.phase === "error" && state.update ? (
                     <Button size="sm" onClick={() => run(() => desktop.downloadUpdate())}>{i18n.t("Download update")}</Button>
                   ) : state?.phase === "downloaded" ? (
                     <Button size="sm" onClick={() => run(async () => { const reason = await onInstall(); if (reason) setProblem(reason); })}>{i18n.t("Restart to update")}</Button>
@@ -410,7 +404,6 @@ function SettingsBody({ categoryControl, onAssistantSaved, assistantProviderRevi
               <SettingsSelect label={i18n.t("Release channel")} testId="release-channel" disabled={busy} value={info.channel}
                 description={CHANNELS.find(channel => channel.value === info.channel)?.hint}
                 options={CHANNELS} onChange={value => run(async () => onInfo(await desktop.setChannel(value as ReleaseChannel)))} />
-              {updateReview}
             </>
           ) : category === "updates" && desktop ? <p className="settings-status">{i18n.t("Loading…")}</p> : null}
           {category === "about" && desktop ? (
@@ -444,6 +437,7 @@ function SettingsBody({ categoryControl, onAssistantSaved, assistantProviderRevi
           ) : null}
         </div>
       </section>
+      {updateReview}
     </div>
   );
 }

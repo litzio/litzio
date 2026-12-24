@@ -1,4 +1,5 @@
-// Restart to update with unsaved tabs: save them in tab order from the confirmation, then restart.
+// Restart to update from the title strip and from Settings: asked first while the Assistant works, then with unsaved
+// tabs, which are saved in tab order from the confirmation before the restart.
 // The Desktop bridge is a stand-in that asks the Editor's real restart check. The installer itself is
 // tested in apps/desktop.
 // pnpm browser:test save-before-update
@@ -18,8 +19,8 @@ async (page, { expect, brand, assistantFixture, openPath, clickAndWaitForPageClo
       daemonInfo: async () => ({state:'running', url:'http://127.0.0.1:25887', launcher:'desktop', productVersion:'0.2.0', protocolVersion:'1', pid:1,
         startedAt:'2026-11-04T00:00:00Z', daemonHome:'daemon-home', executable:'litzio', roots:[], nonLoopback:false}),
       checkDaemon: async () => {}, cliIntegration: async () => ({status:'off'}), launchAtLogin: async () => 'off',
-      info: async () => ({version:'0.2.0', channel:'beta', updatesSupported:true, update:{phase:'downloaded', version:'0.3.0', prerelease:false}, seenUpdate:'0.3.0'}),
-      markUpdateSeen: async () => {}, onUpdateState: () => () => {},
+      info: async () => ({version:'0.2.0', channel:'beta', updatesSupported:true, update:{phase:'downloaded', version:'0.3.0', prerelease:false}}),
+      onUpdateState: () => () => {},
       onRestartCheck: check => { restartCheck = check; return () => { restartCheck = undefined; }; },
       installUpdate: async () => { const answer = restartCheck(); window.__installs.push(answer.ok); return answer; },
     };
@@ -50,6 +51,14 @@ async (page, { expect, brand, assistantFixture, openPath, clickAndWaitForPageClo
     }}`;
     await page.route('**/api/plugin-screens', route => route.fulfill({json:{screens:[{plugin:'fixture.code',id:'main',entry:'screen.jsx',
       title:'Measurements',icon:'ChartColumn',primary:true,code:screenCode,codeRevision:'1'}],receipt:{outcome:'success'}}}));
+    let activity = {status:'inProgress', summary:'Reading the report'};
+    let listed = false, reads = 0, listGate;
+    await page.route('**/api/assistant/conversations', async route => {
+      if (route.request().method() !== 'GET') return route.continue();
+      reads++;
+      await listGate;
+      await route.fulfill({json:listed ? [{id:'fixture-conversation', provider:'codex', title:'Monthly report', folders:[], createdAt:1, updatedAt:1, activity}] : []});
+    });
     await page.setViewportSize({width:1440, height:1000});
     await page.reload();
     await openPath(page, assistantFixture.document.replace(/([\\/])assistant[\\/]document\.md$/, '$1save-before-update$1report.md'));
@@ -113,7 +122,169 @@ async (page, { expect, brand, assistantFixture, openPath, clickAndWaitForPageClo
       await reopen('en');
     };
 
-    await type(page, 'Alpha.', ' Edited');
+    // While the Assistant works, both buttons ask first. Cancel changes nothing and returns the focus.
+    const update = page.getByTestId('title-update');
+    const asking = page.getByTestId('assistant-working');
+    const cancel = asking.getByRole('button', {name:'Cancel', exact:true});
+    const proceed = asking.getByRole('button', {name:'Update', exact:true});
+    const roster = page.getByTestId('activity-bar').locator('[data-activity-id="assistant"]');
+    const openUpdates = async () => {
+      await settings.click();
+      await dialog.getByRole('button', {name:'Updates', exact:true}).click();
+    };
+    const closeSettings = async () => {
+      await page.keyboard.press('Escape');
+      await dialog.waitFor({state:'detached'});
+    };
+    const holdList = () => { let release; listGate = new Promise(resolve => { release = resolve; }); return () => { listGate = undefined; release(); }; };
+    // A quiet window does not follow the list, so another window of the same Host can start a conversation unseen.
+    await expect.poll(() => reads).toBeGreaterThan(0);
+    await expect(roster).toHaveAccessibleName('Expand Assistant roster');
+    listed = true;
+    await update.click();
+    await expect(cancel).toBeFocused();
+    await cancel.click();
+    await asking.waitFor({state:'detached'});
+    await expect(update).toBeFocused();
+    listed = false;
+    await expect(roster).toHaveAccessibleName('Expand Assistant roster');
+    await openUpdates();
+    listed = true;
+    await restart.click();
+    await cancel.click();
+    await asking.waitFor({state:'detached'});
+    await expect(restart).toBeFocused();
+    expect(await installs()).toEqual([]);
+
+    // Presses while the list is read are one request, asked wherever Settings then are.
+    await closeSettings();
+    listed = false;
+    await expect(roster).toHaveAccessibleName('Expand Assistant roster');
+    let releaseList = holdList();
+    let before = reads;
+    await update.click();
+    await expect.poll(() => reads).toBe(before + 1);
+    await openUpdates();
+    await restart.click();
+    await restart.click();
+    await dialog.getByRole('button', {name:'Appearance & language', exact:true}).click();
+    listed = true;
+    releaseList();
+    await expect(asking).toHaveCount(1);
+    await cancel.click();
+    await asking.waitFor({state:'detached'});
+    await expect(asking).toHaveCount(0);
+    expect(await installs()).toEqual([]);
+    await closeSettings();
+    // Without an answer the last known state decides, and the update still starts once.
+    listed = false;
+    await expect(roster).toHaveAccessibleName('Expand Assistant roster');
+    releaseList = holdList();
+    before = reads;
+    await update.click();
+    await expect.poll(() => reads).toBe(before + 1);
+    await openUpdates();
+    await restart.click();
+    await expect.poll(installs).toEqual([true]);
+    releaseList();
+    await closeSettings();
+    await expect(update).toBeEnabled();
+    expect(await installs()).toEqual([true]);
+    await page.evaluate(() => { window.__installs = []; });
+    // A save that starts during the read refuses as it does before one.
+    await type(page, 'Alpha.', ' First');
+    let releaseFirstSave;
+    const firstSave = new Promise(resolve => { releaseFirstSave = resolve; });
+    const holdFirstSave = async route => { if (route.request().method() === 'POST') await firstSave; await route.continue(); };
+    await page.route('**/api/document', holdFirstSave);
+    releaseList = holdList();
+    before = reads;
+    await openUpdates();
+    await restart.click();
+    await expect.poll(() => reads).toBe(before + 1);
+    await closeSettings();
+    await page.getByRole('button', {name:'Save', exact:true}).click();
+    await page.locator('[data-operation="saving"]').waitFor({state:'attached'});
+    await update.click();
+    listed = true;
+    releaseList();
+    try {
+      await expect(page.locator('.notification-center').getByText(/A save is in progress\./)).toHaveCount(1);
+      await expect(asking).toHaveCount(0);
+    } finally { releaseFirstSave(); }
+    await page.getByText('Saved', {exact:true}).filter({visible:true}).waitFor();
+    await page.unroute('**/api/document', holdFirstSave);
+    expect(await installs()).toEqual([]);
+
+    await expect(roster).toHaveAccessibleName('Expand Assistant roster — Working…');
+    await update.click();
+    await expect(asking.getByRole('heading')).toHaveText('The Assistant is working. Update now?');
+    await expect(cancel).toBeFocused();
+    await page.keyboard.press('Enter');
+    await asking.waitFor({state:'detached'});
+    await expect(update).toBeFocused();
+    await settings.click();
+    await dialog.getByRole('button', {name:'Updates', exact:true}).click();
+    await restart.click();
+    await cancel.click();
+    await asking.waitFor({state:'detached'});
+    await expect(restart).toBeFocused();
+    await expect(dialog).toBeVisible();
+    await page.keyboard.press('Escape');
+    await dialog.waitFor({state:'detached'});
+    expect(await installs()).toEqual([]);
+    await update.click();
+    await proceed.click();
+    await expect.poll(installs).toEqual([true]);
+    await expect(review).toHaveCount(0);
+
+    // Unsaved work is the second question. A refusal that needs no decision comes without the first one.
+    await type(page, 'Alpha. First', ' Edited');
+    await update.click();
+    await proceed.click();
+    await expect(rows).toHaveText(['report.md']);
+    await expect(asking).toHaveCount(0);
+    await review.getByRole('button', {name:'Cancel', exact:true}).click();
+    await review.waitFor({state:'detached'});
+    await expect(update).toBeFocused();
+    let releaseSave;
+    const saveGate = new Promise(resolve => { releaseSave = resolve; });
+    const holdSave = async route => { if (route.request().method() === 'POST') await saveGate; await route.continue(); };
+    await page.route('**/api/document', holdSave);
+    try {
+      await page.getByRole('button', {name:'Save', exact:true}).click();
+      await page.locator('[data-operation="saving"]').waitFor({state:'attached'});
+      await settings.click();
+      await dialog.getByRole('button', {name:'Updates', exact:true}).click();
+      await restart.click();
+      await expect(page.getByTestId('update-problem')).toContainText('A save is in progress.');
+      await expect(asking).toHaveCount(0);
+    } finally { releaseSave(); }
+    await page.keyboard.press('Escape');
+    await dialog.waitFor({state:'detached'});
+    await page.getByText('Saved', {exact:true}).filter({visible:true}).waitFor();
+    await page.unroute('**/api/document', holdSave);
+
+    // A conversation waiting for the user asks too, and the question stays after that conversation ends.
+    activity = {status:'waitingForUser', summary:'Which period?'};
+    await expect(roster).toHaveAccessibleName('Expand Assistant roster — Needs your attention');
+    await update.click();
+    await asking.waitFor();
+    activity = {status:'completed', turnId:'turn-1', summary:'Done'};
+    await expect(page.locator('[data-activity-id="assistant"]')).toHaveAttribute('aria-label', 'Expand Assistant roster — Completed (unread)');
+    await expect(asking).toBeVisible();
+    await cancel.click();
+    await asking.waitFor({state:'detached'});
+
+    // From here no conversation works, so unsaved tabs are the only question.
+    await page.evaluate(() => { window.__installs = []; });
+    documentSaves = 0;
+    await type(page, 'Alpha. First Edited', ' More');
+    await update.click();
+    await expect(rows).toHaveText(['report.md']);
+    await review.getByRole('button', {name:'Cancel', exact:true}).click();
+    await review.waitFor({state:'detached'});
+    await expect(update).toBeFocused();
     await page.getByTestId('activity-bar').getByRole('button', {name:'Measurements', exact:true}).click();
 
     // One tab that cannot be saved here keeps the others from being saved too.
@@ -161,7 +332,7 @@ async (page, { expect, brand, assistantFixture, openPath, clickAndWaitForPageClo
     // A hidden screen's location picker works above Settings. Cancelling it stops the update.
     await setScreenMode('choose');
     await page.getByRole('tab', {name:'report.md', exact:true}).click();
-    await type(page, 'Alpha. Edited', ' Again');
+    await type(page, 'Alpha. First Edited More', ' Again');
     await askToUpdate();
     await saveAll.click();
     const picker = page.getByRole('dialog', {name:'Save measurement', exact:true});
@@ -182,14 +353,15 @@ async (page, { expect, brand, assistantFixture, openPath, clickAndWaitForPageClo
     // The saved tabs stay open.
     await expect(page.getByRole('tab', {name:'Measurements', exact:true})).toBeVisible();
     await page.getByRole('tab', {name:'report.md', exact:true}).click();
-    await expect(editor).toContainText('Alpha. Edited Again');
+    await expect(editor).toContainText('Alpha. First Edited More Again');
 
     // A tab in another window is named here and saved there.
     const popup = page.waitForEvent('popup');
     await page.getByRole('tab', {name:'report.md', exact:true}).click({button:'right'});
     await page.getByRole('menuitem', {name:'Move to new window', exact:true}).click();
     child = await popup;
-    await type(child, 'Alpha. Edited Again', ' Detached');
+    await expect(child.getByTestId('title-update'), 'a detached window has no Update button').toHaveCount(0);
+    await type(child, 'Alpha. First Edited More Again', ' Detached');
     await child.getByRole('tab', {name:'report.md, Unsaved changes', exact:true}).waitFor();
     await page.bringToFront();
     await askToUpdate();

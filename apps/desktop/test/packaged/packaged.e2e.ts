@@ -741,7 +741,7 @@ test("the release channel persists across restarts; an update check never blocks
     await expect(releaseChannel).toHaveValue(selectedChannel, { timeout: 30_000 });
     // GitHub answers for real; the selected channel may have no release, or the machine may be offline.
     await page.getByRole("button", { name: "Check for updates" }).click();
-    await page.waitForFunction(() => ["error", "up-to-date", "available", "no-stable-release"].includes(document.querySelector('[data-testid="update-status"]')?.getAttribute("data-phase") ?? ""), null, { timeout: 30_000 });
+    await page.waitForFunction(() => ["error", "up-to-date", "downloading", "downloaded", "no-stable-release"].includes(document.querySelector('[data-testid="update-status"]')?.getAttribute("data-phase") ?? ""), null, { timeout: 30_000 });
     console.log(`update check: ${await page.getByTestId("update-status").innerText()}`);
     await page.keyboard.press("Escape");
     await typeAtStart(page, "STILL EDITING ");
@@ -750,7 +750,7 @@ test("the release channel persists across restarts; an update check never blocks
     await answerClose(app, 0);
     await closeApp(app);
   }
-  assert.deepEqual(JSON.parse(readFileSync(path.join(userData, "preferences.json"), "utf8")), { channel: selectedChannel, seenUpdate: null, backgroundNoticeShown: false });
+  assert.deepEqual(JSON.parse(readFileSync(path.join(userData, "preferences.json"), "utf8")), { channel: selectedChannel, backgroundNoticeShown: false });
   ({ app, page } = await launch(userData));
   try {
     await page.getByRole("button", { name: "Settings", exact: true }).click();

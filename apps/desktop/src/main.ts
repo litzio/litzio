@@ -267,7 +267,7 @@ function canWriteClipboard(contents: WebContents | null, permission: string, det
 }
 
 function info(): DesktopInfo {
-  return { version: app.getVersion(), channel: updates.channel, updatesSupported: updates.supported, update: updates.state, seenUpdate: preferences.seenUpdate };
+  return { version: app.getVersion(), channel: updates.channel, updatesSupported: updates.supported, update: updates.state };
 }
 
 /** Links leave through the system browser, and only as http(s). */
@@ -550,13 +550,6 @@ function registerIpc(): void {
   handle("desktop:check", () => updates.check());
   handle("desktop:download", () => updates.download());
   handle("desktop:install", () => installUpdate());
-  handle("desktop:seen-update", (version) => {
-    const state = updates.state;
-    const offered = "version" in state ? state : state.phase === "error" ? state.update : undefined;
-    if (typeof version !== "string" || offered?.version !== version) return;
-    preferences = { ...preferences, seenUpdate: version };
-    writePreferences(preferencesFile(), preferences);
-  });
   handle("desktop:release-notes", (version) => openExternal(releaseNotesUrl(typeof version === "string" ? version : undefined)));
   ipcMain.on("desktop:pending-work", (event, pending: unknown) => {
     event.returnValue = false;
@@ -826,11 +819,10 @@ if (login.removing) {
       ...(unsupported ? { unsupported } : {}),
       emit: (state) => {
         if (window && !window.isDestroyed()) window.webContents.send("desktop:update-state", state);
-        if (startHidden && tray && state.phase === "available" &&
-            state.version !== preferences.seenUpdate && !announcedVersions.has(state.version)) {
+        if (startHidden && tray && state.phase === "downloaded" && !announcedVersions.has(state.version)) {
           announcedVersions.add(state.version);
           tray.displayBalloon({ iconType: "info", title: brand.name.ko,
-            content: `새 버전 ${state.version}이 있습니다. 트레이에서 ‘열기’를 선택해 설정에서 확인하세요.` });
+            content: `새 버전 ${state.version} 설치 준비가 끝났습니다. 트레이에서 ‘열기’를 선택한 뒤 제목 줄의 [업데이트]를 누르세요.` });
         }
       },
       saveChannel: (channel) => {

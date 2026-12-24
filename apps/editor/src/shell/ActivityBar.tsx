@@ -46,7 +46,6 @@ type ActivityBarProps = {
   onSettings(returnFocus: HTMLElement): void;
   settingsActive: boolean;
   settingsDisabled?: boolean;
-  updateVersion?: string;
   /** Reserved place of the window notification button, which stays outside the shell history boundary. */
   notificationSlot?: RefObject<HTMLSpanElement | null>;
   /** The signed-in Desktop user; the browser Editor has none. */
@@ -99,7 +98,7 @@ export function moveActivityFocus(event: React.KeyboardEvent) {
  * Always-visible left bar: Sidebar views, a pinned task, screen entries, then Notifications, Settings, Color mode and
  * the user button. One Tab stop; Up/Down/Home/End move between items (roving tabindex).
  */
-export function ActivityBar({ explorerOpen, onExplorer, explorerRef, assistant, pinnedItem, items: screens, itemsDisabled, theme, onThemeChange, onSettings, settingsActive, settingsDisabled, updateVersion, notificationSlot, user, onUserSettings }: ActivityBarProps) {
+export function ActivityBar({ explorerOpen, onExplorer, explorerRef, assistant, pinnedItem, items: screens, itemsDisabled, theme, onThemeChange, onSettings, settingsActive, settingsDisabled, notificationSlot, user, onUserSettings }: ActivityBarProps) {
   const { i18n: language } = useTranslation();
   const group = useRef<HTMLDivElement>(null);
   const [saved, setSaved] = useState(readActivityOrder);
@@ -168,7 +167,6 @@ export function ActivityBar({ explorerOpen, onExplorer, explorerRef, assistant, 
     ...(settingsDisabled ? [] : ["settings"]), "theme", "user"];
   const stop = stops.includes(current) ? current : "explorer";
   const tabIndex = (id: string) => id === stop ? 0 : -1;
-  const settingsLabel = updateVersion ? i18n.t("Settings, new version available") : i18n.t("Settings");
   const themeLabel = `${i18n.t("Color mode")}: ${i18n.t(THEME_LABELS[theme])}`;
   const explorerLabel = i18n.t(explorerOpen ? "Collapse Explorer" : "Expand Explorer");
   const assistantStatus = assistantStatusLabel(assistant?.status);
@@ -227,10 +225,9 @@ export function ActivityBar({ explorerOpen, onExplorer, explorerRef, assistant, 
     </div>
     <div className="activity-bar-group activity-bar-preferences">
       <span ref={notificationSlot} className="notification-slot" data-notification-slot="" aria-hidden="true" />
-      <IconItem id="settings" label={settingsLabel} tooltip={updateVersion ? i18n.t("New version {{version}} available", { version: updateVersion }) : i18n.t("Settings")}
+      <IconItem id="settings" label={i18n.t("Settings")} tooltip={i18n.t("Settings")}
         tabIndex={tabIndex("settings")} active={settingsActive} disabled={settingsDisabled} data-open-settings="" onClick={event => onSettings(event.currentTarget)}>
-        <span className="settings-entry-icon"><Settings aria-hidden="true" />
-          {updateVersion ? <span className="settings-update-dot" data-testid="settings-update-dot" aria-hidden="true" /> : null}</span>
+        <Settings aria-hidden="true" />
       </IconItem>
       <IconItem id="theme" label={themeLabel} tooltip={themeLabel} tabIndex={tabIndex("theme")} onClick={() => onThemeChange(theme === "dark" ? "light" : "dark")}>
         {theme === "dark" ? <Moon aria-hidden="true" /> : <Sun aria-hidden="true" />}

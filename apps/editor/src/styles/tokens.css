@@ -99,6 +99,8 @@
   --layout-recovery-diff-max-height: 42vh;
   /* Plugin news: fixed card width until the window margins constrain it. */
   --layout-plugin-news-width: 32rem;
+  /* Plugin news: accent disc on the card; its icon is half as wide. */
+  --size-plugin-news-icon: 2.25rem;
   /* Command center: preferred trigger/popup widths and result-list height before scrolling. */
   --layout-command-center-width: 28rem;
   --layout-command-center-popup-width: 36rem;
