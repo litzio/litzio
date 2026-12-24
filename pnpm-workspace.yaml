@@ -16,6 +16,8 @@ packageExtensions:
       punycode: 2.3.1
 
 patchedDependencies:
+  # #2835; docs/contributing/dependency-patches.md
+  '@tiptap/react@3.34.0': patches/@tiptap__react@3.34.0.patch
   # #2757; docs/contributing/dependency-patches.md
   app-builder-lib@26.18.1: patches/app-builder-lib@26.18.1.patch
   # #346, #11; docs/contributing/dependency-patches.md
