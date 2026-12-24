@@ -96,7 +96,7 @@ async (page, { changeFolderContents, folderAliasRoot, openDocument, openFolderPi
   changeFolderContents();
   await dialog.getByRole('button',{name:'Move to Trash',exact:true}).click();
   await dialog.waitFor({state:'hidden'});
-  await deleteFailed('trash-target','Close this dialog and confirm again');
+  await deleteFailed('trash-target','Check it, then delete it again.');
   // The document is physically in trash-target, but its opened path passes through a junction/symlink.
   // Close the ancestor first: overlapping roots absorb descendants, whose symlink rows are hidden.
   await closeFolder(root);

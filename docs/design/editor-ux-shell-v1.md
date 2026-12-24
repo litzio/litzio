@@ -531,7 +531,7 @@ The dialog names the affected files. It asks users to save documents or to save 
 changes when the folder contains a file opened in an unsaved screen.
 Once the affected tabs are clean, confirmation moves the entire folder once through the Host OS adapter.
 Confirmation carries a complete folder-state revision; a subsequent content/list change refuses
-and asks the user to close and confirm again. Incomplete bounded state inspection disables the
+and asks the user to check the folder and delete it again. Incomplete bounded state inspection disables the
 move rather than authorizing an unchecked folder. Success closes tabs only for paths the Host confirms inside the trashed folder, removes matching local recovery records and refreshes loaded
 parent listings.
 Opened Root preferences are unchanged; descendant cache entries are no longer reachable.
