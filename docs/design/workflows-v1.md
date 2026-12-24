@@ -222,9 +222,17 @@ Host는 플러그인 입력, 승인 제목·메시지, 비서 지시문·산출�
 
 ## 검증
 
+`pnpm browser:test workflows`는 기본적으로 Vite에서 실행하며, 편집할 흐름을 가져올 때 `/api/workflows`에 직접 등록을 요청한다.
+가져올 흐름을 CLI의 `workflows register`로 등록하는 경로는 HTTP 모드에서만 확인한다. 새 체크아웃에서는 저장소 루트에서 다음 순서로 실행한다.
+
+1. [개발 환경 요구 사항](../../CONTRIBUTING.md#development-requirements)에 맞춰 `pnpm install --frozen-lockfile`로 의존성을 설치한다. Windows에서는 설치된 Chrome을 사용하고, 그 외 환경에서는 `pnpm exec playwright install chromium`으로 Chromium을 준비한다.
+2. `pnpm --filter @litzio/cli build`로 CLI와 Editor를 빌드한다.
+3. `pnpm browser:prepare`로 HTTP Host가 시작할 때 필요한 `tmp/http-host-a`와 `tmp/http-host-b`를 만든다. `workflows`는 Host 시작 전에 이 폴더들을 자동으로 준비하지 않는다.
+4. `LITZIO_BROWSER_HOST=http` 환경에서 `pnpm browser:test workflows`를 실행한다. 이 모드에서는 HTTP 복구 시험(`http-recovery.spec.ts`)도 함께 실행된다.
+
 `pnpm browser:test workflows`는 긴 비서 지시문과 승인 제목이 섞인 흐름의 편집기와 실행 상세에서 지도 카드와 작업 탭 본문에 가로 넘침이 없는지 확인한다. 실행 상세의 승인·거절, 승인 대기 단계의 접힘과 펼치기, 단계별 상태 이름의 접근성 트리 노출, 결과 문서를 옆 칸에 열었을 때 머리의 한 줄 정렬도 확인한다.
 
-`pnpm browser:test workflows`는 폴더 도착·플러그인·사람 승인·비서 설정을 화면에서 작성해 등록하고, 앞 단계 결과를 문장 안에서 참조하는지와 등록 오류가 해당 칸에 연결되는지 확인한다. 비서 단계에서 폴더·참조를 선택하고, 단계 삭제 후 돌아가기 취소와 **저장 후 실행**의 시작 값 대화를 확인한다. 비서 단계를 지운 정의를 수동 실행하고, 승인 대기 중에 정의를 지워도 해당 실행의 상세에서 지도 이동·결과 파일 열기·승인이 되고 실행 기록에서 입력과 결과를 읽을 수 있는지 확인한다. 가져온 흐름 편집에서는 ID·복수 시작 조건·편집 화면에 없는 비서 설정의 보존을 확인한다. 편집 중에는 루프백 HTTP에서도 `crypto.randomUUID`를 숨겨 일반 HTTP에서 이 API를 쓸 수 없는 조건을 재현한다. CLI로 등록하는 변형은 `pnpm --filter @litzio/cli build` 후 `LITZIO_BROWSER_HOST=http` 환경에서 `pnpm browser:test workflows`로 실행한다.
+`pnpm browser:test workflows`는 폴더 도착·플러그인·사람 승인·비서 설정을 화면에서 작성해 등록하고, 앞 단계 결과를 문장 안에서 참조하는지와 등록 오류가 해당 칸에 연결되는지 확인한다. 비서 단계에서 폴더·참조를 선택하고, 단계 삭제 후 돌아가기 취소와 **저장 후 실행**의 시작 값 대화를 확인한다. 비서 단계를 지운 정의를 수동 실행하고, 승인 대기 중에 정의를 지워도 해당 실행의 상세에서 지도 이동·결과 파일 열기·승인이 되고 실행 기록에서 입력과 결과를 읽을 수 있는지 확인한다. 가져온 흐름 편집에서는 ID·복수 시작 조건·편집 화면에 없는 비서 설정의 보존을 확인한다. 편집 중에는 루프백 HTTP에서도 `crypto.randomUUID`를 숨겨 일반 HTTP에서 이 API를 쓸 수 없는 조건을 재현한다.
 
 `pnpm browser:test workflows`는 브라우저에서 일정을 켜고 끌 때 다음 실행이 나타나고 사라지는지, 같은 폴더를 가리키는 시작 조건으로 켜기가 거부되면 스위치가 돌아가고 이유가 보이는지 검증한다. 수동 실행은 파일을 골라 시작 값을 입력하고 승인으로 실행을 끝내는 과정과, 닫힌 탭의 새 승인 대기를 알림 카드에서 여는 과정을 검증한다. 비서 단계가 참조한 시작 값이 실행 창에 나타나는지, 권한 대기 항목의 **대화 열기**가 해당 비서 요청을 여는지도 확인한다.
 

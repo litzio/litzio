@@ -31,7 +31,7 @@ git diff --check
 
 `pnpm test`는 Plugin SDK, Core, File commit, CLI, Editor, Desktop suite를 모두 실행한다. 개별 테스트 개수와 이름은 계약이 아니며 package scripts와 test runner가 source of truth다. 문서 checker 자체를 바꾸면 `pnpm exec tsx --test scripts/check-docs.test.ts`도 실행한다. Authenticode의 실제 검사는 Windows job에서 실행한다.
 
-[업무 흐름 검증](../design/workflows-v1.md#검증)에서 단위 검사와 화면 검사 범위를 확인한다. 기본 `pnpm browser:test workflows`는 Vite에서 실행하며, 빌드된 CLI로 등록하는 변형은 HTTP 모드에서만 실행한다.
+[업무 흐름 검증](../design/workflows-v1.md#검증)에서 단위·화면 검사 범위와 Vite 기본 실행 및 HTTP 모드의 CLI 등록 시험 방법을 확인한다.
 
 PR과 merge queue는 품질과 Linux unit foundation·editor를 실행한다. 변경 경로에 따라 PR은 Linux Editor browser·Linux/Windows HTTP·Windows Desktop 패키지와 제거를, 큐는 Windows unit foundation·editor를 추가한다. 전체 main fallback은 두 이벤트의 검사를 모두 실행한다. PR의 수동 Windows CI 실행 경로는 없다.
 
@@ -60,8 +60,10 @@ runner는 원본 fixture의 scratch 사본을 준비한다. `file-actions`의 �
 
 ### Browser timeout policy
 
-The [shared config](../../apps/editor/test/browser/playwright.config.ts) limits each scenario to
-120 seconds and each action/wait or navigation to 15 seconds. Both persistent-context launch paths
+The [shared config](../../apps/editor/test/browser/playwright.config.ts) sets a default scenario timeout of
+120 seconds. Only `http-plugins` [overrides it](../../apps/editor/test/browser/scenarios.spec.ts) to
+180 seconds. The default timeout for actions, waits and navigation remains 15 seconds in both cases.
+Both persistent-context launch paths
 explicitly apply the configured defaults before creating pages: the worker session in
 `scenarios.spec.ts` (startup, scenario and secondary tabs in Editor and HTTP modes), and every
 crash/restart context in `http-recovery.spec.ts`. `use.actionTimeout` alone is not relied on for the
@@ -466,12 +468,16 @@ are separate from CI. The [historical real-call proof](../design/assets/assistan
 실제 AI 호출을 쓰므로 CI에서 실행하지 않는다. 자동 판정이 아닌 수동 점검이며,
 파일·값·`litzio check` predicate는 완수 여부를 검토하는 근거다. 문장 품질·화면 렌더링은 판정하지 않는다.
 
+실행기는 간이 점검(`--smoke`)에 Codex `gpt-6-luna` low를, 일상 점검(`--smoke` 생략)에 `gpt-6.1-terra` high를 쓴다.
+핵심 업무 수락은 [저장소 검증 기준](../../AGENTS.md#verification)에 따라 `gpt-6.2-sol` medium으로 별도 확인한다.
+실행기에는 Sol을 선택하는 옵션이 없으므로 간이·일상 점검 결과만으로 핵심 업무 수락을 판정할 수 없다.
+
 ```bash
 pnpm install --frozen-lockfile
 pnpm --filter @litzio/cli build # CLI와 production Editor/HTTP Host 함께 빌드
-pnpm exec tsx scripts/assistant-acceptance/run.mjs --smoke # gpt-6-luna low, 1회
+pnpm exec tsx scripts/assistant-acceptance/run.mjs --smoke # 간이 점검, 1회
 pnpm exec tsx scripts/assistant-acceptance/run.mjs --opened-only # 즐겨찾기 폴더만, 13회
-pnpm exec tsx scripts/assistant-acceptance/run.mjs         # gpt-6.1-terra high, 13과제 각 1회
+pnpm exec tsx scripts/assistant-acceptance/run.mjs         # 일상 점검, 13과제와 권한 실패 비교
 ```
 
 실행기는 빌드된 `packages/cli/dist/cli.mjs daemon run`으로 Host를 시작한다. 기존 빌드 표식이 비서의 `litzio`도 같은 JS CLI로 선택하며 소스 변환 캐시는 사용하지 않는다. 빌드가 없거나 빌드 입력보다 오래되면 AI 호출 전에 중단한다. 소스를 바꾼 뒤 위 빌드를 다시 실행한다. 종료 시 완수·미완수·판정 불가 합계와 과제별 시간·쓰기 방식·승인 요청 수를 콘솔 표로 출력한다.
