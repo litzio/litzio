@@ -1,5 +1,5 @@
 // Local daemon observation remains usable after remote registration UI is removed.
-async (page, { closeSettingsDialog, expect, clickAndWaitForPageClose, screenshots, brand, openPath, assistantFixture }) => {
+async (page, { closeSettingsDialog, expect, clickAndWaitForPageClose, screenshots, brand, waitForActivePath, assistantFixture }) => {
   const origin = page.url().split('/').slice(0,3).join('/');
   const health = await page.evaluate(async()=>({protocolVersion:(await import('/shared/daemon-version.ts')).DAEMON_PROTOCOL,productVersion:'test'}));
   await page.route('**/daemon/health',route=>route.fulfill({json:health}));
@@ -41,7 +41,7 @@ async (page, { closeSettingsDialog, expect, clickAndWaitForPageClose, screenshot
   online=false;await expect(status).toHaveAttribute('data-tone','error',{timeout:12000});
   online=true;await expect(status).toHaveAttribute('data-tone','ok',{timeout:12000});
   await expect(page.getByLabel('Host',{exact:true})).toHaveCount(0);
-  const capture=async name=>{if(screenshots){await page.setViewportSize({width:1440,height:1000});await page.screenshot({path:`docs/design/assets/single-host-connection/after-${name}.png`,mask:[page.locator('.document-location'),page.locator('.sidebar-folder-header')]});}};
+  const capture=async name=>{if(screenshots){await page.setViewportSize({width:1440,height:1000});await page.screenshot({path:`docs/design/assets/single-host-connection/after-${name}.png`,mask:[page.locator('.document-location'),page.locator('.sidebar-folder-header'),page.locator('.document-start-folder-path')]});}};
   await page.getByRole('button',{name:'Close technical-document.md',exact:true}).click();
   await page.getByTestId('document-start').waitFor();
   await page.getByRole('button',{name:'Settings',exact:true}).click();
@@ -116,7 +116,7 @@ async (page, { closeSettingsDialog, expect, clickAndWaitForPageClose, screenshot
   await expect(userMark).toHaveCount(0);
   await expect(runAs.locator('dd')).toHaveText('Fixture account');
   if (screenshots) {
-    await page.screenshot({path:'tmp/plugin-settings-2125/about-1440-light.png',mask:[page.locator('.document-location'),page.locator('.sidebar-folder-header')]});
+    await page.screenshot({path:'tmp/plugin-settings-2125/about-1440-light.png',mask:[page.locator('.document-location'),page.locator('.sidebar-folder-header'),page.locator('.document-start-folder-path')]});
   }
   pluginSdkVersion = '9.8.7';
   account = 'example\\GILDONG';
@@ -138,6 +138,8 @@ async (page, { closeSettingsDialog, expect, clickAndWaitForPageClose, screenshot
   // A new start asks for the user by itself, keeps the choice, and the card still tells everything the user opened it for.
   const withoutDocument=route=>route.request().method()==='GET'?route.fulfill({json:{start:true}}):route.continue();
   await page.route(/\/api\/document$/,withoutDocument);
+  const recentPath=assistantFixture.document.replace(/[\\/][^\\/]+$/, '');
+  await page.evaluate(path=>localStorage.setItem('litzio.recentFolders.v2',JSON.stringify([path])),recentPath);
   await page.reload();
   await page.getByTestId('document-start').waitFor();
   await page.waitForFunction(()=>!!window.answerUser);
@@ -166,6 +168,25 @@ async (page, { closeSettingsDialog, expect, clickAndWaitForPageClose, screenshot
   await page.mouse.click(190,400);
   await expect(userCard).toHaveCount(0);
   await expect(userButton).toBeFocused();
+  // Clicking the empty start canvas focuses its scroll viewport, unlike empty Explorer space.
+  await page.setViewportSize({width:1920,height:1080});
+  const serviceButton=page.getByRole('button',{name:/^Background service — /});
+  const serviceCard=page.getByRole('dialog',{name:'Background service',exact:true});
+  const themeButton=page.getByRole('button',{name:/^Color mode:/});
+  const recent=page.getByTestId('document-start').getByTitle(recentPath);
+  for (const [trigger,card,target] of [[userButton,userCard,themeButton],[serviceButton,serviceCard,recent]]) {
+    await trigger.click();
+    await expect(card).toBeVisible();
+    await page.mouse.click(1500,500);
+    await expect(card).toHaveCount(0);
+    await expect(trigger).toBeFocused();
+    await page.keyboard.press('Enter');
+    await expect(card).toBeVisible();
+    await target.click();
+    await expect(card).toHaveCount(0);
+    await expect(target).toBeFocused();
+  }
+  await page.setViewportSize({width:1440,height:1000});
   await userButton.click();
   await userCard.getByRole('button',{name:'View in Settings',exact:true}).click();
   await expect(userCard).toHaveCount(0);
@@ -186,7 +207,9 @@ async (page, { closeSettingsDialog, expect, clickAndWaitForPageClose, screenshot
 
   // An Explorer action on a same-path document must retain its open session's connection.
   await page.getByRole('button',{name:'Close assistant',exact:true}).click();
-  await openPath(page, assistantFixture.document);
+  await page.getByRole('treeitem',{name:'document.md',exact:true}).click();
+  await waitForActivePath(page,assistantFixture.document);
+  await page.locator('[data-testid="status"][data-operation="ready"]').waitFor({state:'attached'});
   const originalTab = await page.locator('[data-document-tab][data-active=true]').getAttribute('data-document-tab');
   const dirty = {name:'document.md, Unsaved changes',exact:true};
   await page.locator('.document-editor:visible p').first().click();

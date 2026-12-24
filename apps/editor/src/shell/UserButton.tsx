@@ -1,4 +1,3 @@
-import { useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Popover as PopoverPrimitive } from "@base-ui/react/popover";
 import { UserRound } from "lucide-react";
@@ -7,6 +6,7 @@ import { Button } from "@/components/ui/button.tsx";
 import { Popover, PopoverContent } from "@/components/ui/popover.tsx";
 import { Row } from "@/components/ui/row.tsx";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip.tsx";
+import { useCardPopover } from "./useCardPopover.ts";
 import { i18n } from "../i18n.ts";
 
 function UserMark({ letters, large }: { letters?: string; large?: boolean }) {
@@ -22,16 +22,10 @@ type UserButtonProps = {
 
 export function UserButton({ user, letters, settingsDisabled, onSettings }: UserButtonProps) {
   useTranslation();
-  const button = useRef<HTMLButtonElement>(null);
-  const [open, setOpen] = useState(false);
-  // False where the closing action moves focus itself.
-  const [returnFocus, setReturnFocus] = useState(true);
+  const { button, close, returnFocus, popover } = useCardPopover();
   const label = i18n.t("User info");
   const role = [user.title, user.department].filter(Boolean).join(" · ");
-  return <Popover open={open} onOpenChange={next => {
-    if (next) setReturnFocus(true);
-    setOpen(next);
-  }}>
+  return <Popover {...popover}>
     <Tooltip>
       <TooltipTrigger render={<PopoverPrimitive.Trigger render={<Button ref={button} variant="ghost" size="icon-sm" className="user-button"
         aria-label={label} />} />}>
@@ -51,7 +45,7 @@ export function UserButton({ user, letters, settingsDisabled, onSettings }: User
       </div>
       <div className="user-card-section user-card-foot">
         <span className="type-helper">{i18n.t("Windows account information")}</span>
-        <Button variant="ghost" size="sm" disabled={settingsDisabled} onClick={() => { setReturnFocus(false); setOpen(false); onSettings(button.current!); }}>{i18n.t("View in Settings")}</Button>
+        <Button variant="ghost" size="sm" disabled={settingsDisabled} onClick={() => { close(false); onSettings(button.current!); }}>{i18n.t("View in Settings")}</Button>
       </div>
     </PopoverContent>
   </Popover>;

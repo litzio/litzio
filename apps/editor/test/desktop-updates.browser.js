@@ -50,9 +50,15 @@ async (page, { closeSettingsDialog, screenshots = false, fullLayout = true, open
   await expect(page.getByRole('button', {name:'User info',exact:true})).toHaveCount(0);
   const serviceButton = page.getByRole('button', {name:/^Background service — /});
   const serviceCard = page.getByRole('dialog', {name:'Background service', exact:true});
+  await page.route('**/api/host-capabilities', async route => {
+    const response = await route.fetch();
+    await route.fulfill({response,json:{...await response.json(),identity:{runAs:'Fixture account'}}});
+  });
+  await page.reload();
+  await expect(serviceButton).toHaveAccessibleName('Background service — Connected');
   await serviceButton.click();
   await expect(serviceCard.getByRole('status')).toHaveText('Connected');
-  await expect(serviceCard).toContainText('Run as');
+  await expect(serviceCard.locator('dl').filter({hasText:'Run as'}).locator('dd')).toHaveText('Fixture account');
   await expect(serviceCard.getByRole('button')).toHaveCount(0);
   await page.keyboard.press('Escape');
   await expect(serviceButton).toBeFocused();

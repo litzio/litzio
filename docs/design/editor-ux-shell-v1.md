@@ -2041,10 +2041,12 @@ This is shell interaction only; no Core semantic operation or CLI command is nee
 ### User button (#2797)
 
 On the start screen, Desktop greets a named user with **Welcome, Alex Kim / 홍길동 님, 문서를 시작하세요**.
+The greeting is the only persistent account display on the start screen, and its user-opened detail card
+may repeat the name and initials alongside it.
 The 36px round button before the greeting has a 28px circle with the chosen letters or a person icon if
 letters are unavailable. Its accessible name and Tooltip say **User info / 사용자 정보**. Enter, Space or a
 click opens a Popover below it with name, title, department, email and account, omitting missing values.
-Escape or outside press returns focus to the circle unless another control took focus. **View in Settings**
+Escape or a click on the empty canvas returns focus to the circle. Clicking another control leaves focus there. **View in Settings**
 opens About. With a document open, About is the only place to see the Desktop account.
 
 Without a name, while waiting, in the browser or with Person icon selected, show **Start a document / 문서를 시작하세요**
@@ -2069,7 +2071,8 @@ connection notification and focuses its Reconnect. Observation and notifications
 
 The service button remains in the main window's bottom group with labels hidden. Detached windows and tab full screen
 have no visible bar. The shared Popover opens to the right of the bar, bottom aligned and scrolling
-inside when needed. Escape and outside press close it and return focus to the trigger unless another control took focus.
+inside when needed. Escape and outside press, including a click on the blank start canvas, close it and return
+focus to the trigger unless another control took focus.
 
 [Browser service card with a synthetic account](assets/greeting-2872/after-service.png).
 
