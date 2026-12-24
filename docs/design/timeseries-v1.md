@@ -50,6 +50,9 @@ litzio timeseries view --input query.json --host http://127.0.0.1:8080 --json
 
 `timeseries-definitions.json`에 JSON 구문 오류가 있으면 연결과 후보가 없는 것으로 보고 정의 파일을 직접 고를 수 있다. 구문 오류가 있는 동안에는 새 선택을 기록하거나 기존 기록을 지우지 않는다. 읽기 권한 등 입출력 오류는 요청 실패로 알린다.
 
+- 명시적 저장(`mode: "save"`)은 손상된 연결 기록에 저장할 수 없다는 사유와 함께 거절한다. HTTP 400, `receipt.outcome: "refused"`, `code: "definition"`이며 CLI는 1로 종료한다.
+- 직접 선택한 정의를 자동으로 기억하는 `info`·`view`·`measure`는 조회 결과와 함께 `definitionWarning: "invalid-json"`을 돌려준다. 변환 중이면 응답 시점의 기록을 확인하고 완성본을 재사용하면 기억을 시도한 결과를 알린다. `remember: false` 요청에는 이 경고를 넣지 않는다.
+
 정의 파일이 필요한 해석기에서 `definition` 작업의 get은 같은 원본 정규 경로와 해석기 작업의 유효한 연결을 `definition`으로 돌려준다. 연결이 없는 새 로그에는 해당 해석기가 마지막으로 변환을 마친 파일을 `candidate`로만 준다. 선택 이력이 없으면 둘 다 생략한다. 원본이나 설치본, 정의 파일이 바뀌거나 정의 파일 접근이 불가능하면 각각 reason에 source-changed, reader-changed, definition-changed, definition-unavailable을 준다.
 
 HTTP 조회에서 definition을 생략하면 같은 로그의 유효한 연결만 재사용한다. 명시한 경로가 우선이고 null은 기억을 쓰지 않는다. CLI 조회는 필요한 경로를 항상 명시한다. info에는 사용한 definition과 자동 재사용 여부 remembered가 들어간다.
@@ -90,6 +93,7 @@ UTF-8 CSV(LF 또는 CRLF)의 앞 1 MiB 안에 머리 줄과 첫 표본이 있어
 | HTTP | outcome | code | 의미 |
 | --- | --- | --- | --- |
 | 400 | refused | request, column | 잘못된 작업·구간·신호 목록·너비 또는 알 수 없는 열 |
+| 400 | refused | definition | 정의 파일 선택 필요, 완성본 없음 또는 연결 기록 손상으로 명시적 저장 불가 |
 | 400 | refused | source, changed | 접근할 수 없는 파일, 해석기 없이 조회한 CSV 외 파일 또는 조회 중 원본 변경 |
 | 400 | refused | converting | 변환 중 측정 요청 구간이 공개 범위를 벗어남 |
 | 400 | refused | settings | 읽기 설정 선택 또는 미리 보기 |

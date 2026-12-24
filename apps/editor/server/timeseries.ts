@@ -100,7 +100,10 @@ export async function executeTimeseries(input: unknown, access: FileAccess, cach
         const sourceStamp = prepared.verify();
         const receipt = { ...target, definition, definitionRevision, reused: prepared.reused,
           ...(r.action === "info" && { sourceStamp }) };
-        if (r.action === "definition") { remember!(); return { code: undefined, receipt, definition }; }
+        if (r.action === "definition") {
+          if (remember!()) throw new SeriesError("definition", "정의 파일 연결 기록의 JSON이 손상되어 저장할 수 없습니다.");
+          return { code: undefined, receipt, definition };
+        }
         if (r.action === "preset-list") {
           if (!presets) throw new Error("Missing preset directory");
           const names = prepared.snapshot.groups.flatMap(group => group.signals.map(s => s.name));
@@ -108,8 +111,11 @@ export async function executeTimeseries(input: unknown, access: FileAccess, cach
         }
         const groups = await readerGroups(cache, r.action === "info" ? undefined : r, prepared);
         prepared.verify();
-        if (prepared.reused && r.definition) remember?.();
-        return { code: undefined, receipt, reader: r.reader, definition, remembered: !!remembered,
+        // The first snapshot can arrive before conversion has attempted to remember the choice.
+        const definitionWarning = remember && r.definition
+          ? prepared.reused ? remember() : memory.warning()
+          : undefined;
+        return { code: undefined, receipt, reader: r.reader, definition, remembered: !!remembered, definitionWarning,
           conversion: { state: prepared.snapshot.ready ? "ready" : "partial" }, groups };
       } finally { prepared.release(); }
     }
