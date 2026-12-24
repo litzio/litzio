@@ -328,7 +328,8 @@ test("HTTP Host isolates unreadable plugin registrations from document requests"
 });
 
 test("reset inspection pins Host paths and its lifetime gate refuses offline deletion while serving", async t => {
-  const { send } = await fixture(t);
+  const lines: string[] = [];
+  const { send, host } = await fixture(t, undefined, false, undefined, undefined, line => lines.push(line));
   const expected = resetHostPaths(), previous = process.env.LITZIO_ASSISTANT_CWD;
   process.env.LITZIO_ASSISTANT_CWD = path.join(isolatedData, "changed-after-start");
   try { assert.deepEqual(await (await send("/api/app-reset/paths")).json(), expected); }
@@ -336,6 +337,25 @@ test("reset inspection pins Host paths and its lifetime gate refuses offline del
   assert.throws(() => new ResetGuard().exclusive(), /Close host/);
   assert.equal((await send("/api/app-reset/paths", "POST", {})).status, 405);
   assert.equal((await send("/api/app-reset/paths?unexpected=1")).status, 405);
+
+  const upload = async () => {
+    const response = await send("/api/assistant/conversations", "POST", { action: "upload-image", mime: "image/png", data: png.toString("base64") });
+    assert.equal(response.status, 200);
+    return (await response.json()).path as string;
+  };
+  const blocked = [await upload(), await upload()], next = await upload();
+  const unlink = fs.unlinkSync;
+  t.mock.method(fs, "unlinkSync", (file: fs.PathLike) => {
+    if (blocked.includes(String(file))) throw Object.assign(new Error(String(file)), { code: "EBUSY" });
+    unlink(file);
+  });
+  await host.close();
+  const release = new ResetGuard().exclusive();
+  release();
+  assert.ok(blocked.every(file => fs.existsSync(file)));
+  assert.equal(fs.existsSync(next), false);
+  assert.deepEqual(lines.filter(line => line.includes("draft deletion failed")),
+    blocked.map(file => `assistant draft deletion failed code=EBUSY file=${path.basename(file)}`));
 });
 
 test("direct listener requests retain the pre-assistant Host and Origin boundary", async t => {
@@ -730,7 +750,7 @@ test("folder image preview is read-only, root bounded and isolated for GET, HEAD
   assert.equal((await send(route(a, path.join(a, "bad.png")), "HEAD")).status, 413);
 });
 
-async function fixture(t: TestContext, external?: string, controlled: boolean | "desktop" = false, bind = "127.0.0.1", warn?: (message: string) => void) {
+async function fixture(t: TestContext, external?: string, controlled: boolean | "desktop" = false, bind = "127.0.0.1", warn?: (message: string) => void, log?: (message: string) => void) {
   let close: (() => Promise<void>) | undefined;
   t.after(() => close?.());
   const base = testDirectory(t, "litzio-http-");
@@ -746,7 +766,7 @@ async function fixture(t: TestContext, external?: string, controlled: boolean | 
   const trashed: string[] = [];
   const health = { processStartedAt: "test", daemonHome: "test", executable: process.execPath, roots: [], nonLoopback: false, launcher: controlled === "desktop" ? "desktop" as const : "cli-run" as const, pid: process.pid, startedAt: new Date().toISOString(), instanceId: randomUUID(), productVersion: "test-product", protocolVersion: DAEMON_PROTOCOL };
   let stopped = false;
-  const host = await startFetchServer(() => startHttpHost({ editorDir, roots: controlled && !external ? [] : [a, b], port: 0, host: bind, publicOrigin: external, warn,
+  const host = await startFetchServer(() => startHttpHost({ editorDir, roots: controlled && !external ? [] : [a, b], port: 0, host: bind, publicOrigin: external, warn, log,
     ...(controlled ? { daemon: { health, stop: () => { stopped = true; } } } : {}),
     removeFile: file => { trashed.push(file); fs.renameSync(file, path.join(base, "trashed-" + path.basename(file))); } }));
   close = () => host.close();

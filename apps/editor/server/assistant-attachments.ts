@@ -2,6 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { createHash, randomUUID } from "node:crypto";
 import { validateImage } from "./image-validation.ts";
+import { token } from "./provider-daemon-log.ts";
 import { ASSET_TYPES } from "../shared/asset-policy.ts";
 import { ASSISTANT_TRANSPORT_LIMITS } from "../shared/assistant-limits.ts";
 import type { AssistantFileReference } from "../shared/assistant.ts";
@@ -126,11 +127,18 @@ export class AssistantAttachments {
     try { ownedFiles = new Set((this.readIndex() ?? []).flatMap(entry => entry.attachments ?? []).map(record => record.file)); }
     catch { return; }
     // Only a draft tracked by this Host, and still the file it wrote, is eligible for automatic deletion.
-    this.prune(this.records.filter(record => !record.owner && !ownedFiles.has(record.file) && this.usable(record)));
+    this.prune(this.records.filter(record => !record.owner && !ownedFiles.has(record.file) && this.usable(record)), "shutdown");
   }
-  private prune(records: Record[]) {
+  private prune(records: Record[], mode: "delete" | "shutdown" = "delete") {
     const files = new Set(records.map(record => record.file));
-    for (const file of files) fs.unlinkSync(file);
+    for (const file of files) {
+      try { fs.unlinkSync(file); }
+      catch (error) {
+        if (mode !== "shutdown") throw error;
+        files.delete(file);
+        this.log(`assistant draft deletion failed code=${token((error as NodeJS.ErrnoException).code, "unknown")} file=${path.basename(file)}`);
+      }
+    }
     this.records = this.records.filter(record => !files.has(record.file));
   }
   images(files: AssistantFileReference[]) {
