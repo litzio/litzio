@@ -8,6 +8,7 @@ export const PLUGINS_USAGE = "plugins " + [
   "sources add <folder-or-url>",
   "sources create <folder> --name <name>",
   "sources list",
+  "sources publications <source-id-or-folder>",
   "sources remove <source-id-folder-or-url>",
   "sources show <source-id-folder-or-url>",
   "install <id> --source <source-id-folder-or-url> [--sha256 <hash>] [--replace]",

@@ -2200,7 +2200,7 @@ test("validation diagnostics never expose source values through Host, assistant,
   const stdout = t.mock.method(process.stdout, "write", ((value: string) => { captured.push(String(value)); return true; }) as typeof process.stdout.write);
   const stderr = t.mock.method(process.stderr, "write", ((value: string) => { captured.push(String(value)); return true; }) as typeof process.stderr.write);
   t.mock.method(globalThis, "fetch", async (url: URL, init?: RequestInit) => {
-    if (url.pathname === "/daemon/health") return new Response(JSON.stringify({ protocolVersion: DAEMON_PROTOCOL }));
+    if (url.pathname === "/daemon/health") return new Response(JSON.stringify({ protocolVersion: DAEMON_PROTOCOL, instanceId: "instance" }));
     const { action, ...args } = JSON.parse(init!.body as string);
     return new Response(JSON.stringify(await host.invoke(action, args)));
   });

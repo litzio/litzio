@@ -3,10 +3,9 @@ import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { randomUUID } from "node:crypto";
 import { decodeUtf8 } from "@litzio/file-commit";
 import { OPEN_SUBMISSION_ENV } from "../../../apps/editor/shared/open-file.ts";
-import { DAEMON_PROTOCOL } from "../../../apps/editor/shared/daemon-version.ts";
 import { PLUGIN_APPLY_LABELS, type PluginApplyProgress, type PluginApplyStage } from "../../../apps/editor/shared/plugin-apply-progress.ts";
 import { PLUGINS_USAGE } from "./plugin-usage.ts";
-import { parseHostOrigin, requestHostJson } from "./host-json-request.ts";
+import { checkedHostHeaders, rejectDuplicateOptions, parseHostOrigin, requestHostJson } from "./host-json-request.ts";
 
 type PluginRequest = Record<string, unknown>;
 /** Returns the Host request for `tokens`, or undefined when the arguments match no accepted form. */
@@ -111,6 +110,7 @@ const pluginActions: Record<string, ActionParser> = {
       ? { action, id, source } : undefined,
   sources: ([, , action, source, ...rest]) => {
     if (action === "list" && source === undefined) return { action: "source-list" };
+    if (action === "publications" && source?.trim() && !source.startsWith("--") && !rest.length) return { action: "source-publications", source };
     if (action === "create" && source && rest.length === 2 && rest[0] === "--name" && rest[1]) {
       return { action: "source-create", source, name: rest[1] };
     }
@@ -185,6 +185,8 @@ async function readApplyStages(origin: URL, observationId: string, printed: Set<
 export async function pluginCli(args: string[]): Promise<number> {
   let dispatched = false;
   try {
+    rejectDuplicateOptions(args.filter(arg => arg === "--host" || arg === "--json")
+      .map(arg => ({ kind: "option", name: arg.slice(2) })));
     const index = args.indexOf("--host"), target = index >= 0 ? args[index + 1] : undefined;
     if (!target) throw new Error("An explicit --host <http(s) origin> is required");
     const origin = parseHostOrigin(target, "Expected Host origin");
@@ -205,9 +207,8 @@ export async function pluginCli(args: string[]): Promise<number> {
         body.submissionId = submissionId;
       }
     }
-    const health = await fetch(new URL("/daemon/health", origin), { headers: { "X-Litzio-Protocol": DAEMON_PROTOCOL }, redirect: "error", signal: AbortSignal.timeout(5000) });
-    if (!health.ok || (await health.json()).protocolVersion !== DAEMON_PROTOCOL) throw new Error("Host protocol check failed");
-    dispatched = true;
+    const headers = await checkedHostHeaders(origin);
+    dispatched = body.action !== "source-publications";
     const waitsForActivation = ["invoke", "enable"].includes(String(body.action));
     const action = String(body.action);
     const timeout = ["update", "reload", "publish", "unpublish", "mirror", "check-updates"].includes(action) || body.source && !action.startsWith("source-")
@@ -223,7 +224,7 @@ export async function pluginCli(args: string[]): Promise<number> {
     }, 1000);
     let response: Response;
     try {
-      response = await requestHostJson(endpoint, body, { method: "POST",
+      response = await requestHostJson(endpoint, body, { method: "POST", headers,
         redirect: "error", signal: waitsForActivation || action === "check-screen" ? undefined : AbortSignal.timeout(timeout) });
     } finally {
       if (observer) clearInterval(observer);

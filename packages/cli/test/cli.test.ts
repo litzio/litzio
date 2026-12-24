@@ -4030,7 +4030,7 @@ test("plugin CLI forwards authoring and registration consent without implicit ap
   assert.match(help.stdout, /--template greet\|screen\|chart/);
   const bodies: unknown[] = [];
   t.mock.method(globalThis, "fetch", async (url: URL, init?: RequestInit) => {
-    if (url.pathname === "/daemon/health") return new Response(JSON.stringify({ protocolVersion: DAEMON_PROTOCOL }));
+    if (url.pathname === "/daemon/health") return new Response(JSON.stringify({ protocolVersion: DAEMON_PROTOCOL, instanceId: "instance" }));
     bodies.push(JSON.parse(init!.body as string));
     return new Response(JSON.stringify({ valid: false, errors: ["Missing handler: greet"], receipt: { outcome: "failure" } }));
   });
@@ -4094,7 +4094,7 @@ test("plugin CLI reads only its own apply stages and keeps the JSON receipt", as
   const result = { id: "fixture.example", receipt: { outcome: "success" } };
   let observationId: string | undefined, reads = 0;
   t.mock.method(globalThis, "fetch", async (url: URL, init?: RequestInit) => {
-    if (url.pathname === "/daemon/health") return Response.json({ protocolVersion: DAEMON_PROTOCOL });
+    if (url.pathname === "/daemon/health") return Response.json({ protocolVersion: DAEMON_PROTOCOL, instanceId: "instance" });
     if (url.searchParams.has("progress")) {
       reads++;
       return Response.json({ applyProgress: [
@@ -4122,6 +4122,32 @@ test("plugin CLI reads only its own apply stages and keeps the JSON receipt", as
   assert.deepEqual(JSON.parse(stdout), { target: origin, ...result });
 });
 
+test("assistant file-change-compare passes the recorded target and returns the Host comparison", async t => {
+  const origin = "https://target.example";
+  const args = ["assistant", "file-change-compare", "chat", "turn", "C:/shared/a b.md", "--host", origin, "--json"];
+  const comparison = { before: "old", after: "current", sourceOnly: true, changed: false, missing: false };
+  let output = "", error = "", unavailable = false;
+  t.mock.method(process.stdout, "write", (chunk: string) => { output += chunk; return true; });
+  t.mock.method(process.stderr, "write", (chunk: string) => { error += chunk; return true; });
+  const requests = t.mock.method(globalThis, "fetch", async (url: URL, init: RequestInit) => {
+    assert.equal(url.origin, origin);
+    if (url.pathname === "/daemon/health") return Response.json({ protocolVersion: DAEMON_PROTOCOL, instanceId: "instance" });
+    assert.equal(url.pathname, "/api/assistant/conversations");
+    assert.equal(new Headers(init.headers).get(DAEMON_INSTANCE_HEADER), "instance");
+    assert.deepEqual(JSON.parse(String(init.body)), { action: args[1], id: args[2], turnId: args[3], path: args[4] });
+    return unavailable ? Response.json({ error: "Change unavailable" }, { status: 400 }) : Response.json(comparison);
+  });
+  assert.equal(await runCliAsync([...args, "--host", origin]), 1);
+  assert.match(error, /Specify --host only once/);
+  assert.equal(requests.mock.callCount(), 0);
+  assert.equal(await runCliAsync(args), 0);
+  assert.deepEqual(JSON.parse(output), comparison);
+  unavailable = true;
+  error = "";
+  assert.equal(await runCliAsync(args.slice(0, -1)), 1);
+  assert.match(error, /Change unavailable/);
+});
+
 test("plugin CLI exposes official source results and publication removal receipts", async t => {
   const origin = "http://127.0.0.1:5180";
   const source = { sourceId: "a".repeat(64), path: "https://example.invalid/official/", official: true };
@@ -4129,6 +4155,10 @@ test("plugin CLI exposes official source results and publication removal receipt
     { args: ["sources", "list"], body: { action: "source-list" }, result: { sources: [source] }, exit: 0 },
     { args: ["sources", "show", source.sourceId], body: { action: "source-show", source: source.sourceId },
       result: { sourceId: source.sourceId, official: true, plugins: [] }, exit: 0 },
+    { args: ["sources", "publications", "C:/shared/plugins"], body: { action: "source-publications", source: "C:/shared/plugins" },
+      result: { publications: { local: { available: true, sha256: "saved", originChanged: true }, missing: { available: false }, catalog: {} } }, exit: 0 },
+    { args: ["sources", "publications", source.sourceId], body: { action: "source-publications", source: source.sourceId },
+      result: { code: "source_read_only", error: "Web plugin sources are read-only." }, exit: 1 },
     { args: ["sources", "remove", source.sourceId], body: { action: "source-remove", source: source.sourceId },
       result: { code: "source_official", error: "The official plugin source cannot be removed." }, exit: 1 },
     { args: ["install", "local.example", "--source", source.sourceId],
@@ -4142,8 +4172,9 @@ test("plugin CLI exposes official source results and publication removal receipt
   for (const { args, body, result, exit } of cases) {
     const reply = { ...result, receipt: { outcome: exit ? "failure" : "success" } };
     const fetch = t.mock.method(globalThis, "fetch", async (url: URL, init?: RequestInit) => {
-      if (url.pathname === "/daemon/health") return Response.json({ protocolVersion: DAEMON_PROTOCOL });
+      if (url.pathname === "/daemon/health") return Response.json({ protocolVersion: DAEMON_PROTOCOL, instanceId: "instance" });
       assert.equal(url.pathname, "/api/plugins");
+      assert.equal(new Headers(init!.headers).get(DAEMON_INSTANCE_HEADER), "instance");
       assert.deepEqual(JSON.parse(init!.body as string), body);
       return Response.json(reply);
     });
@@ -4161,7 +4192,7 @@ test("plugin CLI forwards management requests and refuses malformed arguments be
   let calls = 0;
   t.mock.method(globalThis, "fetch", async (url: URL, init?: RequestInit) => {
     calls++;
-    if (url.pathname === "/daemon/health") return new Response(JSON.stringify({ protocolVersion: DAEMON_PROTOCOL }));
+    if (url.pathname === "/daemon/health") return new Response(JSON.stringify({ protocolVersion: DAEMON_PROTOCOL, instanceId: "instance" }));
     const body = JSON.parse(init!.body as string);
     assert.equal(url.pathname, ["file-actions", "notifications", "check-screen"].includes(body.action) ? "/api/plugin-screens" : "/api/plugins");
     bodies.push(body);
@@ -4217,6 +4248,8 @@ test("plugin CLI forwards management requests and refuses malformed arguments be
   const registrationId = "62fbf782-043e-4c03-8b20-60aaaf34b6da";
   calls = 0;
   for (const [args, reason] of [
+    [["plugins", "list", "--json"], /Specify --json only once/],
+    [["plugins", "sources", "publications", "--unknown"], usage],
     [["plugins"], usage], [["plugins", "list", "extra"], usage], [["plugins", "constructor", "x"], usage], [["plugins", "secret-delete", "local.example"], usage],
     [["plugins", "settings", "local.example", "--input", settings], usage], [["operation", "list"], usage],
     [["plugins", "check-screen", "local.example", "--screen"], usage],
@@ -4245,7 +4278,7 @@ test("operation CLI preserves Host failure kind and read advice without replay",
   const failure = { errorKind: "auth", error: PLUGIN_ERROR_MESSAGES.auth, receipt: { outcome: "failure" } };
   let calls = 0;
   t.mock.method(globalThis, "fetch", async (url: URL, init?: RequestInit) => {
-    if (url.pathname === "/daemon/health") return new Response(JSON.stringify({ protocolVersion: DAEMON_PROTOCOL }));
+    if (url.pathname === "/daemon/health") return new Response(JSON.stringify({ protocolVersion: DAEMON_PROTOCOL, instanceId: "instance" }));
     calls++; assert.deepEqual(JSON.parse(init!.body as string), { action: "invoke", operation: "local.example.read", input: { text: "한글\uFFFD" } });
     return new Response(JSON.stringify(failure));
   });
