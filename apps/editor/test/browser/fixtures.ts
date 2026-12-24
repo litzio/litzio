@@ -507,7 +507,8 @@ export const SCRATCH_DIRS: Record<string, { files: ScratchFile[]; scenarios: str
     scenarios: ["desktop-updates"],
   },
   "save-before-update": {
-    files: [{ name: "report.md", create: () => nativeSource("# Report\n\nAlpha.\n") }],
+    files: [{ name: "report.md", create: () => nativeSource("# Report\n\nAlpha.\n") },
+      { name: "old.md", create: () => nativeSource("# Old report\n\nBeta.\n") }],
     scenarios: ["save-before-update"],
   },
   "folder-memory-b": {

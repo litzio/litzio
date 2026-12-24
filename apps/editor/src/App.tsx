@@ -2166,7 +2166,8 @@ function EditorApp() {
   // Discovery can wait indefinitely. Only the initial read, once it can start, is work.
   const waitingForAddress = () => !detached && !tabsRestored && operation === "loading" && waitingForDesktopHost();
   function localPendingWork(): string | null {
-    return allTabsPendingWork(sessions.current.values(), operationRef.current && !waitingForAddress() || deletions.pending().length > 0) ??
+    if (deletions.pending().length) return i18n.t("Wait for the current file operation to finish.");
+    return allTabsPendingWork(sessions.current.values(), operationRef.current && !waitingForAddress()) ??
       (screenUnsavedRef.current.size ? i18n.t("Save or discard changes in open plugin screens before continuing.") : null);
   }
   const awaitingRestore = () => !tabsRestored && !waitingForAddress();
@@ -2264,7 +2265,7 @@ function EditorApp() {
   const updateRequest = useRef<Promise<string>>(undefined);
   /** One step of `installUpdate`. The window stays usable while the list is read, so each step starts from the refusals. */
   async function continueUpdate(step: "assistant" | "ask" | "save"): Promise<string> {
-    if (awaitingRestore() || operationRef.current) return restartToUpdate();
+    if (awaitingRestore() || operationRef.current || deletions.pending().length) return restartToUpdate();
     // Work in progress refuses without a question; it finishes on its own.
     for (const [id, owner] of sessions.current) {
       const reason = owner.pendingWork();
