@@ -26,7 +26,7 @@ import { ChevronDown, Info, Settings } from "lucide-react";
 import { useHostClient } from "./host-context.tsx";
 import { Button } from "./components/ui/button.tsx";
 import { Input } from "./components/ui/input.tsx";
-import { SettingsSwitch } from "./components/ui/settings.tsx";
+import { SettingsSwitch, Switch } from "./components/ui/settings.tsx";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "./components/ui/dialog.tsx";
 import { newPluginObservationId, PluginSourceError, usePlugins, type Plugin } from "./plugin-state.ts";
 
@@ -204,7 +204,7 @@ export function PluginSettings({ desktop, browseOfficialPlugins }: {
             detail={i18n.t(activation === "slow" ? "The plugin is taking longer than expected. You can wait or restart it." : "Plugin features become available when loading finishes.")} /> :
           <PluginState tone={hasError ? "error" : plugin.enabled && !plugin.running ? "warning" : plugin.running ? "ok" : "neutral"} label={i18n.t(hasError ? "Plugin error" : plugin.enabled && !plugin.running ? "Plugin unavailable" : plugin.running ? "Running" : "Installed")} detail={detail} />}
           <Tooltip><TooltipTrigger render={<Button size="icon-sm" variant="ghost" aria-label={i18n.t("{{name}} settings", { name: plugin.name ?? plugin.id })} onClick={() => { setProblem(""); setSelected(plugin.id); }} />}><Settings aria-hidden="true" /></TooltipTrigger><TooltipContent>{i18n.t("Settings")}</TooltipContent></Tooltip>
-          <input className="settings-switch" type="checkbox" role="switch" aria-label={i18n.t("Enable {{name}}", { name: plugin.name ?? plugin.id })} checked={plugin.enabled || Boolean(activation)} disabled={busy} onChange={event => { if (event.target.checked && !plugin.trusted) setTrust(plugin); else void runRow(plugin, event.target.checked ? "enable" : "disable"); }} />
+          <Switch aria-label={i18n.t("Enable {{name}}", { name: plugin.name ?? plugin.id })} checked={plugin.enabled || Boolean(activation)} disabled={busy} onCheckedChange={checked => { if (checked && !plugin.trusted) setTrust(plugin); else void runRow(plugin, checked ? "enable" : "disable"); }} />
         </Row>
       </section>;
     })}
