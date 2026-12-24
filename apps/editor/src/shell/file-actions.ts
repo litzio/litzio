@@ -1,5 +1,4 @@
 import type { HostClient } from "../host-client.ts";
-import type { FileAction } from "./FileActionDialog.tsx";
 import type { DuplicateFileResponse, FileOperationResponse, DeletionConfirmation, FolderTrashResult, MoveFileRequest, RenameFileRequest } from "../../shared/file-operations.ts";
 import { i18n, type MessageKey } from "../i18n.ts";
 import { splitDocumentPath } from "./document-path.ts";
@@ -12,7 +11,7 @@ import { splitDocumentPath } from "./document-path.ts";
  */
 
 export type FileActionRequest = {
-  action: FileAction; root: string; path: string;
+  action: "rename" | "delete"; root: string; path: string;
   confirmation?: DeletionConfirmation;
   /** Folder Trash checks this window's unsaved tabs and verifies cleanup candidates. */
   folder?: { openDocuments: string[]; cleanupPaths: string[] };

@@ -5,8 +5,8 @@ import { useTranslation } from "react-i18next";
 import type { FolderEntry } from "../../shared/document-protocol.ts";
 import { DangerConfirmation } from "@/components/ui/danger-confirmation.tsx";
 
-export type FileAction = "rename" | "delete";
-export type FileActionHandler = (action: FileAction, root: string, entry: FolderEntry, name?: string, confirmation?: DeletionConfirmation, client?: HostClient) => Promise<string>;
+export type RenameFileHandler = (root: string, entry: FolderEntry, name: string, client: HostClient) => Promise<string>;
+export type DeleteItemHandler = (root: string, entry: FolderEntry, confirmation: DeletionConfirmation, client: HostClient) => Promise<void>;
 /** Copies the file beside itself and returns the copy's path; undefined when the window reported a failure. */
 export type DuplicateFileHandler = (root: string, entry: FolderEntry, client: HostClient) => Promise<string | undefined>;
 

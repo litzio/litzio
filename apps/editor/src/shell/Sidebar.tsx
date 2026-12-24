@@ -3,7 +3,7 @@ import { splitDocumentPath } from "./document-path.ts";
 import { FolderTree, folderActions } from "./FolderTree.tsx";
 import { PanelResize } from "./PanelResize.tsx";
 import { usePanelWidthBounds } from "./panel-width.ts";
-import type { DuplicateFileHandler, FileActionHandler } from "./FileActionDialog.tsx";
+import type { DeleteItemHandler, DuplicateFileHandler, RenameFileHandler } from "./FileActionDialog.tsx";
 import type { CreateExplorerItem, ExplorerNameEdit, ExplorerNameTarget } from "./ExplorerNameInput.tsx";
 import { getHostClient, type HostClient } from "../host-client.ts";
 import { useTranslation } from "react-i18next";
@@ -28,7 +28,8 @@ type SidebarProps = {
   assistantRosterSlot?(node: HTMLDivElement | null): void;
   onCopyPath?(path: string): void;
   onAddToChat?(path: string, returnFocus: HTMLElement): void;
-  onFileAction: FileActionHandler;
+  onRenameFile: RenameFileHandler;
+  onDeleteItem: DeleteItemHandler;
   onDuplicateFile?: DuplicateFileHandler;
   pluginScreens?: readonly ViewScreen[];
   onOpenPluginFile?: OpenPluginFile;
@@ -70,7 +71,7 @@ type SidebarProps = {
 /** Explorer or Assistant roster panel beside the Activity bar, which owns its open/collapse toggles. File navigation
  * stays mounted when collapsed or showing the roster. Outline remains independent on the right. */
 export function Sidebar({
-  view = "explorer", assistantRosterSlot, onCopyPath, onFileAction, onDuplicateFile, pluginScreens, onOpenPluginFile, fileActionsDisabled, isFileDirty, onWidth, open, overlay, onClose, documentPath, onOpenFolder, onNewDocument, recent = [], onOpenRecent, onCreate,
+  view = "explorer", assistantRosterSlot, onCopyPath, onRenameFile, onDeleteItem, onDuplicateFile, pluginScreens, onOpenPluginFile, fileActionsDisabled, isFileDirty, onWidth, open, overlay, onClose, documentPath, onOpenFolder, onNewDocument, recent = [], onOpenRecent, onCreate,
   folders = [], focusFolder, onFolderFocused, onToggleFolder, onExpandForCreation, onToggleSection, onOpenFile, onPreviewFile, seriesClient, onOpenSeries, onDragFile, fileDrop, onOpenRight, openRightDisabled, onCloseFolder, onRefreshFolder, onRevealFolder, onRevealFile, onAddToChat,
 }: SidebarProps) {
   useTranslation();
@@ -153,7 +154,7 @@ export function Sidebar({
           return <FolderTree onCopyPath={onCopyPath}
             key={tree.root}
             onAddToChat={onAddToChat ? (path, focus) => onAddToChat(path, focus) : undefined}
-            onFileAction={onFileAction} onDuplicateFile={onDuplicateFile} fileActionsDisabled={fileActionsDisabled} isFileDirty={isFileDirty}
+            onRenameFile={onRenameFile} onDeleteItem={onDeleteItem} onDuplicateFile={onDuplicateFile} fileActionsDisabled={fileActionsDisabled} isFileDirty={isFileDirty}
             pluginScreens={pluginScreens} onOpenPluginFile={onOpenPluginFile}
             tree={tree}
             sort={sort}

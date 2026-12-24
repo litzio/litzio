@@ -5,7 +5,7 @@ import { readers } from "../timeseries/api.ts";
 import { getHostClient, type HostClient } from "../host-client.ts";
 import { ContextMenu, type ContextMenuAction } from "@/components/ui/context-menu.tsx";
 
-import { FileActionDialog, type DuplicateFileHandler, type FileActionHandler } from "./FileActionDialog.tsx";
+import { FileActionDialog, type DeleteItemHandler, type DuplicateFileHandler, type RenameFileHandler } from "./FileActionDialog.tsx";
 import { defaultFilePluginActions, opensFileTab, type OpenExplorerFile } from "./FileOpenDialogs.tsx";
 import { useTranslation } from "react-i18next";
 import { Menu } from "@base-ui/react/menu";
@@ -30,7 +30,8 @@ import { ExplorerNameInput, type CreateExplorerItem, type ExplorerNameEdit, type
 type FolderTreeProps = {
   onCopyPath?(path: string): void;
   onAddToChat?(path: string, returnFocus: HTMLElement): void;
-  onFileAction: FileActionHandler;
+  onRenameFile: RenameFileHandler;
+  onDeleteItem: DeleteItemHandler;
   onDuplicateFile?: DuplicateFileHandler;
   pluginScreens?: readonly ViewScreen[];
   onOpenPluginFile?: OpenPluginFile;
@@ -92,7 +93,7 @@ function pathActions(path: string, root: string, copy?: (path: string) => void):
 }
 
 /** One opened folder as a tree: folders expand in place, documents open. */
-export function FolderTree({ onCopyPath, onAddToChat, onFileAction, onDuplicateFile, pluginScreens = [], onOpenPluginFile, fileActionsDisabled, isFileDirty, tree, sort, onSortChange, focusFolder, onFolderFocused, documentPath, onToggleFolder, onToggleSection, onOpenFile, onPreviewFile, seriesClient, onOpenSeries, onDragFile, dropFolder, onOpenRight, openRightDisabled, nameEdit, onStartName, onCloseName, onCreate, onOpenFolder, onRevealFolder, onRevealFile, onRefresh, onClose }: FolderTreeProps) {
+export function FolderTree({ onCopyPath, onAddToChat, onRenameFile, onDeleteItem, onDuplicateFile, pluginScreens = [], onOpenPluginFile, fileActionsDisabled, isFileDirty, tree, sort, onSortChange, focusFolder, onFolderFocused, documentPath, onToggleFolder, onToggleSection, onOpenFile, onPreviewFile, seriesClient, onOpenSeries, onDragFile, dropFolder, onOpenRight, openRightDisabled, nameEdit, onStartName, onCloseName, onCreate, onOpenFolder, onRevealFolder, onRevealFile, onRefresh, onClose }: FolderTreeProps) {
   useTranslation();
   const treeId = useId();
   const section = useRef<HTMLElement>(null);
@@ -184,7 +185,7 @@ export function FolderTree({ onCopyPath, onAddToChat, onFileAction, onDuplicateF
   const editInput = (edit: ExplorerNameEdit) => <ExplorerNameInput key={edit.id} edit={edit}
     disabled={fileActionsDisabled}
     submit={name => edit.kind === "rename"
-      ? onFileAction("rename", tree.root, edit.entry, name, undefined, edit.client)
+      ? onRenameFile(tree.root, edit.entry, name, edit.client)
       : onCreate(edit.kind, tree.root, edit.parent, name, edit.client)}
     finish={path => { pendingFocus.current = path || null; onCloseName(edit, false); }}
     cancel={() => onCloseName(edit, true)} />;
@@ -382,7 +383,7 @@ export function FolderTree({ onCopyPath, onAddToChat, onFileAction, onDuplicateF
         trash={fileDeletion() === "trash"} dirty={isFileDirty(fileAction.item.entry.path)}
         returnFocus={actionReturn} onClose={() => setFileAction(undefined)} onExecute={async (identity) => {
           const index = items.findIndex(item => item.entry.path === fileAction.item.entry.path);
-          await onFileAction("delete", tree.root, fileAction.item.entry, undefined, identity, fileAction.client);
+          await onDeleteItem(tree.root, fileAction.item.entry, identity, fileAction.client);
           const surviving = items.filter(item => item.entry.path !== fileAction.item.entry.path && !item.entry.path.startsWith(fileAction.item.entry.path + (fileAction.item.entry.path.includes("\\") ? "\\" : "/")));
           const focus = (surviving.find(item => items.indexOf(item) > index) ?? surviving.at(-1))?.entry.path;
           actionReturn.current = focus ? rows.current.get(focus) ?? null : section.current?.querySelector<HTMLButtonElement>(".sidebar-folder-toggle") ?? null;

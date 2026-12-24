@@ -1,6 +1,7 @@
 import { OpenRefusalDialog, ReloadChangesDialog } from "./shell/DocumentOperationDialogs.tsx";
 import { requestFolder, requestCreateFolder, requestLinkedFile, screenFileExists } from "./shell/folder-requests.ts";
-import { fileActionFailure, requestFileAction, requestFileDuplicate, requestSaveAs, requestSaveAsName, saveFirstRefusal, trashedPaths } from "./shell/file-actions.ts";
+import { fileActionFailure, requestFileAction, requestFileDuplicate, requestSaveAs, requestSaveAsName, saveFirstRefusal } from "./shell/file-actions.ts";
+import { createFileDeletion } from "./shell/file-deletion.ts";
 import { ScreenBoundary } from "./views/PluginScreenCode.tsx";
 import { PluginIcon } from "./PluginIcon.tsx";
 import { PluginUpdateNotice } from "./views/PluginUpdateNotice.tsx";
@@ -36,7 +37,7 @@ import { createDesktopUser } from "./shell/desktop-user.ts";
 import { createDesktopRuntime, monitorDetachedScreenHost, unseenUpdateVersion } from "./shell/desktop-runtime.ts";
 import { createOutsideFolderRevisionMonitor } from "./shell/outside-folder-revisions.ts";
 import { narrowWindow } from "./shell/media-query.ts";
-import type { DeletionConfirmation, RenameFileRequest } from "../shared/file-operations.ts";
+import type { RenameFileRequest } from "../shared/file-operations.ts";
 import { DangerConfirmation } from "./components/ui/danger-confirmation.tsx";
 import { useTableWrap, setTableWrap, relocateTableWrap } from "./table-wrap.ts";
 import { activeHighlightSet, chooseHighlightSet, HIGHLIGHT_CONFLICT, observeHighlightSets, refreshHighlightSets, useHighlightSaveProblem, useHighlightState } from "./highlight-sets.ts";
@@ -59,7 +60,7 @@ import { useMessageState, type PlainMessageKey } from "./ui-message.ts";
 import { useTranslation } from "react-i18next";
 import { i18n } from "./i18n.ts";
 import { type Operation } from "./operation.ts";
-import { recoveryStorage, type FolderRecoverySnapshot, type RecoveryRecord } from "./recovery-storage.ts";
+import { recoveryStorage, type RecoveryRecord } from "./recovery-storage.ts";
 import { discardConfirmedRecovery, prepareRecovery } from "./recovery-restore.ts";
 import type { SaveComparison } from "./shell/SaveCompare.tsx";
 import { SaveDisplayError } from "./save-error.ts";
@@ -86,7 +87,7 @@ import { FolderDialog } from "./shell/FolderDialog.tsx";
 import { SettingsDialog, type SettingsCategory } from "./shell/SettingsDialog.tsx";
 import { UnsavedChangesDialog } from "./shell/UnsavedChangesDialog.tsx";
 import { SaveBeforeUpdateDialog, type UnsavedTab } from "./shell/SaveBeforeUpdateDialog.tsx";
-import type { DuplicateFileHandler, FileActionHandler } from "./shell/FileActionDialog.tsx";
+import type { DuplicateFileHandler } from "./shell/FileActionDialog.tsx";
 import type { CreateExplorerItem } from "./shell/ExplorerNameInput.tsx";
 import { ImageRenameCancelled, type ImageRenamer } from "./image-rename.ts";
 import { Sidebar } from "./shell/Sidebar.tsx";
@@ -948,7 +949,7 @@ function EditorApp() {
       if (tree) return tree.nodes.get(folder)?.entries.some(item => item.name === entry.name) ? "collision" : "allowed";
     },
     moveFile: (entry, root, folder, destinationRoot) => {
-      void fileAction("rename", root, entry, undefined, undefined, getHostClient(), undefined, folder, destinationRoot)
+      void renameFile(root, entry, undefined, undefined, getHostClient(), folder, destinationRoot)
         .catch(cause => setError(cause instanceof Error ? cause : messageOf(cause)));
     },
     chat: assistantAvailable ? { file: chatFile, add: assistant.dropToChat } : undefined,
@@ -1287,20 +1288,30 @@ function EditorApp() {
     navigate({ type: "close", id });
     rememberTabs();
   }
-  const fileAction = async (action: Parameters<FileActionHandler>[0], chosenRoot: string, entry: FolderEntry, name?: string, figure?: { documentPath: string; imageUrl: string }, capturedClient?: HostClient, confirmation?: DeletionConfirmation, destinationFolder?: string, destinationRoot?: string) => {
-    if (operationRef.current || [...sessions.current.values()].some(owner => owner.busyRef.current)) throw new Error(i18n.t("Wait for the current file operation to finish."));
-    const isFolder = entry.kind === "folder";
+  /** Another window's document or screen for this item, or inside this folder, must come back first. */
+  function assertNotDetached(entry: FolderEntry): void {
     if ([...detachedTabs.current.values()].some(item => {
       if (!item.moved || item.child.closed) return false;
       const paths = item.target.kind === "document" ? [item.target.path] : [item.target.file?.path, childScreenFile(item.child)];
-      return paths.some(path => path && (path === entry.path || isFolder && folderChain(entry.path, path).length > 0));
+      return paths.some(path => path && containsFolder(entry.path, path));
     })) {
       throw new UiError({ key: "Return the document to the main window before moving or deleting it." });
     }
-    if (isFolder && (action !== "delete" || hostConnection.get().capabilities?.fileDeletion !== "trash")) throw new Error(i18n.t("The Host trash is unavailable."));
+  }
+  /** Whether a tab belongs to the connection `client` names, also after that connection's reply arrives. */
+  function onConnection(client: HostClient): (tab: ViewTab) => boolean {
+    // Desktop binds screen tabs to the daemon instance; that bound client is this connection's screen client.
+    // A reply applies to those tabs only while the captured instance is still the active one.
+    const screenClient = hostConnection.getScreenClient();
+    return tab => viewerPath(tab) ? sameHostAddress(tab.client, client) :
+      tab.client === client || tab.client === screenClient && screenClient === hostConnection.getScreenClient() &&
+        sameHostAddress(screenClient, client);
+  }
+  const renameFile = async (chosenRoot: string, entry: FolderEntry, name?: string, figure?: { documentPath: string; imageUrl: string }, capturedClient?: HostClient, destinationFolder?: string, destinationRoot?: string) => {
+    if (operationRef.current || [...sessions.current.values()].some(owner => owner.busyRef.current)) throw new Error(i18n.t("Wait for the current file operation to finish."));
+    assertNotDetached(entry);
     // Invalidate before any await: the read may already contain the pre-mutation file.
-    // Folder membership needs Host filesystem identity, so cancel all this Host's pending reads.
-    opens.cancelWhere(open => isFolder || open.path === entry.path ||
+    opens.cancelWhere(open => open.path === entry.path ||
       !!destinationFolder && open.path === childPath(destinationFolder, entry.name));
     operationRef.current = true; setFileOperationPending(true);
     if (destinationFolder) {
@@ -1309,28 +1320,18 @@ function EditorApp() {
     }
     if (figure) setFigureRenamePending(true);
     const openSessions = () => tabs.flatMap(tab => { const session = sessions.current.get(tab.id); return session ? [session] : []; });
-    let affected = tabs.filter(tab => isFolder || tab.path === entry.path);
+    const affected = tabs.filter(tab => tab.path === entry.path);
     const affectedSessions = affected.flatMap(tab => { const session = sessions.current.get(tab.id); return session ? [session] : []; });
     const formSession = figure && openSessions().filter(owner => owner.kind === "native").find(owner => owner.openedPath === figure.documentPath);
     const tab = tabs.find(tab => tab.path === entry.path);
     const owner = tab && sessions.current.get(tab.id);
     const client = formSession ? formSession.client : owner?.client ?? capturedClient ?? getHostClient();
-    // Desktop binds screen tabs to the daemon instance; that bound client is this connection's screen client.
-    // A reply applies to those tabs only while the captured instance is still the active one.
-    const screenClient = hostConnection.getScreenClient();
-    const sameConnection = (tab: ViewTab) => viewerPath(tab) ? sameHostAddress(tab.client, client) :
-      tab.client === client || tab.client === screenClient && screenClient === hostConnection.getScreenClient() &&
-        sameHostAddress(screenClient, client);
+    const sameConnection = onConnection(client);
     const affectedScreens = viewTabs.filter((tab): tab is ScreenTab & { fileTarget: NonNullable<ScreenTab["fileTarget"]> } =>
-      !!tab.screen && !!tab.fileTarget && (isFolder || tab.fileTarget.path === entry.path));
-    const affectedViewers = viewTabs.flatMap(tab => {
-      const path = viewerPath(tab);
-      return path && sameConnection(tab) && (isFolder || path === entry.path) ? [{ tab, path }] : [];
-    });
+      !!tab.screen && tab.fileTarget?.path === entry.path);
     // Targets are fixed here, before the first await. Replies apply to these tabs and sessions,
     // never to whichever tab is active when they arrive.
     owner?.suspendRecovery();
-    if (isFolder) affectedSessions.forEach(session => session.suspendRecovery());
     let completed = false;
     try {
       capturedClient?.assertCurrent();
@@ -1339,28 +1340,12 @@ function EditorApp() {
       if (figure && !formSession) throw new Error("Editor is not ready");
       const root = chosenRoot;
       const openDocuments: NonNullable<RenameFileRequest["openDocuments"]> = [];
-      let folderRecovery: FolderRecoverySnapshot | undefined;
-      let cleanupPaths: string[] = [], protectedPaths: string[] = [];
-      let unsavedScreenPaths: string[] = [];
-      if (isFolder) {
-        folderRecovery = await recoveryStorage.folderTrashSnapshot();
-        if (openSessions().some(session => session.busyRef.current)) throw new Error(i18n.t("Wait for the current file operation to finish."));
-        const unsaved = affected.filter(tab => {
-          const session = sessions.current.get(tab.id);
-          return session?.editorRef.current?.hasUnsavedChanges() || tab.restored;
-        });
-        unsavedScreenPaths = affectedScreens.filter(tab => sameConnection(tab) && screenUnsavedRef.current.has(tab.id))
-          .map(tab => tab.fileTarget.path);
-        protectedPaths = [...new Set([...unsaved.map(tab => tab.path), ...unsavedScreenPaths])];
-        cleanupPaths = [...new Set([...affected.map(tab => tab.path), ...affectedScreens.map(tab => tab.fileTarget.path), ...affectedViewers.map(view => view.path),
-          ...folderRecovery.records.map(record => record.path), ...folderRecovery.writers.map(writer => writer.barrier.path)])];
-      }
       // Image rename and move look for references below one folder: the document's (Figure) or the image's (Explorer)
       // by default, or a folder holding the image that the user picks for this operation only.
-      const referenceChoices = action === "rename" && entry.kind === "image"
+      const referenceChoices = entry.kind === "image"
         ? referenceFolderChoices(splitDocumentPath(figure?.documentPath ?? entry.path).directory, entry.path, allowedRoots) : [];
       let referenceFolder = referenceChoices[0];
-      if (action === "rename" && entry.kind === "image") {
+      if (entry.kind === "image") {
         for (const current of openSessions()) {
           if (current.kind !== "native" || current.openedPath === figure?.documentPath || !current.editorRef.current?.hasUnsavedChanges()) continue;
           // Every applied draft goes along; the Host decides by folder identity which ones are in the checked folder.
@@ -1394,7 +1379,7 @@ function EditorApp() {
         // Review the folder and the documents the operation would rewrite; the Host then writes exactly that list.
         const check = async (folder: string) => {
           if (detachedDraftIn(folder)) throw detachedRefusal();
-          const reply = await requestFileAction(client, { action, root, path: entry.path,
+          const reply = await requestFileAction(client, { action: "rename", root, path: entry.path,
             rename: { name, openDocuments, destinationFolder, destinationRoot, checkOnly: true, ...(folder !== referenceChoices[0] ? { referenceRoot: folder } : {}) }, ...await figureDocument() });
           const refused = saveFirstRefusal(reply.result, false, []) ?? fileActionFailure(reply);
           if (refused) throw refused;
@@ -1425,13 +1410,12 @@ function EditorApp() {
           confirmedDocuments: (checked.updatedDocuments ?? []).map((path, index) => ({ path, revision: revisions[index] ?? "" })),
           ...(checked.referencesComplete === false ? { confirmedIncomplete: true } : {}) };
       }
-      const reply = await requestFileAction(client, { action, root, path: entry.path, confirmation,
-        ...(isFolder ? { folder: { openDocuments: protectedPaths, cleanupPaths } } : {}),
-        ...(action === "rename" ? { rename: { name, openDocuments, destinationFolder, destinationRoot, ...review, ...(destinationFolder && owner ? { expectedRevision: owner.acknowledgedRevision } : {}) } } : {}),
+      const reply = await requestFileAction(client, { action: "rename", root, path: entry.path,
+        rename: { name, openDocuments, destinationFolder, destinationRoot, ...review, ...(destinationFolder && owner ? { expectedRevision: owner.acknowledgedRevision } : {}) },
         ...await figureDocument() });
       const { result } = reply;
       if (reply.ok && formSession && result.figureDocument) formSession.acceptImageRename(result.figureDocument);
-      const refusal = saveFirstRefusal(result, isFolder, unsavedScreenPaths);
+      const refusal = saveFirstRefusal(result, false, []);
       if (refusal) throw refusal;
       // The operation guard remains in place throughout the request and reloads. No tab can
       // accept new input between the dirty check and installing the new disk checkpoint.
@@ -1448,74 +1432,51 @@ function EditorApp() {
       if (failure) { folders.refreshParents(entry.path); throw failure; }
       const path = result.path as string;
       completed = true;
-      const confirmedPaths = isFolder ? trashedPaths(result) : [];
-      if (isFolder) affected = affected.filter(tab => confirmedPaths.includes(tab.path));
-      try {
-        if (isFolder && folderRecovery) await recoveryStorage.discardFolderSnapshot(folderRecovery, confirmedPaths);
-        else await recoveryStorage.changePath(entry.path, action === "rename" ? path : null);
-      }
+      try { await recoveryStorage.changePath(entry.path, path); }
       catch { setError({ key: "The file changed, but local recovery could not be updated. Review local recovery in Settings." }); }
-      if (action === "rename") {
-        relocateTableWrap(entry.path, path);
-        refreshHighlightSets();
-        if (result.highlightChoiceWarning) setError({ key: "The file was renamed, but its highlight choice could not be moved." });
-        if (owner && destinationFolder && result.updatedDocuments?.includes(path)) {
-          const message = await owner.load(path);
-          if (message !== "") owner.relocate(path);
-          if (message) setError({ key: "The files changed, but these tabs could not be reloaded: {{documents}}", values: { documents: `${entry.name}: ${message}` } });
-        } else owner?.relocate(path);
-        setTabs(previous => previous.map(tab => {
-          if (tab.path !== entry.path) return tab;
-          const restored = tab.restored && structuredClone(tab.restored);
-          if (restored) restored.file.path = path;
-          return { ...tab, path, file: { ...tab.file, path }, ...(restored ? { restored } : {}) };
-        }));
-        for (const tab of affectedScreens) {
-          if (!sameConnection(tab)) continue;
-          const target = screenTarget(tab.screen, tab.fileTarget);
-          rememberDetachedScreen(target, false, screenTarget(tab.screen, { ...tab.fileTarget, path }));
+      relocateTableWrap(entry.path, path);
+      refreshHighlightSets();
+      if (result.highlightChoiceWarning) setError({ key: "The file was renamed, but its highlight choice could not be moved." });
+      if (owner && destinationFolder && result.updatedDocuments?.includes(path)) {
+        const message = await owner.load(path);
+        if (message !== "") owner.relocate(path);
+        if (message) setError({ key: "The files changed, but these tabs could not be reloaded: {{documents}}", values: { documents: `${entry.name}: ${message}` } });
+      } else owner?.relocate(path);
+      setTabs(previous => previous.map(tab => {
+        if (tab.path !== entry.path) return tab;
+        const restored = tab.restored && structuredClone(tab.restored);
+        if (restored) restored.file.path = path;
+        return { ...tab, path, file: { ...tab.file, path }, ...(restored ? { restored } : {}) };
+      }));
+      for (const tab of affectedScreens) {
+        if (!sameConnection(tab)) continue;
+        const target = screenTarget(tab.screen, tab.fileTarget);
+        rememberDetachedScreen(target, false, screenTarget(tab.screen, { ...tab.fileTarget, path }));
+      }
+      setViewTabs(previous => previous.map(tab => {
+        if (!sameConnection(tab)) return tab;
+        // A screen's current file follows every rename, so the assistant never reads whatever later takes the old name.
+        let current = tab.currentFile === entry.path ? withScreenCurrentFile(tab, path) : tab;
+        if (tab.fileTarget?.path === entry.path) {
+          current = { ...current, fileTarget: { ...tab.fileTarget, path },
+            fileOpen: tab.fileOpen && { ...tab.fileOpen, path } };
         }
-        setViewTabs(previous => previous.map(tab => {
-          if (!sameConnection(tab)) return tab;
-          // A screen's current file follows every rename, so the assistant never reads whatever later takes the old name.
-          let current = tab.currentFile === entry.path ? withScreenCurrentFile(tab, path) : tab;
-          if (tab.fileTarget?.path === entry.path) {
-            current = { ...current, fileTarget: { ...tab.fileTarget, path },
-              fileOpen: tab.fileOpen && { ...tab.fileOpen, path } };
-          }
-          if (viewerPath(tab) !== entry.path) return current;
-          const moved = { ...current, root: destinationRoot ?? root, label: splitDocumentPath(path).name };
-          if (tab.series) return { ...moved, series: { ...tab.series, path } };
-          return tab.pdf ? { ...moved, pdf: path } : { ...moved, html: path };
-        }));
-        if (destinationFolder) {
-          folders.refreshParents(path);
-          folders.reveal(path);
-          const moved = i18n.t("Moved {{name}}.", { name: entry.name });
-          const updated = result.updatedDocuments?.length ?? 0;
-          const skipped = result.skippedDocuments?.map(path => path.replaceAll("\\", "/")).join(", ");
-          setNotice([moved,
-            updated ? i18n.t("Updated documents: {{count}}.", { count: updated }) : "",
-            skipped ? i18n.t("Skipped reference updates in {{skipped}}.", { skipped }) : "",
-            result.referencesComplete === false ? i18n.t("The check stopped early. Other documents may still use the old name.") : "",
-          ].filter(Boolean).join(" "));
-        }
-      } else {
-        for (const closed of affected) { sessions.current.delete(closed.id); navigate({ type: "close", id: closed.id }); }
-        setTabs(previous => previous.filter(item => !affected.some(closed => closed.id === item.id)));
-        const closedScreens = new Set(affectedScreens.filter(tab => sameConnection(tab) &&
-          (!isFolder || confirmedPaths.includes(tab.fileTarget.path))).map(tab => {
-          rememberDetachedScreen(screenTarget(tab.screen, tab.fileTarget), false);
-          navigate({ type: "close", id: tab.id });
-          return tab.id;
-        }));
-        for (const { tab, path } of affectedViewers) {
-          if (!sameConnection(tab) || isFolder && !confirmedPaths.includes(path)) continue;
-          navigate({ type: "close", id: tab.id });
-          closedScreens.add(tab.id);
-        }
-        setViewTabs(previous => previous.filter(tab => !closedScreens.has(tab.id)).map(tab => sameConnection(tab) && tab.currentFile &&
-          (isFolder ? containsFolder(entry.path, tab.currentFile) : tab.currentFile === entry.path) ? withScreenCurrentFile(tab) : tab));
+        if (viewerPath(tab) !== entry.path) return current;
+        const moved = { ...current, root: destinationRoot ?? root, label: splitDocumentPath(path).name };
+        if (tab.series) return { ...moved, series: { ...tab.series, path } };
+        return tab.pdf ? { ...moved, pdf: path } : { ...moved, html: path };
+      }));
+      if (destinationFolder) {
+        folders.refreshParents(path);
+        folders.reveal(path);
+        const moved = i18n.t("Moved {{name}}.", { name: entry.name });
+        const updated = result.updatedDocuments?.length ?? 0;
+        const skipped = result.skippedDocuments?.map(path => path.replaceAll("\\", "/")).join(", ");
+        setNotice([moved,
+          updated ? i18n.t("Updated documents: {{count}}.", { count: updated }) : "",
+          skipped ? i18n.t("Skipped reference updates in {{skipped}}.", { skipped }) : "",
+          result.referencesComplete === false ? i18n.t("The check stopped early. Other documents may still use the old name.") : "",
+        ].filter(Boolean).join(" "));
       }
       rememberTabs();
       folders.refreshParents(figure ? path : entry.path);
@@ -1524,13 +1485,11 @@ function EditorApp() {
       return path;
     } finally {
       if (!completed) owner?.resumeRecovery();
-      if (isFolder) {
-        const live = new Set(sessions.current.values());
-        affectedSessions.forEach(session => { if (live.has(session)) session.resumeRecovery(); });
-      }
       operationRef.current = false; setFileOperationPending(false); setFigureRenamePending(false); setFileMovePending(false);
     }
   };
+  const deleteItem = createFileDeletion({ tabs, viewTabs, sessions, screenUnsaved: screenUnsavedRef, operationRef, setFileOperationPending, opens, folders,
+    assertNotDetached, viewerPath, onConnection, setTabs, setViewTabs, navigate, rememberTabs, rememberDetachedScreen, refreshRecovery, setError });
   /** Saved bytes only: open tabs and their drafts stay as they are. */
   const duplicateFile: DuplicateFileHandler = async (chosenRoot, entry, client) => {
     if (operationRef.current) { setError({ key: "Wait for the current file operation to finish." }); return undefined; }
@@ -1654,7 +1613,7 @@ function EditorApp() {
     const separator = documentPath.includes("\\") ? "\\" : "/";
     const path = normalizeHostPath(directory + imageUrl.replace(/^\.\//, "").replaceAll("/", separator));
     const root = folders.rootOf(documentPath) ?? directory.replace(/[\\/]$/, "");
-    return fileAction("rename", root, { path, name: imageUrl.split("/").pop()!, kind: "image" }, name, { documentPath, imageUrl });
+    return renameFile(root, { path, name: imageUrl.split("/").pop()!, kind: "image" }, name, { documentPath, imageUrl });
   };
   function closeViewTab(tab: ViewTab): void {
     if (detached) {
@@ -2602,7 +2561,7 @@ function EditorApp() {
       <Sidebar view={sidebarView} assistantRosterSlot={assistant.setRosterSlot} onCopyPath={path => void copyPath(path)}
         onAddToChat={assistantAvailable ? assistant.addToChat : undefined}
         pluginScreens={screens} onOpenPluginFile={openPluginFile}
-        onFileAction={(action, root, entry, name, identity, client) => fileAction(action, root, entry, name, undefined, client, identity)} onDuplicateFile={duplicateFile} fileActionsDisabled={busy || Boolean(continuation)}
+        onRenameFile={(root, entry, name, client) => renameFile(root, entry, name, undefined, client)} onDeleteItem={deleteItem} onDuplicateFile={duplicateFile} fileActionsDisabled={busy || Boolean(continuation)}
         isFileDirty={path => {
           const tab = tabs.find(tab => tab.path === path);
           const screenClient = hostConnection.getScreenClient();
