@@ -254,6 +254,8 @@ async (page, { expect, showNotifications, openDocument }) => {
   await openDocument(page, file.replace('continuous-editing.md', 'scoped-select-all.md'));
   const scopedEditor = page.locator('[data-document-tab][data-active=true] .document-editor');
   await scopedEditor.locator('h2').filter({hasText:'Body heading'}).waitFor();
+  // The diagram above the scopes can move the paragraph between pointerdown and pointerup.
+  await scopedEditor.getByTestId('mermaid-preview').locator('img').evaluate(img => img.decode());
   const allDocuments = () => page.locator('[data-document-tab] .document-editor').evaluateAll(nodes => nodes.map(el => JSON.stringify(el.editor.getJSON())));
   const beforeInactiveHistory = JSON.stringify(await allDocuments());
   await page.locator('.sidebar-content').click({position:{x:4,y:4}});
