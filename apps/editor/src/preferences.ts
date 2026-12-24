@@ -298,17 +298,23 @@ export function readTableWrapDefault(): boolean {
   try { return globalThis.localStorage?.getItem(TABLE_WRAP_DEFAULT_KEY) !== "false"; }
   catch { return true; }
 }
-export function readTableWrapDocuments(): Record<string, boolean> {
-  try {
-    const value: unknown = JSON.parse(globalThis.localStorage?.getItem(TABLE_WRAP_DOCUMENTS_KEY) ?? "{}");
-    return value && typeof value === "object" && !Array.isArray(value)
-      ? Object.fromEntries(Object.entries(value).filter(([, v]) => typeof v === "boolean")) : {};
-  } catch { return {}; }
+function storedTableWrapDocuments(): Record<string, boolean> {
+  const value: unknown = JSON.parse(globalThis.localStorage?.getItem(TABLE_WRAP_DOCUMENTS_KEY) ?? "{}");
+  return value && typeof value === "object" && !Array.isArray(value)
+    ? Object.fromEntries(Object.entries(value).filter(([, v]) => typeof v === "boolean")) : {};
 }
-export function writeTableWrapPreferences(defaultValue: boolean, documents: Record<string, boolean>): boolean {
+export function readTableWrapDocuments(): Record<string, boolean> {
+  try { return storedTableWrapDocuments(); }
+  catch { return {}; }
+}
+export type TableWrapChange = (documents: Record<string, boolean>, defaultValue: boolean) => void;
+export function writeTableWrapPreferences(change: TableWrapChange, newDefault?: boolean): boolean {
   try {
     if (!globalThis.localStorage) return false;
-    globalThis.localStorage.setItem(TABLE_WRAP_DEFAULT_KEY, String(defaultValue));
+    // Never use the startup fallback as the basis for a write if reading fails.
+    const documents = storedTableWrapDocuments();
+    change(documents, newDefault ?? (globalThis.localStorage.getItem(TABLE_WRAP_DEFAULT_KEY) !== "false"));
+    if (newDefault !== undefined) globalThis.localStorage.setItem(TABLE_WRAP_DEFAULT_KEY, String(newDefault));
     globalThis.localStorage.setItem(TABLE_WRAP_DOCUMENTS_KEY, JSON.stringify(documents));
     return true;
   } catch { return false; }

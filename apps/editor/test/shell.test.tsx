@@ -1294,18 +1294,34 @@ test("table presentation is path-scoped, removes default choices and relocates d
       setItem: (key: string, value: string) => values.set(key, value),
     } });
     assert.equal(readTableWrapDefault(), true);
+    // Another window saves after this window has initialized its live choices.
+    values.set(TABLE_WRAP_DEFAULT_KEY, "true");
+    values.set(TABLE_WRAP_DOCUMENTS_KEY, '{"/other.md":false}');
     setTableWrap("/a.md", false);
-    assert.deepEqual(readTableWrapDocuments(), {"/a.md": false});
+    assert.deepEqual(readTableWrapDocuments(), {"/other.md": false, "/a.md": false});
     relocateTableWrap("/a.md", "/renamed.md");
-    assert.deepEqual(readTableWrapDocuments(), {"/renamed.md": false});
+    assert.deepEqual(readTableWrapDocuments(), {"/other.md": false, "/renamed.md": false});
     setTableWrap("/renamed.md", true);
-    assert.deepEqual(readTableWrapDocuments(), {});
+    assert.deepEqual(readTableWrapDocuments(), {"/other.md": false});
+    relocateTableWrap("/other.md", "/moved.md");
+    assert.deepEqual(readTableWrapDocuments(), {"/moved.md": false});
     setTableWrap("/b.md", false);
     setTableWrapDefault(false);
     assert.equal(values.get(TABLE_WRAP_DEFAULT_KEY), "false");
     assert.deepEqual(readTableWrapDocuments(), {});
+    values.set(TABLE_WRAP_DEFAULT_KEY, "true");
+    values.set(TABLE_WRAP_DOCUMENTS_KEY, '{"/other.md":false}');
+    setTableWrap("/b.md", false);
+    assert.equal(readTableWrapDefault(), true);
+    assert.deepEqual(readTableWrapDocuments(), {"/other.md": false, "/b.md": false});
     values.set(TABLE_WRAP_DOCUMENTS_KEY, '{"/valid.md":true,"/bad.md":42}');
     assert.deepEqual(readTableWrapDocuments(), {"/valid.md":true});
+    Object.defineProperty(globalThis, "localStorage", { configurable: true, value: {
+      getItem() { throw Error("blocked"); },
+      setItem: (key: string, value: string) => values.set(key, value),
+    } });
+    assert.equal(setTableWrap("/a.md", true), false);
+    assert.equal(values.get(TABLE_WRAP_DOCUMENTS_KEY), '{"/valid.md":true,"/bad.md":42}');
     Object.defineProperty(globalThis, "localStorage", { configurable: true, get() { throw Error("blocked"); } });
     assert.equal(setTableWrap("/a.md", true), false);
     assert.equal(readTableWrapDefault(), true);
@@ -1341,7 +1357,7 @@ test("versioned single-connection memory ignores and preserves old navigation an
     writeCollapsedFolderSections(["/same"]);
     writeOpenFolders(["/same"]);
     rememberRecentFolder("/same");
-    writeTableWrapPreferences(true, {"/same.md":false});
+    writeTableWrapPreferences(choices => { choices["/same.md"] = false; }, true);
     assert.deepEqual(readOpenTabs(), {paths:["/same.md"],activePath:"/same.md"});
     assert.deepEqual(readCollapsedFolderSections(), ["/same"]);
     assert.deepEqual(readOpenFolders(), ["/same"]);
