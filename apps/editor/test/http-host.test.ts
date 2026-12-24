@@ -561,9 +561,10 @@ test("HTTP file mutations reuse shared validation, strict bodies and allowlisted
   const selection = await send("/api/highlight-sets", "POST", { action: "read", path: renamed });
   assert.equal(selection.status, 200);
   assert.equal((await selection.json()).document.choice, selectedId);
+  const realRenamed = fs.realpathSync.native(renamed);
   const removed = await send("/api/file", "DELETE", {root:a, path:renamed});
   assert.equal(removed.status, 200);
-  assert.equal((await removed.json()).canonicalPath, renamed);
+  assert.equal((await removed.json()).canonicalPath, realRenamed);
   assert.equal(fs.existsSync(renamed), false);
   assert.deepEqual(trashed, [renamed]);
   assert.deepEqual(fs.readFileSync(path.join(base, "trashed-renamed.md")), original);
@@ -597,11 +598,12 @@ test("HTTP file mutations reuse shared validation, strict bodies and allowlisted
   assert.equal(preview.status, 200);
   const checked = await preview.json();
   assert.equal(checked.fileCount, 1);
+  const realFolder = fs.realpathSync.native(folder);
   const deleted = await send("/api/folder-trash", "POST", { root: a, path: folder, expectedIdentity: checked.identity, expectedRevision: checked.revision });
   assert.equal(deleted.status, 200);
   const trashResult = await deleted.json();
   assert.equal(trashResult.receipt.source, "moved");
-  assert.equal(trashResult.canonicalPath, folder);
+  assert.equal(trashResult.canonicalPath, realFolder);
   assert.equal(fs.readFileSync(path.join(base, "trashed-child", "saved.txt"), "utf8"), "saved");
   const source = nativeSource(":::{figure} ./image.png\n\nCaption.\n:::\n");
   fs.writeFileSync(file, source); fs.writeFileSync(path.join(b, "document.md"), source);
@@ -611,10 +613,11 @@ test("HTTP file mutations reuse shared validation, strict bodies and allowlisted
   const dirty = await send("/api/file", "PATCH", { ...request, openDocuments:[{path:file}] });
   assert.equal(dirty.status, 400);
   assert.deepEqual((await dirty.json()).references, ["document.md"]);
+  const realImage = fs.realpathSync.native(request.path);
   const changed = await send("/api/file", "PATCH", request);
   assert.equal(changed.status, 200);
   assert.deepEqual(await changed.json(), { path:path.join(a, "changed.png"),
-    previousCanonicalPath: path.join(a, "image.png"), canonicalPath: path.join(a, "changed.png"), updatedDocuments:[file], skippedDocuments:["foreign.md"],
+    previousCanonicalPath: realImage, canonicalPath: fs.realpathSync.native(path.join(a, "changed.png")), updatedDocuments:[file], skippedDocuments:["foreign.md"],
     // The parent folder is outside the allowlisted root, so the reference scope stays in the image folder.
     referenceRoot:a, referencesComplete:true });
   assert.match(fs.readFileSync(file, "utf8"), /\.\/changed.png/);
@@ -622,13 +625,14 @@ test("HTTP file mutations reuse shared validation, strict bodies and allowlisted
   const moving = { root: b, path: other, destinationRoot: a, destinationFolder: a };
   assert.equal((await send("/api/file", "PATCH", { ...moving, destinationRoot: outside, destinationFolder: outside })).status, 403);
   assert.equal((await send("/api/file", "PATCH", { ...moving, root: outside, path: path.join(outside, "document.md") })).status, 403);
+  const realOther = fs.realpathSync.native(other);
   const moved = await send("/api/file", "PATCH", moving);
   assert.equal(moved.status, 200);
   const movedFile = path.join(a, "other.md");
   const moveResult = await moved.json();
   assert.equal(moveResult.path, movedFile);
-  assert.equal(moveResult.previousCanonicalPath, other);
-  assert.equal(moveResult.canonicalPath, movedFile);
+  assert.equal(moveResult.previousCanonicalPath, realOther);
+  assert.equal(moveResult.canonicalPath, fs.realpathSync.native(movedFile));
   const inspect = (root: string, path: string) => send("/api/file-delete-check?" + new URLSearchParams({ root, path }));
   assert.equal((await inspect(outside, path.join(outside, "document.md"))).status, 403);
   const confirmation = await (await inspect(a, movedFile)).json();
@@ -642,7 +646,7 @@ test("HTTP file mutations reuse shared validation, strict bodies and allowlisted
   fs.writeFileSync(note, "note");
   const copyResult = await send("/api/file-save-as", "POST", { root: b, path: note, target: noteCopy, targetRoot: a });
   assert.equal(copyResult.status, 200);
-  assert.equal((await copyResult.json()).canonicalPath, noteCopy);
+  assert.equal((await copyResult.json()).canonicalPath, fs.realpathSync.native(noteCopy));
   assert.equal(fs.readFileSync(noteCopy, "utf8"), "note");
   for (const refused of [
     { root: b, path: note, target: path.join(outside, "note.txt"), targetRoot: outside },
@@ -1043,7 +1047,7 @@ test("fast Save verifies the original work, corrects only its own bytes, and kee
   fs.symlinkSync(receiptFolder, receiptAlias, process.platform === "win32" ? "junction" : "dir");
   const aliasDocument = await open(path.join("receipt-alias", "moved"));
   assert.equal(aliasDocument.path, path.join(receiptAlias, "moved.md"));
-  assert.equal(aliasDocument.canonicalPath, path.join(receiptFolder, "moved.md"));
+  assert.equal(aliasDocument.canonicalPath, path.join(fs.realpathSync.native(receiptFolder), "moved.md"));
   const waitingMove = hold();
   const movedSave = await (await submit(aliasDocument, "Save before moving.")).json();
   assert.equal(movedSave.pendingLocalWrite, true);
@@ -1509,7 +1513,7 @@ test("new file targets check the directory entry within allowed roots without cr
     const candidate = await check(a, name);
     const document = await send("/api/document", "PUT", { path: file });
     assert.equal(document.status, allowed ? 201 : 400, name);
-    if (allowed) assert.equal((await document.json()).canonicalPath, file);
+    if (allowed) assert.equal((await document.json()).canonicalPath, fs.realpathSync.native(file));
     assert.equal(candidate.status, allowed ? 200 : 400, name);
     if (allowed) assert.deepEqual(await candidate.json(), { path: file, exists: false });
   }
@@ -1586,7 +1590,7 @@ test("HTTP starts with only allowed places and saves both roots through Core and
   const plain = path.join(a, "notes.txt"); fs.writeFileSync(plain, "plain");
   const plainFile = await (await send(documentQuery(plain))).json();
   assert.equal(plainFile.kind, "text");
-  assert.equal(plainFile.canonicalPath, plain);
+  assert.equal(plainFile.canonicalPath, fs.realpathSync.native(plain));
   assert.equal((await send("/api/document", "POST", { kind: "text", path: plain, revision: plainFile.revision, source: "exact\n" })).status, 200);
   const preview = await (await send("/api/document-source?recovery=1", "POST", { path: plain })).json();
   assert.equal(preview.disk.source, "exact\n");
@@ -1689,7 +1693,7 @@ test("HTTP and synchronous open distinguish parser loss from pending normalizati
   assert.equal(opened.issue.line, 3);
   assert.match(opened.issue.reason, /header width/i);
   assert.equal("normalizationPending" in opened, false);
-  assert.deepEqual(opened, { ...loadEditorFile(file), canonicalPath: file });
+  assert.deepEqual(opened, { ...loadEditorFile(file), canonicalPath: fs.realpathSync.native(file) });
   assert.equal(fs.readFileSync(file, "utf8"), source);
 
   for (const pending of [true, false]) {
@@ -1702,7 +1706,7 @@ test("HTTP and synchronous open distinguish parser loss from pending normalizati
     assert.equal(native.source, structured);
     assert.equal(native.normalizationPending, pending);
     assert.equal("issue" in native, false);
-    assert.deepEqual(native, { ...loadEditorFile(file), canonicalPath: file });
+    assert.deepEqual(native, { ...loadEditorFile(file), canonicalPath: fs.realpathSync.native(file) });
     assert.equal(fs.readFileSync(file, "utf8"), structured);
   }
 
