@@ -1,5 +1,7 @@
 import { useEffect, useState, type CSSProperties, type ReactNode } from "react";
 import type { HostClient } from "./host-client.ts";
+import type { ViewScreen } from "./views/view-api.ts";
+import { viewScreenIcon } from "./views/view-screen-icon.ts";
 
 /** Whether the picture has transparent pixels: a fully opaque one has no shape to tint. */
 async function hasTransparency(url: string): Promise<boolean> {
@@ -41,4 +43,10 @@ export function PluginIcon({ client, plugin, digest, fallback, mono = false }: {
   if (image?.key !== key) return <>{fallback}</>;
   return mono ? <span className="plugin-icon plugin-icon--mono" style={{ "--plugin-icon-image": `url("${image.url}")` } as CSSProperties} aria-hidden="true" />
     : <img className="plugin-icon" src={image.url} alt="" aria-hidden="true" onError={() => setImage(undefined)} />;
+}
+
+/** The plugin as the Activity bar draws it: one color, with its main screen's named icon as the fallback. */
+export function PluginScreenIcon({ client, screen }: { client: HostClient; screen: ViewScreen }) {
+  const Icon = viewScreenIcon(screen.icon);
+  return <PluginIcon client={client} plugin={screen.plugin} digest={screen.iconDigest} mono fallback={<Icon aria-hidden="true" />} />;
 }

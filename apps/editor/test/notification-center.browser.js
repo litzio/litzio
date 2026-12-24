@@ -372,7 +372,11 @@ async (page, { openPath, expect }) => {
   await page.emulateMedia({ reducedMotion: 'no-preference' });
   await page.mouse.move(700, 400);
   const notices = [];
-  await page.route('**/api/plugin-screens', route => route.fulfill({ json: { screens: [], notifications: notices } }));
+  await page.route('**/api/plugin-screens', route => route.fulfill({ json: {
+    screens: [{ plugin: 'mail', id: 'main', entry: 'screen.jsx', title: 'Mail', icon: 'Mail', iconDigest: 'mail', primary: true }],
+    notifications: notices } }));
+  await page.route('**/api/plugins/icon?*', route => route.fulfill({ status: 200, contentType: 'image/svg+xml',
+    body: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/></svg>' }));
   const notify = async (message, severity = 'info', plugin = 'mail') => {
     const id = String(notices.length);
     notices.push({ id, occurrence: id, plugin, name: plugin, message, severity });
@@ -389,10 +393,12 @@ async (page, { openPath, expect }) => {
     });
   });
   const card = center.locator('.notification-auto');
+  const pluginArtwork = card.locator('.notification-news-icon .plugin-icon--mono'), bell = card.locator('.notification-news-icon .lucide-bell');
   await notify('Meeting invitation');
   await expect(card).toBeVisible();
   await expect(page.getByTestId('notification-announcement')).toHaveText('Meeting invitation');
   await expect(toggle()).toBeFocused();
+  await expect(pluginArtwork).toBeVisible();
   await card.hover();
   const placement = await card.evaluate(el => {
     const news = el.getBoundingClientRect();
@@ -426,6 +432,7 @@ async (page, { openPath, expect }) => {
   await expect(card).toBeVisible();
   await page.keyboard.press('Escape');
   await notify('Event reminder', 'info', 'calendar');
+  await expect(bell).toBeVisible();
   await card.getByRole('button', { name: 'Show notifications' }).click();
   await expect(center.locator('.notification-popover').getByText('Event reminder')).toBeVisible();
   await toggle().click();
@@ -436,5 +443,15 @@ async (page, { openPath, expect }) => {
   await expect(center).toHaveAttribute('data-presentation','automatic');
   await expect(card.getByText('Review needed')).toBeVisible();
   await expect(card.getByText('Meeting invitation')).toBeVisible();
+  // A plugin without a known icon shows the bell; a standing warning recolors the center, not the card.
+  await toggle().click();
+  await notify('Calendar synced', 'info', 'calendar');
+  await expect(bell).toBeVisible();
+  await expect(center).toHaveAttribute('data-severity', 'warning');
+  expect(await card.evaluate(el => {
+    const border = getComputedStyle(el.querySelector('ul')).borderTopColor;
+    return { accent: border === getComputedStyle(el.querySelector('.notification-news-icon')).backgroundColor,
+      warning: border === getComputedStyle(el.closest('.notification-center')).color };
+  })).toEqual({ accent: true, warning: false });
   return { lifecycle:true, focusPreserved:true, inactiveNavigation:true, windowIsolation:true };
 }
