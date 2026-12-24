@@ -167,7 +167,7 @@ test("move CLI prints the Host response and refuses a conflicting destination", 
     stdout += text; return true;
   });
   assert.equal(await runCliAsync(args), 0);
-  assert.deepEqual(JSON.parse(stdout), { path: destination, updatedDocuments: [], skippedDocuments: [] });
+  assert.deepEqual(JSON.parse(stdout), { path: destination, previousCanonicalPath: source, canonicalPath: destination, updatedDocuments: [], skippedDocuments: [] });
   assert.equal(readFileSync(destination, "utf8"), "original");
   assert.equal(fs.existsSync(source), false);
   writeFileSync(source, "new");
@@ -190,7 +190,7 @@ test("move CLI prints the Host response and refuses a conflicting destination", 
   writeFileSync(path.join(root, "art.svg"), "<svg/>");
   stdout = "";
   assert.equal(await runCliAsync(["move", guide, ...args.slice(2)]), 0);
-  assert.deepEqual(JSON.parse(stdout), { path: moved, updatedDocuments: [moved], skippedDocuments: [] });
+  assert.deepEqual(JSON.parse(stdout), { path: moved, previousCanonicalPath: guide, canonicalPath: moved, updatedDocuments: [moved], skippedDocuments: [] });
   assert.match(readFileSync(moved, "utf8"), /\.\.\/move-cli\/art\.svg/);
 });
 
@@ -217,7 +217,8 @@ test("move CLI and its Host update the same image references below the chosen fo
   });
   const expected = (destination: string) => ({ path: destination, updatedDocuments: [report], skippedDocuments: [], referenceRoot: project, referencesComplete: true });
   assert.equal(await runCliAsync(["move", path.join(assets, "chart.svg"), "--root", project, "--to", images, "--reference-root", project, "--host", host, "--json"]), 0);
-  assert.deepEqual(JSON.parse(stdout), expected(path.join(images, "chart.svg")));
+  assert.deepEqual(JSON.parse(stdout), { ...expected(path.join(images, "chart.svg")),
+    previousCanonicalPath: path.join(assets, "chart.svg"), canonicalPath: path.join(images, "chart.svg") });
   assert.equal(readFileSync(report, "utf8"), figure("../images/chart.svg"));
   stdout = "";
   assert.equal(await runCliAsync(["move", path.join(images, "chart.svg"), "--root", project, "--to", assets, "--reference-root", project, "--json"]), 0);
