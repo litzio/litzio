@@ -43,7 +43,7 @@ process.env.LITZIO_DAEMON_DIR = LIVE ? path.join(work, "daemon") : path.join(sha
 process.env.LITZIO_DATA_DIR = LIVE ? path.join(work, "host-data") : sharedData;
 // LIVE starts from the latest public Beta and updates on the Beta channel.
 // PUBLISHED_BASE uses the same-source Beta fixture for its Beta daemon and beta.yml checks.
-const [OLD, NEW] = LIVE ? ["0.0.6-beta.3", "0.0.6-beta.4"]
+const [OLD, NEW] = LIVE ? ["0.0.6-beta.4", "0.0.6-beta.5"]
   : PUBLISHED_BASE ? ["0.0.5", "0.1.0-beta.2"]
   : BETA ? ["0.1.0-beta.1", "0.1.0-beta.2"] : ["0.0.1", "0.0.2"];
 // The public beta.3 predates native documents (#232) and edits leading frontmatter as a body block.
