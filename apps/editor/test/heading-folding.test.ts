@@ -41,10 +41,21 @@ test("saved sections follow unique headings and acknowledge only the submitted e
   assert.equal(tracker.capture(later.doc)!(), null);
   assert.equal(tracker.capture(later.doc), undefined);
   assert.equal(findEditedSection(state.doc, key), 3);
+  assert.equal(trackEditedSection(state.doc.childCount).capture(state.doc), undefined);
   assert.equal(findEditedSection(state.tr.delete(0, paragraph.nodeSize).doc, key), 2);
   assert.equal(findEditedSection(state.tr.insert(0, child).doc, key), null);
   assert.equal(findEditedSection(state.doc, '[2,"Changed"]'), null);
   assert.equal(findEditedSection(state.doc, '[1,"Child"]'), null);
+});
+
+test("a deletion at document end keeps the same section across snapshots", () => {
+  const state = documentState();
+  const end = state.doc.content.size;
+  const deletion = state.tr.delete(end - state.doc.lastChild!.nodeSize, end);
+  const tracker = trackEditedSection();
+  tracker.observe(deletion);
+  const restored = trackEditedSection(tracker.snapshot(deletion.doc));
+  assert.equal(restored.capture(deletion.doc)?.(), tracker.capture(deletion.doc)?.());
 });
 
 const hidden = (state: EditorState) => foldingKey.getState(state)!.decorations.find()

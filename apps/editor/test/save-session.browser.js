@@ -611,6 +611,8 @@ async (page, { expect, openDocument, waitForActivePath, reloadDocument, recovery
   // input entered after the acknowledgement. Worker mismatch injection lives in the HTTP test.
   const savedAt = path => page.evaluate(path => JSON.parse(localStorage.getItem("litzio.recentDocuments.v1") ?? "[]")
     .find(entry => entry.path === path)?.savedAt, path);
+  const savedSection = path => page.evaluate(path => JSON.parse(localStorage.getItem("litzio.recentDocuments.v1") ?? "[]")
+    .find(entry => entry.path === path)?.section, path);
   const localFile = [root, 'tmp', 'save-session', 'local-write.md'].join(separator);
   await open(localFile);
   let correctionRevision;
@@ -667,6 +669,13 @@ async (page, { expect, openDocument, waitForActivePath, reloadDocument, recovery
       expect(receipt.revision).toBe(original.revision);
       expect(await savedAt(path)).toBeNull();
       expect((await read(path)).source).toBe(original.source);
+      // Another window can have recorded a previous section while verification was pending.
+      if (!closeBeforeReceipt) await page.evaluate(path => {
+        const key = "litzio.recentDocuments.v1";
+        const entries = JSON.parse(localStorage.getItem(key));
+        Object.assign(entries.find(entry => entry.path === path), { savedAt: 1, section: '[1,"Previous"]' });
+        localStorage.setItem(key, JSON.stringify(entries));
+      }, path);
       holdReceipt = false;
       if (closeBeforeReceipt) {
         await openDocument(page, path);
@@ -687,6 +696,7 @@ async (page, { expect, openDocument, waitForActivePath, reloadDocument, recovery
         expect(await refused.json()).toMatchObject({error:receipt.reason, failure:receipt.failure});
         expect(refused.request().postDataJSON().revision).toBe(original.revision);
         expect(refused.request().postDataJSON().base.savedEdits).toBeUndefined();
+        expect(await savedSection(path)).toBe('[1,"Previous"]');
         await expect(page.getByTestId('status')).toHaveAttribute('data-operation', 'save-failed');
         await expect(paragraph()).toHaveText('First paragraph. Rejected edit. Newer text.');
       }
@@ -695,6 +705,7 @@ async (page, { expect, openDocument, waitForActivePath, reloadDocument, recovery
       expect((await (await accepted).json()).pendingLocalWrite).toBeUndefined();
       expect((await read(path)).source).toContain(closeBeforeReceipt ? 'Rejected edit.' : 'Rejected edit. Newer text.');
       await expect.poll(async () => (await recoveryRecords(page)).some(record => record.path === path)).toBe(false);
+      await expect.poll(() => savedSection(path)).toBe(closeBeforeReceipt ? '[1,"Recovery"]' : undefined);
       check(closeBeforeReceipt ? 'closedTabRestoresRejectedEdit' : 'liveTabKeepsRejectedAndNewerEdits', true);
     } finally { await page.unroute(receiptURL); }
   }
@@ -775,5 +786,40 @@ async (page, { expect, openDocument, waitForActivePath, reloadDocument, recovery
       await page.unroute(receiptURL);
     }
   }
+  // The receiving editor must save the transferred edit without another keystroke.
+  const handoff = [root, 'tmp', 'save-session', 'handoff.md'].join(separator);
+  await open(handoff);
+  const section = () => savedSection(handoff);
+  await paragraph().click();
+  await page.keyboard.press('End');
+  await page.keyboard.type(' Saved.');
+  await save();
+  await expect.poll(section).toBe('[1,"First"]');
+  await page.locator('[data-document-tab][data-active=true] .document-editor > p').filter({hasText:'Two.'}).click();
+  await page.keyboard.press('End');
+  await page.keyboard.type(' Moved.');
+  const dirty = {name:'handoff.md, Unsaved changes', exact:true};
+  await page.getByRole('tab', dirty).click({button:'right'});
+  const popup = page.waitForEvent('popup');
+  await page.getByRole('menuitem', {name:'Move to new window', exact:true}).click();
+  const child = await popup;
+  try {
+    await expect(child.getByRole('tab', dirty)).toBeVisible();
+    await expect(child.locator('.document-editor')).toContainText('Two. Moved.');
+    await child.getByTestId('save').click();
+    await expect(child.getByTestId('status')).toHaveAttribute('data-operation', 'saved');
+    expect((await read(handoff)).source).toContain('Two. Moved.');
+    await expect.poll(section).toBe('[2,"Second"]');
+    await child.locator('.document-editor > p').first().click();
+    await child.keyboard.press('End');
+    await child.keyboard.type(' Returned.');
+    await child.getByRole('tab', dirty).click({button:'right'});
+    await Promise.all([child.waitForEvent('close'),
+      child.getByRole('menuitem', {name:'Return to main window', exact:true}).click()]);
+    await expect(page.getByRole('tab', dirty)).toBeVisible();
+    await save();
+    expect((await read(handoff)).source).toContain('One. Saved. Returned.');
+    await expect.poll(section).toBe('[1,"First"]');
+  } finally { if (!child.isClosed()) await child.close(); }
   return result;
 }

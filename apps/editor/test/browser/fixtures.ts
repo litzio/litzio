@@ -334,7 +334,9 @@ export const SCRATCH_DIRS: Record<string, { files: ScratchFile[]; scenarios: str
     ], scenarios: ["continuous-editing"] },
   "save-session": {
     files: [...technical, { name: "session.md", create: () => nativeSource("# Session\n\nAlpha.\n\nBeta.\n") },
-      ...["local-write", "local-write-rejected", "local-write-closed", "reopen-matched", "reopen-changed", "reopen-refused"].map(name =>
+      { name: "handoff.md", create: () => nativeSource("# First\n\nOne.\n\n## Second\n\nTwo.\n") },
+      { name: "local-write-closed.md", create: () => nativeSource("# Recovery\n\nFirst paragraph.\n\nSecond paragraph.\n") },
+      ...["local-write", "local-write-rejected", "reopen-matched", "reopen-changed", "reopen-refused"].map(name =>
         ({ name: name + ".md", create: () => nativeSource("First paragraph.\n\nSecond paragraph.\n") }))],
     scenarios: ["save-session"],
   },

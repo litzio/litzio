@@ -319,7 +319,7 @@ Host는 확인 성공을 표시하지 않고 조회를 끝낸다. 전체 쓰기�
 ## Recovery snapshot initialization
 
 `DocumentEditor` accepts an optional internal `EditorSnapshot`: current `editorDocument` and
-last acknowledged `savedDocument`. Window transfers and folder operations receive independent
+last acknowledged `savedDocument`, and optional `editedBlock` (see [last edited section](#마지막으로-고친-절-2874)). Window transfers and folder operations receive independent
 copies of both documents. For recovery recording, the snapshot holds the saved baseline by
 reference. IndexedDB `put()` synchronously clones the entire record, including that baseline.
 The opening read-model projection remains the structure guard's baseline for Open, New and
@@ -893,7 +893,8 @@ Historical switching, dismissal and retained-error evidence: [Save, switching an
 Markdown 문서 탭에서 사용자가 마지막으로 편집한 범위의 시작점이 속한 절을 저장 요청 시점에 정한다. 입력 중에는 편집기 메모리에서 변경 위치만 추적한다. 선택 이동, 비서·외부 변경 반영, 열기·저장 정규화는 편집으로 세지 않는다. 일반 텍스트에는 절을 기록하지 않는다.
 
 - 저장 시각과 같은 최종 성공 시점에 같은 실제 경로의 기록을 함께 갱신한다. 요청 뒤의 입력은 다음 저장에 속한다. 사용자 편집이 없는 저장, 실패, 미저장 닫기는 이전 절을 유지한다.
-- `section`은 해당 위치 또는 그 앞의 가장 가까운 최상위 제목을 접힘 기억과 같은 `JSON.stringify([단계, 글])` 문자열로 담는다. 첫 제목 앞이거나 같은 단계·글의 제목이 여럿이면 필드를 생략해 문서 처음을 뜻한다. 본문·블록 번호·커서·스크롤 위치는 저장하지 않는다.
+- 창 분리·복귀와 미저장 작업 복구에는 같은 편집기 스냅샷의 `editedBlock`으로 마지막 편집 범위가 시작된 최상위 블록 번호(0부터)를 넘긴다. 이 번호는 함께 전달한 본문에서만 유효하며, 이후 편집이 있으면 그 위치를 따른다. 인계·복구 자체는 최근 문서의 절을 바꾸지 않는다. 편집 위치를 알 수 없으면(필드 누락·범위 오류 등) 저장해도 이전 절을 유지한다.
+- `section`은 해당 위치 또는 그 앞의 가장 가까운 최상위 제목을 접힘 기억과 같은 `JSON.stringify([단계, 글])` 문자열로 담는다. 첫 제목 앞이거나 같은 단계·글의 제목이 여럿이면 필드를 생략해 문서 처음을 뜻한다. 최근 문서 기록에는 본문·블록 번호·커서·스크롤 위치를 저장하지 않는다.
 - 다시 찾을 때도 단계와 글이 정확히 일치하는 제목이 하나일 때만 그 블록을 반환한다. 제목이 바뀌거나 사라졌거나 중복되면 문서 처음으로 본다. 필드가 없거나 손상된 기록도 시각과 경로는 유지하고 처음으로 본다. 이 조회는 탭 복원이나 문서 열기 위치를 바꾸지 않는다.
 
 ## Tab navigation memory (#383)

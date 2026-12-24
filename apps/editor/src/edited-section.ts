@@ -20,12 +20,26 @@ function sectionAt(doc: PmNode, pos: number): string | null {
   return headingKeys(doc).get(heading) ?? null;
 }
 
-// One marker per mounted editor. Only Save needs to inspect headings.
-export function trackEditedSection() {
+// Carry only a block index with the exact engine snapshot, never a cursor.
+export function trackEditedSection(initialBlock?: number) {
   let marker: { pos: number } | undefined;
+  function resume(doc: PmNode) {
+    if (initialBlock === undefined) return;
+    if (Number.isInteger(initialBlock) && initialBlock >= 0 && initialBlock < doc.childCount) {
+      marker = { pos: doc.resolve(0).posAtIndex(initialBlock, 0) };
+    }
+    initialBlock = undefined;
+  }
   return {
+    snapshot(doc: PmNode) {
+      resume(doc);
+      if (!marker || !doc.childCount) return undefined;
+      // Deleting the final block can leave the changed range at the document end.
+      return Math.min(doc.resolve(marker.pos).index(0), doc.childCount - 1);
+    },
     observe(tr: Transaction, appended: readonly Transaction[] = []) {
       if (tr.docChanged) {
+        resume(tr.before);
         if (marker) marker.pos = tr.mapping.map(marker.pos);
         if (tr.getMeta("addToHistory") !== false && !tr.getMeta("saveCleanup")) {
           // Mark and attribute steps can have empty maps. Use the changed range,
@@ -42,6 +56,7 @@ export function trackEditedSection() {
       if (marker) for (const extra of appended) marker.pos = extra.mapping.map(marker.pos);
     },
     capture(doc: PmNode) {
+      resume(doc);
       if (!marker) return undefined;
       const submitted = marker;
       const section = sectionAt(doc, submitted.pos);

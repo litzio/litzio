@@ -232,7 +232,7 @@ export const DocumentEditor = forwardRef<DocumentEditorHandle, DocumentEditorPro
   onDraftChangeRef.current = onDraftChange;
   const activeDrafts = useRef(new Map<string, { kind: DraftKind; path: string }>());
   const draftEditor = useRef<Editor | null>(null);
-  const [section] = useState(trackEditedSection);
+  const [section] = useState(() => trackEditedSection(initialSnapshot?.editedBlock));
   const onAppliedEditRef = useRef(onAppliedEdit);
   onAppliedEditRef.current = onAppliedEdit;
   const onDirtyChangeRef = useRef(onDirtyChange);
@@ -825,7 +825,9 @@ export const DocumentEditor = forwardRef<DocumentEditorHandle, DocumentEditorPro
       openFind() { findBar.current?.open(); },
       getSnapshot(mode) {
         if (!editor || !saved.current) throw new Error("Editor is not ready");
-        const snapshot = { editorDocument: editorDocumentJSON(editor.state), savedDocument: saved.current };
+        const editedBlock = section.snapshot(editor.state.doc);
+        const snapshot = { editorDocument: editorDocumentJSON(editor.state), savedDocument: saved.current,
+          ...(editedBlock !== undefined ? { editedBlock } : {}) };
         return mode === "recovery" ? snapshot : structuredClone(snapshot);
       },
       getDocument() {
