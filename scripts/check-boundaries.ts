@@ -2,6 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { checkDaemonBlockingBoundary } from "./daemon-blocking-boundary.ts";
+import { checkEditorCryptoBoundary } from "./editor-crypto-boundary.ts";
 import { checkEditorEngineBoundary } from "./editor-engine-boundary.ts";
 import { checkEditorUseEffectBoundary, checkEditorUseEffectFiles } from "./editor-use-effect-boundary.ts";
 import { checkSourceImportBoundary } from "./source-import-boundary.ts";
@@ -23,6 +24,7 @@ for (const base of sourceRoots) {
     if (relativeFile.split("/").includes("test")) continue;
     const source = fs.readFileSync(path.join(root, base, file), "utf8");
     checkDaemonBlockingBoundary(relativeFile, source);
+    checkEditorCryptoBoundary(relativeFile, source);
     if (!typescript) continue;
     if (base === "apps/editor/src" && file !== "host-transport.ts" && /\bfetch\s*\(/.test(source)) throw new Error(`Editor HTTP must use Host client: ${file}`);
     if (base !== "packages/plugin-sdk/src" && /@litzio\/(?:plugin-api|docling|ai-agent)/.test(source)) throw new Error(`Removed plugin dependency: ${base}/${file}`);

@@ -1,3 +1,4 @@
+import { newBrowserUuid } from "../browser-uuid.ts";
 import { workflowStepNameSource, type WorkflowDefinition, type WorkflowIssue, type WorkflowStepRecord } from "../../shared/workflows.ts";
 import type { HostClient } from "../host-client.ts";
 import { i18n } from "../i18n.ts";
@@ -140,7 +141,7 @@ export function workflowIssueText({ code, path }: WorkflowIssue) {
 }
 
 export function newStep(kind: Step["kind"]): Step {
-  const id = "step-" + crypto.randomUUID();
+  const id = "step-" + newBrowserUuid();
   if (kind === "plugin") return { id, kind, operation: "" };
   if (kind === "approval") return { id, kind, title: "" };
   return { id, kind, permission: "read-only", prompt: "", output: "" };

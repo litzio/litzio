@@ -1,10 +1,26 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { checkDaemonBlockingBoundary } from "./daemon-blocking-boundary.ts";
+import { checkEditorCryptoBoundary } from "./editor-crypto-boundary.ts";
 import test from "node:test";
 import { checkEditorEngineBoundary } from "./editor-engine-boundary.ts";
 import { checkEditorUseEffectBoundary, checkEditorUseEffectFiles } from "./editor-use-effect-boundary.ts";
 import { checkSourceImportBoundary } from "./source-import-boundary.ts";
+
+test("only direct browser crypto.randomUUID calls are rejected in Editor UI", () => {
+  const file = "apps/editor/src/example.tsx";
+  for (const call of ["crypto.randomUUID()", "window.crypto.randomUUID()", 'globalThis.crypto["randomUUID"]()', "self.crypto?.randomUUID?.()"]) {
+    assert.throws(() => checkEditorCryptoBoundary(file, `const id =\n  ${call};`), /example\.tsx:2: crypto\.randomUUID.*getRandomValues/);
+  }
+  checkEditorCryptoBoundary(file, `
+    // crypto.randomUUID()
+    const label = <span>{"crypto.randomUUID()"}</span>;
+    typeof crypto.randomUUID;
+    crypto.getRandomValues(bytes);
+    other.randomUUID();
+  `);
+  checkEditorCryptoBoundary("apps/editor/server/example.ts", "crypto.randomUUID()");
+});
 
 test("daemon blocking diagnostics identify the call and suggest asynchronous alternatives", () => {
   const file = "apps/editor/server/example.ts";
