@@ -269,7 +269,11 @@ export function useAssistantConversation({ request, open, skipInitialResume, con
       snapshotPending.current = true;
       try {
         const next = await request<AssistantConversation>(`${ASSISTANT.conversationsRoute}?id=${encodeURIComponent(id)}`);
-        if (valid()) { recovering.current = undefined; setConversation(next); }
+        if (valid()) {
+          recovering.current = undefined;
+          // Streaming text and questions can change without a new turn or timestamp.
+          setConversation(previous => JSON.stringify(previous) === JSON.stringify(next) ? previous : next);
+        }
       } catch (error) {
         if (valid() && error instanceof Error && error.message === "Resume the conversation first." && recovering.current !== id) {
           recovering.current = id;
