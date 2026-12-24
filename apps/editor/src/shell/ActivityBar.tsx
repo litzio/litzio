@@ -11,8 +11,6 @@ import { i18n } from "../i18n.ts";
 import { ACTIVITY_ORDER_KEY, readActivityOrder, writeActivityOrder, THEME_LABELS, type ThemePreference } from "../preferences.ts";
 import { DesktopDaemon } from "./DesktopDaemon.tsx";
 import { ServiceButton } from "./ServiceButton.tsx";
-import { UserButton } from "./UserButton.tsx";
-import type { DesktopUserStore } from "./desktop-user.ts";
 import type { AssistantButtonStatus } from "./AssistantPanel.tsx";
 import { assistantStatusLabel } from "./TopBar.tsx";
 
@@ -49,10 +47,6 @@ type ActivityBarProps = {
   settingsDisabled?: boolean;
   /** Reserved place of the window notification button, which stays outside the shell history boundary. */
   notificationSlot?: RefObject<HTMLSpanElement | null>;
-  /** The signed-in Desktop user; the browser Editor has none. */
-  user?: DesktopUserStore & { read(): void };
-  /** Desktop only: Settings → About. Names the control focus returns to. */
-  onUserSettings?(returnFocus: HTMLElement): void;
 };
 
 const ACTIVITY_TYPE = "application/x-litzio-activity";
@@ -96,10 +90,10 @@ export function moveActivityFocus(event: React.KeyboardEvent) {
 }
 
 /**
- * Always-visible left bar: Sidebar views, a pinned task, screen entries, then Notifications, Settings, Color mode, Background service and
- * the user button. One Tab stop; Up/Down/Home/End move between items (roving tabindex).
+ * Sidebar views, a pinned task, screens, Notifications, Settings, Color mode and Background service.
+ * One Tab stop; Up/Down/Home/End move between items (roving tabindex).
  */
-export function ActivityBar({ explorerOpen, onExplorer, explorerRef, assistant, pinnedItem, items: screens, itemsDisabled, theme, onThemeChange, onSettings, settingsActive, settingsDisabled, notificationSlot, user, onUserSettings }: ActivityBarProps) {
+export function ActivityBar({ explorerOpen, onExplorer, explorerRef, assistant, pinnedItem, items: screens, itemsDisabled, theme, onThemeChange, onSettings, settingsActive, settingsDisabled, notificationSlot }: ActivityBarProps) {
   const { i18n: language } = useTranslation();
   const group = useRef<HTMLDivElement>(null);
   const [saved, setSaved] = useState(readActivityOrder);
@@ -165,7 +159,7 @@ export function ActivityBar({ explorerOpen, onExplorer, explorerRef, assistant, 
   const desktop = typeof window !== "undefined" ? window.litzioDesktop : undefined;
   const stops = ["explorer", ...(assistant ? ["assistant"] : []),
     ...(itemsDisabled ? [] : [pinnedItem.id, ...items.slice(0, fit).map(item => item.id)]), ...(overflow && !itemsDisabled ? [MORE] : []),
-    ...(settingsDisabled ? [] : ["settings"]), "theme", "service", "user"];
+    ...(settingsDisabled ? [] : ["settings"]), "theme", "service"];
   const stop = stops.includes(current) ? current : "explorer";
   const tabIndex = (id: string) => id === stop ? 0 : -1;
   const themeLabel = `${i18n.t("Color mode")}: ${i18n.t(THEME_LABELS[theme])}`;
@@ -234,7 +228,6 @@ export function ActivityBar({ explorerOpen, onExplorer, explorerRef, assistant, 
         {theme === "dark" ? <Moon aria-hidden="true" /> : <Sun aria-hidden="true" />}
       </IconItem>
       {desktop ? <DesktopDaemon desktop={desktop}>{daemon => <ServiceButton tabIndex={serviceIndex} daemon={daemon} />}</DesktopDaemon> : <ServiceButton tabIndex={serviceIndex} />}
-      <UserButton user={user} tabIndex={tabIndex("user")} settingsDisabled={settingsDisabled} onSettings={onUserSettings} />
     </div>
   </div>;
 }

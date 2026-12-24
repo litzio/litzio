@@ -150,8 +150,7 @@
   --font-feature-sans: "cv08";
   /* Start without a document: its centered column and the product mark above its title. */
   --layout-start-width: 40rem;
-  --size-start-mark: 2rem;
-  /* The user button in the Activity bar, and its card with a larger circle. */
+  /* The user button beside the greeting, and its card with a larger circle. */
   --size-user-button: 2.25rem;
   --size-user-mark-large: 2.75rem;
   --layout-user-card-width: 19rem;

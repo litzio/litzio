@@ -1,4 +1,4 @@
-import { useRef, useState, useSyncExternalStore } from "react";
+import { useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Popover as PopoverPrimitive } from "@base-ui/react/popover";
 import { UserRound } from "lucide-react";
@@ -6,89 +6,53 @@ import type { SignedInUser } from "../../shared/desktop-bridge.ts";
 import { Button } from "@/components/ui/button.tsx";
 import { Popover, PopoverContent } from "@/components/ui/popover.tsx";
 import { Row } from "@/components/ui/row.tsx";
-import { Status } from "@/components/ui/status.tsx";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip.tsx";
-import { hostConnection } from "../host-client.ts";
 import { i18n } from "../i18n.ts";
-import { NO_USER, type DesktopUserStore } from "./desktop-user.ts";
-import { useUserMark } from "./user-mark.ts";
 
-/** Letters of the user's name, or a person where there are none or the user chose it. */
-function UserMark({ user, large }: { user: SignedInUser | null; large?: boolean }) {
-  const mark = useUserMark();
-  const letters = mark === "person" ? undefined : user?.initials?.[mark];
+function UserMark({ letters, large }: { letters?: string; large?: boolean }) {
   return <span className="user-mark" data-large={large || undefined} data-letters={letters?.length} aria-hidden="true">{letters ?? <UserRound />}</span>;
 }
 
-/** The start screen names the signed-in user, unless they chose the person icon. */
-export function StartUser({ user: store = NO_USER }: { user?: DesktopUserStore }) {
-  const { user } = useSyncExternalStore(store.subscribe, store.get, store.get);
-  const mark = useUserMark();
-  const name = [user?.name, user?.title].filter(Boolean).join(" ");
-  if (mark === "person" || !name && !user?.department) return null;
-  return <div className="document-start-user" data-testid="start-user">
-    <UserMark user={user} />
-    <div>
-      {name ? <span className="type-body">{name}</span> : null}
-      {user?.department ? <span className="type-helper">{user.department}</span> : null}
-    </div>
-  </div>;
-}
-
 type UserButtonProps = {
-  user?: DesktopUserStore & { read(): void };
-  tabIndex: number;
-  settingsDisabled?: boolean;
-  onSettings?(returnFocus: HTMLElement): void;
+  user: SignedInUser;
+  letters?: string;
+  settingsDisabled: boolean;
+  onSettings(returnFocus: HTMLElement): void;
 };
 
-export function UserButton({ user: store, tabIndex, settingsDisabled, onSettings }: UserButtonProps) {
+export function UserButton({ user, letters, settingsDisabled, onSettings }: UserButtonProps) {
   useTranslation();
-  const source = store ?? NO_USER;
-  const { user, loading } = useSyncExternalStore(source.subscribe, source.get, source.get);
-  useSyncExternalStore(hostConnection.subscribe, hostConnection.snapshot, hostConnection.snapshot);
-  const host = hostConnection.get();
   const button = useRef<HTMLButtonElement>(null);
   const [open, setOpen] = useState(false);
   // False where the closing action moves focus itself.
   const [returnFocus, setReturnFocus] = useState(true);
-  const close = (focusButton: boolean) => { setReturnFocus(focusButton); setOpen(false); };
   const label = i18n.t("User info");
-  const runAs = host.state === "connected" ? host.identity?.runAs : undefined;
-  const role = [user?.title, user?.department].filter(Boolean).join(" · ");
+  const role = [user.title, user.department].filter(Boolean).join(" · ");
   return <Popover open={open} onOpenChange={next => {
-    if (next) { store?.read(); setReturnFocus(true); }
+    if (next) setReturnFocus(true);
     setOpen(next);
   }}>
     <Tooltip>
-      <TooltipTrigger render={<PopoverPrimitive.Trigger render={<Button ref={button} variant="ghost" size="icon-sm" className="user-button" data-activity-id="user"
-        aria-label={label} tabIndex={tabIndex} />} />}>
-        <UserMark user={user} />
+      <TooltipTrigger render={<PopoverPrimitive.Trigger render={<Button ref={button} variant="ghost" size="icon-sm" className="user-button"
+        aria-label={label} />} />}>
+        <UserMark letters={letters} />
       </TooltipTrigger>
       <TooltipContent side="right">{label}</TooltipContent>
     </Tooltip>
-    {/* The bar's bottom group ends with this button and spans the bar, so the card clears the bar. */}
-    <PopoverContent side="right" align="end" sideOffset={8} anchor={() => button.current?.closest(".activity-bar-group") ?? button.current}
+    <PopoverContent side="bottom" align="start" sideOffset={8}
       finalFocus={returnFocus} className="user-card" aria-label={label}>
-      {user ? <>
-        {user.name || role ? <div className="user-card-person">
-          <UserMark user={user} large />
-          <div>{user.name ? <strong className="type-section-title">{user.name}</strong> : null}{role ? <span className="type-value-name">{role}</span> : null}</div>
-        </div> : null}
-        <div className="user-card-section">
-          {user.email ? <Row kind="fact" label={i18n.t("Email")}><span>{user.email}</span></Row> : null}
-          <Row kind="fact" label={i18n.t("User account")}><span>{user.account}</span></Row>
-        </div>
-      </> : <div className="user-card-person">
-        <UserMark user={null} large />
-        <div>{loading ? <span role="status"><Status variant="plain" tone="progress" label={i18n.t("Loading…")} /></span> : null}
-          {runAs ? <><span className="type-value-name">{i18n.t("Run as")}</span><span className="type-body">{runAs}</span></>
-            : <span className="type-value-name">{i18n.t("The account cannot be determined.")}</span>}</div>
-      </div>}
-      {onSettings ? <div className="user-card-section user-card-foot">
-        {user ? <span className="type-helper">{i18n.t("Windows account information")}</span> : null}
-        <Button variant="ghost" size="sm" disabled={settingsDisabled} onClick={() => { close(false); onSettings(button.current!); }}>{i18n.t("View in Settings")}</Button>
-      </div> : null}
+      <div className="user-card-person">
+        <UserMark letters={letters} large />
+        <div>{user.name ? <strong className="type-section-title">{user.name}</strong> : null}{role ? <span className="type-value-name">{role}</span> : null}</div>
+      </div>
+      <div className="user-card-section">
+        {user.email ? <Row kind="fact" label={i18n.t("Email")}><span>{user.email}</span></Row> : null}
+        <Row kind="fact" label={i18n.t("User account")}><span>{user.account}</span></Row>
+      </div>
+      <div className="user-card-section user-card-foot">
+        <span className="type-helper">{i18n.t("Windows account information")}</span>
+        <Button variant="ghost" size="sm" disabled={settingsDisabled} onClick={() => { setReturnFocus(false); setOpen(false); onSettings(button.current!); }}>{i18n.t("View in Settings")}</Button>
+      </div>
     </PopoverContent>
   </Popover>;
 }

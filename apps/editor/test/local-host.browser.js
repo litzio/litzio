@@ -29,22 +29,8 @@ async (page, { closeSettingsDialog, expect, clickAndWaitForPageClose, screenshot
   await expect(status).toHaveAttribute('data-tone','progress');release();
   await expect(status).toHaveAttribute('data-tone','ok');
   await page.setViewportSize({width:1440,height:1000});
-  // The user button shares the Activity bar's bottom icon column; its card names the Host's account while no user is known.
   const userButton=page.getByRole('button',{name:'User info',exact:true}), userCard=page.getByRole('dialog',{name:'User info',exact:true});
-  const footerColumn=()=>page.locator('.activity-bar-preferences').evaluate(group=>{
-    const center=node=>{const box=node.getBoundingClientRect();return box.left+box.width/2;};
-    const icons=[...group.querySelectorAll('[data-activity-id]:not(.user-button) svg')].map(center);
-    return {icons,mark:center(group.querySelector('.user-mark'))};
-  });
-  const expectAligned=async()=>{const {icons,mark}=await footerColumn();expect(icons.length).toBeGreaterThan(0);for(const icon of icons) expect(Math.abs(icon-mark)).toBeLessThanOrEqual(1);};
-  await expectAligned();
-  await userButton.click();
-  await expect(userCard).toContainText('Run asFixture account');
-  await userButton.click();
-  await expect(userCard).toHaveCount(0);
-  await page.getByRole('button',{name:'Collapse Explorer'}).click();
-  await expectAligned();
-  await page.getByRole('button',{name:'Expand Explorer'}).click();
+  await expect(userButton).toHaveCount(0);
   await page.mouse.move(720,500);
   for(const theme of ['light','dark']) {
     await page.evaluate(theme=>{document.documentElement.dataset.theme=theme;document.documentElement.dataset.accent='plum';},theme);
@@ -91,42 +77,43 @@ async (page, { closeSettingsDialog, expect, clickAndWaitForPageClose, screenshot
   // Reopening About asks again. A user other than the Host's account does not name that account.
   await settingsDialog.getByRole('button',{name:'Updates',exact:true}).click();
   await settingsDialog.getByRole('button',{name:'About',exact:true}).click();
-  // A late answer joins the start screen's product line and moves nothing the user may be about to press.
-  const startUser=page.getByTestId('start-user'), userMark=page.locator('.user-button .user-mark');
-  const startButtons=()=>page.getByTestId('document-start').evaluate(start=>[...start.querySelectorAll('button')].map(button=>{const {x,y,width,height}=button.getBoundingClientRect();return [x,y,width,height];}));
+  // A late answer must not move existing actions.
+  const greeting=page.locator('.document-start-title'), userMark=page.locator('.user-button .user-mark');
+  const startButtons=()=>page.getByTestId('document-start').evaluate(start=>[...start.querySelectorAll('button:not(.user-button)')].map(button=>{const {x,y,width,height}=button.getBoundingClientRect();return [x,y,width,height];}));
   const beforeUser=await startButtons();
   expect(beforeUser.length).toBeGreaterThan(0);
-  await expect(startUser).toHaveCount(0);
-  await expect(userMark.locator('svg')).toHaveCount(1);
+  await expect(greeting).toHaveText('Start a document');
+  await expect(userMark).toHaveCount(0);
   await page.evaluate(()=>window.answerUser({account:'EXAMPLE\\gildong',name:'홍길동',title:'책임',department:'개발팀',email:'gildong@example.com',initials:{name:'길동',surname:'홍'}}));
   await expect(person.locator('dl')).toHaveText([/Name.*홍길동/,/Department.*개발팀/,/Job title.*책임/,/Email.*gildong@example.com/]);
-  await expect(startUser).toContainText('홍길동 책임개발팀');
+  await expect(greeting).toHaveText('Welcome, 홍길동');
   expect(await startButtons()).toEqual(beforeUser);
-  // The mark is a choice of this device. The person icon also takes the name off the start screen and out of the button's name.
+  // Person icon hides both the name and the trigger.
   await expect(userMark).toHaveText('길동');
   const markChoice=page.getByTestId('user-mark');
   await expect(markChoice).toHaveValue('name');
   await markChoice.selectOption('surname');
   await expect(userMark).toHaveText('홍');
-  await expect(startUser).toContainText('홍길동');
+  await expect(greeting).toHaveText('Welcome, 홍길동');
   await page.evaluate(()=>{
     const original=Storage.prototype.setItem;
     window.restoreStorage=()=>{Storage.prototype.setItem=original;};
     Storage.prototype.setItem=function(key,value){if(key==='litzio.userMark')throw Error('Storage refused');return original.call(this,key,value);};
   });
   await markChoice.selectOption('person');
-  await expect(userMark.locator('svg')).toHaveCount(1);
-  await expect(page.getByRole('alert').filter({hasText:'The user button choice could not be saved.'})).toBeVisible();
+  await expect(userMark).toHaveCount(0);
+  await expect(page.getByRole('alert').filter({hasText:'The greeting choice could not be saved.'})).toBeVisible();
   await page.evaluate(()=>window.restoreStorage());
   await markChoice.selectOption('name');
-  await expect(page.getByRole('alert').filter({hasText:'The user button choice could not be saved.'})).toHaveCount(0);
+  await expect(page.getByRole('alert').filter({hasText:'The greeting choice could not be saved.'})).toHaveCount(0);
   // Another window's choice arrives as a storage event.
   await page.evaluate(()=>{
     localStorage.setItem('litzio.userMark','person');
     window.dispatchEvent(new StorageEvent('storage',{key:'litzio.userMark',newValue:'person',storageArea:localStorage}));
   });
   await expect(markChoice).toHaveValue('person');
-  await expect(startUser).toHaveCount(0);
+  await expect(greeting).toHaveText('Start a document');
+  await expect(userMark).toHaveCount(0);
   await expect(runAs.locator('dd')).toHaveText('Fixture account');
   if (screenshots) {
     await page.screenshot({path:'tmp/plugin-settings-2125/about-1440-light.png',mask:[page.locator('.document-location'),page.locator('.sidebar-folder-header')]});
@@ -155,13 +142,27 @@ async (page, { closeSettingsDialog, expect, clickAndWaitForPageClose, screenshot
   await page.getByTestId('document-start').waitFor();
   await page.waitForFunction(()=>!!window.answerUser);
   await page.evaluate(()=>window.answerUser({account:'EXAMPLE\\gildong',name:'홍길동',title:'책임',department:'개발팀',email:'gildong@example.com',initials:{name:'길동',surname:'홍'}}));
-  await userButton.click();
+  await expect(userButton).toHaveCount(0);
+  await page.getByRole('button',{name:'Settings',exact:true}).click();
+  await settingsDialog.getByRole('button',{name:'About',exact:true}).click();
+  await expect(markChoice).toHaveValue('person');
+  await markChoice.selectOption('name');
+  await closeSettingsDialog(page);
+  await expect(userButton).toHaveCSS('width','36px');
+  await expect(userButton).toHaveCSS('height','36px');
+  await page.setViewportSize({width:640,height:260});
+  await userButton.press('Enter');
+  await expect(userCard).toBeInViewport({ratio:1});
+  await userCard.getByRole('button',{name:'View in Settings',exact:true}).scrollIntoViewIfNeeded();
   await expect(userCard).toContainText('홍길동책임 · 개발팀');
   await expect(userCard).toContainText('gildong@example.com');
   await expect(userCard).toContainText('AccountEXAMPLE\\gildong');
   await expect(userCard).toContainText('Windows account information');
-  await expect(userMark.locator('svg')).toHaveCount(1);
-  await expect(startUser).toHaveCount(0);
+  await expect(userMark).toHaveText('길동');
+  await page.keyboard.press('Escape');
+  await expect(userButton).toBeFocused();
+  await page.setViewportSize({width:1440,height:1000});
+  await userButton.click();
   await page.mouse.click(190,400);
   await expect(userCard).toHaveCount(0);
   await expect(userButton).toBeFocused();
@@ -172,7 +173,7 @@ async (page, { closeSettingsDialog, expect, clickAndWaitForPageClose, screenshot
   await markChoice.selectOption('name');
   await closeSettingsDialog(page);
   await expect(userButton).toBeFocused();
-  await expect(startUser).toBeVisible();
+  await expect(greeting).toBeVisible();
   await page.evaluate(()=>localStorage.removeItem('litzio.userMark'));
   await page.unroute(/\/api\/document$/,withoutDocument);
   await page.route('**/api/assistant/settings',route=>route.fulfill({json:{provider:'codex',model:'fixture',reasoningEffort:'low',permissionMode:'opened-folders'}}));

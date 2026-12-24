@@ -21,7 +21,7 @@ export function createDesktopUser(desktop: DesktopBridge) {
   }
   async function lookUp(): Promise<void> {
     const timer = setTimeout(() => set({ user: null, loading: true }), LOADING_DELAY_MS);
-    // Without an answer the card and Settings keep showing the account alone.
+    // Without an answer Settings still shows the Host account.
     const user = await desktop.signedInUser?.().catch(() => null) ?? null;
     clearTimeout(timer);
     reading = undefined;
@@ -29,7 +29,7 @@ export function createDesktopUser(desktop: DesktopBridge) {
   }
   return {
     get: () => state,
-    /** Call once the window is ready, and when the card or About opens. A found user stays; anything else is asked again. */
+    /** Call once the window is ready, and when About opens. A found user stays; anything else is asked again. */
     read(): void {
       if (!state.user) reading ??= lookUp();
     },

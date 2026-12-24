@@ -36,6 +36,7 @@ export function ServiceButton({ daemon, tabIndex }: { daemon?: DaemonActions; ta
     if (stillOpen) close(false);
     daemon!.showProblem(stillOpen);
   };
+  const runAs = !daemon && host.state === "connected" ? host.identity?.runAs : undefined;
   const title = i18n.t("Background service");
   const label = title + " — " + status;
   return <Popover open={open} onOpenChange={next => {
@@ -56,6 +57,7 @@ export function ServiceButton({ daemon, tabIndex }: { daemon?: DaemonActions; ta
         <Row kind="fact" label={title}>
           <HostStatus runtime={runtime} showDetails={false} />
         </Row>
+        {!daemon ? <Row kind="fact" label={i18n.t("Run as")}><span>{runAs ?? i18n.t("The account cannot be determined.")}</span></Row> : null}
         {daemon ? <span className="type-helper">{i18n.t("Saves files and runs the assistant on this PC.")}</span> : null}
         {daemon && (tone === "error" || connection.phase === "connecting") ? <Button variant="outline" size="sm" disabled={connection.phase === "connecting"} focusableWhenDisabled
           onClick={() => { void reconnect(); }}>{i18n.t("Reconnect")}</Button> : null}

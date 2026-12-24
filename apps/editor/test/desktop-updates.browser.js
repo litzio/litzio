@@ -47,20 +47,12 @@ async (page, { closeSettingsDialog, screenshots = false, fullLayout = true, open
   await page.getByRole('button',{name:'Saving & recovery',exact:true}).click();
   check(await page.getByRole('heading',{name:'Local recovery',exact:true}).isVisible() && !await page.getByTestId('app-version').count(), 'Browser settings mixed recovery with Desktop-only information');
   await page.keyboard.press('Escape');
-  // Without the bridge the same button shows the connected Host's account and nothing to act on.
-  const userButton = page.getByRole('button', {name:/^User info/});
-  const userCard = page.getByRole('dialog', {name:'User info', exact:true});
-  await userButton.click();
-  await expect(userCard).toContainText('Run as');
-  await expect(userCard.locator('.host-status')).toHaveCount(0);
-  await expect(userCard.getByRole('button')).toHaveCount(0);
-  await page.keyboard.press('Escape');
-  await expect(userButton).toBeFocused();
+  await expect(page.getByRole('button', {name:'User info',exact:true})).toHaveCount(0);
   const serviceButton = page.getByRole('button', {name:/^Background service — /});
   const serviceCard = page.getByRole('dialog', {name:'Background service', exact:true});
   await serviceButton.click();
   await expect(serviceCard.getByRole('status')).toHaveText('Connected');
-  await expect(serviceCard).toHaveText('Background serviceConnected');
+  await expect(serviceCard).toContainText('Run as');
   await expect(serviceCard.getByRole('button')).toHaveCount(0);
   await page.keyboard.press('Escape');
   await expect(serviceButton).toBeFocused();
@@ -141,8 +133,6 @@ async (page, { closeSettingsDialog, screenshots = false, fullLayout = true, open
   await page.route("**/daemon/health", route => route.fulfill({json:{protocolVersion, productVersion:"0.2.0"}}));
   await page.reload();
   await expect(serviceButton).toHaveAccessibleName('Background service — Unreachable');
-  await expect(userButton).toHaveAccessibleName('User info');
-  await expect(userButton.locator('.activity-bar-status')).toHaveCount(0);
   await expect(serviceButton.locator('.activity-bar-status')).toHaveAttribute('data-tone','error');
   await page.getByRole("listitem").filter({has:page.getByTestId("daemon-disconnected")}).getByRole("button", {name:"Dismiss notification"}).click();
   // A failed Reconnect in the card hands over to the dismissed notice, which has the reason and Force restart.
@@ -203,14 +193,14 @@ async (page, { closeSettingsDialog, screenshots = false, fullLayout = true, open
     // A window lower than the card keeps all of it on screen and scrolls inside.
     for (const height of [260, 1000]) {
       await page.setViewportSize({width,height});
-      await userButton.click();
-      const box = await userCard.boundingBox();
+      await serviceButton.click();
+      const box = await serviceCard.boundingBox();
       expect(box.x).toBeGreaterThanOrEqual(0); expect(box.y).toBeGreaterThanOrEqual(0);
       expect(box.x + box.width).toBeLessThanOrEqual(width); expect(box.y + box.height).toBeLessThanOrEqual(height);
-      await userCard.getByRole('button', {name:'View in Settings',exact:true}).scrollIntoViewIfNeeded();
-      if (height === 1000) await capture(`user-card-${width}`);
+      await serviceCard.getByRole('button', {name:'Stop background service',exact:true}).scrollIntoViewIfNeeded();
+      await expect(serviceCard).not.toContainText('Run as');
       await page.keyboard.press('Escape');
-      await expect(userCard).toHaveCount(0);
+      await expect(serviceCard).toHaveCount(0);
     }
     await page.getByRole('button', {name:'Settings',exact:true}).click();
     await page.getByRole('button', {name:'About',exact:true}).click();

@@ -98,9 +98,9 @@ async (page, { showNotifications, openDocument, openPath, expect, screenshots = 
     await page.setViewportSize({width:1440, height:900});
     const outlinePanel = page.getByTestId('document-panel');
     await expect(outlinePanel).toBeHidden();
-    // The start is the app's, not a document: no paper, and the product mark above its title (#298).
+    // The start is the app's, not a document: no paper, and a greeting (#298).
     if (await start.evaluate(n => n.closest('.document') !== null || getComputedStyle(n).backgroundColor !== 'rgba(0, 0, 0, 0)' ||
-      getComputedStyle(n).boxShadow !== 'none') || !await start.locator('.document-start-mark:visible').isVisible()) {
+      getComputedStyle(n).boxShadow !== 'none') || !await start.getByRole('heading',{name:'Start a document',exact:true}).isVisible()) {
       throw new Error('The start looks like an open document');
     }
     if (await page.getByRole('button', {name:'Open file…', exact:true}).count() || await page.getByTestId('file-path').count()) {

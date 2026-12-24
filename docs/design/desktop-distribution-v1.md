@@ -564,7 +564,7 @@ use the browser fixture with a Desktop bridge stand-in.
 
 ## Signed-in user (#2795)
 
-The user card, the start screen and [Settings → About](editor-ux-shell-v1.md#로그인-사용자-2795) show the name, department,
+The start greeting uses only the name and chosen initials. Its user card and [Settings → About](editor-ux-shell-v1.md#로그인-사용자-2795) show the name, department,
 title and email of the Windows user running Desktop. Main answers `desktop:signed-in-user` for the primary window only. The values stay
 between main and that window: they are absent from Host responses, health, capabilities, CLI output and the
 Assistant, and are never written to a file. The Host's own [run-as account](http-host-v1.md#host-실행-계정-1199) is
@@ -583,7 +583,7 @@ a separate value.
 - A local account (`USERDOMAIN` equals `COMPUTERNAME`) and other operating systems have no user and start no process.
   A PC outside a domain has none either. Constrained PowerShell language mode skips the lookup.
 - Concurrent requests share one lookup. A found user and “not joined to a domain” last until the app exits. Any other
-  failure is looked up again the next time the card or About opens, never periodically.
+  failure is looked up again the next time About opens, never periodically.
 - `desktop.log` records only the kind of failure (not joined, unreachable, access denied, not found, restricted or
   other) and its HRESULT. It never holds the values, account, SID, distinguished name or PowerShell's stderr.
 
