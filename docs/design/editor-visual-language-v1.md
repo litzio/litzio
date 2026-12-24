@@ -137,7 +137,7 @@ Ordinary links, resolved `{numref}`, `{ref}` and `{eq}` chips, complete limited 
 | Dark Paper | One step brighter than canvas, visible edge, zero elevation (`0 0 0 transparent`) |
 | Floating menus/dialogs/properties | Themed `surface`, shared border/radius and `--shadow-overlay`; fields use control roles |
 | Settings | Large [Dialog](editor-ux-shell-v1.md#settings-modal-2410) with common backdrop, corners, shadow and close button; category navigation and content columns use subtle separators |
-| Start without a document | Canvas with product mark/title, muted explanation and surface cards with subtle edges; never paper |
+| Start without a document | Canvas with a one-line greeting, muted explanation and surface cards with subtle edges; never paper |
 | Figure/Equation rest | Transparent; captions remain readable; metadata reserves no space |
 | Callout | Kind icon, label, surface and side rule, no full outline. Note uses Info and info, Tip uses Lightbulb and success, Important uses Star and violet accent, Warning uses TriangleAlert and warning, Danger uses ShieldAlert and danger. Hint follows Tip. See also follows Note. Attention and Caution follow Warning. Error follows Danger. |
 | Source editing forms | Equation/Mermaid full-column code-style source and preview; inline math uses its wrapping popover |
@@ -261,7 +261,7 @@ Values tuned by hand or changed by taste live under **Adjustable values** in `st
 | Heading depth | `--font-size-heading-level`, `--id-color-heading-level`, `--space-heading-level-gap`, `--layout-reading-heading-gutter`, `--space-heading-level-reading-gap`; all in Adjustable values, using existing metadata/theme tokens |
 | Folder/image picker | `--layout-folder-picker-width`, `--layout-folder-picker-height` |
 | File/reading previews/comparison | `--layout-file-preview-width`, `--layout-file-preview-image-max-height`, `--layout-reading-preview-width/height`, `--layout-recovery-compare-width`, `--layout-recovery-diff-max-height` |
-| Other presentation | `--font-feature-sans`, `--layout-start-width`, `--size-start-mark`, `--size-overflow-fade`, `--reference-underline-offset`; start title has independent UI size/line-height tokens |
+| Other presentation | `--font-feature-sans`, `--layout-start-width`, `--layout-start-greeting-basis`, `--size-overflow-fade`, `--reference-underline-offset`; start title has independent UI size/line-height tokens |
 
 Theme/page/document-width/Activity bar label preferences select validated scopes/classes, never computed/stored pixel values. The [assistant panel](main-agent-v1.md#대화와-표시) and Explorer/Document navigation panels (#1025) are explicit resize exceptions: navigation remembers independently bounded widths ([geometry](editor-layout-rules-v1.md#alignment-and-ownership)); the assistant remembers a bounded 340–560px width, with its initial width supplied by `--layout-assistant-width`. [preferences.ts](../../apps/editor/src/preferences.ts) keeps display choices in browser/app-profile storage outside Markdown/frontmatter/Core/Host requests. Missing/invalid/unreadable storage uses an initial explicit OS theme choice, Plum accent, Paper, Standard width and shown Activity bar labels. Theme/accent/page/Activity bar label write failure keeps the live choice and shows the localized Settings alert (or a notification-center error outside Settings). Wide document retains its live choice if storage fails. Startup theme/page/accent/Activity bar labels apply before first UI; document state/history/drafts survive display changes.
 
@@ -269,7 +269,7 @@ Bibliography, citation chips, shortcut labels and notices reuse existing type/sp
 
 ## Product mark (#864)
 
-The product mark uses the owner-approved E soft-knot [SVG originals](app-icon-v1.md): #A50034 on light surfaces and #E0244F on dark surfaces, without a background tile or added shadow. Existing header/start-screen geometry remains in force. Marks resolve `brand.icons.svg` / `darkSvg` according to the Editor theme; the adaptive favicon uses `smallSvg` / `smallDarkSvg` according to system color scheme, with ICO fallback. Plum remains the interaction accent. About explains the Litz wire/I/O name origin. Decorative artwork is separate from control/state contrast.
+The product mark uses the owner-approved E soft-knot [SVG originals](app-icon-v1.md): #A50034 on light surfaces and #E0244F on dark surfaces, without a background tile or added shadow. The title strip resolves `brand.icons.svg` / `darkSvg` according to the Editor theme; the adaptive favicon uses `smallSvg` / `smallDarkSvg` according to system color scheme, with ICO fallback. Plum remains the interaction accent. About explains the Litz wire/I/O name origin. Decorative artwork is separate from control/state contrast.
 
 ## Editing block bar verification (#1022)
 

@@ -148,10 +148,10 @@
   /* Pretendard glyph variants for UI and document text. `cv08` gives capital I its serifs, so
    * An uppercase I stays distinct from a lowercase l, including in variables. */
   --font-feature-sans: "cv08";
-  /* Start without a document: its centered column and the product mark above its title. */
+  /* Start screen column and the greeting width reserved before the actions wrap. */
   --layout-start-width: 40rem;
-  --size-start-mark: 2rem;
-  /* The user button in the Activity bar, and its card with a larger circle. */
+  --layout-start-greeting-basis: 19.5rem;
+  /* The user button beside the greeting, and its card with a larger circle. */
   --size-user-button: 2.25rem;
   --size-user-mark-large: 2.75rem;
   --layout-user-card-width: 19rem;

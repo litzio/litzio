@@ -217,7 +217,7 @@ button {
 /* Collapsed Explorer keeps its tree mounted; the Activity bar Explorer item expands it. */
 .sidebar--collapsed { display: none; }
 
-/* Activity bar: Explorer, Assistant, Workflows | Plugin screens | Notifications, Settings, Color mode, user. */
+/* Activity bar: Explorer, Assistant, Workflows | Plugin screens | Notifications, Settings, Color mode, Background service. */
 .activity-bar {
   --activity-icon: calc(var(--size-icon-slot) + var(--space-1));
   /* The face behind a status mark; items below follow their own hover and selected faces. */
@@ -345,7 +345,7 @@ button {
 .activity-bar-status > svg > line { stroke: var(--id-color-surface); stroke-width: 3; }
 .user-card { width: var(--layout-user-card-width); padding: 0; gap: 0; outline: none; }
 .user-card-person { display: flex; align-items: center; gap: var(--space-3); padding: var(--space-4); }
-:is(.user-card-person, .document-start-user) > div { display: flex; flex-direction: column; min-width: 0; line-height: var(--line-height-label); overflow-wrap: anywhere; }
+.user-card-person > div { display: flex; flex-direction: column; min-width: 0; line-height: var(--line-height-label); overflow-wrap: anywhere; }
 .user-card-section { display: flex; flex-direction: column; padding: var(--space-3) var(--space-4); border-top: var(--border-width) solid var(--id-color-border-subtle); }
 .user-card-section:first-child { border-top: 0; }
 .user-card-section > button { align-self: flex-end; margin-top: var(--space-2); }
@@ -1442,7 +1442,7 @@ body:has(.ui-portal [role="menu"]) :is(.app-titlebar, .top-bar) {
 }
 
 /* No document open yet: the app's start, not a document (#298). It sits on the canvas in a
- * centered column with the product mark; its sections are white cards, never the paper. */
+ * centered column with a greeting; its sections are white cards, never the paper. */
 .document-start {
   display: flex;
   flex-direction: column;
@@ -1454,45 +1454,31 @@ body:has(.ui-portal [role="menu"]) :is(.app-titlebar, .top-bar) {
   padding: var(--space-12) var(--space-4) var(--space-8);
 }
 
-/* The user shares the product line, whose height the mark already sets: a late answer moves nothing below. */
 .document-start-head {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: var(--space-6);
+  gap: var(--space-3);
   width: 100%;
-  height: var(--size-start-mark);
 }
 
-.document-start-user {
+/* Wrap actions based on available space alone, even before the user lookup finishes. */
+.document-start-greeting {
   display: flex;
   align-items: center;
-  gap: var(--space-2);
+  flex: 1 1 var(--layout-start-greeting-basis);
   min-width: 0;
-  margin-left: auto;
-}
-
-.document-start-user > div > span {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.document-start-product {
-  display: flex;
-  align-items: center;
+  min-height: var(--size-user-button);
   gap: var(--space-2);
-  margin: 0;
-
-  line-height: var(--line-height-label);
 }
 
-.document-start-mark {
-  width: var(--size-start-mark);
-  height: var(--size-start-mark);
-}
+.document-start-head > .document-start-actions { margin-left: auto; }
 
 .document-start-title {
   margin: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
   line-height: var(--line-height-start-title);
 }
 

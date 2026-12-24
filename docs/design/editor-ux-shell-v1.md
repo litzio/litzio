@@ -1,7 +1,7 @@
 # Editor UX Shell v1
 
 - Status: Implemented
-- Last verified: 2026-12-24 — #2797의 사용자 버튼과 카드, 시작 화면의 사용자, 원 안의 표시 선택을 합성 Desktop 브리지로 `local-host`·`desktop-updates`·`editor-shell`·`plugin-screen-connection` 브라우저 시험에서 확인했다. 실제 도메인 계정과 다른 Shell 계약 전체의 실행은 확인하지 않았다.
+- Last verified: 2026-12-25 — 합성 Desktop 브리지와 브라우저에서 시작 화면 인사말, 사용자 카드와 서비스 카드, 설정의 표시 선택을 확인했다. 실제 도메인 계정은 확인하지 않았다.
 
 - Scope: existing Editor interactions. [Visual Language](editor-visual-language-v1.md) and [Layout Rules v1](editor-layout-rules-v1.md) define presentation and geometry.
 
@@ -830,7 +830,7 @@ See [Folder New](folder-picker-v1.md#new-document-in-a-sidebar-folder).
 
 ### New document entry (#553)
 
-The start screen says **Start a Litzio document / Litzio 문서 시작하기**. **New document… / 새 문서…** is the
+The [greeting](#user-button-2797) sits beside the actions. **New document… / 새 문서…** is the primary
 button (variants follow [DESIGN.md — Components](../../DESIGN.md#components)), followed by **Open folder… / 폴더 열기…**. Empty Files always offers Open folder… and offers New document… only while the start screen is absent; opened folders collect their creation actions in the folder heading (#582). The command center offers **New document… / 새 문서…**
 with Korean and English document/file aliases, available without an open document and disabled
 during pending work or a close confirmation.
@@ -1047,7 +1047,7 @@ editor. A Host response without a default document does not prevent the Editor f
 Explicit paths, tab memory, recovery and the Vite fallback follow the
 [session startup contract](editing-session-save-v1.md#tab-navigation-memory-383).
 It is the app's start, not a document (#298): it sits on the
-canvas without the document paper, under the product mark and name. It offers New document… (primary) and Open folder…. Directly below these actions, a warning
+canvas without the document paper. It offers New document… (primary) and Open folder…. Directly below these actions, a warning
 section shows [unsaved work](editing-session-save-v1.md#switching-and-recovery) or a storage read failure.
 A successful empty result leaves no section. Next come the recent folders from the folder picker (name, then full path) and, when the Host offers one, the
 sample. Choosing a recent folder lists it in the sidebar like Open folder; the start stays until
@@ -1994,8 +1994,8 @@ at the window's left edge, from below the title strip to the bottom, at `--layou
   Like Workflows, each item opens or selects its task tab through the same handler as Command Center.
   All task entries including Workflows are disabled during window-level operations and use the selected
   surface/text and `aria-current="page"` when their tab is active in the focused group.
-- **Bottom group:** Notifications, Settings, Color mode, [Background service](#background-service-2869) and the round
-  [user button](#user-button-2797). While the [Settings modal](#settings-modal-2410)
+- **Bottom group:** Notifications, Settings, Color mode and [Background service](#background-service-2869).
+  While the [Settings modal](#settings-modal-2410)
   is open, its button uses the selected surface/text and `aria-current="page"`. The window notification
   button stays outside the shell history boundary and is placed over its reserved slot here
   ([Activity bar notifications](editor-layout-rules-v1.md#activity-bar-notifications-1994)).
@@ -2032,7 +2032,7 @@ last item, Enter/Space run the item, and the last focused item is the Tab stop. 
 DOM, keeps its own Tab stop after the shell. Pointer use of the bar never counts as an outside pointer for the narrow Explorer overlay.
 Command Center keeps its Explorer, screen, Workflows and Settings commands, and has a matching
 Expand / Collapse Assistant roster command in the main window.
-Korean captures [without screens](assets/start-2868/after-empty-1440-light.png) and with synthetic plugins: [1440 light](assets/activity-bar-2484/light.png),
+Korean captures [without screens](assets/greeting-2872/after-browser.png) and with synthetic plugins: [1440 light](assets/activity-bar-2484/light.png),
 [1440 dark](assets/activity-bar-2484/dark.png) and [1440×700 More](assets/activity-bar-2484/more.png).
 Reordering at 1440×700 in light mode ([drag](assets/activity-order-2532/light-drag.png), [drop](assets/activity-order-2532/light-drop.png))
 and dark mode ([drag](assets/activity-order-2532/dark-drag.png), [drop](assets/activity-order-2532/dark-drop.png)).
@@ -2040,32 +2040,41 @@ This is shell interaction only; no Core semantic operation or CLI command is nee
 
 ### User button (#2797)
 
-The last item is a 36px round button with a 28px circle. Its accessible name and Tooltip always say
-**User info / 사용자 정보**. The circle shows the letters chosen in Settings → About, or a person icon without
-a user, without letters or by choice. It uses `--id-color-surface-selected` and `--id-color-text-selected`.
+On the start screen, Desktop greets a named user with **Welcome, Alex Kim / 홍길동 님, 문서를 시작하세요**.
+The greeting is the only persistent account display on the start screen, and its user-opened detail card
+may repeat the name and initials alongside it.
+The 36px round button before the greeting has a 28px circle with the chosen letters or a person icon if
+letters are unavailable. Its accessible name and Tooltip say **User info / 사용자 정보**. Enter, Space or a
+click opens a Popover below it with name, title, department, email and account, omitting missing values.
+Escape or a click on the empty canvas returns focus to the circle. Clicking another control leaves focus there. **View in Settings**
+opens About. With a document open, About is the only place to see the Desktop account.
 
-The card shows the name with title and department, email and account, omitting missing values. Without a user,
-it shows the connected Host's [run-as account](#활성-host-실행-계정-1199) or says the account cannot be determined.
-Desktop offers **View in Settings** to open About. The browser Editor only shows the account information.
+Without a name, while waiting, in the browser or with Person icon selected, show **Start a document / 문서를 시작하세요**
+alone. Reserve the button height in either case. The single line ellipsizes at its available width. Actions
+align right and wrap together based on space, independently of the lookup.
+
+[Light](assets/greeting-2872/after-light.png) · [Dark](assets/greeting-2872/after-dark.png) ·
+[1920](assets/greeting-2872/after-wide.png) · [640](assets/greeting-2872/after-small.png) ·
+[English](assets/greeting-2872/after-english.png) · [Card](assets/greeting-2872/after-card.png) ·
+[Person icon](assets/greeting-2872/after-person.png) · [Browser](assets/greeting-2872/after-browser.png)
 
 ### Background service (#2869)
 
-The compact server button immediately above the user button includes the connection state in its accessible
+The compact server button at the bottom of the bar includes the connection state in its accessible
 name and Tooltip. The corner mark is an 8px success or warning dot, a hollow ring while connecting, or a larger
 danger mark with an exclamation point when disconnected. The 2px cutout follows the surface behind it.
 
-The browser card shows only the service status. Desktop also describes the service and offers **Open in browser**
+The browser card shows service status and the Host's run-as account. Desktop describes the service and offers **Open in browser**
 and **Stop background service**. Either action closes the card. **Reconnect** appears on failure and is disabled
 during a Desktop connection attempt. Success keeps focus in the card. Failure closes it, restores even a dismissed
 connection notification and focuses its Reconnect. Observation and notifications continue with the card closed.
 
-Both buttons remain in the main window's bottom group with labels hidden. Detached windows and tab full screen
-have no visible bar. Each button opens its own shared Popover to the right of the bar, bottom aligned and scrolling
-inside when needed. Escape and outside press close it and return focus to the trigger unless another control took focus.
+The service button remains in the main window's bottom group with labels hidden. Detached windows and tab full screen
+have no visible bar. The shared Popover opens to the right of the bar, bottom aligned and scrolling
+inside when needed. Escape and outside press, including a click on the blank start canvas, close it and return
+focus to the trigger unless another control took focus.
 
-Korean captures with a synthetic account: [user](assets/service-2869/after-user-light.png),
-[service](assets/service-2869/after-connected-light.png), [disconnected](assets/service-2869/after-error-dark.png),
-[browser](assets/service-2869/after-browser-light.png), [640px with labels hidden](assets/service-2869/after-low-dark.png).
+[Browser service card with a synthetic account](assets/greeting-2872/after-service.png).
 
 
 ## Localized feature samples (#528)
@@ -2117,7 +2126,7 @@ no Core/CLI semantic operation, document write or Host state is added.
 
 ## Color mode entry (#798)
 
-The Activity bar's bottom group stacks Notifications, Settings and the icon-only theme toggle in both Explorer states (#1042, #1994). The theme button displays the current Light/Sun or Dark/Moon state in its icon, localized accessible name and tooltip. Click, Enter or Space toggles immediately between the two choices and retains button focus. Settings' update dot stays separate. Command Center offers the same two choices with English and Korean search aliases.
+The Activity bar's bottom group stacks Notifications, Settings, the icon-only theme toggle and Background service in both Explorer states (#1042, #1994). The theme button displays the current Light/Sun or Dark/Moon state in its icon, localized accessible name and tooltip. Click, Enter or Space toggles immediately between the two choices and retains button focus. Settings' update dot stays separate. Command Center offers the same two choices with English and Korean search aliases.
 
 All three entry points share the live App choice, `writeTheme` storage and `applyTheme`, including the Desktop bridge. Settings retains its existing selection markup with two choices. Failed storage retains the live choice and describes the failure in a popover attached to the Settings selector or in the notification center when Settings is closed. Accent/page style remain in Settings. This device display preference has no Core operation or CLI parity requirement.
 
@@ -2369,7 +2378,7 @@ document meaning or CLI interaction is introduced.
 
 Desktop의 로컬 Host 상태도 관측 완료 5초 뒤 읽기 전용 health/capability 검사를 반복한다(#1487). 시작 시 한 번 실패한 관측이 계속 남지 않으며, 다음 성공에서 상태·실행 계정을 복원한다. 연결된 창과 앱은 각각 배경 확인이 한 번 시간 초과하면 연결을 유지하고, 연속 두 번이면 끊김과 이유를 표시한다. 성공하면 횟수를 초기화한다. 첫 연결·수동 다시 연결의 실패와 시간 초과 외의 오류는 즉시 알린다. daemon 탐색·spawn·수동 다시 연결과 별개의 상태 관측이며 상세 계약은 [Desktop distribution](desktop-distribution-v1.md)을 따른다.
 
-연결됨 상태의 점은 정상 의미 색(`--id-color-success`)을 쓴다. 서비스 버튼의 표시와 서비스 카드의 HostStatus는 같은 판정과 이름을 쓰며, 사용자 원의 가운데는 작업 막대 아래 묶음의 아이콘 가운데와 같은 세로선에 둔다. 연결된 Host의 실행 계정(`identity.runAs`)은 로그인 사용자를 찾지 못했을 때 사용자 카드의 글자로 보이며, 연결되지 않거나 계정이 없으면 계정을 확인할 수 없다고 적는다. 설명은 Desktop 설정 정보의 로컬 백그라운드 서비스 절에 실행 계정 사실 행으로 둔다. 한국어 명칭은 **실행 계정**, 설명은 “이 Host의 파일 작업과 비서 실행은 이 계정 권한으로 수행됩니다”이다. Host는 접속자 신원을 제공하지 않는다. Desktop이 자기 로그인 사용자를 조회해 이 행에 이름을 더하는 규칙은 [로그인 사용자](#로그인-사용자-2795)를 따른다.
+연결됨 상태의 점은 정상 의미 색(`--id-color-success`)을 쓴다. 서비스 버튼의 표시와 서비스 카드의 HostStatus는 같은 판정과 이름을 쓴다. 연결된 Host의 실행 계정(`identity.runAs`)은 브라우저의 서비스 카드에 보이며, 연결되지 않거나 계정이 없으면 계정을 확인할 수 없다고 적는다. 설명은 Desktop 설정 정보의 로컬 백그라운드 서비스 절에 실행 계정 사실 행으로 둔다. 한국어 명칭은 **실행 계정**, 설명은 “이 Host의 파일 작업과 비서 실행은 이 계정 권한으로 수행됩니다”이다. Host는 접속자 신원을 제공하지 않는다. Desktop이 자기 로그인 사용자를 조회해 이 행에 이름을 더하는 규칙은 [로그인 사용자](#로그인-사용자-2795)를 따른다.
 
 단일 연결 화면 캡처: [설정](assets/single-host-connection/after-settings.png), [비서](assets/single-host-connection/after-assistant.png).
 
@@ -2377,13 +2386,13 @@ Desktop의 로컬 Host 상태도 관측 완료 5초 뒤 읽기 전용 health/cap
 
 Desktop은 Windows 도메인에 로그인한 사용자를 [사용자 버튼과 카드](#user-button-2797), 시작 화면, 설정의 정보에 보인다. 정보는 사용자를 먼저 보인다. 순서는 사용자(이름·부서·직책·이메일), 로컬 백그라운드 서비스, 앱(플러그인 SDK, Windows 시작, CLI)이다. 값이 없는 항목은 줄을 만들지 않는다. 조회 방법과 캐시·로그는 [Desktop 계약](desktop-distribution-v1.md#signed-in-user-2795)이 소유한다.
 
-- 앱을 켜고 창과 기억한 탭이 준비된 뒤 한 번 조회하며, 시작과 문서 복원은 답을 기다리지 않는다. 답이 오기 전의 원은 사람 모양이고 저장해 둔 이름은 없다. 찾지 못했으면 카드나 정보를 열 때 다시 조회하고 주기적으로 조회하지 않는다. 0.2초 안에 답이 없으면 카드와 정보의 사용자 자리에 ‘불러오는 중…’을 두며, 다른 줄은 바로 보이고 조작할 수 있다.
-- 시작 화면은 제품 표시와 같은 줄 오른쪽에 원과 `이름 직책`, 둘째 줄에 부서를 보인다. 줄 높이는 제품 표시가 정하므로 늦게 나타나도 아래 버튼과 목록이 움직이지 않는다.
-- 정보의 사용자 묶음에 있는 **사용자 버튼 표시**는 원 안의 표시를 이름(기본)·성·사람 모양 중에 고른다. 사용자를 찾았을 때만 보이고, 막대 이름 표시처럼 이 기기에 기억해 열린 창에 바로 반영한다. 사람 모양은 시작 화면의 이름·직책·부서도 숨긴다. 사용자가 직접 여는 카드에는 그대로 보인다. 원 안의 글자를 정하는 규칙은 [Desktop 계약](desktop-distribution-v1.md#signed-in-user-2795)을 따른다.
-- 로컬 계정, 도메인에 가입하지 않은 PC, 조회 실패에서는 사용자 묶음 없이 계정만 표시하고 시작 화면에는 아무것도 더하지 않는다. 실패 알림은 띄우지 않는다.
+- 앱을 켜고 창과 기억한 탭이 준비된 뒤 한 번 조회한다. 시작과 문서 복원은 답을 기다리지 않는다. 찾지 못했으면 정보를 열 때 다시 조회한다. 0.2초 안에 답이 없으면 정보의 사용자 자리에 ‘불러오는 중…’을 두며 다른 줄은 바로 조작할 수 있다.
+- 시작 화면에는 이름을 넣은 인사말과 사용자 카드를 여는 원을 둔다. 직책과 부서는 카드를 열면 볼 수 있다. 문서를 열면 설정의 정보에서 확인한다.
+- 정보의 사용자 묶음에서 **시작 화면 인사말**을 이름(기본)·성·사람 모양 중에 고른다. 이름과 성은 [원 안의 글자](desktop-distribution-v1.md#signed-in-user-2795)를 정한다. 사람 모양은 원과 이름을 모두 숨긴다. 이 기기에 선택을 기억하고 열린 창에 바로 반영한다.
+- 로컬 계정, 도메인에 가입하지 않은 PC, 조회 실패에서는 시작 화면에 이름 없는 문장을 보인다. 실패 알림은 띄우지 않는다.
 - 실행 계정 행은 조회한 계정과 Host의 `identity.runAs`가 대소문자를 무시하고 같을 때만 `이름 · 직책 · 부서`를 보이고 계정 원문을 보조 글씨로 함께 둔다. 이 행은 파일 권한의 주체를 뜻하므로 다르면 계정만 표시한다.
 
-한국어 기준 캡처(합성 Desktop bridge와 지어낸 사용자): [사용자 버튼 표시](assets/user-button-2797/settings-1440-light.png), 정보의 도메인 사용자 [1440 밝음](assets/settings-about-updates-2795/about-user-1440-light.png) · [1440 어두움](assets/settings-about-updates-2795/about-user-1440-dark.png) · [1920 밝음](assets/settings-about-updates-2795/about-user-1920-light.png) · [640 밝음](assets/settings-about-updates-2795/about-user-640-light.png) · [640 어두움](assets/settings-about-updates-2795/about-user-640-dark.png), [불러오는 중](assets/settings-about-updates-2795/about-pending-1440-light.png), [사용자 없음](assets/settings-about-updates-2795/about-none-1440-light.png). 업데이트 [1440 밝음](assets/settings-about-updates-2795/updates-1440-light.png), 나누기 전 [1440 밝음](assets/settings-about-updates-2795/before-1440-light.png).
+합성 Desktop 브리지와 지어낸 사용자로 확인한 [시작 화면 인사말 설정](assets/greeting-2872/after-settings.png), [불러오는 중](assets/settings-about-updates-2795/about-pending-1440-light.png), [사용자 없음](assets/settings-about-updates-2795/about-none-1440-light.png), [업데이트](assets/settings-about-updates-2795/updates-1440-light.png).
 
 ## Document read lifetime and Host isolation (#1243)
 

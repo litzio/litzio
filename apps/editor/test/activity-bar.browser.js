@@ -190,9 +190,7 @@ async (page, { closeSettingsDialog, expect, screenshots }) => {
     await page.locator('[data-testid="status"][data-operation="ready"]').waitFor({state:'attached'});
     await expect.poll(barState).toMatchObject({width:48, labels:0, hidden:iconOnly.hidden});
     await page.setViewportSize({width:640, height:400});
-    for (const id of ['service', 'user']) {
-      await expect(bar.locator('[data-activity-id="' + id + '"]')).toBeInViewport({ratio:1});
-    }
+    await expect(bar.locator('[data-activity-id="service"]')).toBeInViewport({ratio:1});
     await page.setViewportSize({width:1440, height:700});
     await chooseLabels('shown');
     await expect.poll(barState).toEqual(named);

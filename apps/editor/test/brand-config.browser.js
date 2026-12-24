@@ -16,8 +16,8 @@ async (page, { brand, expect, screenshots }) => {
       await page.reload();
       const start = page.getByTestId('document-start');
       await expect(start).toBeVisible();
-      await expect(start.locator('.document-start-product')).toHaveText(brand.name[language]);
-      await expect(start.getByRole('heading',{level:1})).toContainText(brand.name[language]);
+      await expect(start.locator('img')).toHaveCount(0);
+      await expect(start.getByRole('heading',{level:1})).toHaveText(language === 'ko' ? '문서를 시작하세요' : 'Start a document');
       await expect(page).toHaveTitle(brand.name[language]);
       await expect(page.locator('html')).toHaveAttribute('data-theme',theme);
       await expect(page.locator('html')).toHaveAttribute('data-page','flat');
@@ -27,7 +27,8 @@ async (page, { brand, expect, screenshots }) => {
       await expect(start).toBeVisible();
       await expect(page.locator('html')).toHaveAttribute('data-page','paper');
       await page.evaluate(() => document.fonts.ready);
-      for (const [selector, source] of [['.document-start-mark', theme === 'dark' ? brand.icons.darkSvg : brand.icons.svg], ['.app-brand img', theme === 'dark' ? brand.icons.darkSvg : brand.icons.svg]]) {
+      {
+        const selector = '.app-brand img', source = theme === 'dark' ? brand.icons.darkSvg : brand.icons.svg;
         const mark = page.locator(selector + (theme === 'dark' ? '[data-brand-dark]' : '[data-brand-light]'));
         await expect(mark).toBeVisible();
         if (!(await mark.getAttribute('src')).includes(source.split('/').pop())) throw Error('Product mark ignores the configured SVG: ' + source + ' => ' + await mark.getAttribute('src'));

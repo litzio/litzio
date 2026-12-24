@@ -81,7 +81,6 @@ import { DOCUMENT_WIDTH_KEY, THEME_KEY, UI_LANGUAGE_KEY, THEME_LABELS, THEMES, r
 import { applyTheme, currentTheme } from "./theme.ts";
 import { DocumentPanel } from "./shell/DocumentPanel.tsx";
 import { DocumentStart } from "./shell/DocumentStart.tsx";
-import productMark from "@brand-icon";
 import { MessageArea } from "./shell/MessageArea.tsx";
 import { PickerFoldersContext, pickerFavorites, type PickerFolders } from "./shell/picker-folders.ts";
 import { NewDialog } from "./shell/NewDialog.tsx";
@@ -894,7 +893,7 @@ function EditorApp() {
     if (focusAfterClose.current) {
       focusAfterClose.current = false;
       const target = activeId ? globalThis.document.getElementById(`${fullscreen ? "panel" : "tab"}-${activeId}`)
-        : globalThis.document.querySelector<HTMLElement>('[data-testid="document-start"] button');
+        : globalThis.document.querySelector<HTMLElement>('.document-start-actions button');
       target?.focus({ preventScroll: true });
     }
   }, [activeId, tabs.length, navigation, fullscreen]);
@@ -913,7 +912,7 @@ function EditorApp() {
       const doc = globalThis.document;
       if (doc.activeElement !== doc.body) return;
       const target = activeId ? doc.getElementById(`${fullscreen ? "panel" : "tab"}-${activeId}`)
-        : doc.querySelector<HTMLElement>('[data-testid="document-start"] button');
+        : doc.querySelector<HTMLElement>('.document-start-actions button');
       target?.focus({ preventScroll: true });
     });
     return () => cancelAnimationFrame(frame);
@@ -2657,8 +2656,6 @@ function EditorApp() {
         theme={theme} onThemeChange={changeTheme}
         settingsActive={settingsOpen} settingsDisabled={settingsDisabled}
         notificationSlot={notificationSlot}
-        user={desktopUser}
-        onUserSettings={desktop ? returnFocus => openSettings("about", returnFocus) : undefined}
         onSettings={returnFocus => openSettings("appearance", returnFocus)} />
       <Sidebar view={sidebarView} assistantRosterSlot={assistant.setRosterSlot} onCopyPath={path => void copyPath(path)}
         onAddToChat={assistantAvailable ? assistant.addToChat : undefined}
@@ -2830,7 +2827,8 @@ function EditorApp() {
         }}>
           {showStart ? (
             <DocumentScroll data-active="true"><div className="document-column"><DocumentStart
-              mark={productMark} darkMark={darkIcon} user={desktopUser}
+              user={desktopUser} settingsDisabled={settingsDisabled}
+              onUserSettings={returnFocus => openSettings("about", returnFocus)}
               recovery={<RecoveryList records={recoveryRecords.filter(record => !tabs.some(tab => tab.recoveryId === record.id))} unavailable={Boolean(recoveryProblem)} onReview={reviewRecovery} />}
               recent={visibleRecent}
               sample={samplePath}
@@ -3060,7 +3058,7 @@ function EditorApp() {
         hasDrafts={documentClose?.draftActive ?? false}
         readOnly={documentClose?.kind === "native" && documentClose.view === "read"}
         finalFocus={() => continuationReturnFocus.current?.isConnected ? continuationReturnFocus.current
-          : (activeId ? globalThis.document.getElementById(`tab-${activeId}`) : globalThis.document.querySelector<HTMLElement>('[data-testid="document-start"] button')) ?? true}
+          : (activeId ? globalThis.document.getElementById(`tab-${activeId}`) : globalThis.document.querySelector<HTMLElement>('.document-start-actions button')) ?? true}
         onSave={closingDeleted || continuation?.kind === "screen" && !screenUnsaved.get(continuation.id)?.save && !continuationPending
           ? undefined : () => void continueSession(true)}
         onDiscard={() => void continueSession(false)}

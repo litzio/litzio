@@ -1,20 +1,18 @@
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip.tsx";
-import { productName } from "../../../../brand.ts";
 import { useTranslation } from "react-i18next";
 import { i18n } from "../i18n.ts";
-import type { ReactNode } from "react";
+import { useSyncExternalStore, type ReactNode } from "react";
 import { BookOpen, Folder, FolderOpen } from "lucide-react";
 import { Button } from "@/components/ui/button.tsx";
 import { splitDocumentPath } from "./document-path.ts";
-import type { DesktopUserStore } from "./desktop-user.ts";
-import { StartUser } from "./UserButton.tsx";
+import { NO_USER, type DesktopUserStore } from "./desktop-user.ts";
+import { useUserMark } from "./user-mark.ts";
+import { UserButton } from "./UserButton.tsx";
 
 type DocumentStartProps = {
-  /** The product mark's URL; the start is the app's, not a document's. */
-  mark?: string;
-  darkMark?: string;
-  /** The signed-in Desktop user, beside the product name. */
   user?: DesktopUserStore;
+  settingsDisabled: boolean;
+  onUserSettings(returnFocus: HTMLElement): void;
   recovery?: ReactNode;
   /** Folders opened in this browser, newest first. */
   recent: string[];
@@ -27,27 +25,26 @@ type DocumentStartProps = {
   onOpenSample(sample: string): void;
 };
 
-/**
- * The document column while no document is open: the user chooses what to work on. It sits on the
- * canvas with the product mark rather than on a document's paper, so it never reads as an open
- * document (#298). The sample is a separate choice, never opened for them.
- */
-export function DocumentStart({ mark, darkMark, user, recovery, recent, sample, busy, onNewDocument, onOpenFolder, onOpenRecent, onOpenSample }: DocumentStartProps) {
+/** The start sits on the canvas, separate from a document's paper (#298). */
+export function DocumentStart({ user: store = NO_USER, settingsDisabled, onUserSettings, recovery, recent, sample, busy, onNewDocument, onOpenFolder, onOpenRecent, onOpenSample }: DocumentStartProps) {
   useTranslation();
+  const { user } = useSyncExternalStore(store.subscribe, store.get, store.get);
+  const mark = useUserMark();
+  const name = user?.name;
   return (
     <section className="document-start" aria-labelledby="document-start-title" data-testid="document-start">
       <div className="document-start-head">
-        <p className="document-start-product">
-          {mark ? <><img data-brand-light="" className="document-start-mark" src={mark} alt="" />{darkMark ? <img data-brand-dark="" className="document-start-mark" src={darkMark} alt="" /> : null}</> : null}
-          {productName(i18n.language)}
-        </p>
-        <StartUser user={user} />
-      </div>
-      <h1 id="document-start-title" className="document-start-title">{i18n.t("Start a {{product}} document")}</h1>
-      <div className="document-start-actions">
-        <Button size="sm" disabled={busy} onClick={event => onNewDocument(event.currentTarget)}>{i18n.t("New document…")}</Button>
-        <Button size="sm" variant="outline" disabled={busy} onClick={event => onOpenFolder(event.currentTarget)}>
-          <FolderOpen aria-hidden="true" />{i18n.t("Open folder…")}</Button>
+        <div className="document-start-greeting">
+          {name && mark !== "person" ? <UserButton user={user} letters={user.initials?.[mark]} settingsDisabled={settingsDisabled} onSettings={onUserSettings} /> : null}
+          <h1 id="document-start-title" className="document-start-title">
+            {name && mark !== "person" ? i18n.t("Welcome, {{name}}", { name }) : i18n.t("Start a document")}
+          </h1>
+        </div>
+        <div className="document-start-actions">
+          <Button size="sm" disabled={busy} onClick={event => onNewDocument(event.currentTarget)}>{i18n.t("New document…")}</Button>
+          <Button size="sm" variant="outline" disabled={busy} onClick={event => onOpenFolder(event.currentTarget)}>
+            <FolderOpen aria-hidden="true" />{i18n.t("Open folder…")}</Button>
+        </div>
       </div>
       {recovery}
       {recent.length > 0 ? (

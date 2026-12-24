@@ -410,8 +410,9 @@ function SettingsBody({ categoryControl, onAssistantSaved, assistantProviderRevi
             <>
               {loadingUser ? <Row kind="fact" label={i18n.t("User")}><span role="status"><Status variant="plain" tone="progress" label={i18n.t("Loading…")} /></span></Row> : null}
               {user ? <UserFacts user={user}>
-                <SettingsSelect label={i18n.t("User button shows")} testId="user-mark"
-                  error={userMarkProblem ? i18n.t("The user button choice could not be saved. This choice applies until you close this page.") : undefined}
+                <SettingsSelect label={i18n.t("Start screen greeting")} testId="user-mark"
+                  description={i18n.t("Choose the letters in the circle. Person icon hides both your name and the circle.")}
+                  error={userMarkProblem ? i18n.t("The greeting choice could not be saved. This choice applies until you close this page.") : undefined}
                   value={userMark} onChange={value => setUserMarkProblem(!setUserMark(value as UserMark))}
                   options={USER_MARKS.map(value => ({ value, label: i18n.t(USER_MARK_LABELS[value]) }))} />
               </UserFacts> : null}
