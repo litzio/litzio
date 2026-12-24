@@ -21,18 +21,20 @@ export type OfferedUpdate = {
  */
 export type UpdateState =
   | { phase: "idle" }
-  | { phase: "checking" }
+  /** `update` is a version whose download failed, while the check before its next download runs. */
+  | { phase: "checking"; update?: OfferedUpdate }
   /** The repository has published no full release; Beta checks remain available. */
   | { phase: "no-stable-release" }
   /** Nothing newer in the channel. `latest` is the channel's newest version when it is known. */
   | { phase: "up-to-date"; latest?: string }
-  | ({ phase: "available" } & OfferedUpdate)
-  | ({ phase: "downloading"; percent: number; transferred: number; total: number } & OfferedUpdate)
+  /** An offered version downloads without asking. `retry` when an earlier download failed. */
+  | ({ phase: "downloading"; percent: number; transferred: number; total: number; retry?: true } & OfferedUpdate)
   /** Downloaded and verified (checksum, and the publisher signature when the build requires it). */
   | ({ phase: "downloaded" } & OfferedUpdate)
   /** The Editor allowed the restart; the window is closing for the installer. */
   | ({ phase: "installing" } & OfferedUpdate)
-  | { phase: "error"; message: string; during: "check" | "download" | "install"; update?: OfferedUpdate };
+  /** `update` is a version whose download failed; it can be downloaded again. */
+  | { phase: "error"; message: string; during: "check" | "download"; update?: OfferedUpdate };
 
 export type DesktopInfo = {
   version: string;
@@ -40,8 +42,6 @@ export type DesktopInfo = {
   /** False in a development run, which has no installed update configuration. */
   updatesSupported: boolean;
   update: UpdateState;
-  /** The last viewed offered version. */
-  seenUpdate: string | null;
 };
 
 /** The Editor's answer when an update asks to restart: never yes with unsaved work. */
@@ -116,11 +116,10 @@ export type DesktopBridge = {
   setCliIntegration(enabled: boolean): Promise<CliIntegrationState>;
   setChannel(channel: ReleaseChannel): Promise<DesktopInfo>;
   checkForUpdates(): Promise<void>;
+  /** Downloads again the version whose download failed. */
   downloadUpdate(): Promise<void>;
   /** Asks the Editor (onRestartCheck) and restarts to install only if it agrees; otherwise why not. */
   installUpdate(): Promise<RestartCheck>;
-  /** Record that the user viewed this offered version in Settings → Updates. */
-  markUpdateSeen(version: string): Promise<void>;
   /** Opens the GitHub release page of a version, or the releases list, in the system browser. */
   openReleaseNotes(version?: string): Promise<void>;
   onUpdateState(listener: (state: UpdateState) => void): () => void;

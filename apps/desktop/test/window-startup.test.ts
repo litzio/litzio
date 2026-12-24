@@ -204,11 +204,11 @@ async function start(options: { args?: string[]; loginWriteFails?: boolean; back
     "./explorer.ts": { revealInExplorer },
     "./screen-capture.ts": { capturePluginScreen: (target: Window, bounds: unknown) => ({ target, bounds }) },
     "./first-document.ts": { firstDocument() {}, folderArguments },
-    "./preferences.ts": { readPreferences: () => ({ channel: "beta", seenUpdate: null, backgroundNoticeShown: options.backgroundNoticeShown ?? false }), writePreferences: (_file: string, value: unknown) => preferences.push(JSON.parse(JSON.stringify(value))) },
+    "./preferences.ts": { readPreferences: () => ({ channel: "beta", backgroundNoticeShown: options.backgroundNoticeShown ?? false }), writePreferences: (_file: string, value: unknown) => preferences.push(JSON.parse(JSON.stringify(value))) },
     "./installation-lifecycle.ts": { INSTALLATION_CLOSE_MESSAGE, installationPort() {}, checkInstallation() { if (options.installationError) throw new Error(options.installationError); } },
     "./updates.ts": { UpdateController: class { channel = "beta"; state = options.update ?? { phase: "idle" };
       constructor(_updater: unknown, config: { emit(state: UpdateState): void }) { emitUpdate = config.emit; }
-      start() { if (options.update?.phase === "available") emitUpdate(options.update); }
+      start() { if (options.update?.phase === "downloaded") emitUpdate(options.update); }
       stop() {}
       beginInstall() { return { version: "0.3.0-beta.1" }; }
       cancelInstall() { daemonCalls.push("cancel-install"); }
@@ -248,8 +248,7 @@ async function start(options: { args?: string[]; loginWriteFails?: boolean; back
     sender: source.webContents, senderFrame: trusted ? source.webContents.mainFrame : {},
   }, ...args);
   return { lockData, loginWrites, loginItems, applicationMenu, daemons, reportPendingWork, trays, menu, daemonCalls, resetCalls, confirmations, app, mainProcess, directories, opened, shown, window, logs, errors, alerts, timers, appearance, timeout, preferences, invoke,
-    permissions, emitUpdate,
-    seen: (version: unknown, trusted = true) => handlers.get("desktop:seen-update")!({ sender: window.webContents, senderFrame: trusted ? window.webContents.mainFrame : {} }, version), exits: () => exits, quits: () => quits };
+    permissions, emitUpdate, exits: () => exits, quits: () => quits };
 }
 
 test("Desktop grants only sanitized clipboard writes from its own top-level bundled UI", async () => {
@@ -345,13 +344,14 @@ test("Windows startup uses the current user's enabled registration and checks wr
 
 test("login keeps the live Editor hidden until an explicit open or quit", async () => {
   const login = { packaged: true, args: ["litzio-launch-at-login"] };
-  const h = await start({ ...login, update: { phase: "available", version: "0.3.0", prerelease: false } });
+  const h = await start({ ...login, update: { phase: "downloaded", version: "0.3.0", prerelease: false } });
   assert.match(h.trays[0].balloons[0].content, /0\.3\.0/);
   for (const version of ["0.3.0", "0.4.0", "0.3.0"]) {
     h.emitUpdate({ phase: "checking" });
-    h.emitUpdate({ phase: "available", version, prerelease: false });
+    h.emitUpdate({ phase: "downloading", version, prerelease: false, percent: 0, transferred: 0, total: 0 });
+    h.emitUpdate({ phase: "downloaded", version, prerelease: false });
   }
-  assert.equal(h.trays[0].balloons.length, 2, "each version is announced once per run");
+  assert.equal(h.trays[0].balloons.length, 2, "each downloaded version is announced once per run");
   assert.match(h.trays[0].balloons[1].content, /0\.4\.0/);
   h.appearance();
   h.window.emit("ready-to-show");
@@ -669,24 +669,6 @@ test("startup exceptions are logged, reported and exit; logging failure remains 
   assert.equal(second.logs.length, 0, "a secondary process exits before startup/log creation");
 });
 
-
-test("viewed updates persist only the current offered version from a trusted renderer", async () => {
-  for (const update of [
-    { phase: "available", version: "0.3.0-beta.1", prerelease: true },
-    { phase: "downloaded", version: "0.3.0-beta.1", prerelease: true },
-    { phase: "error", during: "download", message: "offline", update: { version: "0.3.0-beta.1", prerelease: true } },
-  ] satisfies UpdateState[]) {
-    const h = await start({ update });
-    assert.throws(() => h.seen("0.3.0-beta.1", false), /Untrusted sender/);
-    h.seen("0.4.0"); h.seen(null);
-    assert.equal(h.preferences.length, 0);
-    h.seen("0.3.0-beta.1");
-    assert.equal(JSON.stringify(h.preferences), JSON.stringify([{ channel: "beta", seenUpdate: "0.3.0-beta.1", backgroundNoticeShown: false }]));
-  }
-  const idle = await start();
-  idle.seen("0.3.0-beta.1");
-  assert.equal(idle.preferences.length, 0);
-});
 
 test("only the primary window's own main frame can request a plugin screen capture", async () => {
   const h = await start();

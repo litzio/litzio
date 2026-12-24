@@ -313,7 +313,7 @@ migration, Core semantic operation or CLI surface is needed for this editor inte
 
 ## Tab full screen (#2037)
 
-The title strip keeps the Full screen and Assistant buttons at the same coordinates in both modes. The shared toggle shows the current state through its icon, accessible pressed state and F11 tooltip. The tab row's ellipsis can also enter full screen. Command Center and F11 toggle it. Browser-owned F11 stays with the browser when it takes the keystroke. The window retains its size, position and maximized state. [Desktop retains its native window controls](desktop-distribution-v1.md#tab-full-screen).
+The title strip keeps the Full screen and Assistant buttons at the same coordinates in both modes. Desktop's [Update button](desktop-distribution-v1.md#update-lifecycle-and-work-protection) also stays before them. The shared toggle shows the current state through its icon, accessible pressed state and F11 tooltip. The tab row's ellipsis can also enter full screen. Command Center and F11 toggle it. Browser-owned F11 stays with the browser when it takes the keystroke. The window retains its size, position and maximized state. [Desktop retains its native window controls](desktop-distribution-v1.md#tab-full-screen).
 
 The activity bar, Explorer, title strip's brand and command search, tab rows and document navigation panel are hidden. The available area below the title actions shows the active tab of each group in a split window when both groups fit. The resize separator and ratio work the same way there. When only one group fits, the focused tab fills the area. An open Assistant keeps its width, conversation, draft and scroll. It docks or overlays at the same window-width breakpoint in both modes. The title button, Assistant shortcut and Command Center can open and close it in full screen. Tabs and panels stay mounted. Command Center can select another open tab, and Desktop also supports Ctrl+Tab and Ctrl+Shift+Tab in full screen. Closing a tab follows the existing confirmation and selection rules. Closing the final tab restores the start surface and the shell.
 
@@ -344,7 +344,10 @@ Half-way: [Explorer opening](assets/panel-motion-2803/left-opening-light.png), [
 ## Title strip and tab-row actions (#695)
 
 The shared title strip is always exactly one `--layout-header-row` (40px): brand,
-Find documents and commands, and Desktop caption reservation. Search shrinks within
+Find documents and commands, the right action group and Desktop caption reservation. The group
+holds Full screen and Assistant, with Desktop's
+[Update](desktop-distribution-v1.md#update-lifecycle-and-work-protection) first while an update
+is ready or its download failed. Search shrinks within
 its remaining width, yielding secondary location then shortcut then label; below a
 22rem available title container it becomes a named search icon button. Its tooltip,
 shortcut and accessible name remain unchanged. One 1px DOM bottom separator spans
@@ -728,7 +731,7 @@ operation or CLI parity command is needed.
 
 ## Structure
 
-The Activity bar has a Settings entry in both Explorer states (also available through the command center), opening the [Settings modal](#settings-modal-2410). The start screen adds a minimal recovery list/empty state; matching Open offers the newest record in a shared recovery dialog. Standing recording failures use MessageArea. The [recovery contract](editing-session-save-v1.md#local-recovery-records) owns retention and lifecycle. The typed Desktop bridge additionally provides Settings → Updates and About, and the update notice/actions. Update notices do not take editor focus. Version/channel/progress/retry/restart policy is defined by [Desktop distribution](desktop-distribution-v1.md).
+The Activity bar has a Settings entry in both Explorer states (also available through the command center), opening the [Settings modal](#settings-modal-2410). The start screen adds a minimal recovery list/empty state; matching Open offers the newest record in a shared recovery dialog. Standing recording failures use MessageArea. The [recovery contract](editing-session-save-v1.md#local-recovery-records) owns retention and lifecycle. The typed Desktop bridge additionally provides Settings → Updates and About, and the title strip's Update button. Its appearance does not take editor focus. Version/channel/progress/retry/restart policy is defined by [Desktop distribution](desktop-distribution-v1.md).
 
 Each document tab keeps one Tiptap/ProseMirror document state owning selection, history and editing; typed blocks use NodeViews and overlays.
 
@@ -1960,7 +1963,7 @@ at the window's left edge, from below the title strip to the bottom, at `--layou
   Like Workflows, each item opens or selects its task tab through the same handler as Command Center.
   All task entries including Workflows are disabled during window-level operations and use the selected
   surface/text and `aria-current="page"` when their tab is active in the focused group.
-- **Bottom group:** Notifications, Settings (with the update dot), Color mode and the round
+- **Bottom group:** Notifications, Settings, Color mode and the round
   [user button](#user-button-2797). While the [Settings modal](#settings-modal-2410)
   is open, its button uses the selected surface/text and `aria-current="page"`. The window notification
   button stays outside the shell history boundary and is placed over its reserved slot here
@@ -2119,8 +2122,8 @@ verified independently in two groups at 1280px, without changing that rule.
 ## Settings modal (#2410)
 
 The Activity bar and Command Center open Settings over the current workbench. The normal
-entry opens Appearance. The update notice and the Activity bar's unseen-update cue open
-Updates. Manage sets… opens [Highlight sets](#highlight-sets-2020), the Assistant's setup
+entry opens Appearance. The title strip's Update button opens Updates after a
+failed download. Manage sets… opens [Highlight sets](#highlight-sets-2020), the Assistant's setup
 action opens Assistant, and Browse official plugins opens the [Official source](#plugin-settings-2125).
 Opening an already open Settings changes its category in place. Window-level loading, file operations
 and a pending continuation disable entry. Tab-owned Save and Source work still allow Settings

@@ -78,6 +78,18 @@ export function windowButtonStatus(entries: readonly AssistantConversationListEn
 }
 
 /**
+ * Whether a conversation works or waits for the user, on the same states as `windowButtonStatus` but wherever it is
+ * shown. The list does not tell a question that holds a turn from one left after its turn, so every waiting one counts.
+ */
+export function conversationsWorking(entries: readonly AssistantConversationListEntry[], seen: SeenTurns, views: readonly ShownConversation[]): boolean {
+  const placed = new Set(views.map(view => view.id));
+  return views.some(view => view.status === "working") || entries.some(entry => {
+    const state = entry.archivedAt ? undefined : conversationState(entry, seen);
+    return state === "waiting" || state === "working" && !placed.has(entry.id);
+  });
+}
+
+/**
  * The Host conversation list with each conversation's activity, and which finished turns this browser has shown.
  * Reads repeat while the panel, roster or command center is visible, or a listed conversation waits or works, and once
  * when a shown transcript has a finished turn the list does not know; never more than once a second and never overlapping. Read marks are this browser's display state: they are not sent to the Host.
@@ -93,7 +105,7 @@ export function useAssistantConversationList({ request, enabled, open, viewing }
   const [seen, setSeen] = useState(readSeen);
   const seenNow = useRef(seen);
   const latestRequest = useRef(request); latestRequest.current = request;
-  const loading = useRef<Promise<void>>(undefined), queued = useRef<Promise<void>>(undefined);
+  const loading = useRef<Promise<AssistantConversationListEntry[]>>(undefined), queued = useRef<Promise<AssistantConversationListEntry[]>>(undefined);
   const lastStart = useRef(-Infinity), edits = useRef(0), failed = useRef(false);
   const changeSeen = useCallback((change: (previous: SeenTurns) => SeenTurns) => {
     const next = change(seenNow.current);
@@ -118,14 +130,15 @@ export function useAssistantConversationList({ request, enabled, open, viewing }
         .then(value => { if (value?.kind) setNotice({ id: `assistant-history:${Date.now()}`, value }); }, () => undefined);
     }
     // A rename or archive answered during this read is newer than the read; the next read carries both.
-    if (edit !== edits.current) return;
+    if (edit !== edits.current) return next;
     setEntries(previous => JSON.stringify(previous) === JSON.stringify(next) ? previous : next);
     const listed = new Set(next.map(entry => entry.id));
     changeSeen(previous => Object.keys(previous).every(id => listed.has(id)) ? previous
       : Object.fromEntries(Object.entries(previous).filter(([id]) => listed.has(id))));
+    return next;
   };
-  /** Reads the list; a call during a read waits for it and reads once more, so the result is not older than the call. */
-  const load = useCallback((): Promise<void> => {
+  /** Reads the list and resolves to it; a call during a read waits for it and reads once more, so the result is not older than the call. */
+  const load = useCallback((): Promise<AssistantConversationListEntry[]> => {
     if (queued.current) return queued.current;
     if (loading.current) {
       const after = loading.current.catch(() => undefined).then(() => { queued.current = undefined; return load(); });

@@ -145,6 +145,16 @@ function controller(updater: InstanceType<typeof NsisUpdater>, installed: string
   return { instance, states, saved };
 }
 
+/** Runs `start`, by default a check, until the download that follows an offer has ended too. */
+async function settled(instance: UpdateController, start = () => instance.check()): Promise<void> {
+  await start();
+  const deadline = performance.now() + 10_000;
+  while (instance.state.phase === "checking" || instance.state.phase === "downloading") {
+    if (performance.now() > deadline) throw new Error(`The update did not settle within 10 s: ${JSON.stringify(instance.state)}`);
+    await new Promise((resolve) => setTimeout(resolve, 5));
+  }
+}
+
 test("branded metadata channels retain Stable/Beta selection and the Stable fallback", async () => {
   const channels = brand.updates.channels as { stable: string; beta: string };
   const original = { ...channels };
@@ -152,29 +162,29 @@ test("branded metadata channels retain Stable/Beta selection and the Stable fall
   const github = await gitHub(releases);
   try {
     Object.assign(channels, { stable: "proof-stable", beta: "proof-beta" });
-    const { instance } = controller(realUpdater("0.1.0", github.url).updater, "0.1.0", "stable");
-    await instance.check();
-    assert.deepEqual(instance.state, { phase: "available", version: "0.2.0", prerelease: false });
-    await instance.setChannel("beta");
-    assert.deepEqual(instance.state, { phase: "available", version: "0.3.0-beta.1", prerelease: true });
+    const offered = async (channel: ReleaseChannel) => {
+      const { instance } = controller(realUpdater("0.1.0", github.url).updater, "0.1.0", channel);
+      await settled(instance);
+      return instance.state;
+    };
+    assert.deepEqual(await offered("stable"), { phase: "downloaded", version: "0.2.0", prerelease: false });
+    assert.deepEqual(await offered("beta"), { phase: "downloaded", version: "0.3.0-beta.1", prerelease: true });
     releases.unshift({ tag: "v0.3.0", channelFile: "proof-stable" });
-    await instance.check();
-    assert.deepEqual(instance.state, { phase: "available", version: "0.3.0", prerelease: false });
+    assert.deepEqual(await offered("beta"), { phase: "downloaded", version: "0.3.0", prerelease: false });
     assert.ok(github.requests.some(url => url.endsWith("/proof-beta.yml")));
     assert.ok(github.requests.some(url => url.endsWith("/proof-stable.yml")));
   } finally { Object.assign(channels, original); await github.close(); }
 });
 
-test("configured updater never downloads by itself or installs on quit", async () => {
+test("the library downloads nothing by itself and never installs on quit", async () => {
   const github = await gitHub([{ tag: "v0.2.0" }]);
   try {
     const { updater } = realUpdater("0.1.0", github.url);
-    const { instance } = controller(updater, "0.1.0", "stable");
+    controller(updater, "0.1.0", "stable");
     assert.equal(updater.autoDownload, false);
     assert.equal(updater.autoInstallOnAppQuit, false);
-    await instance.check();
-    assert.deepEqual(instance.state, { phase: "available", version: "0.2.0", prerelease: false });
-    assert.equal(github.requests.some((url) => url.endsWith(".exe")), false, "finding an update downloads nothing");
+    assert.equal((await updater.checkForUpdates())?.isUpdateAvailable, true);
+    assert.equal(github.requests.some((url) => url.endsWith(".exe")), false, "only the controller downloads, after its channel check");
   } finally {
     await github.close();
   }
@@ -188,13 +198,13 @@ test("Beta-only publication is a normal Stable absence; switching channel and th
     await instance.check();
     assert.deepEqual(instance.state, { phase: "no-stable-release" });
     assert.equal(github.requests.length, 2, "no supplementary API polling");
-    await instance.setChannel("beta");
-    assert.deepEqual(instance.state, { phase: "available", version: "0.0.1-beta.2", prerelease: true });
+    await settled(instance, () => instance.setChannel("beta"));
+    assert.deepEqual(instance.state, { phase: "downloaded", version: "0.0.1-beta.2", prerelease: true });
     await instance.setChannel("stable");
-    assert.deepEqual(instance.state, { phase: "no-stable-release" });
+    assert.deepEqual(instance.state, { phase: "no-stable-release" }, "a downloaded Beta is not offered on Stable");
     releases.unshift({ tag: "v0.0.1" });
-    await instance.check();
-    assert.deepEqual(instance.state, { phase: "available", version: "0.0.1", prerelease: false });
+    await settled(instance);
+    assert.deepEqual(instance.state, { phase: "downloaded", version: "0.0.1", prerelease: false });
   } finally { await github.close(); }
 });
 
@@ -234,8 +244,8 @@ test("Stable gets only full releases, even when a Beta is newer", async () => {
   const github = await gitHub([{ tag: "v0.3.0-beta.1", prerelease: true }, { tag: "v0.2.0" }]);
   try {
     const older = controller(realUpdater("0.1.0", github.url).updater, "0.1.0", "stable");
-    await older.instance.check();
-    assert.deepEqual(older.instance.state, { phase: "available", version: "0.2.0", prerelease: false });
+    await settled(older.instance);
+    assert.deepEqual(older.instance.state, { phase: "downloaded", version: "0.2.0", prerelease: false });
     const current = controller(realUpdater("0.2.0", github.url).updater, "0.2.0", "stable");
     await current.instance.check();
     assert.deepEqual(current.instance.state, { phase: "up-to-date", latest: "0.2.0" });
@@ -248,8 +258,8 @@ test("Beta gets the newest Beta, then the Stable release that follows it", async
   const beta = await gitHub([{ tag: "v0.3.0-beta.1", prerelease: true }, { tag: "v0.2.0" }]);
   try {
     const { instance } = controller(realUpdater("0.2.0", beta.url).updater, "0.2.0", "beta");
-    await instance.check();
-    assert.deepEqual(instance.state, { phase: "available", version: "0.3.0-beta.1", prerelease: true });
+    await settled(instance);
+    assert.deepEqual(instance.state, { phase: "downloaded", version: "0.3.0-beta.1", prerelease: true });
   } finally {
     await beta.close();
   }
@@ -257,8 +267,8 @@ test("Beta gets the newest Beta, then the Stable release that follows it", async
   const stable = await gitHub([{ tag: "v0.3.0" }, { tag: "v0.3.0-beta.1", prerelease: true }, { tag: "v0.2.0" }]);
   try {
     const { instance } = controller(realUpdater("0.3.0-beta.1", stable.url).updater, "0.3.0-beta.1", "beta");
-    await instance.check();
-    assert.deepEqual(instance.state, { phase: "available", version: "0.3.0", prerelease: false });
+    await settled(instance);
+    assert.deepEqual(instance.state, { phase: "downloaded", version: "0.3.0", prerelease: false });
   } finally {
     await stable.close();
   }
@@ -323,7 +333,7 @@ test("a Beta release marked Latest by mistake offers Stable users nothing", asyn
   }
 });
 
-test("downloads only after asking, verify the checksum, and reuse a verified download", async () => {
+test("downloads verify the checksum, and reuse a verified download", async () => {
   const github = await gitHub([{ tag: "v0.2.0" }]);
   const verified: string[] = [];
   const verifyDownloaded = async (files: unknown) => {
@@ -333,15 +343,13 @@ test("downloads only after asking, verify the checksum, and reuse a verified dow
   try {
     const { updater, folder } = realUpdater("0.1.0", github.url);
     const { instance, states } = controller(updater, "0.1.0", "stable", verifyDownloaded);
-    await instance.check();
-    await instance.download();
+    await settled(instance);
     assert.deepEqual(instance.state, { phase: "downloaded", version: "0.2.0", prerelease: false });
     assert.ok(states.some((state) => state.phase === "downloading"), "progress is reported while downloading");
     assert.equal(github.requests.filter((url) => url.endsWith(".exe")).length, 1);
     // A later session finds the same verified file in the updater cache and does not fetch it again.
     const again = controller(realUpdater("0.1.0", github.url, { folder }).updater, "0.1.0", "stable", verifyDownloaded);
-    await again.instance.check();
-    await again.instance.download();
+    await settled(again.instance);
     assert.equal(again.instance.state.phase, "downloaded");
     assert.equal(github.requests.filter((url) => url.endsWith(".exe")).length, 1);
     assert.equal(verified.length, 2, "fresh and cached downloads both pass the app's verification");
@@ -355,8 +363,7 @@ test("a tampered installer is rejected and nothing is offered for installing", a
   const github = await gitHub([{ tag: "v0.2.0", tamper: true }]);
   try {
     const { instance } = controller(realUpdater("0.1.0", github.url).updater, "0.1.0", "stable");
-    await instance.check();
-    await instance.download();
+    await settled(instance);
     assert.equal(instance.state.phase, "error");
     assert.equal(instance.state.phase === "error" && instance.state.during, "download");
     assert.match(instance.state.phase === "error" ? instance.state.message : "", /sha512 checksum mismatch/);
@@ -376,8 +383,7 @@ test("an installer not signed by the app's publisher is rejected", async () => {
       return process.platform === "win32" ? verifyUpdateSignature(publishers, file) : "signed by someone else";
     };
     const { instance } = controller(updater, "0.1.0", "stable");
-    await instance.check();
-    await instance.download();
+    await settled(instance);
     assert.deepEqual(checked, [["Litzio"]]);
     assert.equal(instance.state.phase, "error");
     assert.match(instance.state.phase === "error" ? instance.state.message : "", /not signed by the application owner/);
@@ -394,8 +400,8 @@ test("an unavailable GitHub is an error that a later check recovers from", async
     await instance.check();
     assert.equal(instance.state.phase === "error" && instance.state.during, "check");
     github.fail(false);
-    await instance.check();
-    assert.deepEqual(instance.state, { phase: "available", version: "0.2.0", prerelease: false });
+    await settled(instance);
+    assert.deepEqual(instance.state, { phase: "downloaded", version: "0.2.0", prerelease: false });
   } finally {
     await github.close();
   }
@@ -413,7 +419,7 @@ test("a check that started before a channel change does not decide the new chann
     // Wait for the check the channel change queued.
     while (instance.state.phase === "checking") await new Promise((resolve) => setTimeout(resolve, 20));
     assert.deepEqual(instance.state, { phase: "up-to-date", latest: "0.2.0" });
-    assert.equal(states.some((state) => state.phase === "available"), false, "the Beta result from before the change is never shown");
+    assert.equal(states.some((state) => state.phase === "downloading"), false, "the Beta result from before the change is never downloaded");
   } finally {
     await github.close();
   }
