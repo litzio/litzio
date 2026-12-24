@@ -206,7 +206,7 @@ export function validateManifest(input:unknown) {
  if(Array.isArray(card.settingsSchema.required)&&card.settingsSchema.required.length)throw new Error("settingsSchema.required must be empty");
  compileSchema(card.settingsSchema);
  for(const op of card.operations){compileOperationInputSchema(op.inputSchema);compileSchema(op.outputSchema);}
- if(card.healthCheck){const op=card.operations.find(op=>op.id===card.healthCheck);if(!op||op.effect!=="read"||op.scope!=="host"||!compileSchema(op.inputSchema)({}))throw new Error("Health check must be a host read accepting empty input");}
+ if(card.healthCheck){const op=card.operations.find(op=>op.id===card.healthCheck);if(!op||op.effect!=="read"||op.scope!=="host"||!compileOperationInputSchema(op.inputSchema)({}))throw new Error("Health check must be a host read accepting empty input");}
  return {id:card.id,name:card.name,version:card.version,repository:card.repository,description:card.description,entry:card.entry,icon:iconName?undefined:card.icon,iconName,settingsSchema:card.settingsSchema,secrets:card.secrets,
  contributes:{operations:card.operations,healthCheck:card.healthCheck,skills:card.skills,fileActions:card.fileActions,timeseriesReaders:card.timeseriesReaders,timeseriesPresets:card.timeseriesPresets,screens}};
 }

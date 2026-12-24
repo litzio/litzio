@@ -423,7 +423,7 @@ export class PluginHost {
     const entry = realpathSync(path.join(directory, manifest.entry));
     if (path.relative(directory, entry).startsWith("..") || !statSync(entry).isFile()) throw new Error("Invalid entry");
     compileSchema(manifest.settingsSchema);
-    for (const op of manifest.contributes.operations) { compileSchema(op.inputSchema); compileSchema(op.outputSchema); }
+    for (const op of manifest.contributes.operations) compileSchema(op.outputSchema);
     this.artifacts.set(directory, { manifest, digest, entry, icon, presets });
     // The compiled screens belong to this load so the artifact cache stays small.
     return { ...copyArtifact({ manifest, digest, entry, icon, presets }), screenCode };

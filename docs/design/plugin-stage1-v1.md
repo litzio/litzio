@@ -93,6 +93,8 @@
 
 선택 선언에는 `description`, `operations`, `settingsSchema`, `secrets`, `skills`, `healthCheck`와 [추가 화면 `screens`](plugin-screens-v1.md#화면을-나란히-열기-2208)가 있다. 공개 작업은 id·version·title·description·effect(read/write)·scope·assistant·workflow·inputSchema·outputSchema·status·cancel을 선언한다. 생략 기본값은 version 1, title·description 없음, read, host, assistant false, workflow false, 빈 schema, 짝 없음이다. title·description·workflow·status·cancel은 [업무 흐름 단계](#업무-흐름-단계-2379)를 따른다. 흐름 편집기는 [플러그인 목록의 공개 작업](#플러그인-저장소)으로 입력칸과 이전 단계의 결과 값 목록을 구성한다. Host는 활성 플러그인의 작업 입력·출력 검사기를 스키마별로 재사용하며 화면 전용 handler는 빈 스키마 검사기를 공유한다. 화면 전용 handler는 공개 작업 선언 없이 자기 화면의 invoke로 호출한다. 비서의 전용 도구 `invoke_plugin_operation`은 assistant:true 읽기와 healthCheck만 호출한다. 외부 CLI의 공개 invoke와 같은 입력·출력 검증 및 receipt를 사용한다. [업무 흐름](workflows-v1.md) 실행기는 비서와 별개인 공개 작업의 호출자이며 `workflow: true` 작업을 쓰기 작업까지 같은 경로로 부른다.
 
+SDK와 Host는 공개 작업의 `inputSchema`를 선언·검증·설치·호출할 때 Core의 `compileOperationInputSchema`로 검사한다. `format: "date"`인 문자열은 실제로 존재하는 `YYYY-MM-DD` 날짜여야 한다. 연결 확인도 같은 기준으로 빈 객체를 받을 수 있어야 한다.
+
 일반 공개 작업은 `scope: "host"`만 실행할 수 있다. `scope: "folder"`는 선언과 목록 표시만 가능하다.
 
 연결 확인은 빈 입력 `{}`를 받는 공개 읽기 작업(`effect: "read"`, `scope: "host"`)이다. 예를 들어 `local.example`의 작업 목록과 Host 직접 호출에는 전체 이름 `local.example.connection`을 쓴다. manifest의 작업 선언(`"id":"connection"`), 최상위 `"healthCheck":"connection"`, 화면의 `invoke("connection", {})`에는 로컬 이름 `connection`을 쓴다. 연결 확인 응답은 선언한 출력 스키마를 만족하면서 `{"ok":true,"message":"Ready"}`처럼 불리언 `ok`와 1~300자 문자열 `message` 두 필드만 포함해야 한다.

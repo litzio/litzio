@@ -1496,7 +1496,7 @@ test("operation invoke publishes declared public rows and refuses row-type misma
   const knownSecret = "row-boundary-known-private";
   const root = mkdtempSync(path.join(os.tmpdir(), "litzio-operation-rows-"));
   const directory = path.join(root, "artifact"); mkdirSync(directory);
-  const manifest = {id: "fixture.rows",name: "Rows",entry: "host.js",secrets: [{ id: "pat", title: "Access token", scope: "connection", required: true }],operations: [{ id: "read", version: 1, effect: "read", scope: "host", inputSchema: { type: "object", properties: { mode: { type: "string" } }, additionalProperties: false }, outputSchema: { type: "array", items: { type: "object", properties: {points:{type:"number"},caption:{type:"string"},url:{type:"string"}},required:["points","caption","url"],additionalProperties:false } },  }],screen:"screen.jsx"};
+  const manifest = {id: "fixture.rows",name: "Rows",entry: "host.js",secrets: [{ id: "pat", title: "Access token", scope: "connection", required: true }],operations: [{ id: "read", version: 1, effect: "read", scope: "host", inputSchema: { type: "object", properties: { mode: { type: "string" }, day: { type: "string", format: "date" } }, additionalProperties: false }, outputSchema: { type: "array", items: { type: "object", properties: {points:{type:"number"},caption:{type:"string"},url:{type:"string"}},required:["points","caption","url"],additionalProperties:false } },  }],screen:"screen.jsx"};
   writeCodePluginManifest(directory,manifest);
   writeFileSync(path.join(directory, "package.json"), JSON.stringify({ type: "module", version: "0.1.0" }));
   writeFileSync(path.join(directory, "host.js"), `export function activate(){return {operations:{read:({mode})=>{if(mode?.startsWith("error:")) throw Object.assign(new Error("raw-response credential-private"), {kind:mode.slice(6),response:"credential-private"}); return [{points:mode==="wrong-number"?"3":-3,caption:mode==="wrong-secret"?4:"row-boundary-known-private",url:"https://example.test/issue/1"}]} },status:()=>({available:true,message:"Rows"}),dispose(){}}}`);
@@ -1504,7 +1504,11 @@ test("operation invoke publishes declared public rows and refuses row-type misma
   try {
     await host.invoke("register", { directory }); const record = (await host.list())[0]!;
     await host.invoke("trust", { id: record.id, registrationId: record.registrationId }); await host.invoke("enable", { id: record.id });
-    const invoke = (mode?: string) => host.invoke("invoke", { operation: "fixture.rows.read", input: mode ? { mode } : {} }) as Promise<any>;
+    const invoke = (mode?: string, day?: string) => host.invoke("invoke", { operation: "fixture.rows.read", input: day ? { day } : mode ? { mode } : {} }) as Promise<any>;
+    assert.equal((await invoke(undefined, "2024-02-29")).receipt.outcome, "success");
+    const invalid = await invoke(undefined, "2025-02-29");
+    assert.equal(invalid.errorKind, "invalid_input");
+    assert.equal(invalid.inputIssues[0].path, "/day");
     const valid = await invoke(); assert.equal(valid.receipt.outcome, "success"); assert.deepEqual(valid.result, [{ points: -3, caption: "[secret]", url: "https://example.test/issue/1" }]);
     await host.invoke("reload", { id: record.id });
     assert.deepEqual((await invoke()).result, valid.result);
