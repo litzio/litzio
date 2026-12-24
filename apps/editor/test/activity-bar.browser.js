@@ -117,6 +117,17 @@ async (page, { closeSettingsDialog, expect, screenshots }) => {
     await expect(list).toHaveCount(0);
     await expect(page.getByRole('tab', {name:names[0], exact:true})).toHaveAttribute('aria-selected', 'true');
     await expect(bar.getByRole('button', {name:names[0], exact:true})).toHaveAttribute('aria-current', 'page');
+    // Tabs draw plugin icons the same way: artwork follows the tab's text color, selected or not.
+    const tabIcon = title => page.getByRole('tab', {name:title, exact:true}).evaluate(node => {
+      const icon = node.querySelector(':scope > :is(svg, .plugin-icon)');
+      return {selected:node.getAttribute('aria-selected') === 'true', named:icon?.matches('svg.lucide-table') ?? false,
+        tinted:!!icon?.matches('.plugin-icon') && getComputedStyle(icon).maskImage.startsWith('url(') && getComputedStyle(icon).backgroundColor === getComputedStyle(node).color};
+    });
+    await bar.getByRole('button', {name:catalog[0], exact:true}).click();
+    await expect.poll(() => tabIcon(catalog[0])).toEqual({selected:true, named:false, tinted:true});
+    await expect.poll(() => tabIcon(catalog[1])).toEqual({selected:false, named:true, tinted:false});
+    await page.getByRole('tab', {name:catalog[1], exact:true}).click();
+    await expect.poll(() => tabIcon(catalog[0])).toEqual({selected:false, named:false, tinted:true});
     // Escape closes the list and returns focus to More.
     await more.click();
     await expect(search).toBeFocused();

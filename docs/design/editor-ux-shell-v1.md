@@ -1973,8 +1973,10 @@ Top and middle items show a 20px icon with the name below in 12/16px muted text,
 name ellipsizes. Each item's full name is its accessible name and right-side Tooltip. Bottom items are
 compact icon-only buttons with Tooltips. Icons in the bar use one color: plugin SVG/PNG artwork is drawn
 as its shape in the bar's text color. A fully opaque picture has no shape to draw, so the bar uses the
-manifest's named icon (or the default) instead. The [plugin lists in Settings](#plugin-settings-2125) draw
-icons the same way. Tabs keep the plugin's own artwork.
+manifest's named icon (or the default) instead. The [plugin lists in Settings](#plugin-settings-2125) and
+plugin screen tabs draw icons the same way, each in its own text color; a tab's icon follows the selected
+and unselected tab text ([dark](assets/plugin-tab-icon-2817/after-1440-dark.png) ·
+[light](assets/plugin-tab-icon-2817/after-1440-light.png)).
 
 Settings → Appearance & language → **Activity bar labels / 작업 막대 이름** chooses **Show / 표시**
 (default) or **Hide / 숨기기** (#1877). Hide removes the names below the icons: the bar narrows to
