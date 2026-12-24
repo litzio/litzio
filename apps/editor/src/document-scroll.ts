@@ -1,6 +1,7 @@
 import { Extension } from "@tiptap/core";
 import { Plugin, PluginKey } from "@tiptap/pm/state";
 import type { EditorView } from "@tiptap/pm/view";
+import { panelMotionOffset } from "./shell/panel-motion.ts";
 
 const pointerSelection = new PluginKey<boolean>("pointerSelection");
 const pointerDrag = new WeakMap<EditorView, { y: number; held: boolean }>();
@@ -70,14 +71,17 @@ export function scrollDocumentFromShell(event: KeyboardEvent): void {
   event.preventDefault();
 }
 
-/** Visible content area, excluding shell panels, padding and the native scrollbar. */
+/** Visible content area, excluding shell panels, padding and the native scrollbar.
+ * It is the area in the layout: a panel slide that still draws it elsewhere does not count. */
 export function documentContentBounds(viewport: HTMLElement) {
   const rect = viewport.getBoundingClientRect(), style = getComputedStyle(viewport);
-  const x = rect.left + viewport.clientLeft + parseFloat(style.paddingLeft);
+  const offset = panelMotionOffset(viewport);
+  const x = rect.left - offset + viewport.clientLeft + parseFloat(style.paddingLeft);
   const y = rect.top + viewport.clientTop;
-  const viewportRight = Math.min(rect.right, rect.left + viewport.clientLeft + viewport.clientWidth - parseFloat(style.paddingRight), window.innerWidth);
+  const viewportRight = Math.min(rect.right - offset, rect.left - offset + viewport.clientLeft + viewport.clientWidth - parseFloat(style.paddingRight), window.innerWidth);
   // Below the docking width Outline covers its group's content without changing its padding.
-  const panel = viewport.closest(".app-shell")?.querySelector(".document-panel:not([hidden])")?.getBoundingClientRect();
-  const right = panel && panel.width > 0 && panel.right > x && panel.left < viewportRight ? panel.left : viewportRight;
+  const panel = viewport.closest(".app-shell")?.querySelector(".document-panel:not([hidden])");
+  const panelRect = panel?.getBoundingClientRect(), panelLeft = panel && panelRect ? panelRect.left - panelMotionOffset(panel) : 0;
+  const right = panelRect && panelRect.width > 0 && panelLeft + panelRect.width > x && panelLeft < viewportRight ? panelLeft : viewportRight;
   return { x, y, width: Math.max(0, right - x), height: Math.min(rect.bottom - y, viewport.clientHeight) };
 }

@@ -394,7 +394,11 @@ async (page, { withBlockHover, reloadDocument, recoveryRecords, expect, waitForE
       await page.getByRole('button',{name:'Outline',exact:true}).click();
     }
     const outline = await rows('.document-outline-item','outline');
-    if(width===640)await page.getByRole('button',{name:'Outline',exact:true}).click();
+    if(width===640) {
+      await page.getByRole('button',{name:'Outline',exact:true}).click();
+      // Motion is on here: the closed panel is still drawn while it slides out (#2803).
+      await expect(page.getByTestId('document-panel')).toBeHidden();
+    }
     await page.locator('[data-document-tab][data-active=true] .document-editor').evaluate(n=>{n.editor.commands.setTextSelection(n.editor.state.doc.firstChild.nodeSize+1);n.editor.view.focus();});
     await page.keyboard.type('/'); await page.locator('.command-menu-item.active').waitFor();
     const menu = await rows('.command-menu-item','menu');

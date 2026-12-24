@@ -42,7 +42,7 @@ type Props = {
   client: HostClient; request: ReturnType<typeof createAssistantRequest>; list: ReturnType<typeof useAssistantConversationList>;
   onViewing(viewing: ViewedConversation | undefined): void;
   roster: { slot: HTMLDivElement; visible: boolean; onDismiss?(): void; onOpen(control: HTMLButtonElement): void } | null;
-  submissions: AssistantLocalSubmission[]; setSubmissions: Dispatch<SetStateAction<AssistantLocalSubmission[]>>; settingsRevision: number; open: boolean; overlay: boolean; width: number | undefined; onWidth(value: number): void; onClose(): void; onSettings(provider?: AiProvider): void; settingsDisabled?: boolean;
+  submissions: AssistantLocalSubmission[]; setSubmissions: Dispatch<SetStateAction<AssistantLocalSubmission[]>>; settingsRevision: number; open: boolean; overlay: boolean; width: number | undefined; onWidth(value: number): void; onClose(byKey?: boolean): void; onSettings(provider?: AiProvider): void; settingsDisabled?: boolean;
   onSettingsSaved(): void; providerReadRevision: number; onProviderRecheck(): void;
   onTurnFinished(): void;
   /** What the panel shows, for the window's Assistant status; `history` while the history list covers the transcript. */
@@ -143,7 +143,7 @@ export function AssistantPanel({ client, request, list, onViewing, roster, onUnd
     await list.load().catch(() => undefined);
   };
   const actionError = <AssistantActionError view={view} portalContainer={rosterError ? undefined : panel.current} />;
-  return <><aside ref={panel} hidden={!open} className={`assistant-panel type-body${overlay ? " assistant-panel--overlay" : ""}`} aria-label={i18n.t("Assistant")}
+  return <><aside ref={panel} hidden={!open} inert={!open} className={`assistant-panel type-body${overlay ? " assistant-panel--overlay" : ""}`} aria-label={i18n.t("Assistant")}
     data-testid="assistant-panel" onFocusCapture={tabs.onFocus} onPointerDownCapture={tabs.onFocus}
     onKeyDown={event => {
       if (event.defaultPrevented) return;
@@ -153,7 +153,7 @@ export function AssistantPanel({ client, request, list, onViewing, roster, onUnd
         event.preventDefault();
         // Focus can still be on a chip before the portalled popup autofocus runs.
         if (view.choicesOpen) { event.stopPropagation(); view.setChoicesOpen(null); }
-        else onClose();
+        else onClose(true);
       }
     }}>
     {!overlay ? <PanelResize label={i18n.t("Assistant width")} onWidth={onWidth} /> : null}
@@ -195,7 +195,7 @@ export function AssistantPanel({ client, request, list, onViewing, roster, onUnd
           </DropdownMenuContent>
         </DropdownMenu>;
       })()}
-      <Button variant="ghost" size="icon-sm" aria-label={i18n.t("Close assistant")} onClick={onClose}><X /></Button>
+      <Button variant="ghost" size="icon-sm" aria-label={i18n.t("Close assistant")} onClick={() => onClose()}><X /></Button>
     </>} />
     <AssistantContextLine documentPath={documentPath} folders={folders} documentDirty={documentDirty} />
     <AssistantConversationView view={view} history={historyOpen && list.entries ? <AssistantHistory entries={list.entries} state={entry => conversationState(entry, list.seen)} pending={pending}

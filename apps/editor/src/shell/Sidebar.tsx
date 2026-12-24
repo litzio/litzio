@@ -132,7 +132,7 @@ export function Sidebar({
   }, only.root, () => content.current?.querySelector<HTMLButtonElement>('[data-folder-menu]') ?? null)
     : [{ id: "open", label: i18n.t("Open folder…"), icon: <FolderOpen aria-hidden="true" />, run: () => onOpenFolder(content.current) }];
   return (
-    <nav ref={panel} className={`sidebar${open ? "" : " sidebar--collapsed"}${overlay && open ? " sidebar--overlay" : ""}`} aria-label={i18n.t("Application")} data-testid="sidebar"
+    <nav ref={panel} inert={!open} data-view={view} className={`sidebar${open ? "" : " sidebar--collapsed"}${overlay ? " sidebar--overlay" : ""}`} aria-label={i18n.t("Application")} data-testid="sidebar"
       onKeyDown={event => {
         if (overlay && open && event.key === "Escape" && !event.defaultPrevented && !event.nativeEvent.isComposing && event.currentTarget.contains(event.target as Node)) {
           event.preventDefault(); event.stopPropagation(); onClose?.();

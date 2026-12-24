@@ -30,7 +30,7 @@ export function useAssistantWindow({ available, windowId, open, setOpen, returnF
   toggle: RefObject<HTMLButtonElement | null>;
   commandOpen: boolean;
   /** The sidebar shows the roster view; an overlay sidebar closes once a row opens the panel. */
-  sidebar: { rosterShown: boolean; overlay: boolean; close(): void };
+  sidebar: { rosterShown: boolean; overlay: boolean; close(): void; dismiss(): void };
   folders: string[];
   /** The plugin screen or built-in viewer the Assistant reads. */
   activeView?: ViewTab;
@@ -97,7 +97,7 @@ export function useAssistantWindow({ available, windowId, open, setOpen, returnF
       if (!open) { returnFocus.current = control; setOpen(true); }
     },
     roster: rosterSlot && { slot: rosterSlot, visible: rosterVisible,
-      onDismiss: sidebar.overlay ? sidebar.close : undefined,
+      onDismiss: sidebar.overlay ? sidebar.dismiss : undefined,
       onOpen: (control: HTMLButtonElement) => {
         if (sidebar.overlay) sidebar.close();
         if (!open) {

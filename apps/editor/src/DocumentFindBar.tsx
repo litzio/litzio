@@ -67,7 +67,8 @@ export const DocumentFindBar = forwardRef<DocumentFindHandle, {
 
   useLayoutEffect(() => {
     const viewport = visible ? editor.view.dom.closest<HTMLElement>(FIND_VIEWPORTS) : null;
-    setFrame(viewport?.parentElement ? { host: viewport.parentElement, viewport } : null);
+    const host = viewport?.closest<HTMLElement>(".document-scroll-frame") ?? viewport?.parentElement;
+    setFrame(viewport && host ? { host, viewport } : null);
   }, [editor, visible]);
 
   // Bring the current match into view; when it was outside the view (or under this bar), near the middle.
