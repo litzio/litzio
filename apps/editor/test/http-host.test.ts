@@ -1136,6 +1136,30 @@ test("HTTP document worker preserves save order, external changes, and uncommitt
   assert.equal(fs.readFileSync(file, "utf8"), opening);
 });
 
+test("a folder check stops when its caller disconnects", async t => {
+  const { a, host, url } = await fixture(t);
+  const folder = path.join(a, "checked"); fs.mkdirSync(folder);
+  for (let index = 0; index < 20; index++) fs.writeFileSync(path.join(folder, `${index}.txt`), "");
+  const lstat = fs.promises.lstat;
+  let release!: () => void, begin!: () => void, reads = 0;
+  const allowed = new Promise<void>(resolve => { release = resolve; }), began = new Promise<void>(resolve => { begin = resolve; });
+  t.mock.method(fs.promises, "lstat", async (...args: Parameters<typeof lstat>) => {
+    if (path.dirname(String(args[0])) === folder) { reads++; begin(); await allowed; }
+    return lstat(...args);
+  });
+  const controller = new AbortController();
+  const disconnected = new Promise<void>(resolve => host.server.once("request", (_req, res) => res.once("close", resolve)));
+  const cancelled = assert.rejects(fetch(url + "/api/folder-trash", { method: "POST", headers: { Origin: url, "Content-Type": "application/json" },
+    body: JSON.stringify({ root: a, path: folder, checkOnly: true }), signal: controller.signal }), { name: "AbortError" });
+  await began;
+  controller.abort();
+  await Promise.all([cancelled, disconnected]);
+  const readBefore = reads;
+  release();
+  await host.close(); // Waits for the accepted request to end.
+  assert.equal(reads, readBefore);
+});
+
 test("HTTP document reads and saves of one file take turns, and a save cancelled while reading writes nothing", async t => {
   const { a, host, url, send } = await fixture(t);
   const file = path.join(a, "notes.txt");

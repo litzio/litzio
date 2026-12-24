@@ -1,6 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
-import { createHash } from "node:crypto";
+import { createHash, hash } from "node:crypto";
+import { setImmediate } from "node:timers/promises";
 import { assertUnicode, commitFile, createFileFromPath, decodeUtf8, FileChangedError, preflightFileCommit, prepareFileCreation, textRevision } from "@litzio/file-commit";
 import { parse, rebaseDocumentReferences, serialize, updateMediaReferences } from "@litzio/core";
 import { fileIdentity, type FileIdentity, validFileStem, type FileOperationRequest, type RenameFileRequest, type FileRelocationRequest, type FileOperationResponse, type DuplicateFileRequest, type DuplicateFileResponse } from "../shared/file-operations.ts";
@@ -24,35 +25,51 @@ export class LinkedDocumentsError extends Error {
   constructor(readonly linkedDocuments: string[]) { super(`These documents have hard links and cannot be updated safely: ${linkedDocuments.join(", ")}`); }
 }
 
-/** A complete bounded metadata manifest, not a sample. An incomplete scan grants no deletion permission. */
-function folderState(folder: string, access: FileAccess, limit: number, deadline = Date.now() + 250) {
-  const pending = [folder], records: unknown[][] = [];
-  const boundary = new RootAccess([folder]);
-  let fileCount = 0, visited = 0, complete = true;
+/** A complete metadata manifest, not a sample. An incomplete scan grants no deletion permission.
+ * Folders of any size are read, so other Host requests run in between: a change to an entry already
+ * read here is not seen, apart from entries added to, removed from or renamed in `folder` itself. */
+async function folderState(folder: string, access: FileAccess, signal?: AbortSignal) {
+  const pending = [folder], boundary = new RootAccess([folder]);
+  // Grouped by first byte, so ordering a large manifest never holds the event loop in one sort.
+  const digests: string[][] = Array.from({ length: 256 }, () => []);
+  let fileCount = 0, complete = true;
+  const record = (value: unknown[]) => {
+    const digest = hash("sha256", JSON.stringify(value));
+    digests[Number.parseInt(digest.slice(0, 2), 16)].push(digest);
+  };
   const stamp = (target: string, stat: fs.BigIntStats) => [path.relative(folder, target), stat.mode.toString(), ...Object.values(fileIdentity(stat)), stat.size.toString(), stat.mtimeNs.toString(), stat.ctimeNs.toString()];
-  const root = fs.lstatSync(folder, { bigint: true });
-  records.push([parentStamp(folder)], stamp(folder, root));
-  scan: while (pending.length) {
+  const root = JSON.stringify(stamp(folder, fs.lstatSync(folder, { bigint: true })));
+  record([parentStamp(folder)]); record([root]);
+  while (complete && pending.length) {
     const current = pending.pop()!;
     let directory: fs.Dir | undefined;
+    const collect = async (entries: fs.Dir) => {
+      try {
+        for (let entry; complete && (entry = await entries.read());) {
+          signal?.throwIfAborted();
+          const target = path.join(current, entry.name), stat = await fs.promises.lstat(target, { bigint: true });
+          record(stamp(target, stat));
+          if (stat.isSymbolicLink()) record([path.relative(folder, target), await fs.promises.readlink(target)]);
+          if (stat.isDirectory()) pending.push(target);
+          else fileCount++;
+        }
+      } catch { complete = false; }
+    };
     try {
-      if (fs.lstatSync(current).isSymbolicLink()) { complete = false; break; }
-      boundary.resolve(current); accessPath(current, access);
-      directory = fs.opendirSync(current);
-      for (let entry; (entry = directory.readSync());) {
-        if (visited++ >= limit || Date.now() > deadline) { complete = false; break scan; }
-        const target = path.join(current, entry.name), stat = fs.lstatSync(target, { bigint: true });
-        records.push(stamp(target, stat));
-        if (stat.isSymbolicLink()) records.push([path.relative(folder, target), fs.readlinkSync(target)]);
-        if (stat.isDirectory() && !stat.isSymbolicLink()) pending.push(target);
-        else fileCount++;
-      }
-    } catch { complete = false; break; }
-    finally { directory?.closeSync(); }
+      signal?.throwIfAborted();
+      if ((await fs.promises.lstat(current)).isSymbolicLink()) throw new FileAccessError();
+      await boundary.resolveDirectory(current);
+      if (access) await access.resolveDirectory(current); else accessPath(current, access);
+      directory = await fs.promises.opendir(current);
+      // Two reads at a time leave half of the default fs pool to saves and other Host work.
+      await Promise.all([collect(directory), collect(directory)]);
+    } catch { complete = false; }
+    finally { await directory?.close(); }
   }
-  if (JSON.stringify(stamp(folder, fs.lstatSync(folder, { bigint: true }))) !== JSON.stringify(stamp(folder, root))) complete = false;
-  const revision = complete ? createHash("sha256").update(JSON.stringify(records.map(record => JSON.stringify(record)).sort())).digest("hex") : undefined;
-  return { fileCount, countComplete: complete, revision };
+  const manifest = createHash("sha256");
+  if (complete) for (const group of digests) { manifest.update(group.sort().join("")); await setImmediate(); }
+  if (JSON.stringify(stamp(folder, fs.lstatSync(folder, { bigint: true }))) !== root) complete = false;
+  return { fileCount, countComplete: complete, revision: complete ? manifest.digest("hex") : undefined };
 }
 
 export class ImageRenameError extends Error {
@@ -86,7 +103,9 @@ function scope(request: FileOperationRequest, access: FileAccess, directory = fa
 
 /** Stateless Host operation. The adapter receives the folder once, never its children. */
 export async function executeFolderTrash(request: FolderTrashRequest, options: {
-  access?: FileAccess; remove?: (folder: string) => void | Promise<void>; entryLimit?: number;
+  access?: FileAccess; remove?: (folder: string) => void | Promise<void>;
+  /** Stops a check whose caller left. A confirmed move always runs to its end. */
+  signal?: AbortSignal;
 } = {}): Promise<FolderTrashResult> {
   const receipt: FolderTrashResult["receipt"] = { operation: "folder.trash", outcome: "refused", source: "unchanged", checkOnly: request?.checkOnly === true };
   let attempted = false;
@@ -95,20 +114,25 @@ export async function executeFolderTrash(request: FolderTrashRequest, options: {
     if (!options.remove) throw new Error("The Host trash is unavailable.");
     const { file, owner } = scope(request, access, true);
     const identity = fileIdentity(owner);
+    const unsaved = () => (request.openDocuments ?? []).filter(value => actualFolderMembership(file, value, access) !== "outside");
+    const refuseUnsaved = (unsavedDocuments: string[]): FolderTrashResult => ({ path: file, unsavedDocuments, error: "Save these documents before moving the folder to Trash.", receipt });
     if (request.checkOnly !== undefined && typeof request.checkOnly !== "boolean") throw new Error("Invalid deletion check.");
     if (request.expectedIdentity !== undefined && Object.entries(identity).some(([key, value]) => request.expectedIdentity?.[key as keyof FileIdentity] !== value)) throw new Error("The folder changed. Review it and try again.");
     if (request.openDocuments !== undefined && (!Array.isArray(request.openDocuments) || request.openDocuments.some(value => typeof value !== "string"))) throw new Error("Invalid open documents.");
-    const unsavedDocuments = (request.openDocuments ?? []).filter(value => actualFolderMembership(file, value, access) !== "outside");
-    if (unsavedDocuments.length) return { path: file, unsavedDocuments, error: "Save these documents before moving the folder to Trash.", receipt };
+    const unsavedDocuments = unsaved();
+    if (unsavedDocuments.length) return refuseUnsaved(unsavedDocuments);
     if (request.checkOnly) {
-      // Limit entries, elapsed work, document count and bytes. Never follow child links.
-      const limit = options.entryLimit ?? 2000, deadline = Date.now() + 250;
+      const state = await folderState(file, access, options.signal);
+      options.signal?.throwIfAborted();
+      // References are only a warning: limit entries, elapsed work, document count and bytes. Never follow child links.
+      const limit = 2000, deadline = Date.now() + 250;
       let visited = 0, documents = 0, referencesComplete = true;
       const references: string[] = [];
       const referenceRoot = path.dirname(file);
       const inspectionAccess = new RootAccess([referenceRoot]);
-      const walk = (start: string, inspect: (target: string, kind: EntryKind) => boolean | void): boolean => {
+      const walk = async (start: string, inspect: (target: string, kind: EntryKind) => boolean | void): Promise<boolean> => {
         const pending = [start];
+        let resumed = performance.now();
         while (pending.length) {
           if (visited >= limit || Date.now() > deadline) return false;
           const folder = pending.pop()!;
@@ -119,6 +143,7 @@ export async function executeFolderTrash(request: FolderTrashRequest, options: {
             directory = fs.opendirSync(accessPath(folder, access));
             for (let entry; (entry = directory.readSync());) {
               if (visited++ >= limit || Date.now() > deadline) return false;
+              if (performance.now() - resumed > 8) { await setImmediate(); resumed = performance.now(); }
               const target = path.join(folder, entry.name), kind = entryKind(folder, entry);
               if (inspect(target, kind) === false) continue;
               if (kind === "folder") {
@@ -132,9 +157,8 @@ export async function executeFolderTrash(request: FolderTrashRequest, options: {
         }
         return true;
       };
-      const state = folderState(file, access, limit, deadline);
       const realFolder = fs.realpathSync(file);
-      referencesComplete = walk(referenceRoot, (target, kind) => {
+      referencesComplete = await walk(referenceRoot, (target, kind) => {
         if (inside(file, target)) return false;
         if (kind !== "file" || path.extname(target).toLowerCase() !== ".md") return;
         if (++documents > 200 || fs.statSync(target).size > 1024 * 1024) { referencesComplete = false; return; }
@@ -149,13 +173,16 @@ export async function executeFolderTrash(request: FolderTrashRequest, options: {
       }) && referencesComplete;
       return { path: file, identity, ...state, referenceRoot, references, referencesComplete, receipt: { ...receipt, outcome: "success" } };
     }
-    const current = scope(request, access, true);
-    if (Object.entries(identity).some(([key, value]) => fileIdentity(current.owner)[key as keyof FileIdentity] !== value)) throw new Error("The folder changed. Review it and try again.");
     if (typeof request.expectedRevision !== "string" || !/^[a-f0-9]{64}$/.test(request.expectedRevision)) throw new Error("Inspect the folder again before moving it to Trash.");
     if (request.cleanupPaths !== undefined && (!Array.isArray(request.cleanupPaths) || request.cleanupPaths.some(value => typeof value !== "string"))) throw new Error("Invalid cleanup paths.");
-    const containedPaths = [...new Set(request.cleanupPaths ?? [])].filter(value => actualFolderMembership(current.file, value, access) === "inside");
-    const state = folderState(current.file, access, options.entryLimit ?? 2000);
+    const state = await folderState(file, access);
+    // Other Host requests ran during that check. Nothing below awaits before the adapter call.
+    const current = scope(request, access, true);
+    if (Object.entries(identity).some(([key, value]) => fileIdentity(current.owner)[key as keyof FileIdentity] !== value)) throw new Error("The folder changed. Review it and try again.");
     if (!state.revision || state.revision !== request.expectedRevision) throw new Error("The folder changed or could not be fully checked. Check it, then delete it again.");
+    const movedIn = unsaved();
+    if (movedIn.length) return refuseUnsaved(movedIn);
+    const containedPaths = [...new Set(request.cleanupPaths ?? [])].filter(value => actualFolderMembership(current.file, value, access) === "inside");
     attempted = true;
     await options.remove(current.file);
     // Some OS APIs can return after partial work. A surviving source is never success.

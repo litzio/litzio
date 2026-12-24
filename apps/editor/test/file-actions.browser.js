@@ -91,6 +91,15 @@ async (page, { changeFolderContents, folderAliasRoot, openDocument, openFolderPi
   await expect(dialog).toContainText('Only saved documents under the parent folder');
   await expect(dialog.getByRole('button',{name:'Cancel',exact:true})).toBeFocused();
   await cancel();
+  // A large folder takes a while to check: the move waits, and Cancel also drops the Host request.
+  const unanswered = () => {};
+  await page.route('**/api/folder-trash', unanswered);
+  const dropped = page.waitForEvent('requestfailed', request => request.url().endsWith('/api/folder-trash'));
+  await context('trash-target','Delete folder…');
+  await expect(dialog).toContainText('Checking folder contents…');
+  await expect(dialog.getByRole('button',{name:'Move to Trash',exact:true})).toBeDisabled();
+  await cancel(); await dropped;
+  await page.unroute('**/api/folder-trash', unanswered);
   await context('trash-target','Delete folder…');
   await expect(dialog.getByRole('button',{name:'Move to Trash',exact:true})).toBeEnabled();
   changeFolderContents();
