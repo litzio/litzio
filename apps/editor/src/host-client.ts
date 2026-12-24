@@ -10,7 +10,7 @@ export type HostRuntime = {
   reason?: string;
   failure?: "protocol-mismatch" | "unreachable";
   identity?: { runAs: string };
-  capabilities?: { fileDeletion: "trash" | "permanent"; pluginSdkVersion?: string };
+  capabilities?: { fileDeletion: "trash" | "permanent" | "unavailable"; pluginSdkVersion?: string };
 };
 /** One observed connection; requests and sessions keep their captured immutable client. */
 export function createHostConnection(client = createHostClient("/")) {
@@ -111,7 +111,7 @@ export function createHostConnection(client = createHostClient("/")) {
         if (attempt !== current) return;
         late = false;
         runtime.capabilities = {
-          fileDeletion: body.fileDeletion === "trash" ? "trash" : "permanent",
+          fileDeletion: body.fileDeletion === "trash" || body.fileDeletion === "permanent" ? body.fileDeletion : "unavailable",
           ...(typeof body.pluginSdkVersion === "string" && body.pluginSdkVersion.trim() ? { pluginSdkVersion: body.pluginSdkVersion } : {}),
         };
         runtime.identity = typeof body.identity?.runAs === "string" && body.identity.runAs.trim() ? { runAs: body.identity.runAs } : undefined;

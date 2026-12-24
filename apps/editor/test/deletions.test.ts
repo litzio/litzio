@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import type { FolderEntry, FolderResponse } from "../shared/document-protocol.ts";
+import { hostConnection } from "../src/host-client.ts";
 import { createDeletions } from "../src/shell/deletions.ts";
 import { createFileDeletion } from "../src/shell/file-deletion.ts";
 
@@ -22,7 +23,9 @@ test("a deletion locks its item, what is inside it and the folders holding it, a
   assert.equal(deletions.blocks("/srv/a.md"), false);
 });
 
-test("a deletion is refused while its file is open under a path that only Windows reads as the same", async () => {
+test("a deletion is refused while its file is open under a path that only Windows reads as the same", async t => {
+  const runtime = hostConnection.get();
+  t.mock.method(hostConnection, "get", () => ({ ...runtime, capabilities: { fileDeletion: "trash" } }));
   const cancelled: string[] = [];
   /** Confirms deleting `item` with these files open or being read; resolves once the Host request is on its way. */
   const confirm = async (item: FolderEntry, open: { tab?: string; viewer?: string; detached?: string; reading?: string }) => {

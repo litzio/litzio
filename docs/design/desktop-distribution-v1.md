@@ -272,9 +272,8 @@ a root and child folder, selecting a file and handling targets deleted after lis
 ## File context actions (#505 / #504 PR A)
 
 Desktop uses the same web context menu and dialogs as Vite/HTTP; Electron `Menu.popup` is not
-used. `GET /api/host-capabilities` declares `fileDeletion: "trash"` for daemon clients and `"permanent"` for Vite. Paths and file
-content continue through the shared Host transport, not a second IPC filesystem API. The daemon routes `/api/file` to the shared handler and uses its OS trash adapter after the same root/symlink/regular-file checks. An unavailable or failed trash adapter
-returns an error and keeps the file; it never falls back to permanent deletion. Rename reuses the
+used. `GET /api/host-capabilities` declares `fileDeletion: "trash"` or `"unavailable"` for daemon clients and `"permanent"` for Vite. Paths and file
+content continue through the shared Host transport, not a second IPC filesystem API. The daemon routes `/api/file` to the shared handler and uses its OS trash adapter after the same root/symlink/regular-file checks. Trash failures never trigger permanent deletion. Windows moves can fail partially. Rename reuses the
 same exclusive Host operation. Folder operations and reference rewriting remain out of scope.
 See [filesystem operations](filesystem-host-boundary-v1.md#file-deletion-and-rename-505--504-pr-a)
 and [session/focus behavior](editor-ux-shell-v1.md#file-context-menu-505--504-pr-a).

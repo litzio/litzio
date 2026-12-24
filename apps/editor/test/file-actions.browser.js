@@ -68,6 +68,27 @@ async (page, { changeFolderContents, folderAliasRoot, openDocument, openFolderPi
   await openFolderPicker(page);
   await page.getByTestId('folder-path').fill(root + sep);
   await page.getByTestId('folder-open').click(); await row('a.md').waitFor();
+  // Only an explicit permanent capability permits permanent deletion.
+  await context('a.md', 'Delete file…');
+  await expect(dialog).toContainText('Delete file permanently?');
+  const unavailable = route => route.fulfill({json:{fileDeletion:'unavailable'}});
+  await page.route('**/api/host-capabilities', unavailable);
+  const refresh = () => page.evaluate(async () => (await import('/src/host-client.ts')).hostConnection.connect(undefined, true));
+  await refresh();
+  await expect(dialog).toContainText('The Host trash is unavailable.');
+  await expect(dialog.getByRole('button',{name:'Move to Trash'})).toBeDisabled();
+  await cancel();
+  await row('a.md').click({button:'right'});
+  const remove = page.getByRole('menuitem',{name:'Delete file…',exact:true});
+  await expect(remove).toHaveAttribute('aria-disabled','true');
+  await page.keyboard.press('End');
+  await expect(remove).toBeFocused();
+  await expect(page.getByText('The Host trash is unavailable.',{exact:true})).toBeVisible();
+  await page.keyboard.press('Escape');
+  await page.keyboard.press('Escape'); await menu.waitFor({state:'hidden'});
+  await page.unroute('**/api/host-capabilities', unavailable);
+  await refresh();
+
   // Folder deletion has no permanent fallback on a Vite Host.
   await row('trash-target').click({button:'right'});
   const folderDelete = page.getByRole('menuitem', {name:'Delete folder…',exact:true});

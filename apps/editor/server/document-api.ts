@@ -390,7 +390,7 @@ export async function handleDocumentRequest(
       removeFile && (removeFile !== trashFile || osTrashAvailable()),
       hostIdentity().catch(() => undefined),
     ]);
-    sendJson(res, 200, { fileDeletion: canTrash ? "trash" : "permanent", pluginSdkVersion: SDK_VERSION, identity }); return;
+    sendJson(res, 200, { fileDeletion: !removeFile ? "permanent" : canTrash ? "trash" : "unavailable", pluginSdkVersion: SDK_VERSION, identity }); return;
   }
   if (url === "/api/file-delete-check") {
     if (req.method !== "GET") { res.statusCode = 405; res.end(); return; }
