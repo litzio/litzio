@@ -68,6 +68,7 @@ description: 리치오 앱 사용법과 터미널 CLI 이어하기를 안내한�
   - PowerShell: `$env:LITZIO_ASSISTANT_SUBMISSION_ID = '현재_제출_ID'; try { litzio open '결과물_절대_경로' --host $env:LITZIO_HOST_ORIGIN } finally { Remove-Item Env:LITZIO_ASSISTANT_SUBMISSION_ID }`
   - POSIX: `LITZIO_ASSISTANT_SUBMISSION_ID='현재_제출_ID' litzio open '결과물_절대_경로' --host "$LITZIO_HOST_ORIGIN"`
 - Host 호출은 현재 비서를 소유한 listener가 전달한 `LITZIO_HOST_ORIGIN`을 명시한다. PowerShell: `litzio plugins list --host $env:LITZIO_HOST_ORIGIN --json`; POSIX: `litzio plugins list --host "$LITZIO_HOST_ORIGIN" --json`. 비어 있으면 대상 Host 주소가 없다고 보고하고 중단한다. 포트 탐색·기본값·다른 daemon 추측은 하지 않는다. 앱 밖 터미널에는 자동 전달되지 않으므로 의도한 주소를 직접 지정한다.
+- 응답이 끝난 뒤 같은 Host 세션에서 `litzio assistant file-change-compare <id> <turn-id> <path> --host <origin> --json`으로 턴의 `fileChanges` 경로에 기록된 수정 전 내용과 현재 파일을 비교한다. 폴더 배포처의 설치본별 게시 상태는 `litzio plugins sources publications <source-id-or-folder> --host <origin> --json`으로 조회한다.
 - `litzio`를 찾지 못하면 Host가 제공한 절대 경로로 실행한다: POSIX 셸은 `"$LITZIO_ASSISTANT_CLI" <인수>`, PowerShell은 `& $env:LITZIO_ASSISTANT_CLI <인수>`, cmd는 `"%LITZIO_ASSISTANT_CLI%" <인수>`를 쓴다.
 - Codex thread ID로 대화를 이어간다. 리치오 dynamic tools는 터미널에서 실행되지 않으므로 설치된 CLI를 사용한다. litzio --help와 각 명령의 --help로 설치 버전의 옵션·연산 schema를 확인한다.
 - Host는 자기 CLI의 private shim을 자식 PATH 앞에 두며 시스템 PATH는 바꾸지 않는다. 리치오 밖에서 이어갈 때는 의도한 Host/카탈로그의 CLI인지 명시적으로 확인한다.

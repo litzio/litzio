@@ -65,7 +65,7 @@ test('scaffolded isolated plugin publishes failures through process, HTTP, CLI a
   assert.ok(host);
   (host as any).secrets = {supported:true,async read(){return secret},async status(){return true},async set(){},async delete(){}};
   const server = createServer((req,res)=> {
-    if(req.url==='/daemon/health'){res.setHeader('Content-Type','application/json');res.end(JSON.stringify({protocolVersion:DAEMON_PROTOCOL}));return;}
+    if(req.url==='/daemon/health'){res.setHeader('Content-Type','application/json');res.end(JSON.stringify({protocolVersion:DAEMON_PROTOCOL,instanceId:'instance'}));return;}
     void handleDocumentRequest(req,res,()=>{res.statusCode=404;res.end();},undefined,Infinity,undefined,undefined,{plugins:service} as any);
   });
   close = async () => {
