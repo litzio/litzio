@@ -152,6 +152,22 @@ button {
   --shell-panel: 0px;
 }
 
+/* The shell widths end where a document or work tab begins. Inherited, every toggle restyles each element inside.
+ * `initial` leaves them unset there, so a later use inside fails visibly instead of reading a wrong width
+ * (the registered `--sidebar-resize-max` falls back to its 0px). */
+.document-scroll-content, .shell-tab > * {
+  --shell-sidebar: initial;
+  --shell-panel: initial;
+  --sidebar-resize-max: initial;
+  --sidebar-docked-bar: initial;
+  --sidebar-effective-width: initial;
+  --document-panel-effective-width: initial;
+  --split-width: initial;
+  --split-left: initial;
+  --split-left-panel: initial;
+  --split-right-start: initial;
+}
+
 .app-titlebar {
   grid-column: 1 / -1;
   grid-row: 1;
@@ -264,14 +280,15 @@ button {
   box-shadow: 0 0 0 var(--size-mark-cutout) var(--mark-behind);
 }
 :root:not([data-activity-labels="hidden"]) .activity-bar-icon > .activity-badge[data-wide] { right: calc(-1 * var(--space-4)); }
-/* Leave the lower left of the glyph visible beside a wide count in icon-only mode. */
-:root[data-activity-labels="hidden"] .activity-bar-icon:has(> .activity-badge[data-wide]) > :is(svg, .plugin-icon) {
-  translate: calc(-1 * var(--space-1)) var(--space-1);
+/* Leave the lower left of the glyph visible beside a wide count in icon-only mode. The icon reads a variable:
+ * with `svg` after `:has()`, Chromium restyles every icon in the window whenever a `:has()` state changes in the body. */
+:root[data-activity-labels="hidden"] .activity-bar-icon:has(> .activity-badge[data-wide]) {
+  --activity-icon-translate: calc(-1 * var(--space-1)) var(--space-1);
 }
 .activity-bar-icon > .activity-badge:empty { top: 0; right: 0; }
 .activity-bar-icon { position: relative; display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; width: var(--activity-icon); height: var(--activity-icon); }
 :is(.activity-bar-item, .activity-more-item)[data-loading] > .activity-bar-icon { opacity: .5; }
-.activity-bar-icon > :is(svg, .plugin-icon) { width: var(--activity-icon); height: var(--activity-icon); }
+.activity-bar-icon > :is(svg, .plugin-icon) { width: var(--activity-icon); height: var(--activity-icon); translate: var(--activity-icon-translate, none); }
 /* Up to two lines; a longer name ellipsizes and stays whole in the tooltip and accessible name. */
 .activity-bar-label {
   display: -webkit-box;
