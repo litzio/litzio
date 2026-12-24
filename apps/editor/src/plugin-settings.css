@@ -1,4 +1,5 @@
 .plugin-heading { display: flex; align-items: center; gap: var(--space-2); }
+.plugin-heading > svg { width: 16px; height: 16px; flex-shrink: 0; }
 
 .plugin-secret-form { display: grid; gap: var(--space-2); }
 
