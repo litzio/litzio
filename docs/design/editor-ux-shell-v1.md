@@ -1973,8 +1973,8 @@ Top and middle items show a 20px icon with the name below in 12/16px muted text,
 name ellipsizes. Each item's full name is its accessible name and right-side Tooltip. Bottom items are
 compact icon-only buttons with Tooltips. Icons in the bar use one color: plugin SVG/PNG artwork is drawn
 as its shape in the bar's text color. A fully opaque picture has no shape to draw, so the bar uses the
-manifest's named icon (or the default) instead. Tabs, Settings and other surfaces keep the plugin's own
-artwork.
+manifest's named icon (or the default) instead. The [plugin lists in Settings](#plugin-settings-2125) draw
+icons the same way. Tabs keep the plugin's own artwork.
 
 Settings → Appearance & language → **Activity bar labels / 작업 막대 이름** chooses **Show / 표시**
 (default) or **Hide / 숨기기** (#1877). Hide removes the names below the icons: the bar narrows to
@@ -2174,6 +2174,7 @@ absent, the version label and value are omitted.
 [About capture](assets/settings-about-updates-2795/about-none-1440-light.png).
 
 플러그인 설정 본문은 **설치된 플러그인**, **공식 배포처**, **기타 배포처** 탭으로 나뉜다.
+설치된 플러그인과 두 배포처 목록은 이름 앞에 플러그인 아이콘을 16px로 그린다. [작업 막대](#activity-bar-671--1817)처럼 글자색 한 가지로 그리며, 화면이 없는 플러그인도 신분증의 아이콘 이름을 쓴다. 배포처 목록은 목록 자료의 아이콘 이름만 쓰므로 그림 파일 아이콘은 기본 아이콘(`LayoutDashboard`)으로 보인다. 신뢰하지 않은 플러그인의 그림, 설치본이 바뀌었거나 읽을 수 없는 플러그인도 기본 아이콘이다. 아이콘은 장식이며 접근성 이름에 넣지 않는다.
 설치된 플러그인 탭에서 켜기·끄기와 설정, 업데이트 확인·적용, 다시 설치와 제거를 한다.
 행의 버전 아래 설명에는 공식 배포처, 배포처 이름 또는 주소, GitHub 출처, 로컬 폴더를 표시한다.
 배포처 주소는 출처 이름의 hover로도 확인할 수 있다. 설치본이 없으면 [공식 플러그인 둘러보기]로 공식 탭에 간다.
@@ -2208,14 +2209,14 @@ absent, the version label and value are omitted.
 
 | 기준 화면 | 1440px 한국어 밝음 | 1440px 한국어 어두움 |
 | --- | --- | --- |
-| 설치된 플러그인 | [보기](assets/plugin-settings-2194/after-installed-1440-light.png) | — |
-| 공식 배포처 | [보기](assets/plugin-settings-2194/after-official-1440-light.png) | [보기](assets/plugin-settings-2194/after-official-1440-dark.png) |
-| 기타 배포처 | [보기](assets/plugin-sources-2198/after-1440-light.png) | [보기](assets/plugin-sources-2198/after-1440-dark.png) |
+| 설치된 플러그인 | [보기](assets/plugin-list-icons-2813/after-installed-1440-light.png) | [보기](assets/plugin-list-icons-2813/after-installed-1440-dark.png) |
+| 공식 배포처 | [보기](assets/plugin-list-icons-2813/after-official-1440-light.png) | [보기](assets/plugin-list-icons-2813/after-official-1440-dark.png) |
+| 기타 배포처 | [보기](assets/plugin-list-icons-2813/after-other-1440-light.png) | [보기](assets/plugin-list-icons-2813/after-other-1440-dark.png) |
 
-공식 배포처 캡처는 시험용 폴더를 사용한다.
-[1920×1080 한국어 밝음](assets/plugin-settings-2194/after-official-1920-light.png) · [640px 한국어 어두움](assets/plugin-settings-2194/after-official-640-dark.png)
+캡처는 지어낸 플러그인과 배포처를 사용한다. [640px 설치 목록](assets/plugin-list-icons-2813/after-installed-640-light.png)
+[1920×1080 한국어 밝음](assets/plugin-list-icons-2813/after-official-1920-light.png) · [640px 한국어 어두움](assets/plugin-list-icons-2813/after-official-640-dark.png)
 
-[배포처 제거 확인](assets/plugin-sources-2198/confirm-1440-light.png) · [640px 기타 배포처](assets/plugin-sources-2198/after-640-dark.png)
+[배포처 제거 확인](assets/plugin-sources-2198/confirm-1440-light.png) · [640px 기타 배포처](assets/plugin-list-icons-2813/after-other-640-dark.png)
 
 배포 제거 화면은 1440px 영문 밝은 테마의 [목록 행](assets/plugin-unpublish-2245/row-1440-light.png)과 [확인창](assets/plugin-unpublish-2245/confirm-1440-light.png)을 기준으로 한다.
 [1920×1080 목록 행](assets/plugin-unpublish-2245/row-1920-light.png) · 640px 한국어 어두운 테마의 [목록 행](assets/plugin-unpublish-2245/row-640-dark-ko.png)과 [확인창](assets/plugin-unpublish-2245/confirm-640-dark-ko.png)

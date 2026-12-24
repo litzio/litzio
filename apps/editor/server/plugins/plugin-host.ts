@@ -489,7 +489,7 @@ export class PluginHost {
         const failure = activation ? undefined : this.errors.get(id);
         return { id, registrationId: r.registrationId, name: m.name, description: m.description, version: m.version ?? null, installed: true, trusted: !!r.trusted, enabled: r.enabled, running: !!current,
           operations: m.contributes.operations.map(op => publicOperation(id, op)),
-          iconDigest: m.icon && !!r.trusted ? digest : undefined, healthCheck: m.contributes.healthCheck, secrets, settings: r.settings, settingsSchema: m.settingsSchema, status: current ? observed : null,
+          iconDigest: m.icon && !!r.trusted ? digest : undefined, iconName: m.iconName, healthCheck: m.contributes.healthCheck, secrets, settings: r.settings, settingsSchema: m.settingsSchema, status: current ? observed : null,
           activation, error: failure?.error, activationFailure: failure?.activationFailure, activationFailedAtStartup: failure?.activationFailedAtStartup, digest, update, source: sourceSummary(r), catalogSha256: r.catalog?.entry.sha256, installationId: r.installationId };
       } catch (e) {
         const failure = this.errors.get(id);
@@ -825,7 +825,7 @@ export class PluginHost {
       preparation = "write the plugin bundle and source list";
       const result = await publishBundle(destination, stage, {
         id: manifest.id, name: manifest.name, description: manifest.description, version: manifest.version ?? null,
-        icon: manifest.contributes.screens[0]?.icon,
+        icon: manifest.iconName ?? manifest.contributes.screens[0]?.icon,
       }, requirements, sourceName, (sent, total) => {
         if (!progress) return;
         if (sent === 0) enterApplyStage(progress, "publishing");

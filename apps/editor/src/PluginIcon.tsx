@@ -46,7 +46,7 @@ export function PluginIcon({ client, plugin, digest, fallback, mono = false }: {
 }
 
 /** The plugin as the Activity bar draws it: one color, with its main screen's named icon as the fallback. */
-export function PluginScreenIcon({ client, screen }: { client: HostClient; screen: ViewScreen }) {
+export function PluginScreenIcon({ client, screen }: { client: HostClient; screen: Pick<ViewScreen, "plugin" | "icon" | "iconDigest"> }) {
   const Icon = viewScreenIcon(screen.icon);
   return <PluginIcon client={client} plugin={screen.plugin} digest={screen.iconDigest} mono fallback={<Icon aria-hidden="true" />} />;
 }

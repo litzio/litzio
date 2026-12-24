@@ -72,6 +72,8 @@ async (page, { expect, closeSettingsDialog, screenshots, pluginFixture, openPath
   await expect(add).toBeHidden();
   const panel = page.getByRole("tabpanel", { name: "Official source", exact: true });
   await expect(panel.getByRole("button", { name: /Add source|Publish/ })).toHaveCount(0);
+  const heading = page.getByRole("heading", { name: "Official fixture", exact: true });
+  await expect(heading.locator("svg.lucide-wrench")).toBeVisible();
   await panel.getByRole("button", { name: "Install Official fixture", exact: true }).click();
   const [install] = await Promise.all([
     page.waitForResponse(response => response.url().includes("/api/plugins?observationId=") &&
@@ -83,6 +85,7 @@ async (page, { expect, closeSettingsDialog, screenshots, pluginFixture, openPath
   await expect(panel.getByText("Installed", { exact: true })).toBeVisible();
   await installed.click();
   await expect(page.getByRole("region", { name: "Official fixture", exact: true }).getByText(/Official source/)).toBeVisible();
+  await expect(heading.locator("svg.lucide-wrench")).toBeVisible();
   const toggle = page.getByRole("switch", { name: "Enable Official fixture" });
   await expect(toggle).toBeChecked();
   await toggle.click();
