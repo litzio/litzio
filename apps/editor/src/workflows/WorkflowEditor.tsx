@@ -1,3 +1,4 @@
+import { newBrowserUuid } from "../browser-uuid.ts";
 import { Fragment, useEffect, useId, useLayoutEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { ArrowDown, ArrowUp, ChevronDown, ChevronRight, Plus, Trash2 } from "lucide-react";
 import { useTranslation } from "react-i18next";
@@ -36,7 +37,7 @@ export function WorkflowEditor({ client, id, name, active, autoStartEnabled, has
 }) {
   const { t } = useTranslation();
   const [definition, setDefinition] = useState<WorkflowDefinition | undefined>(() => id ? undefined
-    : { id: "flow-" + crypto.randomUUID(), name: "", steps: [] });
+    : { id: "flow-" + newBrowserUuid(), name: "", steps: [] });
   const initial = useRef(definition);
   const [discarding, setDiscarding] = useState(false);
   const backButton = useRef<HTMLElement | null>(null);
@@ -66,7 +67,7 @@ export function WorkflowEditor({ client, id, name, active, autoStartEnabled, has
       if (abort.signal.aborted) return;
       initial.current = workflow;
       setDefinition(workflow);
-      setTriggerKeys((workflow.triggers ?? []).map(() => crypto.randomUUID()));
+      setTriggerKeys((workflow.triggers ?? []).map(() => newBrowserUuid()));
     }).catch(() => { if (!abort.signal.aborted) setLoadError(true); });
     return () => abort.abort();
   }, [id, client, loaded]);
@@ -231,7 +232,7 @@ export function WorkflowEditor({ client, id, name, active, autoStartEnabled, has
             {!startTriggers.length && <p className="text-muted-foreground">{t("Manual")}</p>}
             <AddMenu label={t("Add condition")} items={triggerKinds.map(kind => ({ kind, label: triggerLabel(kind) }))}
               onAdd={kind => {
-                setTriggerKeys([...triggers, crypto.randomUUID()]);
+                setTriggerKeys([...triggers, newBrowserUuid()]);
                 change({ ...definition, triggers: [...startTriggers, newTrigger(kind)] }, "triggers");
               }} />
           </Card>

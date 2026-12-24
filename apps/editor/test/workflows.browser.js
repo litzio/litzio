@@ -1,4 +1,4 @@
-async (page, { expect, openFolderPicker, pluginFixture, screenshots, brand }) => {
+async (page, { expect, openFolderPicker, openPath, pluginFixture, screenshots, brand }) => {
   if (!screenshots) {
     expect(await page.evaluate(() => Intl.DateTimeFormat().resolvedOptions().timeZone)).toBe("UTC");
     // Earlier scenarios can move the persistent context's clock.
@@ -107,6 +107,9 @@ async (page, { expect, openFolderPicker, pluginFixture, screenshots, brand }) =>
     }
   };
   await triggers();
+  // Loopback HTTP is trusted. Simulate the missing API on ordinary HTTP.
+  await page.evaluate(() => Object.defineProperty(crypto, "randomUUID", { value: undefined }));
+  expect(await page.evaluate(() => typeof crypto.randomUUID)).toBe("undefined");
   await page.setViewportSize({ width: 1440, height: 900 });
   await open.click();
   await expect(panel.getByText("No workflows", { exact: true })).toBeVisible();
@@ -514,7 +517,9 @@ async (page, { expect, openFolderPicker, pluginFixture, screenshots, brand }) =>
   await expect(outputTab).toHaveCount(0);
   await map.getByRole("button", { name: /^1\./ }).click();
   // Start with Workflows on the right and an unrelated document on the left.
+  await openPath(page, pluginFixture.document);
   const workflowTab = page.getByRole("tab", { name: "Workflows", exact: true });
+  await workflowTab.click();
   await workflowTab.click({ button: "right" });
   await page.getByRole("menuitem", { name: "Open to the right", exact: true }).click();
   await expect(groups).toHaveCount(2);
