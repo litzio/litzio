@@ -26,6 +26,7 @@ Brand defaults and packager overrides follow [the branding guide](../guides/bran
 | 자료 | 현재 형식 | 옛 형식과의 분리 |
 | --- | --- | --- |
 | 탭·열린/최근 폴더·접힌 구역 | `${prefix}.openTabs.v2`, `.openFolders.v2`, `.recentFolders.v2`, `.collapsedFolderSections.v2`; 기존 path 목록/activePath 값 | Host tuple 키와 이전 path-only 키를 읽거나 지우지 않음 |
+| 최근 문서 | `${prefix}.recentDocuments.v1`에 `{ path, openedAt, savedAt }[]` | 열린 탭과 독립된 origin별 기록 |
 | 문서별 표 줄바꿈 | `${prefix}.tableWrapDocuments.v2`; path → boolean | 옛 tuple 키/값을 읽거나 지우지 않음; 전역 기본값 키는 유지 |
 | 비서 마지막 대화 포인터 | `${prefix}.assistantConversation.v2`; conversationId | 옛 `:local`/원격 포인터는 읽거나 합치지 않음; Host의 대화 본문은 변경 없음 |
 | 복구 | IndexedDB `${prefix}-recovery-v3`, DB protocol 1, record version 3, hostId 없음 | 기존 `${prefix}-recovery` DB와 그 v1/v2 기록·writer를 열거나 갱신하지 않음 |
@@ -865,6 +866,14 @@ keeps local work and disk bytes, and offers the same Reload/Compare actions dire
 This adds no Core semantic operation or CLI command and no OS-level atomic compare-and-swap.
 
 Historical switching, dismissal and retained-error evidence: [Save, switching and property interaction evidence](../reviews/editing-session-save-history-2026-11.md#save-switching-and-property-interaction-evidence).
+
+## 최근 문서 (#2873)
+
+화면은 Markdown·일반 텍스트 편집기 탭의 Host 경로를 대소문자 그대로 비교한다. 같은 경로는 한 건만 두고 마지막 열기 또는 저장 순으로 최신 10건을 localStorage에 보관한다. Desktop과 브라우저의 origin은 서로 다르며 Desktop 앱 초기화로 해당 프로필의 기록도 지워진다. Host에는 목록을 저장하지 않는다. 본문은 포함하지 않는다.
+
+- `openedAt`과 `savedAt`은 각각 마지막 열기와 저장 성공 시각(Unix 밀리초)이며 기록되지 않은 값은 `null`이다. 명시적 열기(실행 인자·URL·이미 열린 문서 다시 열기 포함)는 열기 시각을, 새 문서 생성은 두 시각을 기록한다. 저장 성공은 저장 시각만 갱신한다. 다른 이름으로 저장하면 사본 경로의 저장과 이후 열기를 각각 기록한다.
+- 자동 탭 복원, 탭 선택·닫기·창 분리, 디스크 다시 읽기는 기록을 바꾸지 않는다. 앱에서 이름 변경·이동에 성공하면 순서와 시각을 유지하고 경로만 교체한다. 삭제 성공 시 해당 문서와 삭제한 폴더 아래의 기록을 뺀다. 한 건을 직접 빼도 다시 열거나 저장하기 전까지 돌아오지 않는다.
+- 같은 창은 변경 알림으로, 다른 창은 storage 이벤트로 다시 읽는다. Web Locks를 지원하는 origin에서는 같은 키의 잠금 안에서 최신 목록을 읽고 갱신한다. 미지원 환경에서는 바로 읽고 쓴다. 문서 작업은 잠금을 기다리지 않으며 기록 손상이나 저장소 오류로 실패하지 않는다.
 
 ## Tab navigation memory (#383)
 

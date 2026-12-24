@@ -1,3 +1,4 @@
+import { recordRecentDocument } from "./recent-documents.ts";
 import { flushSync } from "react-dom";
 import type { HostClient } from "./host-client.ts";
 import { useHostClient } from "./host-context.tsx";
@@ -275,6 +276,7 @@ export function useDocumentSession(initial: DocumentFileResponse, restored?: Pic
         setStatus(result.conflict ? "save-conflict" : "save-failed");
         return false;
       }
+      void recordRecentDocument(openedPath, "save");
       const { payload } = result;
       sourceRevision.current = result.revision;
       if (result.provisional) {

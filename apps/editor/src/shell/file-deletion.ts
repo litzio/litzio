@@ -1,3 +1,4 @@
+import { removeRecentDocuments } from "../recent-documents.ts";
 import type { Dispatch, MutableRefObject, SetStateAction } from "react";
 import type { FolderEntry } from "../../shared/document-protocol.ts";
 import type { EditorSession } from "../DocumentTab.tsx";
@@ -122,6 +123,7 @@ export function createFileDeletion({ deletions, latestTabs, latestViewTabs, sess
         folders.refreshParents(entry.path);
         return;
       }
+      void removeRecentDocuments(path => confirmedPaths.includes(path) || (isFolder && inside(path)));
       try {
         if (folderRecovery) await recoveryStorage.discardFolderSnapshot(folderRecovery, confirmedPaths);
         else await recoveryStorage.changePath(entry.path, null);

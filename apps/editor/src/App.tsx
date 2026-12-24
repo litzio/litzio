@@ -1,3 +1,4 @@
+import { recordRecentDocument, relocateRecentDocument } from "./recent-documents.ts";
 import { OpenRefusalDialog, ReloadChangesDialog } from "./shell/DocumentOperationDialogs.tsx";
 import { requestFolder, requestCreateFolder, requestLinkedFile, screenFileExists } from "./shell/folder-requests.ts";
 import { fileActionFailure, requestFileAction, requestFileDuplicate, requestSaveAs, requestSaveAsName, saveFirstRefusal } from "./shell/file-actions.ts";
@@ -1454,6 +1455,7 @@ function EditorApp() {
       try { await recoveryStorage.changePath(entry.path, path); }
       catch { setError({ key: "The file changed, but local recovery could not be updated. Review local recovery in Settings." }); }
       relocateTableWrap(entry.path, path);
+      void relocateRecentDocument(entry.path, path);
       refreshHighlightSets();
       if (result.highlightChoiceWarning) setError({ key: "The file was renamed, but its highlight choice could not be moved." });
       if (owner && destinationFolder && result.updatedDocuments?.includes(path)) {
@@ -1605,6 +1607,7 @@ function EditorApp() {
       folders.refreshParents(target);
       return messageOf(cause);
     } finally { operationRef.current = false; setFileOperationPending(false); }
+    if (!pluginFile) void recordRecentDocument(path, "save");
     folders.reveal(path);
     try {
       form.client.assertCurrent();
@@ -1735,7 +1738,10 @@ function EditorApp() {
     const requestedPath = unquotePath(path);
     if (!requestedPath) return i18n.t("Enter a Markdown file path.");
     if (deletions.blocks(requestedPath)) return i18n.t("Wait for the current file operation to finish.");
-    if (focusDetached(requestedPath, !position?.preserveFocus)) return "";
+    if (focusDetached(requestedPath, !position?.preserveFocus)) {
+      void recordRecentDocument(requestedPath, "open");
+      return "";
+    }
     if (reopening && /\.csv$/i.test(requestedPath)) {
       const root = folders.rootOf(requestedPath) ?? splitDocumentPath(requestedPath).directory;
       await openSeries(requestedPath, root, client, { group, ...position });
@@ -1775,6 +1781,7 @@ function EditorApp() {
     if (existing) {
       if (reopening) focusAfterClose.current = true;
       placeTab(existing.id, group, position);
+      void recordRecentDocument(existing.path, "open");
       setError("");
       setNotice(openedNotice);
       return "";
@@ -1801,12 +1808,16 @@ function EditorApp() {
       if ("start" in next) throw new UiError({ key: "The Host did not return a document." });
       guard?.check(next.path);
       if (deletions.blocks(next.path)) return i18n.t("Wait for the current file operation to finish.");
-      if (await focusDetachedDocument(client, next.path, !position?.preserveFocus)) return "";
+      if (await focusDetachedDocument(client, next.path, !position?.preserveFocus)) {
+        void recordRecentDocument(next.path, "open");
+        return "";
+      }
       if (!opens.isCurrent(request)) return null;
       guard?.check();
       preservedPaths.current.delete(next.path);
       if (reopening) focusAfterClose.current = true;
       acceptFile(next, client, group, position);
+      void recordRecentDocument(next.path, "open");
       void offerRecovery(next, client);
       setNotice(openedNotice);
       return "";
@@ -1918,6 +1929,7 @@ function EditorApp() {
       client.assertCurrent();
       if (await focusDetachedDocument(client, path)) return i18n.t("This document is already open in another window.");
       const file = await createDocumentRequests(client).requestDocument("PUT", path);
+      void recordRecentDocument(file.path, "create");
       if (!await focusDetachedDocument(client, file.path)) {
         acceptFile(file, client, navigation.focused);
         if (explorer) {

@@ -1,3 +1,4 @@
+import { recordRecentDocument } from "./recent-documents.ts";
 import { useEffect, useReducer, useRef, useState, type Dispatch, type MutableRefObject, type SetStateAction } from "react";
 import type { DesktopBridge } from "../shared/desktop-bridge.ts";
 import type { DocumentStartResponse, EditorFileResponse } from "../shared/document-protocol.ts";
@@ -121,6 +122,7 @@ export function useHostTabRestore({ memory, desktop, addInitial, detached,
       setStart("start" in first ? first : { start: true, samples: first.samples, sampleProblem: first.sampleProblem });
       if ("start" in first) setAllowedRoots(first.allowedRoots);
       if (memory.explicitNavigation.current) return;
+      if (explicit && !("start" in next)) void recordRecentDocument(next.path, "open");
       setTabs(initialTabs);
       navigate({ type: "reset", tabs: initialTabs.map(tab => tab.id), active: openedTab(initialTabs, activePath ?? "")?.id ?? initialTabs[0]?.id ?? null });
       // With no clean tabs, the existing start-screen list already offers every record.

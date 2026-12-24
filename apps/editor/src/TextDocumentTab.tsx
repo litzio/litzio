@@ -1,3 +1,4 @@
+import { recordRecentDocument } from "./recent-documents.ts";
 import { useHostClient } from "./host-context.tsx";
 import { memo, useMemo, useLayoutEffect, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -77,6 +78,7 @@ function useTextSession(initial: TextFileResponse, restored: TextSessionSnapshot
     try {
       const next = await requestSave({ kind: "text", path: pathRef.current, revision: revision.current, source: submitted });
       if (!current()) return false;
+      void recordRecentDocument(pathRef.current, "save");
       revision.current = next.revision;
       setExternalRevision(undefined);
       saved.current = submitted;

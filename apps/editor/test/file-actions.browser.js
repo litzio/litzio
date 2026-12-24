@@ -153,6 +153,9 @@ async (page, { changeFolderContents, folderAliasRoot, openDocument, openFolderPi
   // The tab turns clean when the editor accepts the save; opening waits until its follow-up work
   // ends, which the status shows as Saved.
   await page.locator('[data-testid="status"][data-operation="saved"]').waitFor({state:'attached'});
+  const recentInside = () => page.evaluate(() => JSON.parse(localStorage.getItem("litzio.recentDocuments.v1") ?? "[]")
+    .find(entry => entry.path.endsWith("inside.md")));
+  await expect.poll(async () => (await recentInside())?.savedAt).toBeGreaterThan(0);
   if (screenshots) {
     await setLanguage('ko');
     for (const width of [1440,640]) {
@@ -312,6 +315,7 @@ async (page, { changeFolderContents, folderAliasRoot, openDocument, openFolderPi
   await context('trash-target','Delete folder…');
   await dialog.getByRole('button',{name:'Move to Trash',exact:true}).click(); await dialog.waitFor({state:'hidden'});
   await expect(row('trash-target')).toHaveCount(0);
+  await expect.poll(recentInside).toBeUndefined();
   await expect(viewerTab('trace.csv')).toHaveCount(0);
   await expect(viewerTab('Reading.pdf')).toBeVisible();
   await expect(page.getByRole('tab',{name:'inside.md',exact:true})).toHaveCount(0);
