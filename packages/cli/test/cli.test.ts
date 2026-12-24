@@ -4021,6 +4021,9 @@ test("plugin CLI forwards authoring and registration consent without implicit ap
   const help = run(["plugins", "scaffold", "--help"]);
   assert.equal(help.status, 0);
   assert.doesNotMatch(help.stdout, /(?:plugins |\|)(?:start|status|stop|result)\b/);
+  assert.match(help.stdout, /publish <directory> --to <folder>/);
+  assert.doesNotMatch(help.stdout, /publish (?:<directory>|--installed)[^|\n]*--track/);
+  assert.match(help.stdout, /publish <github-url>[^|\n]*\[--track release\|branch\]/);
   assert.match(help.stdout, /dependencies <directory>\|bundle <directory>/);
   assert.match(help.stdout, /secret-status <id>\|secret-delete <id> <name>/);
   assert.match(help.stdout, /settings <id>\|settings <id> --file <json-file>/);

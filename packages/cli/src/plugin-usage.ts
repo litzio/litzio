@@ -11,7 +11,8 @@ export const PLUGINS_USAGE = "plugins " + [
   "sources remove <source-id-folder-or-url>",
   "sources show <source-id-folder-or-url>",
   "install <id> --source <source-id-folder-or-url> [--sha256 <hash>] [--replace]",
-  "publish <directory-or-github-url> --to <folder> [--platform <target>] [--track release|branch] [--min-sdk <version>] [--min-host <version>] [--source-name <name>]",
+  "publish <directory> --to <folder> [--platform <target>] [--min-sdk <version>] [--min-host <version>] [--source-name <name>]",
+  "publish <github-url> --to <folder> [--platform <target>] [--track release|branch] [--min-sdk <version>] [--min-host <version>] [--source-name <name>]",
   "publish --installed <id> --to <source-id-or-folder> [--platform <target>] [--min-sdk <version>] [--min-host <version>] [--source-name <name>]",
   "unpublish <id> --from <source-id-or-folder>",
   "mirror (<id...>|--all) --to <source-id-or-folder>",
@@ -23,10 +24,11 @@ export const PLUGINS_USAGE = "plugins " + [
   "register <github-url> [--track release|branch]",
   "unregister <id>",
   "trust <id> --registration <registrationId> [--digest <digest>]",
-  "enable <id> [--trust --registration <registrationId>]",
+  "enable <id> [--registration <registrationId>]",
+  "enable <id> --trust --registration <registrationId>",
   "disable <id>",
   "reload <id>",
-  "check-screen <id> [--screen <screen>] [--file <path>] [--capture <path.png>]",
+  "check-screen <id> [--screen <screen>] [--file <absolute-host-path>] [--capture <path.png>]",
   "check-updates [id]",
   "update <id>",
   "secret-status <id>",
@@ -35,4 +37,6 @@ export const PLUGINS_USAGE = "plugins " + [
   "storage-clear <id>",
   "settings <id>",
   "settings <id> --file <json-file>",
-].join("|") + " --host <origin> [--json]";
+].join("|") + " --host <origin> [--json]" +
+  "\nUse --replace only to switch an existing registration to a different source. For the same source, use plugins update <id>." +
+  "\nUse publish --installed only for local or GitHub registrations. It uses the original folder or the recorded GitHub commit.";
