@@ -1,6 +1,6 @@
 import { spawn, execFile, type ChildProcessWithoutNullStreams } from "node:child_process";
 import { StringDecoder } from "node:string_decoder";
-import { CLI_POLICY as POLICY, PROVIDER_WINGET_PACKAGES, type ProviderCli, type ProviderCliAction, type ProviderUpdate, type ProviderVersion } from "../shared/assistant.ts";
+import { CLI_POLICY as POLICY, wingetInstall, type ProviderCli, type ProviderCliAction, type ProviderUpdate, type ProviderVersion } from "../shared/assistant.ts";
 import { stopAgentProcess } from "./codex-app-server.ts";
 import { blockedByPolicy, findExecutable, installedCli, runCli, runError, vsCodeCopilotShim } from "./provider-executable.ts";
 
@@ -10,7 +10,7 @@ const PROVIDER_UPDATE_TIMEOUT_MS = 10 * 60_000;
 const LATEST_RELEASE_CACHE_MS = 10 * 60_000;
 const OUTPUT_LIMIT = 64 * 1024;
 /** The Host installs a provider CLI with winget's official package. */
-const wingetArgs = (provider: ProviderCli) => ["install", "--id", PROVIDER_WINGET_PACKAGES[provider], "--exact", "--silent", "--accept-package-agreements", "--accept-source-agreements", "--disable-interactivity"];
+const wingetArgs = (provider: ProviderCli) => [...wingetInstall(provider), "--silent", "--accept-package-agreements", "--accept-source-agreements", "--disable-interactivity"];
 
 /**
  * Executable differences. Both CLIs update themselves with `update` and resolve "latest" from these

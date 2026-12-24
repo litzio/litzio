@@ -1156,14 +1156,14 @@ test("the Copilot CLI's installation and sign-in share the executable's one run,
   // Each executable installs its own winget package.
   updates.start("codex", async () => false, { action: "install" });
   while (updates.state("codex").status === "running") await new Promise(resolve => setTimeout(resolve, 20));
-  assert.deepEqual(winget.read().args?.slice(0, 4), ["install", "--id", "OpenAI.Codex", "--exact"]);
+  assert.deepEqual(winget.read().args?.slice(0, 6), ["install", "--id", "OpenAI.Codex", "--exact", "--source", "winget"]);
   const failed = await run({ action: "install" });
   assert.deepEqual([failed.status, failed.exitCode, existsSync(installed)], ["failed", 1, false]);
   assert.match(failed.output, /Installer failed/);
   winget.write({ install: "ok" });
   const succeeded = await run({ action: "install" });
   assert.deepEqual([succeeded.status, succeeded.exitCode, existsSync(installed), reread], ["succeeded", 0, true, 3]);
-  assert.deepEqual(winget.read().args, ["install", "--id", "GitHub.Copilot", "--exact", "--silent", "--accept-package-agreements", "--accept-source-agreements", "--disable-interactivity"]);
+  assert.deepEqual(winget.read().args, ["install", "--id", "GitHub.Copilot", "--exact", "--source", "winget", "--silent", "--accept-package-agreements", "--accept-source-agreements", "--disable-interactivity"]);
   assert.throws(() => updates.start("copilot", async () => false, { action: "install" }), /already installed/);
 
   // Sign-in runs the installed executable; nothing else may run on it meanwhile, and a person can end it.

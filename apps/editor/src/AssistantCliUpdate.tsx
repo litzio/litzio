@@ -1,5 +1,5 @@
 import { useNotifications } from "./components/ui/notification-center.tsx";
-import { useEffect, useRef, useState } from "react";
+import { Fragment, useEffect, useRef, useState } from "react";
 import { Status } from "./components/ui/status.tsx";
 import { Button } from "./components/ui/button.tsx";
 import { Row } from "./components/ui/row.tsx";
@@ -7,12 +7,12 @@ import { Tooltip, TooltipTrigger, TooltipContent } from "./components/ui/tooltip
 import { CopyButton } from "./components/CopyButton.tsx";
 import { openExternalLink } from "./link-opening.ts";
 import { i18n } from "./i18n.ts";
-import { ASSISTANT, CLI_POLICY, PROVIDER_WINGET_PACKAGES, providerCli, type AiProvider, type ProviderCli, type ProviderCliAction, type AssistantDiagnostics, type ProviderUpdate } from "../shared/assistant.ts";
+import { ASSISTANT, CLI_POLICY, providerCli, wingetInstall, type AiProvider, type ProviderCli, type ProviderCliAction, type AssistantDiagnostics, type ProviderUpdate } from "../shared/assistant.ts";
 
 type Request = <T>(route: string, method?: string, body?: unknown) => Promise<T>;
 const POLL_MS = 1000;
 /** The command a person runs themselves when the Host cannot install the CLI. */
-const installCommand = (provider: ProviderCli) => `winget install --id ${PROVIDER_WINGET_PACKAGES[provider]}`;
+const installCommand = (provider: ProviderCli) => ["winget", ...wingetInstall(provider)].join(" ");
 const ROUTES: Record<ProviderCliAction, string> = { update: ASSISTANT.providerUpdateRoute, install: ASSISTANT.providerInstallRoute, login: ASSISTANT.providerLoginRoute };
 
 /** Why the CLI's own update cannot run, as the Host reported it. */
@@ -169,21 +169,27 @@ const RESULTS = {
 } as const;
 const CODEX_SUCCEEDED = { update: RESULTS.update.succeeded, install: "Installed the Codex CLI.", login: "Signed in to Codex." } as const;
 
+/** Windows error codes, winget's own and those it passes through, are searched for in hexadecimal. */
+const installExitCode = (code: number) => code >= 0x80000000 ? `0x${code.toString(16).toUpperCase()}` : code;
+
 /** Result and output of the last run in this daemon session; a cancelled sign-in reports nothing. Without output, only the result and the manual install. */
 export function CliUpdateResult({ update, problem, output: showOutput = true }: { update?: ProviderUpdate; problem: string; output?: boolean }) {
   const finished = update?.status === "succeeded" || update?.status === "failed";
   const texts = RESULTS[update?.action ?? "update"];
-  const failure = update?.timedOut ? i18n.t(texts.timedOut) : update?.error ? i18n.t(update.error as never) : "";
+  const installing = update?.action === "install";
+  // winget reports a blocked connection with many codes (its own, WinINet's and HTTP's), so every exit code gets the one hint.
+  const failure = update?.timedOut ? i18n.t(texts.timedOut) : update?.error ? i18n.t(update.error as never)
+    : installing && update.exitCode != null ? i18n.t("The network may be blocking winget or GitHub. If it keeps failing, contact your network administrator.") : "";
   const result = !finished || update.cancelled ? "" : update.status === "succeeded" ? i18n.t(update.provider === "codex" ? CODEX_SUCCEEDED[update.action ?? "update"] : texts.succeeded)
-    : (update.exitCode == null ? i18n.t(texts.failed) : i18n.t(texts.exit, { code: update.exitCode })) + (failure ? ` ${failure}` : "");
+    : (update.exitCode == null ? i18n.t(texts.failed) : i18n.t(texts.exit, { code: installing ? installExitCode(update.exitCode) : update.exitCode })) + (failure ? ` ${failure}` : "");
   const message = problem || result;
   const occurrence = problem ? "request" : update?.startedAt ?? update?.finishedAt ?? "result";
   useNotifications(message ? [{ id: `assistant-cli-update:${occurrence}:${message}`, testId: "assistant-cli-update-result", message,
     severity: !problem && update?.status === "succeeded" ? "info" : "error" }] : []);
   if (problem || update?.status === "idle") return null;
   // Without a Host install, the person runs the command themselves; not past an administrator policy.
-  const manual = update?.action === "install" && update.status === "failed" && update.error !== CLI_POLICY ? <Row kind="fact" label={i18n.t("Install manually")} testId="assistant-cli-install-command"><span className="agent-cli-device-code">
-    <code>{installCommand(update.provider)}</code><CopyButton text={installCommand(update.provider)} label={i18n.t("Copy command")} iconOnly />
+  const manual = installing && update.status === "failed" && update.error !== CLI_POLICY ? <Row kind="fact" label={i18n.t("Install manually")} testId="assistant-cli-install-command"><span className="agent-cli-command">
+    <code>{installCommand(update.provider).split(/ (?=--)/).map(part => <Fragment key={part}><span>{part}</span> </Fragment>)}</code><CopyButton text={installCommand(update.provider)} label={i18n.t("Copy command")} iconOnly />
   </span></Row> : null;
   if (!update?.output || !showOutput) return manual;
   const output = <pre className="agent-cli-update-output" data-testid="assistant-cli-update-output">{update.outputTruncated ? "…\n" : ""}{update.output}</pre>;

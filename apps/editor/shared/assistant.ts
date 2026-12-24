@@ -140,8 +140,12 @@ export type ProviderCliAction = "update" | "install" | "login";
  * neither offers nor runs another installation, and the screen shows no command to run by hand.
  */
 export const CLI_POLICY = "An administrator policy (CopilotCliCommand) does not allow the Copilot CLI.";
-/** The winget package the Host installs for each executable; the screen shows the same command to run by hand. */
-export const PROVIDER_WINGET_PACKAGES: Record<ProviderCli, string> = { codex: "OpenAI.Codex", copilot: "GitHub.Copilot" };
+const PROVIDER_WINGET_PACKAGES: Record<ProviderCli, string> = { codex: "OpenAI.Codex", copilot: "GitHub.Copilot" };
+/**
+ * The winget arguments that install each executable: the Host runs them and the screen shows them to run by hand. Only
+ * winget's community source is searched; the Microsoft Store source fails on networks that inspect HTTPS.
+ */
+export const wingetInstall = (provider: ProviderCli) => ["install", "--id", PROVIDER_WINGET_PACKAGES[provider], "--exact", "--source", "winget"];
 /** Daemon-memory state of a provider CLI run; one run per executable at a time, whatever its action. */
 export type ProviderUpdate = { provider: ProviderCli; action?: ProviderCliAction; status: "idle" | "running" | "succeeded" | "failed";
   startedAt?: number; finishedAt?: number; exitCode?: number | null; timedOut?: boolean; error?: string;

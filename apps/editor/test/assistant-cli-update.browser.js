@@ -146,7 +146,7 @@ async (page, { expect, screenshots, brand, closeSettingsDialog }) => {
   // The button appeared where [Diagnostics] was clicked; enter it again as a person would.
   await page.mouse.move(0, 999);
   await install.hover();
-  await expect(page.locator('[data-slot=tooltip-content][data-open]')).toContainText('winget install --id GitHub.Copilot');
+  await expect(page.locator('[data-slot=tooltip-content][data-open]')).toContainText('winget install --id GitHub.Copilot --exact --source winget');
   await setup('missing-1440-light-ko');
   if (screenshots) {
     await page.evaluate(() => { document.documentElement.dataset.theme = 'dark'; document.documentElement.style.colorScheme = 'dark'; });
@@ -161,7 +161,7 @@ async (page, { expect, screenshots, brand, closeSettingsDialog }) => {
   await setup('installing-1440-light-ko');
   copilotRun = { ...copilotRun, status: 'failed', exitCode: null, error: 'winget was not found on the Host.', output: '', finishedAt: Date.now() };
   await expect(result).toContainText('설치하지 못했습니다. Host에서 winget을 찾지 못했습니다.');
-  await expect(page.getByTestId('assistant-cli-install-command')).toContainText('winget install --id GitHub.Copilot');
+  await expect(page.getByTestId('assistant-cli-install-command')).toContainText('winget install --id GitHub.Copilot --exact --source winget');
   await setup('install-failed-1440-light-ko');
   await install.click();
   await expect(install).toHaveText('설치 중…');
@@ -259,7 +259,7 @@ async (page, { expect, screenshots, brand, closeSettingsDialog }) => {
   await expect(page.getByTestId('assistant-cli-update')).toHaveCount(0);
   await page.mouse.move(0, 999);
   await install.hover();
-  await expect(page.locator('[data-slot=tooltip-content][data-open]')).toContainText('winget install --id OpenAI.Codex');
+  await expect(page.locator('[data-slot=tooltip-content][data-open]')).toContainText('winget install --id OpenAI.Codex --exact --source winget');
   // Capture only: the earlier Codex update result is still listed here; the picture shows the missing CLI alone.
   if (screenshots) await page.locator('li', { has: notice('업데이트하지 못했습니다(종료 코드 1).') }).getByRole('button', { name: '알림 닫기', exact: true }).click();
   await codexShot('diagnostics-missing');
@@ -274,10 +274,11 @@ async (page, { expect, screenshots, brand, closeSettingsDialog }) => {
   await codexShot('list-missing');
   await install.click();
   await expect(install).toHaveText('설치 중…');
-  update = { ...update, status: 'failed', exitCode: null, error: 'winget was not found on the Host.', finishedAt: Date.now() };
-  await expect(notice('설치하지 못했습니다. Host에서 winget을 찾지 못했습니다.')).toHaveCount(1);
-  await expect(page.getByTestId('assistant-cli-install-command')).toContainText('winget install --id OpenAI.Codex');
-  await codexShot('list-install-failed');
+  // winget passes a blocked connection's own code through (WinINet's cannot-connect here): shown the way people search for it.
+  update = { ...update, status: 'failed', exitCode: 0x80072EFD, finishedAt: Date.now() };
+  await expect(notice('설치하지 못했습니다(종료 코드 0x80072EFD). 네트워크가 winget이나 GitHub 연결을 막았을 수 있습니다. 계속 실패하면 네트워크 담당자에게 문의하세요.')).toHaveCount(1);
+  await expect(page.getByTestId('assistant-cli-install-command')).toContainText('winget install --id OpenAI.Codex --exact --source winget');
+  await codexShot('list-install-failed', everyWidth);
   await install.click();
   await expect(install).toHaveText('설치 중…');
   // Found without restarting: the re-read diagnostics ask for a sign-in.
