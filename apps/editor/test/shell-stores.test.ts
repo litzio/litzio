@@ -48,9 +48,21 @@ test("recent documents merge under the lock, retain only ten paths and tolerate 
     { path: "a.md", openedAt: readRecentDocuments()[0]!.openedAt, savedAt: null },
     { path: "b.txt", openedAt: null, savedAt: 1 },
   ]);
+  const section = JSON.stringify([2, "Child"]);
+  await recordRecentDocument("a.md", "save", section);
+  await recordRecentDocument("a.md", "open");
+  await recordRecentDocument("a.md", "save");
   await recordRecentDocument("b.txt", "save");
   await relocateRecentDocument("a.md", "c.md");
   assert.deepEqual(readRecentDocuments().map(item => item.path), ["b.txt", "c.md"]);
+  assert.equal(readRecentDocuments()[1]!.section, section);
+  const valid = raw;
+  raw = JSON.stringify([{ ...readRecentDocuments()[1], section: "{" }]);
+  assert.equal(readRecentDocuments()[0]!.path, "c.md");
+  assert.equal(readRecentDocuments()[0]!.section, undefined);
+  raw = valid;
+  await recordRecentDocument("c.md", "save", null);
+  assert.equal(readRecentDocuments()[0]!.section, undefined);
   await removeRecentDocument("b.txt");
   await relocateRecentDocument("b.txt", "d.txt");
   assert.deepEqual(readRecentDocuments().map(item => item.path), ["c.md"]);

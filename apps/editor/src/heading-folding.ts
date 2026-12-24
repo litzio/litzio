@@ -50,7 +50,7 @@ function decorate(doc: PmNode, available: Map<number, Fold>, folded: readonly Fo
 }
 
 /** Persistence matches the title and level only when the pair is unique. */
-function headingKeys(doc: PmNode) {
+export function headingKeys(doc: PmNode) {
   const positions = new Map<string, number | undefined>();
   doc.forEach((node, pos) => {
     if (node.type.name !== "heading") return;
