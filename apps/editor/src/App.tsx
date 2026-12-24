@@ -3009,6 +3009,10 @@ function EditorApp() {
       <ReloadChangesDialog reloadDialog={reloadDialog} switching={switching} setReloadDialog={setReloadDialog} fileActionsToggle={fileActionsToggle} reloadFromDisk={reloadFromDisk} />
     </div>
     <ShellNotificationCenter ref={notifications} settingsOpen={settingsOpen} visiblePlugins={visiblePlugins}
+      pluginIcon={plugin => {
+        const screen = mainScreens.find(screen => screen.plugin === plugin);
+        return screen && <PluginScreenIcon client={getHostClient()} screen={screen} />;
+      }}
       fullscreen={fullscreen || detached} onKeyDown={fullscreen || detached ? undefined : moveActivityFocus} documentPanelWidth={documentPanelSize} panelWidth={!detached && assistantOpen
       ? (assistantSize ? `${assistantSize}px` : "var(--layout-assistant-width)")
       : !fullscreen && documentPanelShown && !splitLeftFocus ? "var(--document-panel-effective-width)" : "0px"} />
