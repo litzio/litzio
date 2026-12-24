@@ -31,6 +31,40 @@ async (page, { changeFolderContents, folderAliasRoot, openDocument, openFolderPi
     if (action === 'Rename…') await expect(fileName).toBeFocused();
     else await dialog.waitFor();
   };
+  // A failure the Host reports after the confirmation closed: one notification that names the item.
+  const deleteFailed = async (name, reason) => {
+    const failure = page.locator('.notification-auto li').filter({has:page.getByTestId('delete-error')});
+    await expect(failure).toHaveCount(1);
+    await expect(failure).toContainText(name);
+    await expect(failure).toContainText(reason);
+    await expect(row(name)).toBeVisible();
+    await expect(row(name)).not.toHaveAttribute('aria-busy');
+    await failure.getByRole('button',{name:'Dismiss error',exact:true}).click();
+    await expect(failure).toHaveCount(0);
+  };
+  const deleting = async name => {
+    await expect(dialog).toHaveCount(0);
+    await expect(row(name)).toHaveAttribute('aria-busy','true');
+    await expect(row(name)).toHaveAccessibleDescription('Deleting…');
+  };
+  /** Keeps the Host's deletion replies back; `reply` answers with `answer`, or lets the request through. */
+  const holdDeletions = async url => {
+    const held = [];
+    const handler = async route => {
+      const input = route.request().postDataJSON();
+      if (route.request().method() === 'PATCH' || input.checkOnly) return route.fallback();
+      await new Promise(resolve => held.push({path:input.path, async reply(answer) {
+        if (answer) await route.fulfill(answer); else await route.fallback();
+        resolve();
+      }}));
+    };
+    await page.route(url, handler);
+    return {held, async stop() { for (const item of held) await item.reply({status:400,json:{error:'Unused'}}).catch(() => {}); await page.unroute(url, handler); }};
+  };
+  const closeBlocked = () => page.evaluate(() => {
+    const event = new Event('beforeunload',{cancelable:true}); window.dispatchEvent(event); return event.defaultPrevented;
+  });
+  const focusedRow = () => page.evaluate(() => document.activeElement?.closest('[role="treeitem"]')?.getAttribute('data-path') ?? null);
   await openFolderPicker(page);
   await page.getByTestId('folder-path').fill(root + sep);
   await page.getByTestId('folder-open').click(); await row('a.md').waitFor();
@@ -61,10 +95,8 @@ async (page, { changeFolderContents, folderAliasRoot, openDocument, openFolderPi
   await expect(dialog.getByRole('button',{name:'Move to Trash',exact:true})).toBeEnabled();
   changeFolderContents();
   await dialog.getByRole('button',{name:'Move to Trash',exact:true}).click();
-  await expect(dialog.getByRole('button',{name:'Move to Trash',exact:true})).toHaveAccessibleDescription(/Close this dialog and confirm again/);
-  await expect(page.getByRole('alert').filter({hasText:'Close this dialog and confirm again'})).toBeVisible();
-  await cancel();
-  await expect(row('trash-target')).toBeVisible();
+  await dialog.waitFor({state:'hidden'});
+  await deleteFailed('trash-target','Check it, then delete it again.');
   // The document is physically in trash-target, but its opened path passes through a junction/symlink.
   // Close the ancestor first: overlapping roots absorb descendants, whose symlink rows are hidden.
   await closeFolder(root);
@@ -82,8 +114,10 @@ async (page, { changeFolderContents, folderAliasRoot, openDocument, openFolderPi
   await expect.poll(async () => (await recoveryRecords(page)).some(record => record.path.endsWith(sep+'inside.md'))).toBe(true);
   await context('trash-target','Delete folder…');
   await dialog.getByRole('button',{name:'Move to Trash',exact:true}).click();
-  await expect(dialog.getByRole('button',{name:'Move to Trash',exact:true})).toHaveAccessibleDescription(/Save these documents.*inside\.md/);
-  await cancel();
+  // Only the Host's filesystem knows that the alias leads into this folder.
+  await dialog.waitFor({state:'hidden'});
+  await deleteFailed('trash-target',/Save these documents.*inside\.md/);
+  await activeDocument(page).locator('.document-editor p').first().click();
   await page.keyboard.press('Control+s');
   await expect(page.getByRole('tab',{name:'inside.md',exact:true})).toBeVisible();
   // The tab turns clean when the editor accepts the save; opening waits until its follow-up work
@@ -204,6 +238,47 @@ async (page, { changeFolderContents, folderAliasRoot, openDocument, openFolderPi
   await expect(row('trash-target')).toHaveAttribute('aria-expanded','true');
   await expect(page.getByLabel('Graph 2',{exact:true})).toBeVisible();
   await expect(current).toHaveText(['3.6','4.4','0.8','2','2','2','2']);
+  // While the Host moves a folder, only that folder and its tabs wait.
+  {
+    await expect.poll(closeBlocked).toBe(false);
+    const folders = await holdDeletions('**/api/folder-trash');
+    try {
+      await context('trash-target','Delete folder…');
+      await dialog.getByRole('button',{name:'Move to Trash',exact:true}).click();
+      await deleting('trash-target');
+      await expect(row('trash-target').getByRole('button',{name:'More actions for trash-target',exact:true})).toBeDisabled();
+      await expect(row('inside.md')).toHaveAttribute('aria-disabled','true');
+      expect(await focusedRow()).toBe(await page.getByRole('treeitem').evaluateAll(rows => {
+        const last = rows.findLastIndex(item => /[\\/]trash-target(?:[\\/]|$)/.test(item.dataset.path));
+        return rows[last + 1].dataset.path;
+      }));
+      await expect.poll(closeBlocked).toBe(true);
+      // Neither the row nor another way in opens a file of that folder.
+      await viewerTab('Reading.pdf').click();
+      await row('inside.md').click({force:true});
+      await expect(viewerTab('Reading.pdf')).toHaveAttribute('aria-selected','true');
+      await viewerTab('trace.csv').click();
+      await page.getByRole('button',{name:'Close trace.csv',exact:true}).click();
+      await expect(viewerTab('trace.csv')).toHaveCount(0);
+      await page.getByRole('button',{name:'Find documents and commands',exact:true}).click();
+      const center = page.getByRole('dialog',{name:'Command center',exact:true});
+      await center.getByRole('combobox').fill('> Reopen closed tab');
+      await center.getByRole('option',{name:'Reopen closed tab',exact:true}).click();
+      const refused = page.locator('.notification-auto li').filter({hasText:'Wait for the current file operation to finish.'});
+      await expect(refused).toHaveCount(1);
+      await expect(viewerTab('trace.csv')).toHaveCount(0);
+      await refused.getByRole('button',{name:'Dismiss error',exact:true}).click();
+      await expect(refused).toHaveCount(0);
+      expect(folders.held).toHaveLength(1);
+      await folders.held[0].reply({status:400,json:{error:'Fixture folder failure'}});
+      await deleteFailed('trash-target','Fixture folder failure');
+      await expect(row('inside.md')).not.toHaveAttribute('aria-disabled');
+      await expect.poll(closeBlocked).toBe(false);
+      // The same file opens again once the folder stays.
+      await row('trace.csv').click();
+      await expect(viewerTab('trace.csv')).toHaveAttribute('aria-selected','true');
+    } finally { await folders.stop(); }
+  }
   await context('trash-target','Delete folder…');
   await dialog.getByRole('button',{name:'Move to Trash',exact:true}).click(); await dialog.waitFor({state:'hidden'});
   await expect(row('trash-target')).toHaveCount(0);
@@ -500,7 +575,7 @@ async (page, { changeFolderContents, folderAliasRoot, openDocument, openFolderPi
   await expect(row('renamed.md')).toHaveCount(0);
   expect((await recoveryRecords(page)).some(record => record.path === file('renamed.md'))).toBe(false);
   await expect(page.getByTestId('current-file')).toHaveText('b.md');
-  expect(await page.getByTestId('sidebar').getByRole('treeitem').evaluateAll(nodes => nodes.includes(document.activeElement))).toBe(true);
+  expect(await focusedRow()).toBeTruthy();
   await context('notes.txt','Delete file…'); await dialog.getByRole('button',{name:'Delete file',exact:true}).click();
   await dialog.waitFor({state:'hidden'}); await expect(row('notes.txt')).toHaveCount(0);
   // The document locator used by existing Figure NodeViews and future uploads changes in place.
@@ -603,13 +678,64 @@ async (page, { changeFolderContents, folderAliasRoot, openDocument, openFolderPi
   try {
     await context('pending-renamed.md','Delete file…');
     await dialog.getByRole('button',{name:'Delete file',exact:true}).click();
-    await expect(dialog.getByRole('button',{name:'Delete file',exact:true})).toHaveAccessibleDescription(/Fixture deletion failure/);
+    await dialog.waitFor({state:'hidden'});
+    await deleteFailed('pending-renamed.md','Fixture deletion failure');
     expect(deletionAttempts).toBe(1);
     expect(await recoveryRecords(page)).toEqual(recoveryBeforeFailure);
-    await cancel();
     await expect(page.getByRole('tab',{name:'pending-renamed.md',exact:true})).toHaveCount(1);
     await expect(row('pending-renamed.md')).toHaveCount(1);
   } finally {await page.unroute('**/api/file');}
+  // Other work goes on while the Host deletes files, and a failure gives the open document back as it was.
+  {
+    const files = await holdDeletions('**/api/file');
+    const target = 'pending-renamed.md', panelOf = async name => page.locator('#'+await page.getByRole('tab',{name}).getAttribute('aria-controls'));
+    try {
+      const text = activeDocument(page).locator('.document-editor p').first();
+      await text.click(); await page.keyboard.press('End'); await page.keyboard.type(' Unsaved before deletion.');
+      await expect.poll(async () => (await recoveryRecords(page)).some(record => record.path === file(target))).toBe(true);
+      const kept = await panelOf(target+', Unsaved changes');
+      await context(target,'Delete file…');
+      await dialog.getByRole('button',{name:'Delete and discard changes',exact:true}).click();
+      await deleting(target);
+      // The document being deleted takes neither input nor Save.
+      await expect(kept.locator('.document-column')).toHaveAttribute('inert');
+      await expect(page.getByTestId('save')).toBeDisabled();
+      await expect(page.locator('[data-testid="status"][data-operation="deleting"]')).toHaveCount(1);
+      await page.keyboard.press('Control+s');
+      await page.keyboard.press('Control+z');
+      // Another document opens, takes edits, records them for recovery and saves.
+      await row('b.md').click(); await expect(page.getByTestId('current-file')).toHaveText('b.md');
+      await activeDocument(page).locator('.document-editor p').first().click();
+      await page.keyboard.press('End'); await page.keyboard.type(' Written while deleting.');
+      await expect.poll(async () => (await recoveryRecords(page)).some(record => record.path === file('b.md'))).toBe(true);
+      const saved = page.waitForResponse(response => response.request().method() === 'POST' && response.url().endsWith('/api/document'));
+      await page.keyboard.press('Control+s');
+      expect((await saved).ok()).toBe(true);
+      await expect(page.getByRole('tab',{name:'b.md',exact:true})).toBeVisible();
+      // A second file goes at the same time, and finishing it leaves the focus in the document.
+      await context('second-ref.md','Delete file…');
+      await dialog.getByRole('button',{name:/^Delete/}).click();
+      await deleting('second-ref.md');
+      await deleting(target);
+      expect(files.held.map(item => item.path)).toEqual([file(target),file('second-ref.md')]);
+      await activeDocument(page).locator('.document-editor p').first().click();
+      await files.held[1].reply();
+      await expect(row('second-ref.md')).toHaveCount(0);
+      expect(await page.evaluate(() => Boolean(document.activeElement?.closest('.document-editor')))).toBe(true);
+      await expect(page.getByTestId('external-change')).toHaveCount(0);
+      await expect(page.getByTestId('delete-error')).toHaveCount(0);
+      await files.held[0].reply({status:400,json:{error:'Fixture deletion failure'}});
+      await deleteFailed(target,'Fixture deletion failure');
+      await page.getByRole('tab',{name:target+', Unsaved changes',exact:true}).click();
+      await expect(kept).toContainText('Keep the other tab. Unsaved before deletion.');
+      await expect.poll(async () => (await recoveryRecords(page)).some(record => record.path === file(target))).toBe(true);
+      // Undo history survived, and the document takes input again.
+      await kept.locator('.document-editor p').first().click();
+      await page.keyboard.press('Control+z');
+      await expect(kept).not.toContainText('Unsaved before deletion.');
+      await expect(page.getByRole('tab',{name:target,exact:true})).toBeVisible();
+    } finally { await files.stop(); }
+  }
   // Rename starts on tab A; an earlier open of B lands and selects B before A's reply.
   // The reply renames A only; B stays selected with its own content, and A shows no outside change.
   {
@@ -694,6 +820,26 @@ async (page, { changeFolderContents, folderAliasRoot, openDocument, openFolderPi
       releaseRename(); await expect(fileName).toHaveCount(0); await row('ref-late.md').waitFor();
       await expect(outsidePanel).toContainText('Outside save.');
     } finally {releaseRename();await other.close();await page.unroute('**/api/file',delayedRename);}
+  }
+  // Windows opens the same folder under another letter case, and the tab keeps that spelling.
+  if (sep === '\\') {
+    await closeFolder(root+sep+'nested');
+    await openDocument(page, root.toLowerCase()+sep+'notes-copy.txt');
+    await expect(page.getByTestId('current-file')).toHaveText('notes-copy.txt');
+    await closeFolder(root.toLowerCase());
+    await openFolderPicker(page);
+    await page.getByTestId('folder-path').fill(root);
+    await page.getByTestId('folder-open').click();
+    await context('notes-copy.txt','Delete file…');
+    const remove = dialog.getByRole('button',{name:'Delete file',exact:true});
+    await remove.click();
+    await expect(remove).toHaveAccessibleDescription('Close the tabs opened with a different path spelling, then delete again: notes-copy.txt');
+    await cancel();
+    await expect(row('notes-copy.txt')).not.toHaveAttribute('aria-busy');
+    await page.getByRole('button',{name:'Close notes-copy.txt',exact:true}).click();
+    await context('notes-copy.txt','Delete file…');
+    await remove.click();
+    await expect(row('notes-copy.txt')).toHaveCount(0);
   }
   return {metadata,root,renamedWithoutRead:true,undoPreserved:true,recoveryMovedAndDeleted:true,otherWindowFirstWriteRevoked:true,
     dirtyReferenceRefused:true,draftReferenceRefused:true,cleanReferenceTabsReloaded:true,otherWindowSaveConflict:true};

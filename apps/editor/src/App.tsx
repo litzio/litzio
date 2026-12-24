@@ -1,6 +1,8 @@
 import { OpenRefusalDialog, ReloadChangesDialog } from "./shell/DocumentOperationDialogs.tsx";
 import { requestFolder, requestCreateFolder, requestLinkedFile, screenFileExists } from "./shell/folder-requests.ts";
-import { fileActionFailure, requestFileAction, requestFileDuplicate, requestSaveAs, requestSaveAsName, saveFirstRefusal, trashedPaths } from "./shell/file-actions.ts";
+import { fileActionFailure, requestFileAction, requestFileDuplicate, requestSaveAs, requestSaveAsName, saveFirstRefusal } from "./shell/file-actions.ts";
+import { createFileDeletion } from "./shell/file-deletion.ts";
+import { useDeletions } from "./shell/deletions.ts";
 import { ScreenBoundary } from "./views/PluginScreenCode.tsx";
 import { PluginIcon, PluginScreenIcon } from "./PluginIcon.tsx";
 import { PluginUpdateNotice } from "./views/PluginUpdateNotice.tsx";
@@ -36,7 +38,7 @@ import { createDesktopUser } from "./shell/desktop-user.ts";
 import { createDesktopRuntime, monitorDetachedScreenHost, updateButton } from "./shell/desktop-runtime.ts";
 import { createOutsideFolderRevisionMonitor } from "./shell/outside-folder-revisions.ts";
 import { narrowWindow } from "./shell/media-query.ts";
-import type { DeletionConfirmation, RenameFileRequest } from "../shared/file-operations.ts";
+import type { RenameFileRequest } from "../shared/file-operations.ts";
 import { DangerConfirmation } from "./components/ui/danger-confirmation.tsx";
 import { useTableWrap, setTableWrap, relocateTableWrap } from "./table-wrap.ts";
 import { activeHighlightSet, chooseHighlightSet, HIGHLIGHT_CONFLICT, observeHighlightSets, refreshHighlightSets, useHighlightSaveProblem, useHighlightState } from "./highlight-sets.ts";
@@ -59,7 +61,7 @@ import { useMessageState, type PlainMessageKey } from "./ui-message.ts";
 import { useTranslation } from "react-i18next";
 import { i18n } from "./i18n.ts";
 import { type Operation } from "./operation.ts";
-import { recoveryStorage, type FolderRecoverySnapshot, type RecoveryRecord } from "./recovery-storage.ts";
+import { recoveryStorage, type RecoveryRecord } from "./recovery-storage.ts";
 import { discardConfirmedRecovery, prepareRecovery } from "./recovery-restore.ts";
 import type { SaveComparison } from "./shell/SaveCompare.tsx";
 import { SaveDisplayError } from "./save-error.ts";
@@ -86,7 +88,7 @@ import { FolderDialog } from "./shell/FolderDialog.tsx";
 import { SettingsDialog, type SettingsCategory } from "./shell/SettingsDialog.tsx";
 import { UnsavedChangesDialog } from "./shell/UnsavedChangesDialog.tsx";
 import { AssistantWorkingDialog, SaveBeforeUpdateDialog, type UnsavedTab } from "./shell/SaveBeforeUpdateDialog.tsx";
-import type { DuplicateFileHandler, FileActionHandler } from "./shell/FileActionDialog.tsx";
+import type { DuplicateFileHandler } from "./shell/FileActionDialog.tsx";
 import type { CreateExplorerItem } from "./shell/ExplorerNameInput.tsx";
 import { ImageRenameCancelled, type ImageRenamer } from "./image-rename.ts";
 import { Sidebar } from "./shell/Sidebar.tsx";
@@ -174,6 +176,7 @@ function EditorApp() {
   useTranslation();
   const [fileOperationPending, setFileOperationPending] = useState(false);
   const [fileMovePending, setFileMovePending] = useState(false);
+  const deletions = useDeletions();
   const [error, setError, errorCause] = useMessageState("");
   const [tabFullscreen, setTabFullscreen] = useState(false);
   const [navigation, navigate] = useReducer(editorGroups, initialEditorGroups);
@@ -341,7 +344,8 @@ function EditorApp() {
     ifAbsent?: boolean; focusMainOnOpen?: boolean; preserveFocus?: boolean;
   } = {}) {
     const { check, fileOpen, notificationOpen, placement, focusTab, restore, ifAbsent, focusMainOnOpen, preserveFocus } = options;
-    if (detached) return false;
+    const deleting = () => Boolean(fileOpen && deletions.blocks(fileOpen.path));
+    if (detached || deleting()) return false;
     const targeted = !!(fileOpen || notificationOpen);
     const client = hostConnection.getScreenClient();
     if (!client) return false;
@@ -424,7 +428,7 @@ function EditorApp() {
           setError({ key: "This screen is open in another window. Open the file from the main window this screen came from." });
           return findDetachedScreen(key, true);
         }
-        if (!held && !operationRef.current && !destinationBusy()) admit();
+        if (!held && !operationRef.current && !deleting() && !destinationBusy()) admit();
         else refuse();
       }).catch(cause => check ? refuse() : setError(messageOf(cause)));
     }
@@ -476,6 +480,7 @@ function EditorApp() {
   const openPluginFile = (entry: ViewFileAction, path: string, placement?: TabPlacement, focusTab?: boolean) => {
     if (busy || operationRef.current || continuation || !screenCatalog ||
         hostConnection.get().state !== "connected" || hostConnection.getScreenClient() !== screenCatalog.client) return false;
+    if (deletions.blocks(path)) { setError({ key: "Wait for the current file operation to finish." }); return false; }
     const current = viewFileActions(screens, path).find(candidate => candidate.key === entry.key && candidate.screen.id === entry.screen.id);
     if (!current || (placement && !acceptsTabDrop(placement))) return false;
     return openScreen(current.screen, {
@@ -615,16 +620,16 @@ function EditorApp() {
   useOpenRequests(detached ? undefined : windowId, (files, client) => {
     for (const file of files) queuedOpens.current = queuedOpens.current.then(() => openQueuedFileRef.current(file, client));
   });
-  const revisionChecks = () => [...sessions.current.values()].filter(owner => !owner.busyRef.current).map(owner => {
+  const revisionChecks = () => [...sessions.current.values()].filter(owner => !owner.busyRef.current && !deletions.holds(owner.openedPath)).map(owner => {
     const path = owner.openedPath, expected = owner.acknowledgedRevision;
     return { path, accept: (revision: string | null) => owner.observeRevision(revision, expected) };
   });
   // HTML tabs keep their own entry check; favorites only decide whether it rides Explorer polling or window activation.
   const htmlRevisionChecks = () => viewTabs.flatMap(({ id, html }) => html ? [{ path: html,
-    accept: (revision: string | null) => { if (!operationRef.current) htmlViewers.current.get(id)?.observe(revision); } }] : []);
+    accept: (revision: string | null) => { if (!operationRef.current && !deletions.holds(html)) htmlViewers.current.get(id)?.observe(revision); } }] : []);
   // Opened folders are checked every 2 seconds. A file operation's own disk change can land there
-  // before its reply updates the tabs, so those checks wait for the next one.
-  const folders = useFolderTrees(requestFolder, setError, () => [
+  // before its reply updates the tabs, so those checks wait for the next one. A deletion pauses only its own files.
+  const folders = useFolderTrees(async (...args) => deletions.keepListed(await requestFolder(...args)), setError, () => [
     ...revisionChecks(),
     ...htmlRevisionChecks(),
     ...viewTabs.flatMap(tab => {
@@ -639,7 +644,7 @@ function EditorApp() {
           : previous);
       } }];
     }),
-  ].map(check => ({ ...check, accept: (revision: string | null) => { if (!operationRef.current) check.accept(revision); } })),
+  ].map(check => ({ ...check, accept: (revision: string | null) => { if (!operationRef.current && !deletions.holds(check.path)) check.accept(revision); } })),
   viewTabs.some(tab => !!tab.screen));
   const openedFolderPaths = folders.trees.map(tree => tree.root);
   const screenRoots = detachedScreenFolders?.roots ?? openedFolderPaths;
@@ -797,8 +802,10 @@ function EditorApp() {
   // Match the window-level navigation guard; a tab-owned Save still permits Settings diagnostics.
   const settingsDisabled = Boolean(operation || fileOperationPending || continuation);
   const switching = Boolean(operation || session?.switching);
+  // Commands on the active document also wait while the Host deletes that file.
+  const documentBusy = busy || Boolean(session && deletions.holds(session.openedPath));
   function compareBeforeSave(returnFocus: HTMLElement | null, owner = session, reason: "save" | "external" | "normalization" = "save"): void {
-    if (!owner || operationRef.current || owner.busy) return;
+    if (!owner || operationRef.current || owner.busy || deletions.holds(owner.openedPath)) return;
     const edited = owner.documentDirty || owner.draftActive;
     if (reason !== "external" && !edited && !(owner.kind === "native" && owner.normalizationPending)) return;
     saveComparisonReturnFocus.current = returnFocus;
@@ -943,12 +950,12 @@ function EditorApp() {
     move: (id, placement) => moveTab(id, false, placement),
     moveOut: detached ? undefined : moveOutOfWindow,
     canMoveFile: (entry, root, folder) => {
-      if (operationRef.current || [...sessions.current.values()].some(owner => owner.busyRef.current)) return;
+      if (operationRef.current || deletions.blocks(entry.path) || deletions.blocks(folder) || [...sessions.current.values()].some(owner => owner.busyRef.current)) return;
       const tree = folders.trees.find(tree => tree.root === root);
       if (tree) return tree.nodes.get(folder)?.entries.some(item => item.name === entry.name) ? "collision" : "allowed";
     },
     moveFile: (entry, root, folder, destinationRoot) => {
-      void fileAction("rename", root, entry, undefined, undefined, getHostClient(), undefined, folder, destinationRoot)
+      void renameFile(root, entry, undefined, undefined, getHostClient(), folder, destinationRoot)
         .catch(cause => setError(cause instanceof Error ? cause : messageOf(cause)));
     },
     chat: assistantAvailable ? { file: chatFile, add: assistant.dropToChat } : undefined,
@@ -1000,7 +1007,7 @@ function EditorApp() {
 
   function canHandoff(owner?: EditorSession): owner is EditorSession {
     return Boolean(!windowMoveUnavailable && owner?.editorRef.current && sameHostAddress(owner.client, getHostClient()) && !operationRef.current &&
-      !owner.busyRef.current && !owner.draftActive && !continuation &&
+      !owner.busyRef.current && !deletions.holds(owner.openedPath) && !owner.draftActive && !continuation &&
       (owner.kind !== "native" || !owner.pendingRevision));
   }
 
@@ -1072,6 +1079,7 @@ function EditorApp() {
 
   function canMoveScreen(tab: ViewTab): boolean {
     return !windowMoveUnavailable && !busy && !operationRef.current && !continuation && !screenUnsavedRef.current.has(tab.id) &&
+      !(tab.fileTarget && deletions.holds(tab.fileTarget.path)) &&
       (detached || tab.client === hostConnection.getScreenClient());
   }
 
@@ -1287,20 +1295,35 @@ function EditorApp() {
     navigate({ type: "close", id });
     rememberTabs();
   }
-  const fileAction = async (action: Parameters<FileActionHandler>[0], chosenRoot: string, entry: FolderEntry, name?: string, figure?: { documentPath: string; imageUrl: string }, capturedClient?: HostClient, confirmation?: DeletionConfirmation, destinationFolder?: string, destinationRoot?: string) => {
-    if (operationRef.current || [...sessions.current.values()].some(owner => owner.busyRef.current)) throw new Error(i18n.t("Wait for the current file operation to finish."));
-    const isFolder = entry.kind === "folder";
-    if ([...detachedTabs.current.values()].some(item => {
-      if (!item.moved || item.child.closed) return false;
-      const paths = item.target.kind === "document" ? [item.target.path] : [item.target.file?.path, childScreenFile(item.child)];
-      return paths.some(path => path && (path === entry.path || isFolder && folderChain(entry.path, path).length > 0));
-    })) {
+  /** Files that documents and screens in other windows of this one hold. */
+  function detachedFiles(): string[] {
+    return [...detachedTabs.current.values()].filter(item => item.moved && !item.child.closed).flatMap(item =>
+      item.target.kind === "document" ? [item.target.path] : [item.target.file?.path, childScreenFile(item.child)].flatMap(path => path || []));
+  }
+  /** Another window's document or screen for this item, or inside this folder, must come back first. */
+  function assertNotDetached(entry: FolderEntry): void {
+    if (detachedFiles().some(path => containsFolder(entry.path, path))) {
       throw new UiError({ key: "Return the document to the main window before moving or deleting it." });
     }
-    if (isFolder && (action !== "delete" || hostConnection.get().capabilities?.fileDeletion !== "trash")) throw new Error(i18n.t("The Host trash is unavailable."));
+  }
+  /** Whether a tab belongs to the connection `client` names, also after that connection's reply arrives. */
+  function onConnection(client: HostClient): (tab: ViewTab) => boolean {
+    // Desktop binds screen tabs to the daemon instance; that bound client is this connection's screen client.
+    // A reply applies to those tabs only while the captured instance is still the active one.
+    const screenClient = hostConnection.getScreenClient();
+    return tab => viewerPath(tab) ? sameHostAddress(tab.client, client) :
+      tab.client === client || tab.client === screenClient && screenClient === hostConnection.getScreenClient() &&
+        sameHostAddress(screenClient, client);
+  }
+  const renameFile = async (chosenRoot: string, entry: FolderEntry, name?: string, figure?: { documentPath: string; imageUrl: string }, capturedClient?: HostClient, destinationFolder?: string, destinationRoot?: string) => {
+    if (operationRef.current || [...sessions.current.values()].some(owner => owner.busyRef.current)) throw new Error(i18n.t("Wait for the current file operation to finish."));
+    const { directory, name: currentName } = splitDocumentPath(entry.path);
+    const targets = destinationFolder ? [childPath(destinationFolder, currentName)]
+      : name ? [name, name + (currentName.match(/\.[^.]+$/)?.[0] ?? "")].map(name => childPath(directory, name)) : [];
+    if ([entry.path, ...targets].some(deletions.blocks)) throw new Error(i18n.t("Wait for the current file operation to finish."));
+    assertNotDetached(entry);
     // Invalidate before any await: the read may already contain the pre-mutation file.
-    // Folder membership needs Host filesystem identity, so cancel all this Host's pending reads.
-    opens.cancelWhere(open => isFolder || open.path === entry.path ||
+    opens.cancelWhere(open => open.path === entry.path ||
       !!destinationFolder && open.path === childPath(destinationFolder, entry.name));
     operationRef.current = true; setFileOperationPending(true);
     if (destinationFolder) {
@@ -1309,28 +1332,18 @@ function EditorApp() {
     }
     if (figure) setFigureRenamePending(true);
     const openSessions = () => tabs.flatMap(tab => { const session = sessions.current.get(tab.id); return session ? [session] : []; });
-    let affected = tabs.filter(tab => isFolder || tab.path === entry.path);
+    const affected = tabs.filter(tab => tab.path === entry.path);
     const affectedSessions = affected.flatMap(tab => { const session = sessions.current.get(tab.id); return session ? [session] : []; });
     const formSession = figure && openSessions().filter(owner => owner.kind === "native").find(owner => owner.openedPath === figure.documentPath);
     const tab = tabs.find(tab => tab.path === entry.path);
     const owner = tab && sessions.current.get(tab.id);
     const client = formSession ? formSession.client : owner?.client ?? capturedClient ?? getHostClient();
-    // Desktop binds screen tabs to the daemon instance; that bound client is this connection's screen client.
-    // A reply applies to those tabs only while the captured instance is still the active one.
-    const screenClient = hostConnection.getScreenClient();
-    const sameConnection = (tab: ViewTab) => viewerPath(tab) ? sameHostAddress(tab.client, client) :
-      tab.client === client || tab.client === screenClient && screenClient === hostConnection.getScreenClient() &&
-        sameHostAddress(screenClient, client);
+    const sameConnection = onConnection(client);
     const affectedScreens = viewTabs.filter((tab): tab is ScreenTab & { fileTarget: NonNullable<ScreenTab["fileTarget"]> } =>
-      !!tab.screen && !!tab.fileTarget && (isFolder || tab.fileTarget.path === entry.path));
-    const affectedViewers = viewTabs.flatMap(tab => {
-      const path = viewerPath(tab);
-      return path && sameConnection(tab) && (isFolder || path === entry.path) ? [{ tab, path }] : [];
-    });
+      !!tab.screen && tab.fileTarget?.path === entry.path);
     // Targets are fixed here, before the first await. Replies apply to these tabs and sessions,
     // never to whichever tab is active when they arrive.
     owner?.suspendRecovery();
-    if (isFolder) affectedSessions.forEach(session => session.suspendRecovery());
     let completed = false;
     try {
       capturedClient?.assertCurrent();
@@ -1339,28 +1352,12 @@ function EditorApp() {
       if (figure && !formSession) throw new Error("Editor is not ready");
       const root = chosenRoot;
       const openDocuments: NonNullable<RenameFileRequest["openDocuments"]> = [];
-      let folderRecovery: FolderRecoverySnapshot | undefined;
-      let cleanupPaths: string[] = [], protectedPaths: string[] = [];
-      let unsavedScreenPaths: string[] = [];
-      if (isFolder) {
-        folderRecovery = await recoveryStorage.folderTrashSnapshot();
-        if (openSessions().some(session => session.busyRef.current)) throw new Error(i18n.t("Wait for the current file operation to finish."));
-        const unsaved = affected.filter(tab => {
-          const session = sessions.current.get(tab.id);
-          return session?.editorRef.current?.hasUnsavedChanges() || tab.restored;
-        });
-        unsavedScreenPaths = affectedScreens.filter(tab => sameConnection(tab) && screenUnsavedRef.current.has(tab.id))
-          .map(tab => tab.fileTarget.path);
-        protectedPaths = [...new Set([...unsaved.map(tab => tab.path), ...unsavedScreenPaths])];
-        cleanupPaths = [...new Set([...affected.map(tab => tab.path), ...affectedScreens.map(tab => tab.fileTarget.path), ...affectedViewers.map(view => view.path),
-          ...folderRecovery.records.map(record => record.path), ...folderRecovery.writers.map(writer => writer.barrier.path)])];
-      }
       // Image rename and move look for references below one folder: the document's (Figure) or the image's (Explorer)
       // by default, or a folder holding the image that the user picks for this operation only.
-      const referenceChoices = action === "rename" && entry.kind === "image"
+      const referenceChoices = entry.kind === "image"
         ? referenceFolderChoices(splitDocumentPath(figure?.documentPath ?? entry.path).directory, entry.path, allowedRoots) : [];
       let referenceFolder = referenceChoices[0];
-      if (action === "rename" && entry.kind === "image") {
+      if (entry.kind === "image") {
         for (const current of openSessions()) {
           if (current.kind !== "native" || current.openedPath === figure?.documentPath || !current.editorRef.current?.hasUnsavedChanges()) continue;
           // Every applied draft goes along; the Host decides by folder identity which ones are in the checked folder.
@@ -1394,10 +1391,11 @@ function EditorApp() {
         // Review the folder and the documents the operation would rewrite; the Host then writes exactly that list.
         const check = async (folder: string) => {
           if (detachedDraftIn(folder)) throw detachedRefusal();
-          const reply = await requestFileAction(client, { action, root, path: entry.path,
+          const reply = await requestFileAction(client, { action: "rename", root, path: entry.path,
             rename: { name, openDocuments, destinationFolder, destinationRoot, checkOnly: true, ...(folder !== referenceChoices[0] ? { referenceRoot: folder } : {}) }, ...await figureDocument() });
           const refused = saveFirstRefusal(reply.result, false, []) ?? fileActionFailure(reply);
           if (refused) throw refused;
+          if (reply.result.updatedDocuments?.some(deletions.blocks)) throw new Error(i18n.t("Wait for the current file operation to finish."));
           return reply.result;
         };
         let checked = await check(referenceFolder);
@@ -1425,13 +1423,12 @@ function EditorApp() {
           confirmedDocuments: (checked.updatedDocuments ?? []).map((path, index) => ({ path, revision: revisions[index] ?? "" })),
           ...(checked.referencesComplete === false ? { confirmedIncomplete: true } : {}) };
       }
-      const reply = await requestFileAction(client, { action, root, path: entry.path, confirmation,
-        ...(isFolder ? { folder: { openDocuments: protectedPaths, cleanupPaths } } : {}),
-        ...(action === "rename" ? { rename: { name, openDocuments, destinationFolder, destinationRoot, ...review, ...(destinationFolder && owner ? { expectedRevision: owner.acknowledgedRevision } : {}) } } : {}),
+      const reply = await requestFileAction(client, { action: "rename", root, path: entry.path,
+        rename: { name, openDocuments, destinationFolder, destinationRoot, ...review, ...(destinationFolder && owner ? { expectedRevision: owner.acknowledgedRevision } : {}) },
         ...await figureDocument() });
       const { result } = reply;
       if (reply.ok && formSession && result.figureDocument) formSession.acceptImageRename(result.figureDocument);
-      const refusal = saveFirstRefusal(result, isFolder, unsavedScreenPaths);
+      const refusal = saveFirstRefusal(result, false, []);
       if (refusal) throw refusal;
       // The operation guard remains in place throughout the request and reloads. No tab can
       // accept new input between the dirty check and installing the new disk checkpoint.
@@ -1448,74 +1445,51 @@ function EditorApp() {
       if (failure) { folders.refreshParents(entry.path); throw failure; }
       const path = result.path as string;
       completed = true;
-      const confirmedPaths = isFolder ? trashedPaths(result) : [];
-      if (isFolder) affected = affected.filter(tab => confirmedPaths.includes(tab.path));
-      try {
-        if (isFolder && folderRecovery) await recoveryStorage.discardFolderSnapshot(folderRecovery, confirmedPaths);
-        else await recoveryStorage.changePath(entry.path, action === "rename" ? path : null);
-      }
+      try { await recoveryStorage.changePath(entry.path, path); }
       catch { setError({ key: "The file changed, but local recovery could not be updated. Review local recovery in Settings." }); }
-      if (action === "rename") {
-        relocateTableWrap(entry.path, path);
-        refreshHighlightSets();
-        if (result.highlightChoiceWarning) setError({ key: "The file was renamed, but its highlight choice could not be moved." });
-        if (owner && destinationFolder && result.updatedDocuments?.includes(path)) {
-          const message = await owner.load(path);
-          if (message !== "") owner.relocate(path);
-          if (message) setError({ key: "The files changed, but these tabs could not be reloaded: {{documents}}", values: { documents: `${entry.name}: ${message}` } });
-        } else owner?.relocate(path);
-        setTabs(previous => previous.map(tab => {
-          if (tab.path !== entry.path) return tab;
-          const restored = tab.restored && structuredClone(tab.restored);
-          if (restored) restored.file.path = path;
-          return { ...tab, path, file: { ...tab.file, path }, ...(restored ? { restored } : {}) };
-        }));
-        for (const tab of affectedScreens) {
-          if (!sameConnection(tab)) continue;
-          const target = screenTarget(tab.screen, tab.fileTarget);
-          rememberDetachedScreen(target, false, screenTarget(tab.screen, { ...tab.fileTarget, path }));
+      relocateTableWrap(entry.path, path);
+      refreshHighlightSets();
+      if (result.highlightChoiceWarning) setError({ key: "The file was renamed, but its highlight choice could not be moved." });
+      if (owner && destinationFolder && result.updatedDocuments?.includes(path)) {
+        const message = await owner.load(path);
+        if (message !== "") owner.relocate(path);
+        if (message) setError({ key: "The files changed, but these tabs could not be reloaded: {{documents}}", values: { documents: `${entry.name}: ${message}` } });
+      } else owner?.relocate(path);
+      setTabs(previous => previous.map(tab => {
+        if (tab.path !== entry.path) return tab;
+        const restored = tab.restored && structuredClone(tab.restored);
+        if (restored) restored.file.path = path;
+        return { ...tab, path, file: { ...tab.file, path }, ...(restored ? { restored } : {}) };
+      }));
+      for (const tab of affectedScreens) {
+        if (!sameConnection(tab)) continue;
+        const target = screenTarget(tab.screen, tab.fileTarget);
+        rememberDetachedScreen(target, false, screenTarget(tab.screen, { ...tab.fileTarget, path }));
+      }
+      setViewTabs(previous => previous.map(tab => {
+        if (!sameConnection(tab)) return tab;
+        // A screen's current file follows every rename, so the assistant never reads whatever later takes the old name.
+        let current = tab.currentFile === entry.path ? withScreenCurrentFile(tab, path) : tab;
+        if (tab.fileTarget?.path === entry.path) {
+          current = { ...current, fileTarget: { ...tab.fileTarget, path },
+            fileOpen: tab.fileOpen && { ...tab.fileOpen, path } };
         }
-        setViewTabs(previous => previous.map(tab => {
-          if (!sameConnection(tab)) return tab;
-          // A screen's current file follows every rename, so the assistant never reads whatever later takes the old name.
-          let current = tab.currentFile === entry.path ? withScreenCurrentFile(tab, path) : tab;
-          if (tab.fileTarget?.path === entry.path) {
-            current = { ...current, fileTarget: { ...tab.fileTarget, path },
-              fileOpen: tab.fileOpen && { ...tab.fileOpen, path } };
-          }
-          if (viewerPath(tab) !== entry.path) return current;
-          const moved = { ...current, root: destinationRoot ?? root, label: splitDocumentPath(path).name };
-          if (tab.series) return { ...moved, series: { ...tab.series, path } };
-          return tab.pdf ? { ...moved, pdf: path } : { ...moved, html: path };
-        }));
-        if (destinationFolder) {
-          folders.refreshParents(path);
-          folders.reveal(path);
-          const moved = i18n.t("Moved {{name}}.", { name: entry.name });
-          const updated = result.updatedDocuments?.length ?? 0;
-          const skipped = result.skippedDocuments?.map(path => path.replaceAll("\\", "/")).join(", ");
-          setNotice([moved,
-            updated ? i18n.t("Updated documents: {{count}}.", { count: updated }) : "",
-            skipped ? i18n.t("Skipped reference updates in {{skipped}}.", { skipped }) : "",
-            result.referencesComplete === false ? i18n.t("The check stopped early. Other documents may still use the old name.") : "",
-          ].filter(Boolean).join(" "));
-        }
-      } else {
-        for (const closed of affected) { sessions.current.delete(closed.id); navigate({ type: "close", id: closed.id }); }
-        setTabs(previous => previous.filter(item => !affected.some(closed => closed.id === item.id)));
-        const closedScreens = new Set(affectedScreens.filter(tab => sameConnection(tab) &&
-          (!isFolder || confirmedPaths.includes(tab.fileTarget.path))).map(tab => {
-          rememberDetachedScreen(screenTarget(tab.screen, tab.fileTarget), false);
-          navigate({ type: "close", id: tab.id });
-          return tab.id;
-        }));
-        for (const { tab, path } of affectedViewers) {
-          if (!sameConnection(tab) || isFolder && !confirmedPaths.includes(path)) continue;
-          navigate({ type: "close", id: tab.id });
-          closedScreens.add(tab.id);
-        }
-        setViewTabs(previous => previous.filter(tab => !closedScreens.has(tab.id)).map(tab => sameConnection(tab) && tab.currentFile &&
-          (isFolder ? containsFolder(entry.path, tab.currentFile) : tab.currentFile === entry.path) ? withScreenCurrentFile(tab) : tab));
+        if (viewerPath(tab) !== entry.path) return current;
+        const moved = { ...current, root: destinationRoot ?? root, label: splitDocumentPath(path).name };
+        if (tab.series) return { ...moved, series: { ...tab.series, path } };
+        return tab.pdf ? { ...moved, pdf: path } : { ...moved, html: path };
+      }));
+      if (destinationFolder) {
+        folders.refreshParents(path);
+        folders.reveal(path);
+        const moved = i18n.t("Moved {{name}}.", { name: entry.name });
+        const updated = result.updatedDocuments?.length ?? 0;
+        const skipped = result.skippedDocuments?.map(path => path.replaceAll("\\", "/")).join(", ");
+        setNotice([moved,
+          updated ? i18n.t("Updated documents: {{count}}.", { count: updated }) : "",
+          skipped ? i18n.t("Skipped reference updates in {{skipped}}.", { skipped }) : "",
+          result.referencesComplete === false ? i18n.t("The check stopped early. Other documents may still use the old name.") : "",
+        ].filter(Boolean).join(" "));
       }
       rememberTabs();
       folders.refreshParents(figure ? path : entry.path);
@@ -1524,16 +1498,14 @@ function EditorApp() {
       return path;
     } finally {
       if (!completed) owner?.resumeRecovery();
-      if (isFolder) {
-        const live = new Set(sessions.current.values());
-        affectedSessions.forEach(session => { if (live.has(session)) session.resumeRecovery(); });
-      }
       operationRef.current = false; setFileOperationPending(false); setFigureRenamePending(false); setFileMovePending(false);
     }
   };
+  const deleteItem = createFileDeletion({ deletions, latestTabs, latestViewTabs, sessions, screenUnsaved: screenUnsavedRef, operationRef, opens, folders,
+    assertNotDetached, detachedFiles, viewerPath, onConnection, setTabs, setViewTabs, navigate, focusAfterClose, rememberTabs, rememberDetachedScreen, refreshRecovery, setError });
   /** Saved bytes only: open tabs and their drafts stay as they are. */
   const duplicateFile: DuplicateFileHandler = async (chosenRoot, entry, client) => {
-    if (operationRef.current) { setError({ key: "Wait for the current file operation to finish." }); return undefined; }
+    if (operationRef.current || deletions.blocks(entry.path)) { setError({ key: "Wait for the current file operation to finish." }); return undefined; }
     operationRef.current = true; setFileOperationPending(true);
     try {
       client.assertCurrent();
@@ -1577,7 +1549,7 @@ function EditorApp() {
     if (!source) return;
     // Opened folders only suggest locations; a file outside them uses its own folder.
     const root = containingRoot(saveAsRoots, source.path) ?? splitDocumentPath(source.path).directory;
-    const disabledReason = documentHasDrafts(id) ? i18n.t("Save your changes before using Save as.") : undefined;
+    const disabledReason = deletions.holds(source.path) ? i18n.t("Wait for the current file operation to finish.") : documentHasDrafts(id) ? i18n.t("Save your changes before using Save as.") : undefined;
     return { id: "save-as", label: i18n.t("Save as…"), group: "file", icon: <Copy aria-hidden="true" />,
       disabled: Boolean(disabledReason), disabledReason,
       hint: source.pluginFile ? i18n.t("Creates a copy from the saved contents and opens it in a new tab.") : undefined,
@@ -1614,6 +1586,7 @@ function EditorApp() {
     // This scopes creation. The Host checks references from each document location.
     const targetRoot = containingRoot(saveAsRoots, target) ?? directory;
     if (operationRef.current || busy || continuation || !source || source.path !== form.path || source.client !== form.client) return i18n.t("Unavailable");
+    if (deletions.blocks(form.path) || deletions.blocks(target)) return i18n.t("Wait for the current file operation to finish.");
     if (documentHasDrafts(form.id)) return i18n.t("Save your changes before using Save as.");
     const pluginFile = source.pluginFile;
     if (pluginFile && !matchesFileAction(pluginFile.action, target)) return i18n.t("The file extension must stay the same.");
@@ -1654,7 +1627,7 @@ function EditorApp() {
     const separator = documentPath.includes("\\") ? "\\" : "/";
     const path = normalizeHostPath(directory + imageUrl.replace(/^\.\//, "").replaceAll("/", separator));
     const root = folders.rootOf(documentPath) ?? directory.replace(/[\\/]$/, "");
-    return fileAction("rename", root, { path, name: imageUrl.split("/").pop()!, kind: "image" }, name, { documentPath, imageUrl });
+    return renameFile(root, { path, name: imageUrl.split("/").pop()!, kind: "image" }, name, { documentPath, imageUrl });
   };
   function closeViewTab(tab: ViewTab): void {
     if (detached) {
@@ -1717,14 +1690,16 @@ function EditorApp() {
   }
   function advanceCloseRequest(batch = continuation?.batch): void {
     remainingCloseRequests.current = remainingCloseRequests.current.filter(request =>
-      request.kind === "document" || screenUnsavedRef.current.get(request.id)?.lifetime === request.lifetime);
+      request.kind === "document" ? latestTabs.current.some(tab => tab.id === request.id) : screenUnsavedRef.current.get(request.id)?.lifetime === request.lifetime);
     const next = remainingCloseRequests.current.shift();
     setContinuation(next ? { ...next, batch } : null);
   }
   useLayoutEffect(() => {
-    if (!continuationRunning.current && continuation?.kind === "screen" &&
-        screenUnsaved.get(continuation.id)?.lifetime !== continuation.lifetime) advanceCloseRequest();
-  }, [continuation, screenUnsaved]);
+    if (continuationRunning.current || !continuation) return;
+    // A finished deletion closes a document tab while its Save question is open.
+    if (continuation.kind === "document" ? !tabs.some(tab => tab.id === continuation.id)
+      : screenUnsaved.get(continuation.id)?.lifetime !== continuation.lifetime) advanceCloseRequest();
+  }, [continuation, screenUnsaved, tabs]);
   /** The question the update restart waits for, and the button that asked for the restart. */
   const [updateReview, setUpdateReview] = useState<{ kind: "assistant"; close(update: boolean): void } | { kind: "save"; close(problem: string): void } | null>(null);
   const updateReturnFocus = useRef<HTMLElement | null>(null);
@@ -1753,6 +1728,7 @@ function EditorApp() {
     client.assertCurrent();
     const requestedPath = unquotePath(path);
     if (!requestedPath) return i18n.t("Enter a Markdown file path.");
+    if (deletions.blocks(requestedPath)) return i18n.t("Wait for the current file operation to finish.");
     if (focusDetached(requestedPath, !position?.preserveFocus)) return "";
     if (reopening && /\.csv$/i.test(requestedPath)) {
       const root = folders.rootOf(requestedPath) ?? splitDocumentPath(requestedPath).directory;
@@ -1818,6 +1794,7 @@ function EditorApp() {
       if (!opens.isCurrent(request)) return null;
       if ("start" in next) throw new UiError({ key: "The Host did not return a document." });
       guard?.check(next.path);
+      if (deletions.blocks(next.path)) return i18n.t("Wait for the current file operation to finish.");
       if (await focusDetachedDocument(client, next.path, !position?.preserveFocus)) return "";
       if (!opens.isCurrent(request)) return null;
       guard?.check();
@@ -1889,8 +1866,11 @@ function EditorApp() {
 
   async function reopenClosedTab(): Promise<void> {
     if (busy || operationRef.current || continuation || reopeningTab.current) return;
-    const tab = closedTabs.current.pop();
+    const tab = closedTabs.current.at(-1);
     if (!tab) return;
+    const file = tab.kind === "file" ? tab.path : tab.kind === "screen" ? tab.file?.path : undefined;
+    if (file && deletions.blocks(file)) { setError({ key: "Wait for the current file operation to finish." }); return; }
+    closedTabs.current.pop();
     reopeningTab.current = true;
     setError("");
     try {
@@ -1922,6 +1902,7 @@ function EditorApp() {
 
   async function createFile(path: string, explorer?: { client: HostClient; root: string }): Promise<string> {
     if (operationRef.current || busy || continuation) return i18n.t("Wait for the current operation to finish.");
+    if (deletions.blocks(path)) return i18n.t("Wait for the current file operation to finish.");
     operationRef.current = true;
     setOperation("creating");
     if (!explorer) setError("");
@@ -2042,6 +2023,7 @@ function EditorApp() {
       return;
     }
     if (operationRef.current || busy || continuation) throw new Error(i18n.t("Wait for the current operation to finish."));
+    if (deletions.blocks(childPath(parent, name))) throw new Error(i18n.t("Wait for the current file operation to finish."));
     operationRef.current = true;
     setFileOperationPending(true);
     try {
@@ -2066,7 +2048,7 @@ function EditorApp() {
 
   const { openSeries, dialog: seriesDialog } = useOpenSeries({
     roots: folders.roots,
-    disabled: busy || !!continuation, latestViewTabs, fail: message => setError(message),
+    disabled: busy || !!continuation, blocked: deletions.blocks, latestViewTabs, fail: message => setError(message),
     activate(id, placement) {
       placeTab(id, placement?.group, placement);
       if (sidebarOverlay) closeSidebar();
@@ -2083,6 +2065,7 @@ function EditorApp() {
   });
 
   function openDefaultFile(entry: FolderEntry, root: string, returnFocus: HTMLElement | null, placement?: TabPlacement, linkClient?: HostClient, tabsOnly = false) {
+    if (deletions.blocks(entry.path)) return setError({ key: "Wait for the current file operation to finish." });
     if (opensFileTab(entry)) {
       if (sidebarOverlay) closeSidebar();
       return openFolderDocument(entry.path, placement?.group, placement, linkClient).catch(cause => setError(messageOf(cause)));
@@ -2174,7 +2157,7 @@ function EditorApp() {
   useShellShortcuts({
     desktop: Boolean(desktop), detached, fullscreen, settingsOpen, fileOperationPending, assistantAvailable, activeId, groups: navigation.groups,
     decisionPending: dialogDecision || Boolean(updateReview),
-    shell, editor: editorRef, historyAvailable: !busy && Boolean(document) && view === "visual",
+    shell, editor: editorRef, historyAvailable: !documentBusy && Boolean(document) && view === "visual",
     enterFullscreen: () => enterFullscreen(), exitFullscreen: () => setTabFullscreen(false),
     activateTab, closeTab, reopenClosedTab: () => void reopenClosedTab(),
     toggleAssistant: () => toggleAssistant(true), openCommandCenter, save: () => void save(),
@@ -2184,6 +2167,7 @@ function EditorApp() {
   // Discovery can wait indefinitely. Only the initial read, once it can start, is work.
   const waitingForAddress = () => !detached && !tabsRestored && operation === "loading" && waitingForDesktopHost();
   function localPendingWork(): string | null {
+    if (deletions.pending().length) return i18n.t("Wait for the current file operation to finish.");
     return allTabsPendingWork(sessions.current.values(), operationRef.current && !waitingForAddress()) ??
       (screenUnsavedRef.current.size ? i18n.t("Save or discard changes in open plugin screens before continuing.") : null);
   }
@@ -2282,7 +2266,7 @@ function EditorApp() {
   const updateRequest = useRef<Promise<string>>(undefined);
   /** One step of `installUpdate`. The window stays usable while the list is read, so each step starts from the refusals. */
   async function continueUpdate(step: "assistant" | "ask" | "save"): Promise<string> {
-    if (awaitingRestore() || operationRef.current) return restartToUpdate();
+    if (awaitingRestore() || operationRef.current || deletions.pending().length) return restartToUpdate();
     // Work in progress refuses without a question; it finishes on its own.
     for (const [id, owner] of sessions.current) {
       const reason = owner.pendingWork();
@@ -2409,9 +2393,9 @@ function EditorApp() {
     return [...listed.values()].sort((a, b) => a.path.localeCompare(b.path));
   }, [commandOpen, folders.trees]);
   const openedPaths = new Set([...tabs.map(tab => tab.path), ...viewTabs.flatMap(tab => tab.html ? [tab.html] : [])]);
-  const inlineInsertionDisabled = !document || busy || view !== "visual" ||
+  const inlineInsertionDisabled = !document || documentBusy || view !== "visual" ||
     !editorRef.current?.canInsertInline() || commandReturnFocus.current !== editorRef.current?.getFocusTarget();
-  const historyDisabled = !document || busy || view !== "visual";
+  const historyDisabled = !document || documentBusy || view !== "visual";
   const sampleWarning = start?.sampleProblem
     ? i18n.t("Sample documents could not be prepared. You can still open your documents.") : "";
   const samplePath = start?.samples?.[i18n.language === "ko" ? "ko" : "en"];
@@ -2502,23 +2486,23 @@ function EditorApp() {
     ...folders.trees.map(tree => ({ id: 'refresh-folder:' + tree.root, kind: "command" as const,
       label: i18n.t("Refresh folder"), detail: tree.root, icon: RotateCw,
       keywords: ["refresh folder", "폴더 새로고침"], run: () => folders.refreshRoot(tree.root) })),
-    { id: "save", kind: "command", label: i18n.t("Save"), icon: Save, disabled: !session || busy || view === "read",
+    { id: "save", kind: "command", label: i18n.t("Save"), icon: Save, disabled: !session || documentBusy || view === "read",
       keywords: ["save", "저장"], shortcut: SAVE_SHORTCUT.label, run: () => void save() },
     { id: "save-comparison", kind: "command", label: i18n.t("Changes before saving"), icon: FileDiff,
-      disabled: !document || !(documentDirty || draftActive || nativeSession?.normalizationPending) || busy, takesFocus: true, keywords: ["diff compare save preview", "저장 전 변경 내용 보기"],
+      disabled: !document || !(documentDirty || draftActive || nativeSession?.normalizationPending) || documentBusy, takesFocus: true, keywords: ["diff compare save preview", "저장 전 변경 내용 보기"],
       run: () => compareBeforeSave(commandReturnFocus.current) },
-    { id: "reload", kind: "command", label: i18n.t("Reload"), icon: RotateCcw, disabled: !session || busy, takesFocus: true,
+    { id: "reload", kind: "command", label: i18n.t("Reload"), icon: RotateCcw, disabled: !session || documentBusy, takesFocus: true,
       keywords: ["reload", "다시 불러오기", "새로고침"], run: () => { void reload(); } },
     { id: "copy-path", kind: "command", label: i18n.t("Copy path"), icon: Copy, disabled: !session || busy,
       keywords: ["copy path", "경로 복사"], run: () => { void copyPath(); } },
     { id: "find-in-document", kind: "command", label: i18n.t("Find in document"), icon: Search, takesFocus: true,
-      disabled: !document || busy || view === "source", keywords: ["find", "search", "찾기", "검색"], shortcut: FIND_SHORTCUT.label,
+      disabled: !document || documentBusy || view === "source", keywords: ["find", "search", "찾기", "검색"], shortcut: FIND_SHORTCUT.label,
       run: () => editorRef.current?.openFind() },
-    ...(session?.kind === "text" ? [] : [{ id: "read", kind: "command" as const, label: i18n.t("View: Read"), icon: FileText, disabled: !document || busy, takesFocus: true,
+    ...(session?.kind === "text" ? [] : [{ id: "read", kind: "command" as const, label: i18n.t("View: Read"), icon: FileText, disabled: !document || documentBusy, takesFocus: true,
       keywords: ["read view", "읽기 보기"], run: () => { globalThis.document.querySelector<HTMLElement>(`[data-editor-group="${navigation.focused}"] [data-testid="view-read"]`)?.focus(); setView("read"); } },
-    { id: "visual", kind: "command" as const, label: i18n.t("View: Edit"), icon: FileText, disabled: !document || busy, takesFocus: true,
+    { id: "visual", kind: "command" as const, label: i18n.t("View: Edit"), icon: FileText, disabled: !document || documentBusy, takesFocus: true,
       keywords: ["visual view", "비주얼 보기"], run: () => { globalThis.document.querySelector<HTMLElement>(`[data-editor-group="${navigation.focused}"] [data-testid="view-visual"]`)?.focus(); setView("visual"); } },
-    { id: "source", kind: "command" as const, label: i18n.t("View: Source"), icon: SquareCode, disabled: !document || busy, takesFocus: true,
+    { id: "source", kind: "command" as const, label: i18n.t("View: Source"), icon: SquareCode, disabled: !document || documentBusy, takesFocus: true,
       keywords: ["source markdown", "소스 보기"], run: () => { globalThis.document.querySelector<HTMLElement>(`[data-editor-group="${navigation.focused}"] [data-testid="view-source"]`)?.focus(); void showSource(); } }]),
     { id: "fold-all", kind: "command", label: i18n.t("Fold all sections"), icon: ChevronsUp,
       disabled: !document || view === "source" || busy, run: () => editorRef.current?.foldHeadings(true) },
@@ -2560,7 +2544,7 @@ function EditorApp() {
       disabled: inlineInsertionDisabled, takesFocus: true, keywords: ["insert citation", "인용 삽입"],
       run: () => editorRef.current?.openInlineInsertion("citation") },
     { id: "connect-bibliography", kind: "command", label: i18n.t("Connect bibliography…"), icon: Quote,
-      disabled: !document || busy || view !== "visual", takesFocus: true, keywords: ["connect bibliography", "참고문헌 파일 연결"],
+      disabled: !document || documentBusy || view !== "visual", takesFocus: true, keywords: ["connect bibliography", "참고문헌 파일 연결"],
       run: () => editorRef.current?.openBibliographyConnection(commandReturnFocus.current) },
     { id: "insert-reference", kind: "command", label: i18n.t("Insert cross-reference…"), icon: Bookmark,
       disabled: inlineInsertionDisabled, takesFocus: true, keywords: ["insert cross-reference", "상호 참조 삽입"],
@@ -2588,6 +2572,7 @@ function EditorApp() {
     onOpen: (path: string, client: HostClient) => openAbsoluteFileLink(path, path, client),
     onUndoChange: async (path: string, undo: () => Promise<unknown>) => {
       if (operationRef.current || busy || continuation || [...sessions.current.values()].some(owner => owner.busyRef.current)) throw new Error(i18n.t("Wait for the current file operation to finish."));
+      if (deletions.blocks(path)) throw new Error(i18n.t("Wait for the current file operation to finish."));
       const affected = tabs.filter(tab => tab.path === path);
       opens.cancelWhere(open => open.path === path);
       operationRef.current = true; setFileOperationPending(true);
@@ -2613,6 +2598,10 @@ function EditorApp() {
     onSettings: (provider?: AiProvider) => openSettings("assistant", globalThis.document.activeElement as HTMLElement, { assistantProvider: provider }),
   };
 
+  // A tab whose file is being deleted can still close, but not save.
+  const closingPath = documentClose?.openedPath ?? viewTabs.find(tab => tab.id === continuation?.id)?.fileTarget?.path;
+  const closingDeleted = Boolean(closingPath && deletions.holds(closingPath));
+
   return (<ScreenCatalogContext.Provider value={screenCatalog}><PickerFoldersContext.Provider value={pickerFolders}>
     <div ref={shell} role={assistantModal ? "dialog" : undefined} aria-modal={assistantModal || undefined}
       aria-label={assistantModal ? i18n.t("Assistant") : undefined} onKeyDown={keepAssistantFocus}
@@ -2630,7 +2619,7 @@ function EditorApp() {
       <Sidebar view={sidebarView} assistantRosterSlot={assistant.setRosterSlot} onCopyPath={path => void copyPath(path)}
         onAddToChat={assistantAvailable ? assistant.addToChat : undefined}
         pluginScreens={screens} onOpenPluginFile={openPluginFile}
-        onFileAction={(action, root, entry, name, identity, client) => fileAction(action, root, entry, name, undefined, client, identity)} onDuplicateFile={duplicateFile} fileActionsDisabled={busy || Boolean(continuation)}
+        onRenameFile={(root, entry, name, client) => renameFile(root, entry, name, undefined, client)} onDeleteItem={deleteItem} deletions={deletions.pending()} onDuplicateFile={duplicateFile} fileActionsDisabled={busy || Boolean(continuation)}
         isFileDirty={path => {
           const tab = tabs.find(tab => tab.path === path);
           const screenClient = hostConnection.getScreenClient();
@@ -2699,6 +2688,7 @@ function EditorApp() {
             const path = owner?.openedPath ?? pdfTab?.pdf ?? seriesTab?.series?.path;
             const pluginActions = path && sameHostAddress(fileTab?.client ?? pdfTab?.client ?? seriesTab?.client, getHostClient()) ? viewFileActions(screens, path) : [];
             const groupBusy = Boolean(operation || fileOperationPending || owner?.busy || continuationPending);
+            const deleting = Boolean(owner && deletions.holds(owner.openedPath));
             return <section key={group.id} data-editor-group={group.id} data-focused={group.id === navigation.focused}
               aria-label={i18n.t("Editor group {{number}}", { number: index + 1 })}
               onFocusCapture={() => { if (group.active) activateTab(group.active, false); }}
@@ -2727,23 +2717,23 @@ function EditorApp() {
               wide={documentWidth === "wide"}
               onToggleWide={owner?.kind === "text" ? undefined : toggleDocumentWidth}
               compact={compactTabActions}
-              status={operation || (owner?.assetPending ? "adding-image" : owner?.busy ? owner.status : pendingOpens.some(open => open.group === group.id) ? "opening" : owner?.status ?? "ready")}
+              status={operation || (deleting ? "deleting" : owner?.assetPending ? "adding-image" : owner?.busy ? owner.status : pendingOpens.some(open => open.group === group.id) ? "opening" : owner?.status ?? "ready")}
               unsaved={owner?.documentDirty || owner?.draftActive}
               draftNotice={owner?.draftNotice}
               textMode={owner?.kind === "text"}
               markdownText={owner?.kind === "text" && owner.markdown}
               view={owner?.view ?? "visual"}
-              viewDisabled={!owner || groupBusy}
+              viewDisabled={!owner || groupBusy || deleting}
               onViewChange={(next) => { if (owner?.kind === "text" && next !== "source") owner.setView(next); if (owner?.kind === "native") { if (next === "source") void owner.showSource(); else owner.setView(next); } }}
-              saveDisabled={!owner || groupBusy || owner.kind === "native" && owner.view === "read"}
+              saveDisabled={!owner || groupBusy || deleting || owner.kind === "native" && owner.view === "read"}
               onSave={() => void owner?.save()}
               onCompare={owner?.kind === "native" ? trigger => compareBeforeSave(trigger ?? fileActionsToggle.current, owner, trigger ? "normalization" : "save") : undefined}
-              compareDisabled={!(owner?.documentDirty || owner?.draftActive || (owner?.kind === "native" && owner.normalizationPending)) || groupBusy}
+              compareDisabled={!(owner?.documentDirty || owner?.draftActive || (owner?.kind === "native" && owner.normalizationPending)) || groupBusy || deleting}
               normalizationPending={owner?.kind === "native" && owner.normalizationPending}
               normalizedLineCount={owner?.kind === "native" ? owner.normalizedLineCount : undefined}
               normalizationDetail={owner?.kind === "native" ? owner.normalizationDetail : undefined}
               onReload={() => void owner?.reload()}
-              reloadDisabled={!owner || groupBusy}
+              reloadDisabled={!owner || groupBusy || deleting}
               onRevealFile={revealFile}
               onCopyPath={() => void copyPath(owner?.openedPath)}
               fileActionsRef={group.id === navigation.focused ? fileActionsToggle : undefined}
@@ -2818,7 +2808,7 @@ function EditorApp() {
             const groupIndex = navigation.groups.findIndex(group => group.tabs.includes(tab.id));
             const group = navigation.groups[groupIndex];
             return <DocumentTab client={tab.client} settingsDisabled={Boolean(operation || fileOperationPending || continuationPending)} key={tab.id} id={tab.id} file={tab.file} restored={tab.restored} recoveryId={tab.recoveryId}
-              active={focusOnly ? activeId === tab.id : group?.active === tab.id} focused={tab.id === activeId} groupIndex={groupIndex} onFocus={focusDocument}
+              active={focusOnly ? activeId === tab.id : group?.active === tab.id} focused={tab.id === activeId} groupIndex={groupIndex} locked={deletions.holds(tab.path)} onFocus={focusDocument}
               report={reportSession} onAssetChange={onAssetChange} renameImage={renameImage} onReveal={revealDocument}
               onOpenFileLink={followFileLink} onCompare={compareExternal} />;
           })}
@@ -2828,7 +2818,7 @@ function EditorApp() {
             const group = navigation.groups[groupIndex];
             const visible = focusOnly ? activeId === tab.id : group?.active === tab.id;
             return <div key={tab.id} className="shell-tab" role="tabpanel" tabIndex={-1} id={`panel-${tab.id}`} aria-labelledby={`tab-${tab.id}`}
-              hidden={!visible} inert={!visible} data-document-tab={tab.id} data-active={activeId === tab.id ? "true" : "false"}
+              hidden={!visible} inert={!visible || Boolean(tab.fileTarget && deletions.holds(tab.fileTarget.path))} data-document-tab={tab.id} data-active={activeId === tab.id ? "true" : "false"}
               data-group-index={groupIndex}
               onFocusCapture={event => focusViewTab(tab.id, event)} onPointerDownCapture={() => focusDocument(tab.id)}>
               {tab.series ? <Suspense fallback={null}><SeriesViewer key={tab.series.generation} changeDefinition={() => void openSeries(tab.series!.path, tab.root, tab.client, undefined, undefined, "change")} client={tab.client} {...tab.series} /></Suspense> : tab.html ? <HtmlViewer client={tab.client} root={tab.root} path={tab.html} label={tab.label ?? ""}
@@ -2928,6 +2918,8 @@ function EditorApp() {
       {assistantAvailable ? <AssistantPanel key="local" {...assistant.panel} {...assistantActions} overlay={assistantOverlay} width={assistantSize}
         onWidth={value => { setAssistantSize(value); rememberAssistantWidth(value); }} onClose={closeAssistant} /> : null}
       <NotificationSource items={pendingOpens.map(({ group, path }) => ({ id: `open-${group}`, severity: "info" as const, message: `${i18n.t("Opening…")} ${path}`, render: () => <><p>{i18n.t("Opening…")} {path}</p><Button variant="ghost" size="sm" onClick={() => opens.cancel(group)}>{i18n.t("Cancel")}</Button></> }))} />
+      <NotificationSource items={deletions.failures().map(({ id, name, message }) => ({ id: `delete-${id}`, testId: "delete-error",
+        severity: "error" as const, context: name, message, dismissLabel: i18n.t("Dismiss error") }))} />
       <NotificationSource items={updateProblem ? [{ id: `desktop-update:${updateProblem}`, severity: "error", message: updateProblem }] : []} />
       {!detached && <PluginUpdateNotice updates={pluginUpdates} viewing={settingsOpen && settingsCategory === "plugins"}
         onOpen={() => openSettings("plugins", notifications.current?.querySelector<HTMLButtonElement>(".notification-center > button") ?? null)} />}
@@ -2951,6 +2943,7 @@ function EditorApp() {
       <RecoveryPrompt key={recoveryReview?.record.id ?? "closed"} record={recoveryReview?.record ?? null} reason={recoveryReview?.reason ?? ""}
         onRestore={async () => {
           if (!recoveryReview) return;
+          if (deletions.blocks(recoveryReview.record.path)) throw new Error(i18n.t("Wait for the current file operation to finish."));
           if (await focusDetachedDocument(getHostClient(), recoveryReview.record.path)) setRecoveryReview(null);
           else await restoreRecovery(recoveryReview.record);
         }} onDelete={async () => { if (recoveryReview) await deleteRecovery(recoveryReview.record.id); setRecoveryReview(null); }}
@@ -3024,7 +3017,7 @@ function EditorApp() {
         readOnly={documentClose?.kind === "native" && documentClose.view === "read"}
         finalFocus={() => continuationReturnFocus.current?.isConnected ? continuationReturnFocus.current
           : (activeId ? globalThis.document.getElementById(`tab-${activeId}`) : globalThis.document.querySelector<HTMLElement>('[data-testid="document-start"] button')) ?? true}
-        onSave={continuation?.kind === "screen" && !screenUnsaved.get(continuation.id)?.save && !continuationPending
+        onSave={closingDeleted || continuation?.kind === "screen" && !screenUnsaved.get(continuation.id)?.save && !continuationPending
           ? undefined : () => void continueSession(true)}
         onDiscard={() => void continueSession(false)}
         onCancel={() => { if (!continuationRunning.current) advanceCloseRequest(); }}

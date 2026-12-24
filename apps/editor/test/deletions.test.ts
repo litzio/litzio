@@ -1,0 +1,92 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import type { FolderEntry, FolderResponse } from "../shared/document-protocol.ts";
+import { createDeletions } from "../src/shell/deletions.ts";
+import { createFileDeletion } from "../src/shell/file-deletion.ts";
+
+const folder = (path: string) => ({ kind: "folder", name: path.split(/[\\/]/).at(-1)!, path }) as FolderEntry;
+const file = (path: string) => ({ kind: "file", name: path.split(/[\\/]/).at(-1)!, path }) as FolderEntry;
+
+test("a deletion locks its item, what is inside it and the folders holding it, and nothing beside it", () => {
+  const deletions = createDeletions(() => {});
+  deletions.start(folder("C:\\Work\\Old"));
+  assert.equal(deletions.holds("C:\\Work\\Old\\a.md"), true);
+  assert.equal(deletions.holds("C:\\Work\\Older.md"), false);
+  // Links and the command line spell a Windows path freely.
+  assert.equal(deletions.blocks("c:/work/old/a.md"), true);
+  assert.equal(deletions.blocks("C:\\Work"), false);
+  assert.equal(deletions.overlaps("C:\\Work"), true, "a folder holding a pending item waits for it");
+  assert.equal(deletions.overlaps("C:\\Work\\Other"), false);
+  // Other hosts tell letter case apart.
+  deletions.start(file("/srv/A.md"));
+  assert.equal(deletions.blocks("/srv/a.md"), false);
+});
+
+test("a deletion is refused while its file is open under a path that only Windows reads as the same", async () => {
+  const cancelled: string[] = [];
+  /** Confirms deleting `item` with these files open or being read; resolves once the Host request is on its way. */
+  const confirm = async (item: FolderEntry, open: { tab?: string; viewer?: string; detached?: string; reading?: string }) => {
+    const deletions = createDeletions(() => {});
+    let requests = 0;
+    const client = { assertCurrent() {}, request: () => { requests++; return new Promise(() => {}); } };
+    const remove = createFileDeletion({
+      deletions, operationRef: { current: false }, sessions: { current: new Map() }, screenUnsaved: { current: new Map() },
+      latestTabs: { current: open.tab ? [{ id: "tab", path: open.tab }] : [] },
+      latestViewTabs: { current: open.viewer ? [{ id: "viewer", pdf: open.viewer }] : [] },
+      opens: { cancelWhere(matches: (read: { path: string }) => boolean) { if (open.reading && matches({ path: open.reading })) cancelled.push(open.reading); } }, assertNotDetached() {}, detachedFiles: () => open.detached ? [open.detached] : [],
+      viewerPath: (tab: { pdf?: string }) => tab.pdf, onConnection: () => () => true,
+    } as unknown as Parameters<typeof createFileDeletion>[0]);
+    const refusal = await remove("", item, { identity: "1", revision: "1" } as never, client as never, () => {}).then(() => "", (cause: Error) => cause.message);
+    assert.deepEqual([requests, deletions.pending().length], refusal ? [0, 0] : [1, 1]);
+    return refusal;
+  };
+  const item = file("C:\\Work\\a.md");
+  for (const open of [{ tab: "C:\\work\\a.md" }, { viewer: "c:\\Work\\a.md" }, { detached: "C:/WORK/A.md" }]) {
+    assert.match(await confirm(item, open), /different path spelling.*: a\.md$/i);
+  }
+  assert.equal(await confirm(item, { tab: "C:\\Work\\a.md" }), "", "the listed spelling is locked, not refused");
+  assert.equal(await confirm(item, { tab: "C:\\work\\b.md" }), "");
+  // Windows folds letter case beyond ASCII too.
+  const accented = file("C:\\Équipe\\a.md");
+  assert.match(await confirm(accented, { tab: "C:\\équipe\\a.md" }), /different path spelling.*: a\.md$/i);
+  assert.equal(await confirm(accented, { reading: "C:\\équipe\\a.md" }), "");
+  assert.deepEqual(cancelled, ["C:\\équipe\\a.md"], "a file already being read under the other spelling does not open");
+  // A Host that tells letter case apart keeps two folders.
+  assert.equal(await confirm(file("/srv/Work/a.md"), { tab: "/srv/work/a.md", detached: "/srv/work/a.md" }), "");
+});
+
+test("a row leaves only with the Host's reply, and a retry replaces the earlier failure", () => {
+  let changes = 0;
+  const deletions = createDeletions(() => changes++);
+  const old = file("/work/old.md"), kept = file("/work/kept.md");
+  const listing = { root: "/work", path: "/work", entries: [kept] } as unknown as FolderResponse;
+  deletions.start(old);
+  assert.deepEqual(deletions.keepListed(listing).entries, [kept, old]);
+  assert.equal(deletions.keepListed({ ...listing, path: "/work/sub" }).entries.length, 1, "only its own parent lists it");
+  deletions.finish(old, "In use");
+  assert.equal(deletions.keepListed(listing), listing);
+  assert.deepEqual(deletions.failures().map(({ name, message }) => [name, message]), [["old.md", "In use"]]);
+  deletions.start(old);
+  assert.deepEqual(deletions.failures(), []);
+  deletions.finish(old);
+  assert.deepEqual([deletions.pending(), deletions.failures()], [[], []]);
+  assert.equal(changes, 4);
+});
+
+test("deletions leave Host connections free for Save, and a failed one passes its turn on", async () => {
+  const deletions = createDeletions(() => {});
+  const settle: { resolve(): void; reject(cause: Error): void }[] = [];
+  const sent = Array.from({ length: 5 }, () => deletions.send(() => new Promise<void>((resolve, reject) => settle.push({ resolve, reject }))));
+  const turns = () => new Promise<void>(resolve => setImmediate(resolve));
+  await turns();
+  assert.equal(settle.length, 3);
+  settle[0]!.reject(new Error("In use"));
+  await assert.rejects(sent[0]!, /In use/);
+  await turns();
+  assert.equal(settle.length, 4);
+  settle[1]!.resolve();
+  await turns();
+  assert.equal(settle.length, 5);
+  for (const item of settle) item.resolve();
+  await Promise.all(sent.slice(1));
+});

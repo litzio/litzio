@@ -155,7 +155,7 @@ export async function executeFolderTrash(request: FolderTrashRequest, options: {
     if (request.cleanupPaths !== undefined && (!Array.isArray(request.cleanupPaths) || request.cleanupPaths.some(value => typeof value !== "string"))) throw new Error("Invalid cleanup paths.");
     const containedPaths = [...new Set(request.cleanupPaths ?? [])].filter(value => actualFolderMembership(current.file, value, access) === "inside");
     const state = folderState(current.file, access, options.entryLimit ?? 2000);
-    if (!state.revision || state.revision !== request.expectedRevision) throw new Error("The folder changed or could not be fully checked. Close this dialog and confirm again.");
+    if (!state.revision || state.revision !== request.expectedRevision) throw new Error("The folder changed or could not be fully checked. Check it, then delete it again.");
     attempted = true;
     await options.remove(current.file);
     // Some OS APIs can return after partial work. A surviving source is never success.
@@ -205,7 +205,7 @@ export async function deleteFile(request: FileOperationRequest & { confirmation?
   if (request.confirmation !== undefined) {
     const { identity, revision } = deletionSnapshot(file, owner);
     if (request.confirmation?.revision !== revision || Object.entries(identity).some(([key, value]) => request.confirmation?.identity?.[key as keyof FileIdentity] !== value)) {
-      throw new Error("The file changed. Close this dialog and confirm again.");
+      throw new Error("The file changed. Check it, then delete it again in Explorer.");
     }
   }
   const target = assertOwner(request, owner, access);

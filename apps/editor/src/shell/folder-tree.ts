@@ -35,6 +35,7 @@ type FolderTreeAction = (
   | { type: "loadStart"; root: string; path: string; request: number }
   | { type: "loadSuccess"; root: string; path: string; request: number; listing: FolderResponse }
   | { type: "loadFailure"; root: string; path: string; request: number; preserveExpansion?: boolean }
+  | { type: "removeEntry"; path: string }
 );
 
 export function folderTreeReducer(state: FolderTreeState | null, action: FolderTreeAction): FolderTreeState | null {
@@ -59,6 +60,12 @@ export function folderTreeReducer(state: FolderTreeState | null, action: FolderT
     case "loadStart":
       if (action.root !== state.root) return state;
       return { ...state, pending: new Map(state.pending).set(action.path, action.request) };
+    case "removeEntry": {
+      const parent = folderChain(state.root, action.path).at(-1);
+      const listing = parent === undefined ? undefined : state.nodes.get(parent);
+      if (!listing) return state;
+      return { ...state, nodes: new Map(state.nodes).set(parent!, { ...listing, entries: listing.entries.filter(entry => entry.path !== action.path) }) };
+    }
     case "loadSuccess":
     case "loadFailure": {
       // An answer for another chosen folder, or older than a newer request, changes nothing.
@@ -515,6 +522,10 @@ export function useFolderTrees(request: (root: string, path?: string, background
     },
     /** Re-read only reachable, already loaded listings, retaining all disclosure state. */
     refreshRoot,
+    /** A deleted item leaves its listed parent at once; the next listing confirms it. */
+    removeEntry(itemPath: string) {
+      for (const tree of latest.current) dispatch({ type: "removeEntry", root: tree.root, path: itemPath });
+    },
     /** Refresh loaded parents of a file/folder created by Litzio, without discovering children. */
     refreshParents(itemPath: string) {
       for (const tree of latest.current) for (const path of folderChain(tree.root, itemPath)) {

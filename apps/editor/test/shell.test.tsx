@@ -905,7 +905,7 @@ test("Activity order appends new screens and preserves disabled plugin slots acr
 });
 
 test("sidebar without a folder offers only Open folder, and the Activity bar toggles it", () => {
-  const open = renderToStaticMarkup(<Sidebar onCreate={async () => undefined} onWidth={() => {}} onFileAction={async () => ""} fileActionsDisabled={false} isFileDirty={() => false} open documentPath={PATH} onOpenFolder={noop} />);
+  const open = renderToStaticMarkup(<Sidebar onCreate={async () => undefined} onWidth={() => {}} onRenameFile={async () => ""} onDeleteItem={async () => {}} fileActionsDisabled={false} isFileDirty={() => false} open documentPath={PATH} onOpenFolder={noop} />);
   assert.match(open, />Explorer</);
   assert.match(open, /<button\b(?=[^>]*aria-label="Open folder…")(?=[^>]*title="Open folder…")/);
   assert.doesNotMatch(open, /Open file…/);
@@ -916,7 +916,7 @@ test("sidebar without a folder offers only Open folder, and the Activity bar tog
   assert.doesNotMatch(open, /sidebar-tools|sidebar-display|aria-label="Display"/);
   // The Explorer panel has no toggle or footer of its own; the Activity bar owns them.
   assert.doesNotMatch(open, /Collapse Explorer|Expand Explorer|aria-label="Settings"/);
-  const collapsed = renderToStaticMarkup(<Sidebar onCreate={async () => undefined} onWidth={() => {}} onFileAction={async () => ""} fileActionsDisabled={false} isFileDirty={() => false} open={false} documentPath={PATH} onOpenFolder={noop} />);
+  const collapsed = renderToStaticMarkup(<Sidebar onCreate={async () => undefined} onWidth={() => {}} onRenameFile={async () => ""} onDeleteItem={async () => {}} fileActionsDisabled={false} isFileDirty={() => false} open={false} documentPath={PATH} onOpenFolder={noop} />);
   assert.doesNotMatch(collapsed, /Open file…|Litzio/);
   assert.match(collapsed, /id="sidebar-files"[^>]*hidden/);
   assert.doesNotMatch(collapsed, /sidebar-tools|sidebar-display|aria-label="Display"/);
@@ -950,7 +950,7 @@ test("sidebar folder is a tree under the chosen folder that marks the open docum
     pending: new Map(),
   };
   const html = renderToStaticMarkup(
-    <Sidebar onCreate={async () => undefined} onWidth={() => {}} onFileAction={async () => ""} fileActionsDisabled={false} isFileDirty={() => false} open documentPath={String.raw`C:\docs\guides\guide.md`} folders={[folder]} onOpenFolder={noop} onNewDocument={noop} />,
+    <Sidebar onCreate={async () => undefined} onWidth={() => {}} onRenameFile={async () => ""} onDeleteItem={async () => {}} fileActionsDisabled={false} isFileDirty={() => false} open documentPath={String.raw`C:\docs\guides\guide.md`} folders={[folder]} onOpenFolder={noop} onNewDocument={noop} />,
   );
   assert.match(html, /title="C:\\docs"/);
   assert.match(html, />docs</);
@@ -972,12 +972,12 @@ test("sidebar folder is a tree under the chosen folder that marks the open docum
   assert.doesNotMatch(html, /data-testid="sidebar-empty"|>Open file…<|>Close folder</);
   const empty = listing(String.raw`C:\docs`, []);
   const top = renderToStaticMarkup(
-    <Sidebar onCreate={async () => undefined} onWidth={() => {}} onFileAction={async () => ""} fileActionsDisabled={false} isFileDirty={() => false} open documentPath={PATH} folders={[{ ...folder, nodes: new Map([[empty.path, empty]]), expanded: new Set() }]}
+    <Sidebar onCreate={async () => undefined} onWidth={() => {}} onRenameFile={async () => ""} onDeleteItem={async () => {}} fileActionsDisabled={false} isFileDirty={() => false} open documentPath={PATH} folders={[{ ...folder, nodes: new Map([[empty.path, empty]]), expanded: new Set() }]}
       onOpenFolder={noop} />,
   );
   assert.match(top, /No files or folders/);
   const collapsed = renderToStaticMarkup(
-    <Sidebar onCreate={async () => undefined} onWidth={() => {}} onFileAction={async () => ""} fileActionsDisabled={false} isFileDirty={() => false} open documentPath={PATH} folders={[{ ...folder, sectionExpanded: false }]}
+    <Sidebar onCreate={async () => undefined} onWidth={() => {}} onRenameFile={async () => ""} onDeleteItem={async () => {}} fileActionsDisabled={false} isFileDirty={() => false} open documentPath={PATH} folders={[{ ...folder, sectionExpanded: false }]}
       onOpenFolder={noop} />,
   );
   assert.match(collapsed, /<ul\b(?=[^>]*role="tree")(?=[^>]*hidden)/);
@@ -991,7 +991,7 @@ test("sidebar folder is a tree under the chosen folder that marks the open docum
     ...["a.json", "b.YAML", "c.yml", "d.xml", "e.toml", "f.ini", "g.log"].map(name => ({ name, kind: "document" as const, path: String.raw`C:\docs` + "\\" + name })),
   ]);
   const marked = renderToStaticMarkup(
-    <Sidebar onCreate={async () => undefined} onWidth={() => {}} onFileAction={async () => ""} fileActionsDisabled={false} isFileDirty={() => false} open documentPath={PATH} folders={[{ ...folder, nodes: new Map([[mixed.path, mixed]]), expanded: new Set() }]}
+    <Sidebar onCreate={async () => undefined} onWidth={() => {}} onRenameFile={async () => ""} onDeleteItem={async () => {}} fileActionsDisabled={false} isFileDirty={() => false} open documentPath={PATH} folders={[{ ...folder, nodes: new Map([[mixed.path, mixed]]), expanded: new Set() }]}
       onOpenFolder={noop} />,
   );
   assert.match(marked, /plain\.txt/);
@@ -1003,7 +1003,7 @@ test("sidebar folder is a tree under the chosen folder that marks the open docum
   try {
     void i18n.changeLanguage("ko");
     const localized = renderToStaticMarkup(
-      <Sidebar onCreate={async () => undefined} onWidth={() => {}} onFileAction={async () => ""} fileActionsDisabled={false} isFileDirty={() => false} open documentPath={PATH} folders={[{ ...folder, nodes: new Map([[mixed.path, mixed]]), expanded: new Set() }]}
+      <Sidebar onCreate={async () => undefined} onWidth={() => {}} onRenameFile={async () => ""} onDeleteItem={async () => {}} fileActionsDisabled={false} isFileDirty={() => false} open documentPath={PATH} folders={[{ ...folder, nodes: new Map([[mixed.path, mixed]]), expanded: new Set() }]}
         onOpenFolder={noop} />,
     );
     assert.match(localized, /title="C:\\docs\\plain.txt"/);
@@ -1015,12 +1015,12 @@ test("sidebar folder is a tree under the chosen folder that marks the open docum
 test("without a chosen folder, recent folders list again with one click", () => {
   const recent = [String.raw`C:\work\docs`, "/srv/notes/"];
   const html = renderToStaticMarkup(
-    <Sidebar onCreate={async () => undefined} onWidth={() => {}} onFileAction={async () => ""} fileActionsDisabled={false} isFileDirty={() => false} open documentPath={PATH} onOpenFolder={noop} recent={recent} onOpenRecent={noop} />,
+    <Sidebar onCreate={async () => undefined} onWidth={() => {}} onRenameFile={async () => ""} onDeleteItem={async () => {}} fileActionsDisabled={false} isFileDirty={() => false} open documentPath={PATH} onOpenFolder={noop} recent={recent} onOpenRecent={noop} />,
   );
   assert.match(html, /<button\b(?=[^>]*title="C:\\work\\docs")[^>]*>.*?>docs</);
   assert.match(html, /<button\b(?=[^>]*title="\/srv\/notes\/")[^>]*>.*?>notes</);
   // No recent list without a way to open one.
-  assert.doesNotMatch(renderToStaticMarkup(<Sidebar onCreate={async () => undefined} onWidth={() => {}} onFileAction={async () => ""} fileActionsDisabled={false} isFileDirty={() => false} open documentPath={PATH} onOpenFolder={noop} recent={recent} />), /Recent/);
+  assert.doesNotMatch(renderToStaticMarkup(<Sidebar onCreate={async () => undefined} onWidth={() => {}} onRenameFile={async () => ""} onDeleteItem={async () => {}} fileActionsDisabled={false} isFileDirty={() => false} open documentPath={PATH} onOpenFolder={noop} recent={recent} />), /Recent/);
 });
 
 test("document panel offers navigation lists, and the TopBar Outline toggle shows whether it is open", () => {

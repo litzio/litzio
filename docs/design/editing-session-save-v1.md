@@ -80,15 +80,15 @@ It is then retried for about 0.1 seconds, checking the revision before each atte
 ## Child-folder Trash (#1401)
 
 Folder Trash refuses while any descendant tab in this window has applied unsaved changes,
-property drafts or restored work. It names those documents and asks for Save first; it does
-not offer discard. Saved descendant tabs close only after a successful Host receipt. Local
+property drafts or restored work. The confirmation names those documents and asks for Save first; it does
+not offer discard. When only the Host can tell that a path is inside, such as through a junction, a notification says so. Saved descendant tabs close only after a successful Host receipt. Local
 recovery cleanup captures record/writer generations and asks the Host to verify their actual
 filesystem membership before moving. It deletes only captured unchanged records and writers
 whose exact locators are in the successful Host receipt. Native realpath plus directory dev/ino
 handles junction aliases without merging NTFS `k` and `K`. Missing/unidentifiable paths,
 unrelated directories and newer record/writer generations remain untouched.
-All this window's recorders are suspended during the request, with surviving sessions
-resumed afterwards; no lexical prefix or case-folding authorizes folder cleanup. On refusal
+Only the recorders of tabs inside the folder are suspended during the request, with surviving sessions
+resumed afterwards; the others keep recording. No lexical prefix or case-folding authorizes folder cleanup. On refusal
 or an uncertain result, tabs/records remain available. Recovery
 storage failure after disk success remains visible. The CLI cannot inspect another window's
 drafts or clear its browser-local storage. Other windows follow the existing file-deletion
@@ -98,7 +98,11 @@ boundary. [Explorer behavior](editor-ux-shell-v1.md#child-folder-trash-1401).
 
 Confirmed file deletion closes its open tab, discards applied edits/property drafts and deletes
 all recovery records matching its path. Dirty work requires the explicit Delete and discard changes
-confirmation instead of the ordinary tab Save/Don't save prompt. The file tree receives focus.
+confirmation instead of the ordinary tab Save/Don't save prompt.
+
+From the confirmation until the Host replies, the tabs of the file or folder take no edits, Save, Reload or view change. A
+failure gives them back with their unsaved content, undo history and selection. If the user closes such a tab, a later
+failure does not reopen it. [Explorer behavior](editor-ux-shell-v1.md#deleting-without-waiting-2811).
 
 Renaming a document file in the same folder keeps the mounted editor, history, selection and drafts. It changes the live
 session locator and tab navigation, then moves matching recovery record paths and snapshot file
@@ -836,8 +840,9 @@ before accepting the read, so input arriving after detection or during the read 
 A missing path (null revision, including rename/delete detection) retains the open document
 and uses the existing Reload/Compare notification without an automatic document read.
 An opened-folder check (every 2 seconds) that lands while this window's own file operation
-(Rename, Delete, folder Trash, creation or Undo) or tab restore is in progress is ignored, so that
+(Rename, creation or Undo) or tab restore is in progress is ignored, so that
 operation's disk change is not reported as an outside change; the next check reads the paths again.
+A pending deletion ignores checks of its own files only.
 Focus checks for documents outside the opened folders are not affected.
 Reload failure uses the existing failure display and retains the open document.
 

@@ -382,6 +382,7 @@ async (page, {brand, expect, screenshots, openFolderPicker, openPath, pluginFixt
     await deleteFromExplorer(reviewFolder,'Delete folder…');
     const trashFolder = closeConfirmation.getByRole('button',{name:'Move to Trash',exact:true});
     await trashFolder.click();
+    // This window already knows, so the open confirmation shows it without asking the Host.
     await expect.soft(trashFolder).toHaveAccessibleDescription(/Save or discard changes in these tabs.*review\.csv/,{timeout:1500});
     await cancelDelete();
     await expect(dirtyReview).toBeVisible();

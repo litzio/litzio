@@ -21,7 +21,7 @@ import { DocumentScroll } from "./DocumentScroll.tsx";
 
 export type TextSessionSnapshot = { kind: "text"; file: TextFileResponse; text: string; savedSource: string };
 
-function useTextSession(initial: TextFileResponse, restored: TextSessionSnapshot | undefined, recoveryId: string, replaceFile: (file: EditorFileResponse) => void) {
+function useTextSession(initial: TextFileResponse, restored: TextSessionSnapshot | undefined, recoveryId: string, replaceFile: (file: EditorFileResponse) => void, locked: boolean) {
   const client = useHostClient();
   const { requestDocument, requestSave, cancelReads } = useMemo(() => createDocumentRequests(client), [client]);
   const [openedPath, setOpenedPath] = useState(initial.path);
@@ -40,6 +40,9 @@ function useTextSession(initial: TextFileResponse, restored: TextSessionSnapshot
   const [recoveryError, setRecoveryError] = useMessageState("");
   const lifetime = useRef(createDocumentSessionLifetime()).current;
   const busyRef = useRef(false);
+  // The file is being deleted: its text and saved state stay as they are until the reply.
+  const lockedRef = useRef(locked);
+  lockedRef.current = locked;
   const busy = status === "saving" || status === "opening";
   busyRef.current = busy;
   const capture = useRef<() => TextSessionSnapshot | null>(() => null);
@@ -67,7 +70,7 @@ function useTextSession(initial: TextFileResponse, restored: TextSessionSnapshot
     recorder.edit(changed);
   }
   async function save(): Promise<boolean> {
-    if (busyRef.current) return false;
+    if (busyRef.current || lockedRef.current) return false;
     const current = lifetime.capture();
     busyRef.current = true; setStatus("saving"); setError("");
     const submitted = text.current;
@@ -90,7 +93,7 @@ function useTextSession(initial: TextFileResponse, restored: TextSessionSnapshot
     } finally { if (current()) busyRef.current = false; }
   }
   async function load(path: string, preserveLocalEdits = false): Promise<string | null> {
-    if (busyRef.current) return null;
+    if (busyRef.current || lockedRef.current) return null;
     const current = lifetime.beginOpen();
     busyRef.current = true; setStatus("opening"); setError(""); setReloadDialog(true);
     try {
@@ -112,14 +115,14 @@ function useTextSession(initial: TextFileResponse, restored: TextSessionSnapshot
     acknowledgedRevision: revision.current,
     externalRevision, externalChanged: externalRevision !== undefined && externalRevision !== revision.current,
     observeRevision(next: string | null, expected: string) {
-      if (!input.current?.isConnected || pathRef.current !== openedPath || revision.current !== expected || busyRef.current) return;
+      if (!input.current?.isConnected || pathRef.current !== openedPath || revision.current !== expected || busyRef.current || lockedRef.current) return;
       setExternalRevision(next);
       if (next !== null && next !== revision.current && next !== externalRevision && !dirty()) void load(pathRef.current, true);
     },
     openedPath, documentDirty, draftActive: false, draftNotice: "", assetPending: false,
     isCurrent: () => Boolean(input.current?.isConnected),
     busy, busyRef, setStatus, switching: status === "opening", status, save, load,
-    reload: async () => { if (busyRef.current) return; if (dirty()) setReloadDialog(true); else await load(pathRef.current); },
+    reload: async () => { if (busyRef.current || lockedRef.current) return; if (dirty()) setReloadDialog(true); else await load(pathRef.current); },
     reloadFromDisk: async () => { await load(pathRef.current); }, reloadDialog, setReloadDialog,
     pendingWork: () => busyRef.current ? i18n.t("{{product}} is still working on the document. Try again in a moment.") : dirty() ? i18n.t("Save your changes, then restart to update.") : null,
     discardRecovery: () => recorder.discard(), suspendRecovery: () => recorder.cancel(),
@@ -130,14 +133,14 @@ function useTextSession(initial: TextFileResponse, restored: TextSessionSnapshot
 }
 export type TextSession = ReturnType<typeof useTextSession>;
 
-export const TextDocumentTab = memo(function TextDocumentTab({ id, file, restored, recoveryId, active, focused, groupIndex, onFocus, onReveal, report, replaceFile, onCompare }: {
-  id: string; file: TextFileResponse; restored?: TextSessionSnapshot; recoveryId: string; active: boolean; focused: boolean; groupIndex: number;
+export const TextDocumentTab = memo(function TextDocumentTab({ id, file, restored, recoveryId, active, focused, groupIndex, locked, onFocus, onReveal, report, replaceFile, onCompare }: {
+  id: string; file: TextFileResponse; restored?: TextSessionSnapshot; recoveryId: string; active: boolean; focused: boolean; groupIndex: number; locked: boolean;
   onFocus(id: string): void; onReveal(id: string): void; report(id: string, session: EditorSession | null): void; replaceFile(file: EditorFileResponse): void;
   onCompare(session: EditorSession): void;
 }) {
   useTranslation();
   const client = useHostClient();
-  const session = useTextSession(file, restored, recoveryId, replaceFile);
+  const session = useTextSession(file, restored, recoveryId, replaceFile, locked);
   const html = useMemo(() => session.markdown && session.view === "read" ? renderPlainMarkdown(session.currentText, session.openedPath, client) : "", [session.currentText, session.openedPath, session.markdown, session.view, client]);
   const reading = useRef<HTMLDivElement>(null);
   const [blocks, setBlocks] = useState<HTMLElement[]>([]);
@@ -152,7 +155,7 @@ export const TextDocumentTab = memo(function TextDocumentTab({ id, file, restore
     <DocumentScroll className="text-document-scroll" role="tabpanel" tabIndex={-1} id={`panel-${id}`} aria-labelledby={`tab-${id}`} hidden={!active} inert={!active}
       data-document-tab={id} data-active={focused ? "true" : "false"} data-visible={active ? "true" : "false"} data-group-index={groupIndex}
       onFocusCapture={() => onFocus(id)} onPointerDownCapture={() => onFocus(id)}>
-      <div className="text-document document-column" data-view={session.view}>
+      <div className="text-document document-column" data-view={session.view} inert={locked}>
         <p className="text-mode-notice" data-testid="text-mode-notice">
           {i18n.t(session.view === "read" ? "Markdown · Not a {{product}} document" : "Text mode · Not a {{product}} document")}
           {file.issue && <>{" · "}{file.issue.reason}{typeof file.issue.line === "number" ? i18n.t(", source line {{line}}", { line: file.issue.line }) : ""}</>}

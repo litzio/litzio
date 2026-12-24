@@ -38,10 +38,13 @@ export type DocumentSessionSnapshot = {
 };
 
 /** One document's state and operations. The shell owns the shared work-loss confirmation. */
-export function useDocumentSession(initial: DocumentFileResponse, restored?: Pick<DocumentSessionSnapshot, "editor" | "savedEdits">, recoveryId?: string, onAssetChange?: (documentPath: string, assetPath: string) => void, renameImage?: ImageRenamer, replaceFile?: (file: EditorFileResponse) => void) {
+export function useDocumentSession(initial: DocumentFileResponse, restored?: Pick<DocumentSessionSnapshot, "editor" | "savedEdits">, recoveryId?: string, onAssetChange?: (documentPath: string, assetPath: string) => void, renameImage?: ImageRenamer, replaceFile?: (file: EditorFileResponse) => void, locked = false) {
   const client = useHostClient();
 
   const { requestBibliography, requestDocument, requestSave, requestSource, validateFigure, cancelReads } = useMemo(() => createDocumentRequests(client), [client]);
+  // The Host is deleting this file: its content and saved state stay as they are until the reply.
+  const lockedRef = useRef(locked);
+  lockedRef.current = locked;
   const renameRef = useRef(renameImage);
   renameRef.current = renameImage;
   const assetChangeRef = useRef(onAssetChange);
@@ -163,7 +166,7 @@ export function useDocumentSession(initial: DocumentFileResponse, restored?: Pic
   busyRef.current = busy;
   const switching = status === "loading" || status === "opening" || status === "creating";
 
-  useLocalWriteVerification(client, openedPath, pendingRevision, busy, (revision, result) => {
+  useLocalWriteVerification(client, openedPath, pendingRevision, busy || locked, (revision, result) => {
     const pending = pendingSave.current;
     const editor = editorRef.current;
     if (!isCurrent() || busyRef.current || !editor || pending?.revision !== revision || sourceRevision.current !== revision) return;
@@ -220,7 +223,7 @@ export function useDocumentSession(initial: DocumentFileResponse, restored?: Pic
 
   /** Error message, "" on success, or null for a dialog refusal or superseded request. */
   async function load(requestedPath: string, preserveLocalEdits = false): Promise<string | null> {
-    if (!isCurrent()) return null;
+    if (!isCurrent() || lockedRef.current) return null;
     const current = lifetime.beginOpen();
     setError("");
     setNotice("");
@@ -256,7 +259,7 @@ export function useDocumentSession(initial: DocumentFileResponse, restored?: Pic
   }
 
   async function save(): Promise<boolean> {
-    if (!isCurrent() || view === "read" || !document || !editorRef.current || !openedPath || !sessionBase.current || busyRef.current) return false;
+    if (!isCurrent() || view === "read" || !document || !editorRef.current || !openedPath || !sessionBase.current || busyRef.current || lockedRef.current) return false;
     const editor = editorRef.current;
     const base = sessionBase.current;
     const previousRevision = sourceRevision.current;
@@ -306,7 +309,7 @@ export function useDocumentSession(initial: DocumentFileResponse, restored?: Pic
    * the Save request through Core without writing; any failure keeps the Visual view.
    */
   async function showSource(): Promise<void> {
-    if (!isCurrent() || !document || !editorRef.current || !openedPath || !sessionBase.current || busy) return;
+    if (!isCurrent() || !document || !editorRef.current || !openedPath || !sessionBase.current || busy || lockedRef.current) return;
     setError("");
     if (noticeActionRef.current) setNotice("");
     setSourcePending(true);
@@ -349,7 +352,7 @@ export function useDocumentSession(initial: DocumentFileResponse, restored?: Pic
   }
 
   async function reload(): Promise<void> {
-    if (!isCurrent() || busy || !openedPath) return;
+    if (!isCurrent() || busy || !openedPath || lockedRef.current) return;
     setNotice("");
     if (editorRef.current?.hasUnsavedChanges()) {
       setReloadDialog(true);
@@ -359,7 +362,7 @@ export function useDocumentSession(initial: DocumentFileResponse, restored?: Pic
   }
 
   async function reloadFromDisk(preserveLocalEdits = false): Promise<void> {
-    if (!isCurrent()) return;
+    if (!isCurrent() || lockedRef.current) return;
     // Keep a modal boundary during the read, so newly typed input cannot race a reload.
     setReloadDialog(true);
     const message = await load(openedPath, preserveLocalEdits);
@@ -441,7 +444,7 @@ export function useDocumentSession(initial: DocumentFileResponse, restored?: Pic
     acknowledgedRevision: sourceRevision.current,
     externalRevision, externalChanged: externalRevision !== undefined && externalRevision !== sourceRevision.current,
     observeRevision(revision: string | null, expected: string) {
-      if (!isCurrent() || openedPathRef.current !== openedPath || sourceRevision.current !== expected || busyRef.current || pendingSave.current?.awaiting) return;
+      if (!isCurrent() || openedPathRef.current !== openedPath || sourceRevision.current !== expected || busyRef.current || lockedRef.current || pendingSave.current?.awaiting) return;
       setExternalRevision(revision);
       if (pendingSave.current) return;
       if (revision !== null && revision !== sourceRevision.current && revision !== externalRevision && editorRef.current && !editorRef.current.hasUnsavedChanges()) {

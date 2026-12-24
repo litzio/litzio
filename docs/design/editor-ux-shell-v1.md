@@ -527,15 +527,16 @@ parent. It names native documents outside the target that reference its images.
 This warning does not block the move. Documents beyond that parent are outside the check. Unreadable/non-native documents and
 inspection limits produce an explicit incomplete-reference warning.
 [Folder confirmation in Korean, dark theme, 1440px](assets/explorer-targets-2662/after-trash-1440-ko-dark.png).
+After confirmation, the move follows [Deleting without waiting](#deleting-without-waiting-2811).
 
 Unsaved document tabs and file-action screen tabs in this window protect their files from folder deletion.
 The dialog names the affected files. It asks users to save documents or to save or discard
 changes when the folder contains a file opened in an unsaved screen.
 Once the affected tabs are clean, confirmation moves the entire folder once through the Host OS adapter.
 Confirmation carries a complete folder-state revision; a subsequent content/list change refuses
-and asks the user to close and confirm again. Incomplete bounded state inspection disables the
+and asks the user to check the folder and delete it again. Incomplete bounded state inspection disables the
 move rather than authorizing an unchecked folder. Success closes tabs only for paths the Host confirms inside the trashed folder, removes matching local recovery records and refreshes loaded
-parent listings. Focus moves to the next surviving row, the preceding row, or the Root toggle.
+parent listings.
 Opened Root preferences are unchanged; descendant cache entries are no longer reachable.
 A failed or interrupted OS call may have moved some items: retain tabs/recovery and tell the
 user to inspect the source and OS Trash before retrying. Other windows use the existing file
@@ -570,10 +571,37 @@ defines the same-window boundary and other-window Save conflicts.
 Deletion pins the file and parent at confirmation time. A changed target requires fresh confirmation.
 The dialog names the file and distinguishes permanent deletion in Vite from OS Trash on
 the HTTP daemon and Desktop. A dirty document or file-action screen for the file adds a warning
-about unsaved changes and uses Delete and discard changes. Cancel has initial focus. The shared danger confirmation blocks
-dismissal while pending and keeps failures visible. Success closes the deleted file's tabs,
-removes all local recovery records for that path and focuses the adjacent visible tree item (next,
-then previous; the folder disclosure if empty). An inactive deletion leaves the active tab intact.
+about unsaved changes and uses Delete and discard changes. Cancel has initial focus. Success closes the deleted file's tabs
+and removes all local recovery records for that path. An inactive deletion leaves the active tab intact.
+
+### Deleting without waiting (#2811)
+
+Confirming a file or folder deletion closes the dialog as soon as the request is on its way. The dialog stays
+open only for a refusal this window already knows: unsaved work in the folder, a document or screen in a detached
+window, another file operation, or a tab that holds the item under a different letter case or separator of a drive or
+UNC path. Such a tab is named and must be closed first. It is never locked or closed on that resemblance alone.
+
+Until the Host replies, the row stays in the tree. It is dimmed, a spinner takes the place of its icon, and assistive
+technology reads it as busy with the description Deleting…. Items inside a folder are dimmed too. None of them can be
+opened, renamed, dragged or deleted again, and nothing can be created inside. The same applies to every other way to
+open the file, including recent files, closed tabs, links, the Assistant and the command line. A folder holding a
+pending item waits for it. Other items can be deleted at the same time. This window sends at most three deletions to
+the Host at once, so Save and Open keep a connection.
+
+[Deleting a file and a folder in Korean, 1440px, light](assets/background-delete-2811/after-deleting-1440-ko-light.png) /
+[dark](assets/background-delete-2811/after-deleting-1440-ko-dark.png).
+
+Focus moves when the dialog closes: to the next row that stays, else the previous one, else the folder disclosure.
+The end of a deletion moves focus only when it is still on a row or in a tab that disappears.
+
+Only the open tabs of the item are locked. They show Deleting…, keep their content, history and selection, and can still
+be moved or closed. Closing one with unsaved changes asks for confirmation without offering Save. The rest of the window
+works as usual, and closing or reloading the window and restarting for an update treat the deletion as a file operation
+in progress.
+
+A failure returns the row and its tabs to normal and leaves one notification with the item's name and the reason.
+[Failure in Korean, 1440px](assets/background-delete-2811/after-failure-1440-ko-light.png). Success shows no
+notification.
 
 Rename updates open tab paths and titles, including case-only changes. The final extension is preserved.
 Opening the new path selects the existing viewer tab. A different file at the old path opens separately.

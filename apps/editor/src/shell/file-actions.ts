@@ -1,5 +1,4 @@
 import type { HostClient } from "../host-client.ts";
-import type { FileAction } from "./FileActionDialog.tsx";
 import type { DuplicateFileResponse, FileOperationResponse, DeletionConfirmation, FolderTrashResult, MoveFileRequest, RenameFileRequest } from "../../shared/file-operations.ts";
 import { i18n, type MessageKey } from "../i18n.ts";
 import { splitDocumentPath } from "./document-path.ts";
@@ -12,7 +11,7 @@ import { splitDocumentPath } from "./document-path.ts";
  */
 
 export type FileActionRequest = {
-  action: FileAction; root: string; path: string;
+  action: "rename" | "delete"; root: string; path: string;
   confirmation?: DeletionConfirmation;
   /** Folder Trash checks this window's unsaved tabs and verifies cleanup candidates. */
   folder?: { openDocuments: string[]; cleanupPaths: string[] };
@@ -33,6 +32,7 @@ export async function requestFileAction(client: HostClient, request: FileActionR
   const interrupted = (cause: unknown): never => {
     if (rename?.checkOnly) throw cause;
     if (folder) throw new Error(i18n.t("The Trash operation did not complete reliably. Some items may have moved. Check the source folder and OS Trash before trying again."));
+    if (action === "delete") throw new Error(i18n.t("The deletion response was interrupted. Check the folder before trying again."));
     if (rename?.destinationFolder) throw new Error(i18n.t("The move response was interrupted. Check both folders before trying again."));
     if (figureDocument) throw new Error(i18n.t("The image rename response was interrupted. Files may have changed. Keep your edits and check the files before Reloading."));
     throw cause;

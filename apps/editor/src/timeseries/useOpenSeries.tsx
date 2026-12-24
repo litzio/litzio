@@ -13,9 +13,11 @@ import type { ViewTab } from "../views/view-page.ts";
 import { inspect as seriesInfo, QueryError, readers, memory, type Reader } from "./api.ts";
 import { problem as seriesProblem } from "./useSeries.ts";
 
-export function useOpenSeries({ roots, disabled, latestViewTabs, activate, create, fail }: {
+export function useOpenSeries({ roots, disabled, blocked, latestViewTabs, activate, create, fail }: {
   roots: string[];
   disabled: boolean;
+  /** Whether the file is being deleted, asked again when the inspection answers. */
+  blocked(path: string): boolean;
   latestViewTabs: React.RefObject<ViewTab[]>;
   activate(id: string, placement?: TabPlacement): void;
   create(client: HostClient, root: string, path: string, initial: Awaited<ReturnType<typeof seriesInfo>>, existing?: string): string;
@@ -27,6 +29,7 @@ export function useOpenSeries({ roots, disabled, latestViewTabs, activate, creat
   async function openSeries(path: string, root: string, client: HostClient, placement?: TabPlacement,
     fallback?: () => void, mode: "default" | "menu" | "settings" | "change" = "default") {
     if (disabled || client !== getHostClient()) return;
+    if (blocked(path)) return fail(i18n.t("Wait for the current file operation to finish."));
     const ticket = ++pending.current;
     const current = () => ticket === pending.current && client === getHostClient();
     const existing = latestViewTabs.current.find(tab => tab.series?.path === path && sameHostAddress(tab.client, client));
@@ -39,6 +42,7 @@ export function useOpenSeries({ roots, disabled, latestViewTabs, activate, creat
     function commit(initial: Awaited<ReturnType<typeof seriesInfo>>) {
       if (!current() || existing && !latestViewTabs.current.some(tab => tab.id === existing.id && tab.series?.path === path)) return;
       cancel();
+      if (blocked(path)) return fail(i18n.t("Wait for the current file operation to finish."));
       activate(create(client, root, path, initial, existing?.id), placement);
     }
 

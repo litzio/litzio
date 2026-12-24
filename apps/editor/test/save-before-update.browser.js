@@ -247,6 +247,33 @@ async (page, { expect, brand, assistantFixture, openPath, clickAndWaitForPageClo
     await review.getByRole('button', {name:'Cancel', exact:true}).click();
     await review.waitFor({state:'detached'});
     await expect(update).toBeFocused();
+    // A file the Host is still deleting refuses at once, although the Assistant works and a tab is unsaved.
+    let releaseDeletion;
+    const deletionGate = new Promise(resolve => { releaseDeletion = resolve; });
+    const holdDeletion = async route => {
+      if (route.request().method() !== 'DELETE') return route.fallback();
+      // This Host may not delete outside its own test folder, so the reply is synthetic and the file stays listed.
+      await deletionGate; await route.fulfill({json:{path:route.request().postDataJSON().path}});
+    };
+    await page.route('**/api/file', holdDeletion);
+    const oldFile = page.getByRole('treeitem', {name:'old.md', exact:true});
+    try {
+      await oldFile.click({button:'right'});
+      await page.getByRole('menuitem', {name:'Delete file…', exact:true}).click();
+      await page.getByRole('dialog').getByRole('button', {name:'Delete file', exact:true}).click();
+      await expect(oldFile).toHaveAttribute('aria-busy', 'true');
+      await update.click();
+      await expect(page.locator('.notification-center').getByText('Wait for the current file operation to finish.')).toHaveCount(1);
+      expect(await installs()).toEqual([true, false]);
+      await expect(asking).toHaveCount(0);
+      await expect(review).toHaveCount(0);
+    } finally { releaseDeletion(); }
+    await expect(oldFile).not.toHaveAttribute('aria-busy');
+    await page.unroute('**/api/file', holdDeletion);
+    await update.click();
+    await cancel.click();
+    await asking.waitFor({state:'detached'});
+    await expect(update).toBeFocused();
     let releaseSave;
     const saveGate = new Promise(resolve => { releaseSave = resolve; });
     const holdSave = async route => { if (route.request().method() === 'POST') await saveGate; await route.continue(); };
