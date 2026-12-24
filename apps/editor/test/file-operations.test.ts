@@ -172,6 +172,17 @@ test("folder trash checks every entry of a large folder while its reference warn
   assert.equal((await stopped).receipt.outcome, "refused");
   assert.ok(lstat.mock.callCount() < 10, "the remaining entries are not read");
   lstat.mock.restore();
+  // Empty subfolders have no entry to read, so the check also has to stop between folders.
+  const empty = path.join(root, "empty");
+  for (let index = 0; index < 50; index++) fs.mkdirSync(path.join(empty, String(index)), { recursive: true });
+  const leaving = new AbortController(), originalOpen = fs.promises.opendir;
+  const opened = t.mock.method(fs.promises, "opendir", async (...args: Parameters<typeof originalOpen>) => {
+    if (path.dirname(String(args[0])) === empty) leaving.abort();
+    return originalOpen(...args);
+  });
+  assert.equal((await executeFolderTrash({ root, path: empty, checkOnly: true }, { remove, signal: leaving.signal })).receipt.outcome, "refused");
+  assert.equal(opened.mock.callCount(), 2, "only the folder itself and the subfolder open at the abort");
+  opened.mock.restore();
   const moved = await executeFolderTrash({ root, path: large, expectedRevision: revision }, { remove, signal: left.signal });
   assert.equal(moved.receipt.outcome, "success"); assert.equal(calls, 1);
 });

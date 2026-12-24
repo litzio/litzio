@@ -56,6 +56,7 @@ async function folderState(folder: string, access: FileAccess, signal?: AbortSig
       } catch { complete = false; }
     };
     try {
+      signal?.throwIfAborted();
       if ((await fs.promises.lstat(current)).isSymbolicLink()) throw new FileAccessError();
       await boundary.resolveDirectory(current);
       if (access) await access.resolveDirectory(current); else accessPath(current, access);
