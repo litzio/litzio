@@ -464,11 +464,19 @@ Explicit **Delete record** opens the shared Editor Dialog confirmation, identify
 full document path (or Unknown document for malformed metadata) and warning that deletion cannot
 be undone. This applies both from the start screen and when opening a matching document, including
 incompatible records. **Cancel**, Escape and outside dismissal preserve the record and return focus
-to Delete record. **Settings → Clear all** uses the same confirmation surface, identifies all local
+to Delete record. Confirmation compares the entire reviewed record with the stored record in the
+same readwrite transaction that removes the record and its session nonce. A mismatch preserves
+both. If the record changed, the review shows the latest copy and requires fresh confirmation.
+If it is already gone, the review closes without revoking a writer's ticket.
+**Settings → Clear all** uses the same confirmation surface, identifies all local
 records and warns that deletion cannot be undone; cancellation returns focus to its original button.
 Cancel receives initial focus; pending deletion disables actions and dismissal. Save, Don't save,
 Reload, expiry and the tab-close deletion-retry notice retain their existing behavior. These are
 Editor-local interactions, with no Core semantic operation or CLI parity requirement (#382, #379).
+
+Changed-record review: [1440 light](../reviews/assets/recovery-delete-2826/after-1440-light.png),
+[1440 dark](../reviews/assets/recovery-delete-2826/after-1440-dark.png),
+[1920 light](../reviews/assets/recovery-delete-2826/after-1920-light.png).
 
 Historical deletion captures and nested-dialog evidence: [Recovery deletion evidence](../reviews/editing-session-save-history-2026-11.md#recovery-deletion-evidence-382).
 

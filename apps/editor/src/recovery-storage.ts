@@ -234,12 +234,23 @@ export const recoveryStorage = {
       done(written);
     }));
   },
-  delete(id?: string): Promise<void> {
+  delete(target?: string | RecoveryRecord): Promise<RecoveryRecord | undefined> {
     return transaction((records, barriers, done, fail) => {
-      if (id !== undefined) {
+      const remove = (id: string) => {
         barriers.delete(["session", id]);
         records.delete(id);
         done(undefined);
+      };
+      if (typeof target === "string") return remove(target);
+      if (target !== undefined) {
+        const stored = records.get(target.id);
+        stored.onsuccess = () => {
+          try {
+            // A stale review must not revoke the live writer's ticket either.
+            if (JSON.stringify(stored.result) !== JSON.stringify(target)) done(stored.result);
+            else remove(target.id);
+          } catch (error) { fail(error); }
+        };
         return;
       }
       const key = "all";

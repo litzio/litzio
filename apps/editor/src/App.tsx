@@ -590,9 +590,15 @@ function EditorApp() {
     const matching = records?.find(record => record.path === file.path && !latestTabs.current.some(tab => tab.recoveryId === record.id));
     if (matching) reviewRecovery(matching, true);
   }
-  async function deleteRecovery(id?: string): Promise<void> {
-    try { await recoveryStorage.delete(id); await refreshRecovery(); }
+  async function deleteRecovery(record?: RecoveryRecord): Promise<void> {
+    let changed: RecoveryRecord | undefined;
+    try { changed = await recoveryStorage.delete(record); await refreshRecovery(); }
     catch (cause) { setRecoveryProblem({ key: "Could not delete local recovery: {{reason}}", values: { reason: messageOf(cause) } }); throw cause; }
+    if (changed) {
+      reviewRecovery(changed);
+      throw new UiError({ key: "The record changed and was not deleted. Review the latest copy." });
+    }
+    if (record) setRecoveryReview(null);
   }
   useEffect(() => {
     void refreshRecovery();
@@ -2946,7 +2952,7 @@ function EditorApp() {
           if (deletions.blocks(recoveryReview.record.path)) throw new Error(i18n.t("Wait for the current file operation to finish."));
           if (await focusDetachedDocument(getHostClient(), recoveryReview.record.path)) setRecoveryReview(null);
           else await restoreRecovery(recoveryReview.record);
-        }} onDelete={async () => { if (recoveryReview) await deleteRecovery(recoveryReview.record.id); setRecoveryReview(null); }}
+        }} onDelete={async () => { if (recoveryReview) await deleteRecovery(recoveryReview.record); }}
         onClose={() => setRecoveryReview(null)} />
       <FolderDialog
         open={folderDialog}
