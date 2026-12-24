@@ -21,7 +21,7 @@ function connectionMessage(problem = "") {
   return "Cannot connect to the local daemon.";
 }
 
-/** What the user card can ask of the background service. */
+/** What the service card can ask of the background service. */
 export type DaemonActions = {
   openInBrowser(): void;
   stop(): void;

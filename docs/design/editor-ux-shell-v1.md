@@ -1994,7 +1994,7 @@ at the window's left edge, from below the title strip to the bottom, at `--layou
   Like Workflows, each item opens or selects its task tab through the same handler as Command Center.
   All task entries including Workflows are disabled during window-level operations and use the selected
   surface/text and `aria-current="page"` when their tab is active in the focused group.
-- **Bottom group:** Notifications, Settings, Color mode and the round
+- **Bottom group:** Notifications, Settings, Color mode, [Background service](#background-service-2869) and the round
   [user button](#user-button-2797). While the [Settings modal](#settings-modal-2410)
   is open, its button uses the selected surface/text and `aria-current="page"`. The window notification
   button stays outside the shell history boundary and is placed over its reserved slot here
@@ -2040,31 +2040,33 @@ This is shell interaction only; no Core semantic operation or CLI command is nee
 
 ### User button (#2797)
 
-The bar's last item is a 36px round button with a 28px circle: who uses the app, and the background service connection
-at the circle's corner. The main window has it in Desktop and in the browser Editor; a detached window has no bar, and
-tab full screen hides it with the bar. Its accessible name and Tooltip say **User info / 사용자 정보**, with the state added when
-the connection is lost or has a warning. They never contain the user's name or account.
+The last item is a 36px round button with a 28px circle. Its accessible name and Tooltip always say
+**User info / 사용자 정보**. The circle shows the letters chosen in Settings → About, or a person icon without
+a user, without letters or by choice. It uses `--id-color-surface-selected` and `--id-color-text-selected`.
 
-- **Circle:** the letters chosen in Settings → About, or a person icon without a user, without letters or by choice. It uses
-  `--id-color-surface-selected` and `--id-color-text-selected`, so it follows the accent color.
-- **Connection:** an 8px dot in the success or warning color, a hollow ring while connecting and a larger danger mark with
-  an exclamation point when the connection is lost, so color is not the only cue. The 2px cutout follows the surface behind it.
-- **Card:** the button opens the shared Popover to the right of the bar, bottom aligned. Its contents, top to bottom, are the name with
-  title and department; email and account; the connection state; **Open in browser** and **Stop background service**; and
-  **Windows account information** with **View in Settings**, which opens About. A missing value has no row. Without a
-  user, the first section shows the connected Host's [run-as account](#활성-host-실행-계정-1199) or says that the account cannot be determined.
-  The browser Editor's card has only that account and the connection state.
-- **Reconnect** appears in the card while Desktop is disconnected. It cannot be pressed again while connecting. Success keeps the
-  card open; failure closes it, brings back the connection notification even if dismissed, and focuses its Reconnect.
-  Connection checks and notifications continue while the card is closed.
-- Escape, an outside press and the two service actions close the card. Focus returns to the button unless the press focused another control. In a low or 640px
-  window the card stays on screen and scrolls inside.
+The card shows the name with title and department, email and account, omitting missing values. Without a user,
+it shows the connected Host's [run-as account](#활성-host-실행-계정-1199) or says the account cannot be determined.
+Desktop offers **View in Settings** to open About. The browser Editor only shows the account information.
 
-Korean captures with an invented user: card in [1440 light](assets/user-button-2797/card-1440-light.png),
-[1440 dark](assets/user-button-2797/card-1440-dark.png), [1920 light](assets/user-button-2797/card-1920-light.png),
-[640 light](assets/user-button-2797/card-640-light.png) and [640 dark](assets/user-button-2797/card-640-dark.png);
-[disconnected](assets/user-button-2797/disconnected-1440-light.png), [without a user](assets/user-button-2797/no-user-1440-light.png)
-and [names hidden](assets/user-button-2797/names-hidden-1440-light.png). [Before](assets/user-button-2797/before-1440-light.png).
+### Background service (#2869)
+
+The compact server button immediately above the user button includes the connection state in its accessible
+name and Tooltip. The corner mark is an 8px success or warning dot, a hollow ring while connecting, or a larger
+danger mark with an exclamation point when disconnected. The 2px cutout follows the surface behind it.
+
+The browser card shows only the service status. Desktop also describes the service and offers **Open in browser**
+and **Stop background service**. Either action closes the card. **Reconnect** appears on failure and is disabled
+during a Desktop connection attempt. Success keeps focus in the card. Failure closes it, restores even a dismissed
+connection notification and focuses its Reconnect. Observation and notifications continue with the card closed.
+
+Both buttons remain in the main window's bottom group with labels hidden. Detached windows and tab full screen
+have no visible bar. Each button opens its own shared Popover to the right of the bar, bottom aligned and scrolling
+inside when needed. Escape and outside press close it and return focus to the trigger unless another control took focus.
+
+Korean captures with a synthetic account: [user](assets/service-2869/after-user-light.png),
+[service](assets/service-2869/after-connected-light.png), [disconnected](assets/service-2869/after-error-dark.png),
+[browser](assets/service-2869/after-browser-light.png), [640px with labels hidden](assets/service-2869/after-low-dark.png).
+
 
 ## Localized feature samples (#528)
 
@@ -2363,11 +2365,11 @@ document meaning or CLI interaction is introduced.
 
 다른 PC의 Host 접속은 지원하지 않는다. 같은 PC의 공유 daemon·수동 다시 연결, CLI `--host`와 개발·검사용 독립 HTTP Host는 유지한다. 세션·작업은 시작 시점의 client를 유지하며 탭·기억·복구는 Host가 반환한 path로 식별한다. [저장 형식 계약](editing-session-save-v1.md#단일-연결의-기억복구-형식-1595-pr-3)을 따른다.
 
-작업 막대 맨 아래 [사용자 버튼](#user-button-2797)의 원 모서리 표시는 단일 연결의 상태를 나타낸다. 여러 Host의 라벨·Local 탭 배지는 표시하지 않는다. 관측 대상은 같은 PC의 로컬 Host다. Host 선택기는 제공하지 않는다.
+작업 막대 아래 묶음의 [서비스 버튼](#background-service-2869)은 단일 연결의 상태를 나타낸다. 여러 Host의 라벨·Local 탭 배지는 표시하지 않는다. 관측 대상은 같은 PC의 로컬 Host다. Host 선택기는 제공하지 않는다.
 
 Desktop의 로컬 Host 상태도 관측 완료 5초 뒤 읽기 전용 health/capability 검사를 반복한다(#1487). 시작 시 한 번 실패한 관측이 계속 남지 않으며, 다음 성공에서 상태·실행 계정을 복원한다. 연결된 창과 앱은 각각 배경 확인이 한 번 시간 초과하면 연결을 유지하고, 연속 두 번이면 끊김과 이유를 표시한다. 성공하면 횟수를 초기화한다. 첫 연결·수동 다시 연결의 실패와 시간 초과 외의 오류는 즉시 알린다. daemon 탐색·spawn·수동 다시 연결과 별개의 상태 관측이며 상세 계약은 [Desktop distribution](desktop-distribution-v1.md)을 따른다.
 
-연결됨 상태의 점은 정상 의미 색(`--id-color-success`)을 쓴다. 원 모서리 표시와 카드의 HostStatus는 같은 판정과 이름을 쓰며, 원의 가운데는 작업 막대 아래 묶음의 아이콘 가운데와 같은 세로선에 둔다. 연결된 Host의 실행 계정(`identity.runAs`)은 로그인 사용자를 찾지 못했을 때 카드의 글자로 보이며, 연결되지 않거나 계정이 없으면 계정을 확인할 수 없다고 적는다. 설명은 Desktop 설정 정보의 로컬 백그라운드 서비스 절에 실행 계정 사실 행으로 둔다. 한국어 명칭은 **실행 계정**, 설명은 “이 Host의 파일 작업과 비서 실행은 이 계정 권한으로 수행됩니다”이다. Host는 접속자 신원을 제공하지 않는다. Desktop이 자기 로그인 사용자를 조회해 이 행에 이름을 더하는 규칙은 [로그인 사용자](#로그인-사용자-2795)를 따른다.
+연결됨 상태의 점은 정상 의미 색(`--id-color-success`)을 쓴다. 서비스 버튼의 표시와 서비스 카드의 HostStatus는 같은 판정과 이름을 쓰며, 사용자 원의 가운데는 작업 막대 아래 묶음의 아이콘 가운데와 같은 세로선에 둔다. 연결된 Host의 실행 계정(`identity.runAs`)은 로그인 사용자를 찾지 못했을 때 사용자 카드의 글자로 보이며, 연결되지 않거나 계정이 없으면 계정을 확인할 수 없다고 적는다. 설명은 Desktop 설정 정보의 로컬 백그라운드 서비스 절에 실행 계정 사실 행으로 둔다. 한국어 명칭은 **실행 계정**, 설명은 “이 Host의 파일 작업과 비서 실행은 이 계정 권한으로 수행됩니다”이다. Host는 접속자 신원을 제공하지 않는다. Desktop이 자기 로그인 사용자를 조회해 이 행에 이름을 더하는 규칙은 [로그인 사용자](#로그인-사용자-2795)를 따른다.
 
 단일 연결 화면 캡처: [설정](assets/single-host-connection/after-settings.png), [비서](assets/single-host-connection/after-assistant.png).
 

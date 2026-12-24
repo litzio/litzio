@@ -171,7 +171,7 @@ async (page, { clickAndWaitForPageClose, expect, openPath, openFolderPicker, plu
 
     // Two failed tray reopens must keep both drafts and the last binding for background recovery.
     await page.evaluate(() => { window.offline = true; });
-    const disconnected = page.getByRole("button", { name: "User info — Unreachable", exact: true });
+    const disconnected = page.getByRole("button", { name: "Background service — Unreachable", exact: true });
     await expect(disconnected).toBeVisible({ timeout: 10_000 });
     for (let attempt = 0; attempt < 2; attempt++) {
       await page.evaluate(() => window.reopen());
@@ -197,8 +197,8 @@ async (page, { clickAndWaitForPageClose, expect, openPath, openFolderPicker, plu
     expect(await child.evaluate(() => window.duplicatePick)).toBe("Error");
     // An explicit Reconnect still ends both screens before the new binding arrives.
     await page.evaluate(() => { window.offline = true; });
-    await page.getByRole("button", { name: /^User info/ }).click();
-    const card = page.getByRole("dialog", { name: "User info", exact: true });
+    await page.getByRole("button", { name: /^Background service/ }).click();
+    const card = page.getByRole("dialog", { name: "Background service", exact: true });
     await card.getByRole("button", { name: "Reconnect", exact: true }).click();
     await page.waitForFunction(() => !!window.resume);
     await expect(card.getByRole("button", { name: "Reconnect", exact: true })).toBeDisabled();
