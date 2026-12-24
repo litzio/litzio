@@ -1,9 +1,8 @@
 import { readFileSync } from "node:fs";
 import { parseArgs } from "node:util";
 import { decodeUtf8 } from "@litzio/file-commit";
-import { DAEMON_INSTANCE_HEADER, DAEMON_PROTOCOL } from "../../../apps/editor/shared/daemon-version.ts";
 import { WORKFLOWS_API } from "../../../apps/editor/shared/workflows.ts";
-import { parseHostOrigin, requestHostJson } from "./host-json-request.ts";
+import { checkedHostHeaders, parseHostOrigin, rejectDuplicateOptions, requestHostJson } from "./host-json-request.ts";
 
 const WORKFLOWS_USAGE = "workflows register <file> | list | show <id> | remove <id> | enable <id> | disable <id> | start <id> [--input <json-file>] | runs [<id>] | run-show <run> | approve <run> <step> | reject <run> <step> | cancel <run> | retry <run> --host <origin> --json";
 const READS = new Set(["list", "show", "runs", "run-show"]);
@@ -13,9 +12,10 @@ const TARGET: Record<string, "id" | "run" | "file"> = { register: "file", show: 
 const readJson = (file: string): unknown => JSON.parse(decodeUtf8(readFileSync(file)).replace(/^﻿/u, ""));
 
 function request(args: string[]) {
-  const { positionals: [command, ...targets], values } = parseArgs({ args, allowPositionals: true, options: {
+  const { positionals: [command, ...targets], values, tokens } = parseArgs({ args, allowPositionals: true, tokens: true, options: {
     host: { type: "string" }, json: { type: "boolean" }, input: { type: "string" },
   } });
+  rejectDuplicateOptions(tokens);
   if (!values.host || !values.json) throw new Error("Use --host <origin> --json.");
   const origin = parseHostOrigin(values.host);
   const field = command === undefined ? undefined : TARGET[command];
@@ -39,15 +39,12 @@ export async function workflowsCli(args: string[]): Promise<number> {
   try {
     const { origin, command, body } = request(args);
     target = origin.origin;
-    const headers = { "X-Litzio-Protocol": DAEMON_PROTOCOL };
-    const health = await fetch(new URL("/daemon/health", origin), { headers, redirect: "error", signal: AbortSignal.timeout(5000) });
-    const status = health.ok ? await health.json() : null;
-    if (status?.protocolVersion !== DAEMON_PROTOCOL || typeof status.instanceId !== "string") throw new Error("Host protocol check failed.");
+    const headers = await checkedHostHeaders(origin);
     dispatchedWrite = !READS.has(command);
     // Registration can wait for plugins to start and cancel for the step's current call; neither is bounded here.
     const unbounded = command === "register" || command === "cancel";
     const response = await requestHostJson(new URL(WORKFLOWS_API, origin), body, { method: "POST",
-      headers: { ...headers, [DAEMON_INSTANCE_HEADER]: status.instanceId },
+      headers,
       redirect: "error", signal: unbounded ? undefined : AbortSignal.timeout(30_000) });
     const value = await response.json();
     process.stdout.write(JSON.stringify({ target, ...value }) + "\n");

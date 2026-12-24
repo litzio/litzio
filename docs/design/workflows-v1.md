@@ -155,7 +155,7 @@
 | `cancel <run>` | `{run}` | `{run}` |
 | `retry <run>` | `{run}` | `{run}` |
 
-CLI는 `--host <origin> --json`이 필요하고 지정한 Host만 쓴다. 파일 입력의 UTF-8 BOM은 무시한다. 출력은 `{target, …응답}`이며 receipt가 `success`가 아니면 종료 코드 1이다. 보낸 뒤 응답을 받지 못한 쓰기 명령은 `outcome: "uncertain"`이다. 자동 재시도와 로컬 실행 전환은 없다.
+CLI는 `--host <origin> --json`이 필요하고 지정한 Host만 쓴다. `--host`, `--json`, `--input` 중 하나라도 두 번 이상 지정하면 Host에 접속하기 전에 거부한다. 파일 입력의 UTF-8 BOM은 무시한다. 출력은 `{target, …응답}`이며 receipt가 `success`가 아니면 종료 코드 1이다. 보낸 뒤 응답을 받지 못한 쓰기 명령은 `outcome: "uncertain"`이다. 자동 재시도와 로컬 실행 전환은 없다.
 
 Host는 플러그인 입력, 승인 제목·메시지, 비서 지시문·산출물 경로·참조에 쓰인 시작 값 참조를 정의 검증과 같은 규칙으로 읽는다. `triggerInputs`에는 참조한 이름을 처음 나타난 순서대로 한 번씩 담는다.
 

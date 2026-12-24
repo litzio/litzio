@@ -1,16 +1,16 @@
 import { readFileSync } from "node:fs";
 import { parseArgs } from "node:util";
 import { createFile, decodeUtf8 } from "@litzio/file-commit";
-import { DAEMON_INSTANCE_HEADER, DAEMON_PROTOCOL } from "../../../apps/editor/shared/daemon-version.ts";
 import { HIGHLIGHT_API } from "../../../apps/editor/shared/highlight-sets.ts";
-import { parseHostOrigin, requestHostJson } from "./host-json-request.ts";
+import { checkedHostHeaders, parseHostOrigin, rejectDuplicateOptions, requestHostJson } from "./host-json-request.ts";
 
 function input(args: string[]) {
-  const { positionals: [command, ...targets], values } = parseArgs({ args, allowPositionals: true, options: {
+  const { positionals: [command, ...targets], values, tokens } = parseArgs({ args, allowPositionals: true, tokens: true, options: {
     host: { type: "string" }, json: { type: "boolean" }, file: { type: "string" },
     out: { type: "string" }, preset: { type: "string" },
     path: { type: "string" }, folder: { type: "string" }, "if-revision": { type: "string" },
   } });
+  rejectDuplicateOptions(tokens);
   if (!values.host || !values.json) throw new Error("Use --host <origin> --json.");
   const origin = parseHostOrigin(values.host);
   const requiredTargets = { list: 0, read: 1, create: 0, update: 1, delete: 1, apply: 2, folder: 2,
@@ -50,13 +50,10 @@ export async function highlightSetsCli(args: string[]): Promise<number> {
   try {
     const { origin, reading, exchangeRead, out, body } = input(args);
     target = origin.origin;
-    const headers = { "X-Litzio-Protocol": DAEMON_PROTOCOL };
-    const health = await fetch(new URL("/daemon/health", origin), { headers, redirect: "error", signal: AbortSignal.timeout(5000) });
-    const status = health.ok ? await health.json() : null;
-    if (status?.protocolVersion !== DAEMON_PROTOCOL || typeof status.instanceId !== "string") throw new Error("Host protocol check failed.");
+    const headers = await checkedHostHeaders(origin);
     dispatchedWrite = !reading;
     const response = await requestHostJson(new URL(HIGHLIGHT_API, origin), body, { method: "POST",
-      headers: { ...headers, [DAEMON_INSTANCE_HEADER]: status.instanceId },
+      headers,
       redirect: "error", signal: AbortSignal.timeout(30_000) });
     const value = await response.json();
     if (response.ok && exchangeRead) {

@@ -7,7 +7,7 @@ import { removeTestDirectory } from "../../../test/helpers/test-directory.ts";
 import type { Document } from "@litzio/core";
 import { readDocument, writeDocument, FileChangedError } from "@litzio/plugin-sdk/node";
 import { mergeParagraphWithPrevious, splitParagraph, updateHeadingLevel, removeBlock, insertParagraph, machineNodes } from "@litzio/plugin-sdk";
-import { DAEMON_PROTOCOL } from "../../../apps/editor/server/daemon-protocol.ts";
+import { DAEMON_INSTANCE_HEADER, DAEMON_PROTOCOL } from "../../../apps/editor/shared/daemon-version.ts";
 import { requestOriginAllowed } from "../../../apps/editor/server/host-request-policy.ts";
 import { syncBuiltinESMExports } from "node:module";
 import assert from "node:assert/strict";
@@ -4316,6 +4316,48 @@ test("structured CLI writes report normalization of the pre-edit source", () => 
 });
 
 // Public SDK/CLI integration: byte parity, locator parity and conflicts, without new subprocesses.
+for (const [command, action, extra] of [
+  ["workflows", "start", ["--input", "a", "--input=b"]],
+  ["highlight-sets", "delete", ["--if-revision", "other"]],
+] as const) {
+  test(`${command} rejects duplicate options before Host contact and distinguishes lost writes`, async t => {
+    const origin = "https://target.example";
+    const args = [command, action, "id", "--host", origin, "--json"];
+    if (command === "highlight-sets") args.push("--if-revision", "rev");
+    let output = "";
+    t.mock.method(process.stdout, "write", (chunk: string) => { output += chunk; return true; });
+    let protocol = "wrong";
+    const requests: { url: URL; init: RequestInit }[] = [];
+    t.mock.method(globalThis, "fetch", async (url: URL, init: RequestInit) => {
+      requests.push({ url, init });
+      if (url.pathname === "/daemon/health") return Response.json({ protocolVersion: protocol, instanceId: "instance" });
+      throw new Error("lost response");
+    });
+    for (const flags of [["--host=https://other.example"], ["--json"], extra]) {
+      output = "";
+      assert.equal(await runCliAsync([...args, ...flags]), 1);
+      assert.equal(requests.length, 0);
+      assert.equal(JSON.parse(output).reason, `Error: Specify ${flags[0]!.split("=")[0]} only once.`);
+    }
+    output = "";
+    assert.equal(await runCliAsync(args), 1);
+    assert.equal(JSON.parse(output).outcome, "failure");
+    assert.equal(requests.length, 1);
+    protocol = DAEMON_PROTOCOL;
+    output = "";
+    assert.equal(await runCliAsync(args), 1);
+    assert.equal(JSON.parse(output).outcome, "uncertain");
+    assert.equal(requests.length, 3);
+    assert.equal(requests[2]!.init.method, "POST");
+    for (const { url, init } of requests) {
+      assert.equal(url.origin, origin);
+      const headers = new Headers(init.headers);
+      assert.equal(headers.get("X-Litzio-Protocol"), DAEMON_PROTOCOL);
+      if (init.method === "POST") assert.equal(headers.get(DAEMON_INSTANCE_HEADER), "instance");
+    }
+  });
+}
+
 test("Node document SDK shares CLI inspect and canonical edit results", () => {
   const sdkFile = path.join(fixtures, "sdk.md");
   const cliFile = path.join(fixtures, "cli.md");
