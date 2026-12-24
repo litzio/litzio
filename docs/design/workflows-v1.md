@@ -223,7 +223,12 @@ Host는 플러그인 입력, 승인 제목·메시지, 비서 지시문·산출�
 ## 검증
 
 `pnpm browser:test workflows`는 기본적으로 Vite에서 실행하며, 편집할 흐름을 가져올 때 `/api/workflows`에 직접 등록을 요청한다.
-CLI의 `workflows register`를 확인하려면 `pnpm --filter @litzio/cli build` 후 `LITZIO_BROWSER_HOST=http` 환경에서 `pnpm browser:test workflows`를 실행한다. 이때만 가져올 흐름을 빌드된 CLI로 등록한다.
+가져올 흐름을 CLI의 `workflows register`로 등록하는 경로는 HTTP 모드에서만 확인한다. 새 체크아웃에서는 저장소 루트에서 다음 순서로 실행한다.
+
+1. [개발 환경 요구 사항](../../CONTRIBUTING.md#development-requirements)에 맞춰 `pnpm install --frozen-lockfile`로 의존성을 설치한다. Windows에서는 설치된 Chrome을 사용하고, 그 외 환경에서는 `pnpm exec playwright install chromium`으로 Chromium을 준비한다.
+2. `pnpm --filter @litzio/cli build`로 CLI와 Editor를 빌드한다.
+3. `pnpm browser:prepare`로 HTTP Host가 시작할 때 필요한 `tmp/http-host-a`와 `tmp/http-host-b`를 만든다. `workflows`는 Host 시작 전에 이 폴더들을 자동으로 준비하지 않는다.
+4. `LITZIO_BROWSER_HOST=http` 환경에서 `pnpm browser:test workflows`를 실행한다. 이 모드에서는 HTTP 복구 시험(`http-recovery.spec.ts`)도 함께 실행된다.
 
 `pnpm browser:test workflows`는 긴 비서 지시문과 승인 제목이 섞인 흐름의 편집기와 실행 상세에서 지도 카드와 작업 탭 본문에 가로 넘침이 없는지 확인한다. 실행 상세의 승인·거절, 승인 대기 단계의 접힘과 펼치기, 단계별 상태 이름의 접근성 트리 노출, 결과 문서를 옆 칸에 열었을 때 머리의 한 줄 정렬도 확인한다.
 
