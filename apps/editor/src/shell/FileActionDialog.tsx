@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type RefObject } from "react";
 import type { DeletionConfirmation, FolderTrashResult } from "../../shared/file-operations.ts";
+import type { fileDeletion } from "../host-capabilities.ts";
 import { type HostClient } from "../host-client.ts";
 import { useTranslation } from "react-i18next";
 import type { FolderEntry } from "../../shared/document-protocol.ts";
@@ -12,8 +13,8 @@ export type DeleteItemHandler = (root: string, entry: FolderEntry, confirmation:
 /** Copies the file beside itself and returns the copy's path; undefined when the window reported a failure. */
 export type DuplicateFileHandler = (root: string, entry: FolderEntry, client: HostClient) => Promise<string | undefined>;
 
-export function FileActionDialog({ entry, trash, dirty, root, client, returnFocus, onExecute, onClose }: {
-  entry: FolderEntry; trash: boolean; dirty: boolean;
+export function FileActionDialog({ entry, mode, dirty, root, client, returnFocus, onExecute, onClose }: {
+  entry: FolderEntry; mode: ReturnType<typeof fileDeletion>; dirty: boolean;
   root: string; client: HostClient;
   returnFocus: RefObject<HTMLElement | null>; onExecute(confirmation: DeletionConfirmation): Promise<void>; onClose(): void;
 }) {
@@ -22,8 +23,11 @@ export function FileActionDialog({ entry, trash, dirty, root, client, returnFocu
   const [error, setError] = useState("");
   const pendingRef = useRef(false);
   const folder = entry.kind === "folder";
+  const trash = mode !== "permanent";
+  const unavailable = mode === "unavailable" || (folder && !trash);
   const [inspection, setInspection] = useState<Partial<FolderTrashResult>>();
   useEffect(() => {
+    if (unavailable) return;
     // Closing the dialog also stops the Host check, which can take long for a large folder.
     const closed = new AbortController();
     const check = folder ? client.request("/api/folder-trash", { method: "POST", headers: { "Content-Type": "application/json" },
@@ -35,7 +39,7 @@ export function FileActionDialog({ entry, trash, dirty, root, client, returnFocu
       if (!closed.signal.aborted) setInspection(result);
     }).catch(cause => { if (!closed.signal.aborted) setError(cause instanceof Error ? t(cause.message, { defaultValue: cause.message }) : String(cause)); });
     return () => closed.abort();
-  }, [folder, root, entry.path, client, t]);
+  }, [unavailable, folder, root, entry.path, client, t]);
   const execute = async () => {
     if (pendingRef.current || !inspection?.identity || !inspection.revision) return;
     pendingRef.current = true; setPending(true); setError("");
@@ -43,6 +47,8 @@ export function FileActionDialog({ entry, trash, dirty, root, client, returnFocu
     catch (cause) { setError(cause instanceof Error ? cause.message : String(cause)); }
     finally { pendingRef.current = false; setPending(false); }
   };
+  if (unavailable && !pending) return <DangerConfirmation title={t("The Host trash is unavailable.")} description={entry.name}
+    action={t("Move to Trash")} pending={false} error="" returnFocus={returnFocus} confirmDisabled onConfirm={() => {}} onClose={onClose} />;
   if (folder) return <DangerConfirmation title={t("Move folder to Trash?")}
     description={<>{t("Move “{{name}}” and its contents to the OS Trash?", { name: entry.name })}<br />
       {inspection ? t(inspection.countComplete ? "Files: {{count}}" : "Files: at least {{count}} (count incomplete)", { count: inspection.fileCount ?? 0 }) : t("Checking folder contents…")}

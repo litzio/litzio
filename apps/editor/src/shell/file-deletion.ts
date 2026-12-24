@@ -2,7 +2,7 @@ import type { Dispatch, MutableRefObject, SetStateAction } from "react";
 import type { FolderEntry } from "../../shared/document-protocol.ts";
 import type { EditorSession } from "../DocumentTab.tsx";
 import type { GroupAction } from "../document-tabs.ts";
-import { hostConnection } from "../host-client.ts";
+import { fileDeletion } from "../host-capabilities.ts";
 import { i18n } from "../i18n.ts";
 import { recoveryStorage, type FolderRecoverySnapshot } from "../recovery-storage.ts";
 import type { Tab } from "../tab-admission.ts";
@@ -57,7 +57,8 @@ export function createFileDeletion({ deletions, latestTabs, latestViewTabs, sess
     const isFolder = entry.kind === "folder";
     const inside = (path: string) => containsFolder(entry.path, path);
     assertNotDetached(entry);
-    if (isFolder && hostConnection.get().capabilities?.fileDeletion !== "trash") throw new Error(i18n.t("The Host trash is unavailable."));
+    const mode = fileDeletion();
+    if (mode === "unavailable" || (isFolder && mode !== "trash")) throw new Error(i18n.t("The Host trash is unavailable."));
     const held = latestTabs.current.filter(tab => inside(tab.path)).map(tab => tab.id);
     const heldSessions = held.flatMap(id => sessions.current.get(id) ?? []);
     const client = heldSessions.find(session => session.openedPath === entry.path)?.client ?? capturedClient;

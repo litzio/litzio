@@ -15,7 +15,8 @@ export function osTrashAvailable(): Promise<boolean> {
   return trashAvailability ??= (async () => {
     if (process.platform === "linux") return true;
     if (process.platform !== "win32") return false;
-    const result = await execute("powershell.exe", ["-NoProfile", "-NonInteractive", "-Command", "[Environment]::UserInteractive -and ([Environment]::OSVersion.Version -ge [Version]'6.2')"], { windowsHide: true });
+    // Leave room for the client’s five-second capability request. Never interrupt a move.
+    const result = await execute("powershell.exe", ["-NoProfile", "-NonInteractive", "-Command", "[Environment]::UserInteractive -and ([Environment]::OSVersion.Version -ge [Version]'6.2')"], { windowsHide: true, timeout: 3000 });
     const value = result.stdout.trim();
     if (value !== "True" && value !== "False") throw new Error("Invalid Windows trash capability response");
     return value === "True";

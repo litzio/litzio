@@ -21,7 +21,7 @@ function fixture(t: TestContext) {
 test("Windows trash capability retries a failed probe and shares successful computation for the process", { skip: process.platform !== "win32" }, async t => {
   let calls = 0, fail = true;
   const original = childProcess.execFile;
-  const probe = t.mock.fn(async () => {
+  const probe = t.mock.fn(async (_file: string, _args: string[], _options: { timeout: number }) => {
     calls++;
     if (fail) throw new Error("Temporary PowerShell startup failure");
     return { stdout: "True\r\n", stderr: "" };
@@ -33,6 +33,8 @@ test("Windows trash capability retries a failed probe and shares successful comp
   try {
     const { osTrashAvailable: available } = await import(new URL("../server/os-trash.ts?capability-cache", import.meta.url).href);
     assert.equal(await available(), false, "a failed probe fails closed for this request");
+    const { timeout } = probe.mock.calls[0]!.arguments[2];
+    assert.ok(timeout > 0 && timeout < 5000, "bound the probe before the client gives up");
     assert.equal(calls, 1);
     fail = false;
     assert.deepEqual(await Promise.all([available(), available()]), [true, true]);

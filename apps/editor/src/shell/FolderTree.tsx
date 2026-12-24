@@ -261,6 +261,8 @@ export function FolderTree({ onCopyPath, onAddToChat, onRenameFile, onDeleteItem
     else activate(result.activate);
   };
 
+  const mode = fileDeletion();
+  const unavailable = mode === "unavailable" ? i18n.t("The Host trash is unavailable.") : undefined;
   return (
     <section ref={section} className="sidebar-folder" aria-label={folderName} data-testid="folder" data-root={tree.root}>
       <ContextMenu actions={actions} trigger={<div className="sidebar-folder-header" data-destination-folder={tree.root} data-file-drop={dropFolder === tree.root || undefined}>
@@ -312,10 +314,11 @@ export function FolderTree({ onCopyPath, onAddToChat, onRenameFile, onDeleteItem
           };
           const deletion = deletions.find(item => containsFolder(item.path, entry.path));
           const holdsDeletion = deletions.some(item => containsFolder(entry.path, item.path));
-          const trashUnavailable = fileDeletion() !== "trash";
+          const trashUnavailable = mode !== "trash";
           const deleteFolder: ContextMenuAction = { id: "delete-folder", group: "remove", label: i18n.t("Delete folder…"), icon: <Trash2 aria-hidden="true" />, danger: true,
-            disabled: fileActionsDisabled || trashUnavailable || holdsDeletion, disabledReason: trashUnavailable ? i18n.t("Folder deletion requires OS Trash. This Host does not provide it.")
-              : holdsDeletion ? i18n.t("Wait for the current file operation to finish.") : undefined, run: chooseDelete };
+            disabled: fileActionsDisabled || trashUnavailable || holdsDeletion,
+            disabledReasonSide: unavailable ? "right" : undefined, disabledReason: unavailable ?? (trashUnavailable ? i18n.t("Folder deletion requires OS Trash. This Host does not provide it.")
+              : holdsDeletion ? i18n.t("Wait for the current file operation to finish.") : undefined), run: chooseDelete };
           const folderMenu = folderActions({
             onNew: origin => create("file", origin, entry.path),
             onNewFolder: origin => create("folder", origin, entry.path),
@@ -373,7 +376,7 @@ export function FolderTree({ onCopyPath, onAddToChat, onRenameFile, onDeleteItem
                       disabled={action.disabled && !action.disabledReason} closeOnClick={!action.disabled}
                       className={`${action.danger ? "text-destructive" : ""} ${action.disabledReason ? "opacity-50" : ""}`}
                       onClick={() => { if (!action.disabled) action.run?.(); }}>{action.icon}{action.label}</DropdownMenuItem>;
-                    return action.disabledReason ? <Tooltip key={action.id}><TooltipTrigger render={menuItem} /><TooltipContent>{action.disabledReason}</TooltipContent></Tooltip> : menuItem;
+                    return action.disabledReason ? <Tooltip key={action.id}><TooltipTrigger render={menuItem} /><TooltipContent side={action.disabledReasonSide}>{action.disabledReason}</TooltipContent></Tooltip> : menuItem;
                   })}
                 </DropdownMenuContent>
               </DropdownMenu> : null}
@@ -404,7 +407,8 @@ export function FolderTree({ onCopyPath, onAddToChat, onRenameFile, onDeleteItem
               const origin = rows.current.get(entry.path);
               if (origin) onStartName({ kind: "rename", entry }, origin);
             } },
-            { id: "delete", group: "edit", label: i18n.t("Delete file…"), icon: <Trash2 aria-hidden="true" />, danger: true, run: chooseDelete },
+            { id: "delete", group: "edit", label: i18n.t("Delete file…"), icon: <Trash2 aria-hidden="true" />, danger: true,
+              disabled: mode === "unavailable", disabledReason: unavailable, disabledReasonSide: "right", run: chooseDelete },
           ];
           return <ContextMenu key={entry.path} trigger={row} actions={actions} onShow={() => {
             const request = ++menuRequest.current;
@@ -417,7 +421,7 @@ export function FolderTree({ onCopyPath, onAddToChat, onRenameFile, onDeleteItem
       </ul>
       {fileAction ? <FileActionDialog entry={fileAction.item.entry}
         root={tree.root} client={fileAction.client}
-        trash={fileDeletion() === "trash"} dirty={isFileDirty(fileAction.item.entry.path)}
+        mode={mode} dirty={isFileDirty(fileAction.item.entry.path)}
         returnFocus={actionReturn} onClose={() => setFileAction(undefined)} onExecute={async (identity) => {
           const { entry } = fileAction.item;
           await onDeleteItem(tree.root, entry, identity, fileAction.client, () => {
