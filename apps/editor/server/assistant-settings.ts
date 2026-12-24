@@ -1,7 +1,8 @@
 import { AI_PROVIDERS, DEFAULT_ASSISTANT_SETTINGS, DEFAULT_OLLAMA_URL, checkedOllamaUrl, isAiProvider, type AssistantSettings } from "../shared/assistant.ts";
 import { randomUUID } from "node:crypto";
-import { existsSync, readFileSync, mkdirSync, writeFileSync, renameSync, unlinkSync } from "node:fs";
+import { existsSync, readFileSync, mkdirSync, writeFileSync, unlinkSync } from "node:fs";
 import path from "node:path";
+import { replaceFile } from "@litzio/file-commit";
 
 export function createAssistantSettings(settingsFile: string, assistantDefaults = DEFAULT_ASSISTANT_SETTINGS) {
   const defaults = (): AssistantSettings => ({ ...(assistantDefaults), provider: "", permissionMode: "full-access", ollamaUrl: DEFAULT_OLLAMA_URL, responseLanguage: defaultLanguage() });
@@ -25,7 +26,7 @@ export function createAssistantSettings(settingsFile: string, assistantDefaults 
     const next = checkedAssistantSettings(value);
     mkdirSync(path.dirname(settingsFile), { recursive: true });
     const temporary = `${settingsFile}.${randomUUID()}.tmp`;
-    try { writeFileSync(temporary, JSON.stringify(next) + "\n", { flag: "wx" }); renameSync(temporary, settingsFile); }
+    try { writeFileSync(temporary, JSON.stringify(next) + "\n", { flag: "wx" }); replaceFile(temporary, settingsFile); }
     finally { if (existsSync(temporary)) unlinkSync(temporary); }
     return next;
   };

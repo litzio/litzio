@@ -432,6 +432,20 @@ test("assistant shutdown removes drafts created by this Host before its first co
   } finally { await host.close(); }
 });
 
+function refuseReplacement(t: import("node:test").TestContext, file: string, transient: boolean) {
+  const rename = fs.renameSync;
+  let attempts = 0;
+  const lock = t.mock.method(fs, "renameSync", (from: fs.PathLike, to: fs.PathLike) => {
+    if (to === file && (++attempts === 1 || !transient)) throw Object.assign(new Error("locked"), { code: "EPERM" });
+    rename(from, to);
+  });
+  syncBuiltinESMExports();
+  return () => {
+    lock.mock.restore(); syncBuiltinESMExports();
+    assert.ok(attempts >= (process.platform === "win32" ? 2 : 1));
+  };
+}
+
 test("official settings HTTP and CLI share validation and the stored snapshot without registration", async t => {
   const root = mkdtempSync(path.join(tmpdir(), "litzio-assistant-host-"));
   const file = path.join(root, "ai.json");
@@ -446,7 +460,8 @@ test("official settings HTTP and CLI share validation and the stored snapshot wi
   const put = (value: unknown) => fetch(`${url}/api/assistant/settings`, { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify(value) });
   assert.equal(settings.permissionMode, "full-access", "unsaved permission defaults to full access");
   assert.equal(settings.ollamaUrl, "http://localhost:11434");
-  const saved = await put(settings);
+  const unlock = process.platform === "win32" ? refuseReplacement(t, file, true) : undefined;
+  const saved = await put(settings).finally(unlock);
   const usage = await fetch(`${url}/api/assistant/diagnostics?provider=codex&summary=account-usage`).then(response => response.json());
   assert.equal(usage.account.email, "fixture@example.invalid");
   assert.equal(usage.rateLimits[0].windows[0].usedPercent, 28);
@@ -858,6 +873,36 @@ test("Codex sign-in is the same Host run over HTTP and the explicit-Host CLI, an
   await agent.client.request("fixture/login", { success: true });
   while ((await (await request("/api/assistant/provider-login?provider=codex", "GET")).json() as any).status === "running") await new Promise(resolve => setTimeout(resolve, 20));
   assert.equal((await (await request("/api/assistant/diagnostics?provider=codex&cache=prefer", "GET")).json() as any).account?.type, "chatgpt");
+});
+
+test("Codex completion and the next send survive an index replacement failure", async t => {
+  const root = mkdtempSync(path.join(tmpdir(), "litzio-index-replace-"));
+  const agent = new ProviderConnections(path.join(root, "assistant"), { bin: process.execPath, args: [fileURLToPath(new URL("./fixtures/codex-app-server.mjs", import.meta.url))] });
+  const logs: string[] = [];
+  const host = createAssistantHost(null, path.join(root, "assistant.json"), { agent, log: message => logs.push(message) });
+  t.after(async () => { await host.close(); removeTestDirectory(root); });
+  const send = () => host.invoke("assistantConversation", { action: "send", provider: "codex", message: "Draft", folders: [], model: "gpt-6.1-sol", reasoningEffort: "medium" });
+  const index = path.join(agent.cwd, "conversations.json");
+  let conversation = await send();
+  for (const transient of process.platform === "win32" ? [true, false] : [false]) {
+    const threadId = conversation.id;
+    await agent.client.request("fixture/question", { threadId, requestId: "ask-" + threadId,
+      questions: [{ id: "topic", header: "Topic", question: "Which topic?", isOther: true, isSecret: false, options: null }] });
+    const unlock = refuseReplacement(t, index, transient);
+    await agent.client.request("fixture/finish", { threadId }).finally(unlock);
+    assert.equal(conversation.turns[0].status, "completed");
+    assert.equal(JSON.parse(readFileSync(index, "utf8"))[0].questions[0].question.status, transient ? "expired" : "pending");
+    assert.equal(logs.some(line => line.includes("index") && line.includes("EPERM")), !transient);
+    conversation = await send();
+    assert.notEqual(conversation.id, threadId);
+  }
+  const threadId = conversation.id;
+  const usage = conversation.tokenUsage;
+  await agent.client.request("fixture/token-usage", { threadId, tokenUsage: {} });
+  agent.client.emit("notification", "turn/plan/updated", { threadId, turnId: "invalid", plan: [null] });
+  assert.deepEqual(conversation.tokenUsage, usage);
+  assert.equal(conversation.turns.length, 1);
+  for (const method of ["turn/plan/updated", "thread/tokenUsage/updated"]) assert.ok(logs.some(line => line.includes(method)));
 });
 
 test("question metadata and answers use the same HTTP and explicit-Host CLI conversation operations", async t => {
