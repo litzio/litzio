@@ -118,12 +118,13 @@ export function createFileDeletion({ deletions, latestTabs, latestViewTabs, sess
         const failure = saveFirstRefusal(reply.result, isFolder, screens) ?? fileActionFailure(reply);
         if (failure) throw failure;
         if (isFolder) confirmedPaths = trashedPaths(reply.result);
+        const deleted = reply.result.canonicalPath ?? entry.path;
+        void removeRecentDocuments(path => confirmedPaths.includes(path) || (isFolder ? containsFolder(deleted, path) : path === deleted));
       } catch (cause) {
         release(cause instanceof Error ? cause.message : String(cause));
         folders.refreshParents(entry.path);
         return;
       }
-      void removeRecentDocuments(path => confirmedPaths.includes(path) || (isFolder && inside(path)));
       try {
         if (folderRecovery) await recoveryStorage.discardFolderSnapshot(folderRecovery, confirmedPaths);
         else await recoveryStorage.changePath(entry.path, null);

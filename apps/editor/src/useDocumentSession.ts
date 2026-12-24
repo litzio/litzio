@@ -62,7 +62,7 @@ export function useDocumentSession(initial: DocumentFileResponse, restored?: Pic
   const [document, setDocument] = useState<EditableDocument>(initial.document);
   const sourceRevision = useRef(initial.revision);
   const [externalRevision, setExternalRevision] = useState<string | null>();
-  const pendingSave = useRef<{ revision: string; previousRevision: string; checkpoint: ProvisionalSave; awaiting: boolean } | undefined>(undefined);
+  const pendingSave = useRef<{ revision: string; previousRevision: string; recentPath: string; checkpoint: ProvisionalSave; awaiting: boolean } | undefined>(undefined);
   const [pendingRevision, setPendingRevision] = useState<string>();
   function clearPendingSave(): void {
     pendingSave.current = undefined;
@@ -177,6 +177,7 @@ export function useDocumentSession(initial: DocumentFileResponse, restored?: Pic
       return;
     }
     clearPendingSave();
+    if (result.state === "corrected" || (result.state === "done" && result.verified)) void recordRecentDocument(pending.recentPath, "save");
     if (result.state === "rejected") {
       sourceRevision.current = result.revision;
       sessionBase.current.savedEdits = pending.checkpoint.previousEdits;
@@ -276,16 +277,19 @@ export function useDocumentSession(initial: DocumentFileResponse, restored?: Pic
         setStatus(result.conflict ? "save-conflict" : "save-failed");
         return false;
       }
-      void recordRecentDocument(openedPath, "save");
+      const recentPath = result.canonicalPath ?? openedPath;
       const { payload } = result;
       sourceRevision.current = result.revision;
       if (result.provisional) {
-        pendingSave.current = { revision: result.revision, previousRevision, checkpoint: result.provisional, awaiting: true };
+        pendingSave.current = { revision: result.revision, previousRevision, recentPath, checkpoint: result.provisional, awaiting: true };
         setPendingRevision(result.revision);
         recorder?.edit();
         await recorder?.flush();
         if (!isCurrent()) return false;
-      } else clearPendingSave();
+      } else {
+        clearPendingSave();
+        void recordRecentDocument(recentPath, "save");
+      }
       setExternalRevision(undefined);
       setEndnotesMove(false);
       setNormalizationPending(false);

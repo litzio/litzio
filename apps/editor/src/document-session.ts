@@ -74,7 +74,8 @@ export function createDocumentRequests(client: HostClient) {
       }
       throw new SaveContentError(payload.error ?? `request failed (${response.status})`, payload.target, payload.failure);
     }
-    if (payload.kind === "text") return { ...(payload.samples ? { samples: payload.samples } : {}), ...(payload.sampleProblem ? { sampleProblem: payload.sampleProblem } : {}), kind: "text", path: payload.path, source: payload.source, revision: payload.revision,
+    const identity = typeof payload.canonicalPath === "string" ? { canonicalPath: payload.canonicalPath } : {};
+    if (payload.kind === "text") return { ...identity, ...(payload.samples ? { samples: payload.samples } : {}), ...(payload.sampleProblem ? { sampleProblem: payload.sampleProblem } : {}), kind: "text", path: payload.path, source: payload.source, revision: payload.revision,
       ...(payload.issue?.code === "parser-loss" && typeof payload.issue.reason === "string" ? { issue: payload.issue } : {}) };
     const declarations = payload.bibliography?.declarations ?? [];
     const sources = await requestBibliography(payload.path, payload.revision, declarations, signal);
@@ -82,6 +83,7 @@ export function createDocumentRequests(client: HostClient) {
     return {
       ...(payload.samples ? { samples: payload.samples } : {}),
       ...(payload.sampleProblem ? { sampleProblem: payload.sampleProblem } : {}),
+      ...identity,
       bibliography: { declarations, sources },
       kind: "native",
       path: payload.path,
@@ -139,7 +141,8 @@ export function createDocumentRequests(client: HostClient) {
         phase: "transport", action: "Keep your edits and check the disk version before saving again or Reloading.",
       });
     }
-    return { revision: payload.revision, ...(payload.pendingLocalWrite === true ? { pendingLocalWrite: true } : {}),
+    return { revision: payload.revision, ...(typeof payload.canonicalPath === "string" ? { canonicalPath: payload.canonicalPath } : {}),
+      ...(payload.pendingLocalWrite === true ? { pendingLocalWrite: true } : {}),
       ...(typeof payload.normalizedLineCount === "number" ? { normalizedLineCount: payload.normalizedLineCount } : {}),
       ...(Array.isArray(payload.blocks) ? { blocks: payload.blocks } : {}) };
   }

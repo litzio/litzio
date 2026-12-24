@@ -149,6 +149,21 @@ Vite·Desktop·HTTP의 공유 Host는 사용자 경로·이름의 단독 UTF-16 
 
 요청 query는 원시 request target에서 key/value별로 엄격하게 percent-decode한다. Form 규칙의 `+`는 공백으로, `%2B`는 리터럴 `+`로 해석하며 한 번만 decode한다. 잘못된 percent escape·UTF-8은 U+FFFD로 바꾸지 않고 파일 접근 전에 HTTP 400 `{ error }`로 거부한다. 문서·폴더 목록/browse·media의 문서 locator·asset 업로드는 같은 query helper를 사용한다. 정상 percent-encoded 한글·리터럴 U+FFFD는 허용한다. Media 상대 경로는 `decodeURIComponent`로 엄격하게 해석하고 정규화한 뒤에도 [상대 media 경계](#relative-assets)를 검사한다.
 
+### Recent document identity
+
+The following HTTP success responses may include `canonicalPath` for the Editor's [recent document history](editing-session-save-v1.md#최근-문서-2873).
+It is the filesystem spelling from `canonicalFilePath()` within the Host's existing access policy.
+The Host omits an unavailable or out-of-scope identity. The field does not grant access or replace the original locator.
+
+| Operation | Optional response fields |
+| --- | --- |
+| GET, PUT, POST `/api/document` for a file | `canonicalPath` of the opened, created or saved document |
+| POST `/api/file-save-as` | `canonicalPath` of the copy |
+| PATCH `/api/file` on rename or move | `previousCanonicalPath` before the operation and `canonicalPath` of the destination |
+| DELETE `/api/file`, POST `/api/folder-trash` on removal | `canonicalPath` before removal |
+
+Each field is a string. Start, check-only and failure responses omit these fields. The Editor falls back to the corresponding existing path when a field is absent.
+
 ### Browser Editor owns
 
 - Host 요청을 위한 interface/adapter 호출

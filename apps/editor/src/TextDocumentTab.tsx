@@ -78,7 +78,7 @@ function useTextSession(initial: TextFileResponse, restored: TextSessionSnapshot
     try {
       const next = await requestSave({ kind: "text", path: pathRef.current, revision: revision.current, source: submitted });
       if (!current()) return false;
-      void recordRecentDocument(pathRef.current, "save");
+      void recordRecentDocument(next.canonicalPath ?? pathRef.current, "save");
       revision.current = next.revision;
       setExternalRevision(undefined);
       saved.current = submitted;

@@ -127,12 +127,20 @@ async (page, { changeFolderContents, folderAliasRoot, openDocument, openFolderPi
   await dialog.getByRole('button',{name:'Move to Trash',exact:true}).click();
   await dialog.waitFor({state:'hidden'});
   await deleteFailed('trash-target','Check it, then delete it again.');
+  const physical = [root, 'trash-target', 'inside.md'].join(sep);
+  const recentPaths = () => page.evaluate(() => JSON.parse(localStorage.getItem("litzio.recentDocuments.v1") ?? "[]")
+    .filter(entry => entry.path.endsWith("inside.md")).map(entry => entry.path));
+  await openDocument(page, physical);
+  await expect.poll(recentPaths).toEqual([physical]);
+  await page.getByRole('button',{name:'Close inside.md',exact:true}).click();
+  await expect(page.getByRole('tab',{name:'inside.md',exact:true})).toHaveCount(0);
   // The document is physically in trash-target, but its opened path passes through a junction/symlink.
   // Close the ancestor first: overlapping roots absorb descendants, whose symlink rows are hidden.
   await closeFolder(root);
   const openedAlias = sep === '\\' ? folderAliasRoot.toLowerCase() : folderAliasRoot;
   await openDocument(page, openedAlias + sep + 'inside.md');
   await closeFolder(openedAlias);
+  await expect.poll(recentPaths).toEqual([physical]);
   await openFolderPicker(page);
   await page.getByTestId('folder-path').fill(root);
   await page.getByTestId('folder-open').click();
@@ -156,6 +164,7 @@ async (page, { changeFolderContents, folderAliasRoot, openDocument, openFolderPi
   const recentInside = () => page.evaluate(() => JSON.parse(localStorage.getItem("litzio.recentDocuments.v1") ?? "[]")
     .find(entry => entry.path.endsWith("inside.md")));
   await expect.poll(async () => (await recentInside())?.savedAt).toBeGreaterThan(0);
+  expect(await recentPaths()).toEqual([physical]);
   if (screenshots) {
     await setLanguage('ko');
     for (const width of [1440,640]) {

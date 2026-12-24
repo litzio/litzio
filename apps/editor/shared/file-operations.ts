@@ -13,6 +13,7 @@ export type FolderTrashRequest = FileOperationRequest & {
   cleanupPaths?: string[];
 };
 export type FolderTrashResult = {
+  canonicalPath?: string;
   path?: string; identity?: FileIdentity; revision?: string; fileCount?: number; countComplete?: boolean;
   referenceRoot?: string; references?: string[]; referencesComplete?: boolean; unsavedDocuments?: string[]; error?: string;
   containedPaths?: string[];
@@ -47,9 +48,9 @@ export type DuplicateFileRequest = Pick<FileOperationRequest, "root" | "path">;
 export type SaveAsSuggestion = DuplicateFileRequest & { extension: string };
 export type SaveAsRequest = DuplicateFileRequest & { target: string; targetRoot?: string; bytes?: boolean };
 /** The new file and its saved bytes, the same receipt as document creation. */
-export type DuplicateFileResponse = { path: string; revision: string; identity: FileIdentity };
+export type DuplicateFileResponse = { path: string; canonicalPath?: string; revision: string; identity: FileIdentity };
 export type MediaReplacement = { from: string; to: string };
-export type FileOperationResponse = { path: string; updatedDocuments?: string[]; skippedDocuments?: string[];
+export type FileOperationResponse = { path: string; canonicalPath?: string; previousCanonicalPath?: string; updatedDocuments?: string[]; skippedDocuments?: string[];
   /** Image rename/move: the folder whose documents were checked, and whether the check finished. */
   referenceRoot?: string; referencesComplete?: boolean;
   /** checkOnly: nothing changed; `documentRevisions` pairs with `updatedDocuments`. */

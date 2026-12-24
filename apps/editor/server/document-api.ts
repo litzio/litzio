@@ -72,6 +72,14 @@ import type {
 import type { SaveFailure } from "../shared/save-error.ts";
 import { isPlainTextFile, PLAIN_TEXT_MAX_BYTES, TEXT_FILE_TOO_LARGE } from "../shared/text-files.ts";
 
+// Optional identity for recent documents. Keep the original locator for all file operations.
+function recentPath(file: string, access: FileAccess): string | undefined {
+  try {
+    const real = canonicalFilePath(accessPath(file, access));
+    return accessPath(real, access);
+  } catch { return undefined; }
+}
+
 function errorPayload(error: unknown, access: FileAccess = LOCAL_FILE_ACCESS): DocumentErrorResponse {
   if (error instanceof SaveContentError) {
     return { error: error.phase === "file" ? fileErrorMessage(error.cause ?? error, access) : error.reason,
@@ -197,11 +205,11 @@ async function saveFileInOrder(request: SaveRequest | TextSaveRequest, access: F
           try { return readFileSync(currentPath()).equals(Buffer.from(markdown, "utf8")); }
           catch { return false; }
         }, commit);
-      return { revision, normalizedLineCount, ...(localWrite ? { pendingLocalWrite: true } : {}), ...(blocks ? { blocks } : {}) };
+      return { canonicalPath: target, revision, normalizedLineCount, ...(localWrite ? { pendingLocalWrite: true } : {}), ...(blocks ? { blocks } : {}) };
     }
     assertUnicode(request.source);
     commit(request.source);
-    return { revision: documentRevision(request.source) };
+    return { canonicalPath: target, revision: documentRevision(request.source) };
   });
 }
 
@@ -402,8 +410,11 @@ export async function handleDocumentRequest(
     if (req.method !== "DELETE" && req.method !== "PATCH") { res.statusCode = 405; res.end(); return; }
     try {
       const request = JSON.parse(await readBody(req));
-      if (req.method === "DELETE") sendJson(res, 200, await deleteFile(request as FileOperationRequest, access, removeFile));
-      else {
+      const previousCanonicalPath = request?.checkOnly ? undefined : recentPath(request?.path, access);
+      if (req.method === "DELETE") {
+        const result = await deleteFile(request as FileOperationRequest, access, removeFile);
+        sendJson(res, 200, { ...result, canonicalPath: previousCanonicalPath });
+      } else {
         let previous: string | undefined;
         if (services?.highlights && typeof request?.path === "string" && !request.figureDocument && supportsHighlightPath(request.path)) {
           try { previous = canonicalFilePath(accessPath(request.path, access)); }
@@ -414,7 +425,7 @@ export async function handleDocumentRequest(
           try { await services.highlights.relocate(previous, canonicalFilePath(result.path)); }
           catch { result.highlightChoiceWarning = true; }
         }
-        sendJson(res, 200, result);
+        sendJson(res, 200, result.checkOnly ? result : { ...result, previousCanonicalPath, canonicalPath: recentPath(result.path, access) });
       }
     } catch (error) {
       if (error instanceof ReferencedImageError) sendJson(res, 400, { error: error.message, references: error.references });
@@ -436,7 +447,8 @@ export async function handleDocumentRequest(
         sendJson(res, 200, suggestSaveAs({ root: query.get("root") ?? "", path: query.get("path") ?? "", extension: query.get("extension") ?? "" }, access));
       } else if (req.method === "POST") {
         const request = JSON.parse(await readBody(req));
-        sendJson(res, 200, await inSaveOrderOf(request?.path, access, documents, () => saveFileAs(request, access)));
+        const result = await inSaveOrderOf(request?.path, access, documents, () => saveFileAs(request, access));
+        sendJson(res, 200, { ...result, canonicalPath: recentPath(result.path, access) });
       } else { res.statusCode = 405; res.end(); }
     } catch (error) { failure(error); }
     return;
@@ -454,8 +466,10 @@ export async function handleDocumentRequest(
     try {
       const folderTrash = removeFile === trashFile && !await osTrashAvailable() ? undefined : removeFile;
       const input = JSON.parse(await readBody(req));
+      const canonicalPath = input?.checkOnly ? undefined : recentPath(input?.path, access);
       const result = await withDocumentResponse(res, signal => executeFolderTrash(input, { access, remove: folderTrash, signal }));
-      sendJson(res, result.receipt.outcome === "success" ? 200 : 400, result);
+      if (result.receipt.outcome === "success") sendJson(res, 200, { ...result, canonicalPath });
+      else sendJson(res, 400, result);
     } catch (error) { failure(error); }
     return;
   }
@@ -693,7 +707,7 @@ export async function handleDocumentRequest(
       } else {
         const opened = documents ? await withDocumentResponse(res, signal => openEditorFile(requestedPath, access, documents, signal))
           : loadEditorFile(requestedPath, access);
-        sendJson(res, 200, { ...opened, ...sampleAvailability });
+        sendJson(res, 200, { ...opened, canonicalPath: recentPath(opened.path, access), ...sampleAvailability });
       }
       return;
     }
@@ -703,11 +717,11 @@ export async function handleDocumentRequest(
       if (Object.hasOwn(body, "authoring")) {
         if (typeof body.path !== "string" || !body.path.trim()) throw new Error("document path is required");
         const created = await createAuthoredDocumentFile(body.path, { authoring: body.authoring, images: body.images ?? [] }, access);
-        sendJson(res, 201, created);
+        sendJson(res, 201, { ...created, canonicalPath: recentPath(created.path, access) });
         return;
       }
       const created = createDocumentFile(typeof body.path === "string" ? body.path : undefined, access);
-      sendJson(res, 201, created);
+      sendJson(res, 201, { ...created, canonicalPath: recentPath(created.path, access) });
       return;
     }
     if (req.method === "POST") {
@@ -719,14 +733,14 @@ export async function handleDocumentRequest(
         const request = body as TextSaveRequest;
         const saved = documents ? await withDocumentResponse(res, signal => saveFileInOrder(request, access, documents, signal))
           : saveTextFile(request, access);
-        sendJson(res, 200, saved);
+        sendJson(res, 200, { ...saved, canonicalPath: saved.canonicalPath ?? recentPath(request.path, access) });
         return;
       }
       const request = saveRequestOf(body);
       try {
         const saved = documents ? await withDocumentResponse(res, signal => saveFileInOrder(request, access, documents, signal))
           : saveDocumentFile(request.path, request, access);
-        sendJson(res, 200, { revision: saved.revision, normalizedLineCount: saved.normalizedLineCount, ...(saved.pendingLocalWrite ? { pendingLocalWrite: true } : {}),
+        sendJson(res, 200, { canonicalPath: saved.canonicalPath ?? recentPath(request.path, access), revision: saved.revision, normalizedLineCount: saved.normalizedLineCount, ...(saved.pendingLocalWrite ? { pendingLocalWrite: true } : {}),
           ...(saved.blocks ? { blocks: saved.blocks } : {}) } satisfies SaveResponse);
       } catch (error) {
         if (error instanceof DocumentConflictError) {

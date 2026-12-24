@@ -1001,10 +1001,11 @@ function EditorApp() {
     onRestored: () => desktopUser?.read(),
   });
 
-  function focusDetached(path: string, focus = true): boolean {
+  function focusDetached(path: string, focus = true, recordOpen = false): boolean {
     const item = [...detachedTabs.current.values()].find(item => item.moved && item.target.kind === "document" && item.target.path === path && !item.child.closed);
     if (!item) return false;
     if (focus) item.child.focus();
+    if (recordOpen && item.target.kind === "document") void recordRecentDocument(item.target.canonicalPath ?? path, "open");
     return true;
   }
 
@@ -1022,12 +1023,12 @@ function EditorApp() {
     const tab = latestTabs.current.find(tab => tab.id === id);
     const owner = sessions.current.get(id);
     if (!tab || !canHandoff(owner)) return;
-    return { kind: "document", snapshot: owner.getSnapshot(), recoveryId: tab.recoveryId };
+    return { kind: "document", canonicalPath: tab.file.canonicalPath, snapshot: owner.getSnapshot(), recoveryId: tab.recoveryId };
   }
 
-  function addHandoff({ snapshot, recoveryId }: DocumentHandoff): void {
+  function addHandoff({ snapshot, recoveryId, canonicalPath }: DocumentHandoff): void {
     const id = `document-${++nextId.current}`;
-    const file = snapshot.file;
+    const file = { ...snapshot.file, canonicalPath };
     const tab = { id, client: getHostClient(), path: file.path, file, recoveryId, restored: snapshot };
     setTabs(previous => [...previous, tab]);
     placeTab(id);
@@ -1036,14 +1037,15 @@ function EditorApp() {
 
   function moveToWindow(id: string, at?: ScreenPoint): void {
     const screen = viewTabs.find(tab => tab.id === id && tab.screen);
-    const path = latestTabs.current.find(tab => tab.id === id)?.path;
+    const file = latestTabs.current.find(tab => tab.id === id)?.file;
+    const path = file?.path;
     let target: DetachedTarget;
     if (screen?.screen) {
       if (!canMoveScreen(screen)) return;
       target = { kind: "screen", ...screenTarget(screen.screen, screen.fileTarget) };
     } else {
       if (!path || !canHandoff(sessions.current.get(id)) || focusDetached(path)) return;
-      target = { kind: "document", path };
+      target = { kind: "document", path, canonicalPath: file.canonicalPath };
     }
     if ([...detachedTabs.current.values()].some(item => !item.child.closed &&
         (target.kind === "document" && item.target.kind === "document" ? item.target.path === target.path : item.tabId === id))) return;
@@ -1455,7 +1457,7 @@ function EditorApp() {
       try { await recoveryStorage.changePath(entry.path, path); }
       catch { setError({ key: "The file changed, but local recovery could not be updated. Review local recovery in Settings." }); }
       relocateTableWrap(entry.path, path);
-      void relocateRecentDocument(entry.path, path);
+      void relocateRecentDocument(result.previousCanonicalPath ?? entry.path, result.canonicalPath ?? path);
       refreshHighlightSets();
       if (result.highlightChoiceWarning) setError({ key: "The file was renamed, but its highlight choice could not be moved." });
       if (owner && destinationFolder && result.updatedDocuments?.includes(path)) {
@@ -1467,7 +1469,7 @@ function EditorApp() {
         if (tab.path !== entry.path) return tab;
         const restored = tab.restored && structuredClone(tab.restored);
         if (restored) restored.file.path = path;
-        return { ...tab, path, file: { ...tab.file, path }, ...(restored ? { restored } : {}) };
+        return { ...tab, path, file: { ...tab.file, path, canonicalPath: result.canonicalPath }, ...(restored ? { restored } : {}) };
       }));
       for (const tab of affectedScreens) {
         if (!sameConnection(tab)) continue;
@@ -1602,12 +1604,13 @@ function EditorApp() {
     setFileOperationPending(true);
     let path: string;
     try {
-      path = await requestSaveAs(form.client, { root: form.root, path: form.path, target, targetRoot, bytes: !!pluginFile });
+      const copy = await requestSaveAs(form.client, { root: form.root, path: form.path, target, targetRoot, bytes: !!pluginFile });
+      path = copy.path;
+      if (!pluginFile) void recordRecentDocument(copy.canonicalPath ?? path, "save");
     } catch (cause) {
       folders.refreshParents(target);
       return messageOf(cause);
     } finally { operationRef.current = false; setFileOperationPending(false); }
-    if (!pluginFile) void recordRecentDocument(path, "save");
     folders.reveal(path);
     try {
       form.client.assertCurrent();
@@ -1738,10 +1741,7 @@ function EditorApp() {
     const requestedPath = unquotePath(path);
     if (!requestedPath) return i18n.t("Enter a Markdown file path.");
     if (deletions.blocks(requestedPath)) return i18n.t("Wait for the current file operation to finish.");
-    if (focusDetached(requestedPath, !position?.preserveFocus)) {
-      void recordRecentDocument(requestedPath, "open");
-      return "";
-    }
+    if (focusDetached(requestedPath, !position?.preserveFocus, true)) return "";
     if (reopening && /\.csv$/i.test(requestedPath)) {
       const root = folders.rootOf(requestedPath) ?? splitDocumentPath(requestedPath).directory;
       await openSeries(requestedPath, root, client, { group, ...position });
@@ -1781,7 +1781,7 @@ function EditorApp() {
     if (existing) {
       if (reopening) focusAfterClose.current = true;
       placeTab(existing.id, group, position);
-      void recordRecentDocument(existing.path, "open");
+      void recordRecentDocument(existing.file.canonicalPath ?? existing.path, "open");
       setError("");
       setNotice(openedNotice);
       return "";
@@ -1809,7 +1809,7 @@ function EditorApp() {
       guard?.check(next.path);
       if (deletions.blocks(next.path)) return i18n.t("Wait for the current file operation to finish.");
       if (await focusDetachedDocument(client, next.path, !position?.preserveFocus)) {
-        void recordRecentDocument(next.path, "open");
+        void recordRecentDocument(next.canonicalPath ?? next.path, "open");
         return "";
       }
       if (!opens.isCurrent(request)) return null;
@@ -1817,7 +1817,7 @@ function EditorApp() {
       preservedPaths.current.delete(next.path);
       if (reopening) focusAfterClose.current = true;
       acceptFile(next, client, group, position);
-      void recordRecentDocument(next.path, "open");
+      void recordRecentDocument(next.canonicalPath ?? next.path, "open");
       void offerRecovery(next, client);
       setNotice(openedNotice);
       return "";
@@ -1929,7 +1929,7 @@ function EditorApp() {
       client.assertCurrent();
       if (await focusDetachedDocument(client, path)) return i18n.t("This document is already open in another window.");
       const file = await createDocumentRequests(client).requestDocument("PUT", path);
-      void recordRecentDocument(file.path, "create");
+      void recordRecentDocument(file.canonicalPath ?? file.path, "create");
       if (!await focusDetachedDocument(client, file.path)) {
         acceptFile(file, client, navigation.focused);
         if (explorer) {

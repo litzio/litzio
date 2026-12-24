@@ -184,6 +184,7 @@ export type SampleAvailability = { samples?: SampleDocuments; sampleProblem?: "u
 export type DocumentFileResponse = SampleAvailability & {
 
   kind?: "native";
+  canonicalPath?: string;
   bibliography?: { declarations: string[]; sources?: BibliographySource[] };
   path: string;
   source: string;
@@ -198,6 +199,7 @@ export type DocumentFileResponse = SampleAvailability & {
 
 /** Plain text has no Core read model or semantic edits. */
 export type TextFileResponse = SampleAvailability & {
+  canonicalPath?: string;
   kind: "text";
   path: string;
   source: string;
@@ -214,7 +216,7 @@ export type TextSaveRequest = { kind: "text"; path: string; revision: string; so
 export type DocumentStartResponse = SampleAvailability & { start: true; allowedRoots?: string[] };
 
 /** Save acknowledges applied edits without replacing the Editor's opening source. */
-export type SaveResponse = Pick<DocumentFileResponse, "revision"> & { pendingLocalWrite?: true;
+export type SaveResponse = Pick<DocumentFileResponse, "revision" | "canonicalPath"> & { pendingLocalWrite?: true;
   /** Canonical changes in the pre-save source. Present for structured writes. */
   normalizedLineCount?: number;
   /** With `describe`, when the Save kept the top-level structure: the blocks it changed, in document order. */
@@ -262,7 +264,7 @@ export type FolderCreateRequest = { parent: string; name: string };
 export type FolderCreateResponse = { path: string };
 
 /** Identifies the file actually written by exclusive document creation. */
-export type DocumentCreationReceipt = { path: string; source: string; revision: string; identity: FileIdentity };
+export type DocumentCreationReceipt = { path: string; canonicalPath?: string; source: string; revision: string; identity: FileIdentity };
 
 /** Read-only comparison of two source snapshots; the receipt names the compared revisions. */
 export type CompareResult = DocumentComparison & { before: EditableDocument; after: EditableDocument; receipt: { beforeRevision: string; afterRevision: string } };
