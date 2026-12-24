@@ -1411,7 +1411,7 @@ export async function runCliAsync(args: string[]): Promise<number> {
       }
       if (flags.size || !["readers", "definition", "info", "view", "measure", "cache-info", "cache-clear", "preset-save", "preset-list", "preset-delete"].includes(action)) throw new Error(commandHelp("timeseries"));
       const url = new URL("/api/timeseries", parseHostOrigin(flag(args, "--host")));
-      const input = JSON.parse(readFileSync(flag(args, "--input"), "utf8"));
+      const input = JSON.parse(readFile(flag(args, "--input")));
       // CLI queries always specify their inputs. Only interactive callers reuse an omitted definition.
       if (input?.reader && ["info", "view", "measure", "preset-list"].includes(action) && input.definition === undefined) {
         input.definition = null;
@@ -1610,7 +1610,7 @@ export async function runCliAsync(args: string[]): Promise<number> {
       if (args.length !== hostFlag + 2 || args[hostFlag] !== "--host" || (option && args[3] !== option)) throw new Error(commandHelp("assistant"));
       const origin = parseHostOrigin(args[hostFlag + 1]);
       const url = new URL(ASSISTANT.conversationsRoute, origin);
-      const body = operation === "answer" ? { ...JSON.parse(readFileSync(args[4], "utf8")), action: "answer", id: args[2] }
+      const body = operation === "answer" ? { ...JSON.parse(readFile(args[4])), action: "answer", id: args[2] }
         : operation === "rename" ? { action: "rename", id: args[2], title: args[4] }
         : { action: operation === "conversation" ? "resume" : operation, id: args[2] };
       const headers = { "X-Litzio-Protocol": "4", Connection: "close" };
@@ -1667,7 +1667,7 @@ export async function runCliAsync(args: string[]): Promise<number> {
     }
     if (operation === "settings" ? args.length !== 2 : operation !== "configure" || args.length !== 4 || args[2] !== "--file") throw new Error(commandHelp("assistant"));
     const host = createAssistantHost();
-    try { process.stdout.write(JSON.stringify(await host.invoke(operation, operation === "configure" ? JSON.parse(readFileSync(args[3], "utf8")) : {})) + "\n"); }
+    try { process.stdout.write(JSON.stringify(await host.invoke(operation, operation === "configure" ? JSON.parse(readFile(args[3])) : {})) + "\n"); }
     finally { await host.close(); }
     return 0;
   } catch (error) { return reportError(args, error); }
