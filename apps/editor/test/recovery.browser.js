@@ -94,6 +94,32 @@ async (page, { openPath, waitForActivePath, reloadDocument, activeDocument, scre
   await expect(page.getByTestId('recovery-list')).toHaveCount(0);
   await capture('empty');
 
+  // Focus the start window before the other window's normal recording timer fires.
+  const writer = await page.context().newPage();
+  try {
+    await writer.goto(origin);
+    await ready(writer);
+    await writer.getByTestId('view-visual').click();
+    await engine(writer).locator('p').first().click();
+    await writer.keyboard.type('x');
+    await page.bringToFront();
+    const focusStart = () => page.evaluate(() => window.dispatchEvent(new Event('focus')));
+    await focusStart();
+    check((await records()).length === 0, 'The start window must gain focus before recording');
+    await count(1);
+    const review = page.getByTestId('recovery-list').getByRole('button',{name:'Review recovery'});
+    await expect.soft(review).toBeVisible();
+    // Establish a visible row independently before testing removal in the other window.
+    await focusStart();
+    await expect(review).toBeVisible();
+    await writer.evaluate(async () => {
+      const {recoveryStorage:store} = await import('/src/recovery-storage.ts');
+      await store.delete((await store.list())[0]);
+    });
+    await count(0);
+    await expect.soft(page.getByTestId('recovery-list')).toHaveCount(0);
+  } finally { await writer.close(); }
+
   const cleanFile = [root, 'tmp', 'document-tabs', 'technical-2.md'].join(sep);
   const prompt = page.getByTestId('recovery-prompt');
   page.on('dialog', dialog => dialog.accept());

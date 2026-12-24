@@ -42,6 +42,26 @@ export function newRecoveryId(): string {
   return Array.from(crypto.getRandomValues(new Uint8Array(16)), byte => byte.toString(16).padStart(2, "0")).join("");
 }
 
+const RECOVERY_CHANNEL = "litzio:recovery:changed";
+
+function openRecoveryChannel(): BroadcastChannel | undefined {
+  try { return typeof BroadcastChannel === "undefined" ? undefined : new BroadcastChannel(RECOVERY_CHANNEL); }
+  catch { return undefined; } // Focus still refreshes the list when messaging is unavailable.
+}
+
+function notifyRecoveryChange(): void {
+  const channel = openRecoveryChannel();
+  try { channel?.postMessage("changed"); }
+  catch { /* A notification failure cannot undo a committed transaction. */ }
+  finally { channel?.close(); }
+}
+
+export function watchRecoveryChanges(refresh: () => void): () => void {
+  const channel = openRecoveryChannel();
+  if (channel) channel.onmessage = ({ data }) => { if (data === "changed") refresh(); };
+  return () => channel?.close();
+}
+
 let connection: Promise<IDBDatabase> | undefined;
 function database(): Promise<IDBDatabase> {
   return connection ??= new Promise<IDBDatabase>((resolve, reject) => {
@@ -64,14 +84,21 @@ function database(): Promise<IDBDatabase> {
   }).catch(error => { connection = undefined; throw error; });
 }
 
-async function transaction<T>(run: (records: IDBObjectStore, barriers: IDBObjectStore, done: (result: T) => void, fail: (error: unknown) => void) => void): Promise<T> {
+async function transaction<T>(run: (records: IDBObjectStore, barriers: IDBObjectStore, done: (result: T) => void, fail: (error: unknown) => void, changed: () => void) => void): Promise<T> {
   const db = await database();
   return new Promise<T>((resolve, reject) => {
     const tx = db.transaction(["records", "barriers"], "readwrite");
     let result: T;
-    tx.oncomplete = () => resolve(result);
+    let recordsChanged = false;
+    tx.oncomplete = () => {
+      resolve(result);
+      if (recordsChanged) notifyRecoveryChange();
+    };
     tx.onerror = tx.onabort = () => reject(tx.error ?? new Error("Local recovery transaction failed."));
-    try { run(tx.objectStore("records"), tx.objectStore("barriers"), value => { result = value; }, error => { reject(error); tx.abort(); }); }
+    try {
+      run(tx.objectStore("records"), tx.objectStore("barriers"), value => { result = value; },
+        error => { reject(error); tx.abort(); }, () => { recordsChanged = true; });
+    }
     catch (error) { tx.abort(); reject(error); }
   });
 }
@@ -88,7 +115,7 @@ export const recoveryStorage = {
   /** File operations invalidate queued writes and move/discard matching records atomically. */
   changePath(previous: string, next: string | null): Promise<void> {
     const matches = (record: { path: string }) => record.path === previous;
-    return transaction((records, barriers, done, fail) => {
+    return transaction((records, barriers, done, fail, changed) => {
       // Permission exists before the first record. Revoke all sessions registered to this
       // path, including writers in other windows that have not reached their write turn.
       const pending = barriers.openCursor();
@@ -107,6 +134,7 @@ export const recoveryStorage = {
         try {
           const record = entry.value as RecoveryRecord;
           if (matches(record)) {
+            changed();
             barriers.delete(["session", record.id]);
             if (next === null) entry.delete();
             else entry.update({ ...record, path: next, snapshot: { ...record.snapshot, file: { ...record.snapshot.file, path: next } } });
@@ -141,7 +169,7 @@ export const recoveryStorage = {
   /** Exact Host-verified paths only; missing/unverified paths and newer work remain untouched. */
   discardFolderSnapshot(snapshot: FolderRecoverySnapshot, containedPaths: string[]): Promise<void> {
     const paths = new Set(containedPaths);
-    return transaction((records, barriers, done, fail) => {
+    return transaction((records, barriers, done, fail, changed) => {
       const capturedRecords = new Map(snapshot.records.map(record => [record.id, record]));
       const capturedWriters = new Map(snapshot.writers.map(writer => [writer.id, writer]));
       for (const id of new Set([...capturedRecords.keys(), ...capturedWriters.keys()])) {
@@ -151,7 +179,7 @@ export const recoveryStorage = {
           try {
             // A changed/new record also preserves its writer, even if it reused the ticket generation.
             if (JSON.stringify(readRecord.result) !== JSON.stringify(record)) return;
-            if (record && paths.has(record.path)) records.delete(id);
+            if (record && paths.has(record.path)) { records.delete(id); changed(); }
             if (writer && paths.has(writer.barrier.path) && JSON.stringify(readWriter.result) === JSON.stringify(writer.barrier)) barriers.delete(key);
           } catch (error) { fail(error); }
         };
@@ -160,7 +188,7 @@ export const recoveryStorage = {
     });
   },
   restore(record: RecoveryRecord, id: string): Promise<void> {
-    return transaction((records, barriers, done, fail) => {
+    return transaction((records, barriers, done, fail, changed) => {
       const stored = records.get(record.id);
       stored.onsuccess = () => {
         if (JSON.stringify(stored.result) !== JSON.stringify(record)) {
@@ -171,19 +199,21 @@ export const recoveryStorage = {
           barriers.delete(["session", record.id]);
           records.delete(record.id);
           records.put({ ...record, id, recordingGeneration: 0 });
+          changed();
           done(undefined);
         } catch (error) { fail(error); }
       };
     });
   },
   discardConfirmed(record: RecoveryRecord): Promise<boolean> {
-    return transaction((records, _barriers, done, fail) => {
+    return transaction((records, _barriers, done, fail, changed) => {
       const stored = records.get(record.id);
       stored.onsuccess = () => {
         try {
           if (JSON.stringify(stored.result) !== JSON.stringify(record)) { done(false); return; }
           // A live recorder may still publish newer work with its current ticket.
           records.delete(record.id);
+          changed();
           done(true);
         } catch (error) { fail(error); }
       };
@@ -212,7 +242,7 @@ export const recoveryStorage = {
     });
   },
   write(id: string, expected: Ticket, capture: () => RecoveryRecord | null | undefined): Promise<boolean> {
-    return transaction((records, barriers, done, fail) => ticket(barriers, id, current => {
+    return transaction((records, barriers, done, fail, changed) => ticket(barriers, id, current => {
       let written = false;
       const age = Date.now() - expected[2];
       // Clock rollback may delay expiry, but must not drop an otherwise valid edit.
@@ -229,16 +259,18 @@ export const recoveryStorage = {
           }
           else if (record === null) records.delete(id);
           written = record !== undefined;
+          if (written) changed();
         } catch (error) { fail(error); }
       }
       done(written);
     }));
   },
   delete(target?: string | RecoveryRecord): Promise<RecoveryRecord | undefined> {
-    return transaction((records, barriers, done, fail) => {
+    return transaction((records, barriers, done, fail, changed) => {
       const remove = (id: string) => {
         barriers.delete(["session", id]);
         records.delete(id);
+        changed();
         done(undefined);
       };
       if (typeof target === "string") return remove(target);
@@ -267,6 +299,7 @@ export const recoveryStorage = {
           };
           barriers.put(Number(read.result ?? 0) + 1, key);
           records.clear();
+          changed();
           done(undefined);
         } catch (error) { fail(error); }
       };
@@ -274,7 +307,7 @@ export const recoveryStorage = {
   },
   async list(now = Date.now()): Promise<RecoveryRecord[]> {
     let clean = new Map<string, string>();
-    const kept = await transaction<RecoveryRecord[]>((records, barriers, done, fail) => {
+    const kept = await transaction<RecoveryRecord[]>((records, barriers, done, fail, changed) => {
       const cursor = barriers.openCursor();
       cursor.onsuccess = () => {
         const entry = cursor.result;
@@ -302,6 +335,7 @@ export const recoveryStorage = {
               recordedGeneration >= 0 && cleanGeneration !== undefined && recordedGeneration <= Number(cleanGeneration);
             if (acknowledged || expired) {
               records.delete(record.id);
+              changed();
               // Clean acknowledgement is the recorder's null snapshot, not an explicit
               // discard. Preserve its live ticket for a newer Save acknowledgement.
               if (expired) barriers.delete(["session", record.id]);
