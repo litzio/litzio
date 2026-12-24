@@ -31,7 +31,7 @@ import { assistantFile, useAssistantWindow } from "./shell/useAssistantWindow.ts
 import { findScreenTab, SCREEN_OPEN_WITHOUT_ACTION, screenFileTabTitle, screenTarget, screenTargetKey, withScreenCurrentFile, type ScreenTarget, type ScreenTab, type ViewTab } from "./views/view-page.ts";
 import { useHostTabRestore, useTabNavigationMemory } from "./host-tab-restore.ts";
 import { childPendingWork, childScreenFile, detachedToken, editorWindow, findDetachedDocument, findDetachedScreen, holdDetachedTab, mainWindow, newDetachedToken, openDetachedWindow, supportsDetachedDocuments, type DetachedTab, type DetachedTarget, type DocumentHandoff, type ScreenFolderContext, type ScreenHandoff, type ScreenPoint } from "./shell/detached-documents.ts";
-import { createTabAdmission, type Tab } from "./tab-admission.ts";
+import { createTabAdmission, recordReopenedDocument, type Tab } from "./tab-admission.ts";
 import { HostClientContext } from "./host-context.tsx";
 import { getHostClient, hostConnection, sameHostAddress, waitingForDesktopHost, type HostClient } from "./host-client.ts";
 import { bindDesktopConnection, disconnectDesktop } from "./desktop-connection.ts";
@@ -988,7 +988,7 @@ function EditorApp() {
     return () => observer.disconnect();
   }, [split, fullscreen, splitLeftDockedPanel]);
 
-  const { acceptFile, restoreRecovery, addInitial } = createTabAdmission({
+  const { acceptFile, reopenDocument, restoreRecovery, addInitial } = createTabAdmission({
     tabs, latestTabs, nextId, startupOverrides, splitAvailable, focused: navigation.focused,
     sessions, setTabs, navigate, placeTab, rememberTabs, setRecoveryReview, refreshRecovery,
   });
@@ -1001,11 +1001,18 @@ function EditorApp() {
     onRestored: () => desktopUser?.read(),
   });
 
-  function focusDetached(path: string, focus = true, recordOpen = false): boolean {
+  function focusDetached(path: string, focus = true, openClient?: HostClient): boolean {
     const item = [...detachedTabs.current.values()].find(item => item.moved && item.target.kind === "document" && item.target.path === path && !item.child.closed);
     if (!item) return false;
     if (focus) item.child.focus();
-    if (recordOpen && item.target.kind === "document") void recordRecentDocument(item.target.canonicalPath ?? path, "open");
+    if (openClient && item.target.kind === "document") {
+      const target = item.target;
+      void recordReopenedDocument(openClient, target, canonicalPath => {
+        if (item.child.closed || ![...detachedTabs.current.values()].includes(item) || item.target !== target) return false;
+        target.canonicalPath = canonicalPath;
+        return true;
+      });
+    }
     return true;
   }
 
@@ -1741,7 +1748,7 @@ function EditorApp() {
     const requestedPath = unquotePath(path);
     if (!requestedPath) return i18n.t("Enter a Markdown file path.");
     if (deletions.blocks(requestedPath)) return i18n.t("Wait for the current file operation to finish.");
-    if (focusDetached(requestedPath, !position?.preserveFocus, true)) return "";
+    if (focusDetached(requestedPath, !position?.preserveFocus, client)) return "";
     if (reopening && /\.csv$/i.test(requestedPath)) {
       const root = folders.rootOf(requestedPath) ?? splitDocumentPath(requestedPath).directory;
       await openSeries(requestedPath, root, client, { group, ...position });
@@ -1781,7 +1788,7 @@ function EditorApp() {
     if (existing) {
       if (reopening) focusAfterClose.current = true;
       placeTab(existing.id, group, position);
-      void recordRecentDocument(existing.file.canonicalPath ?? existing.path, "open");
+      reopenDocument(existing);
       setError("");
       setNotice(openedNotice);
       return "";
@@ -1809,15 +1816,15 @@ function EditorApp() {
       guard?.check(next.path);
       if (deletions.blocks(next.path)) return i18n.t("Wait for the current file operation to finish.");
       if (await focusDetachedDocument(client, next.path, !position?.preserveFocus)) {
-        void recordRecentDocument(next.canonicalPath ?? next.path, "open");
+        if (next.canonicalPath) void recordRecentDocument(next.canonicalPath, "open");
         return "";
       }
       if (!opens.isCurrent(request)) return null;
       guard?.check();
       preservedPaths.current.delete(next.path);
       if (reopening) focusAfterClose.current = true;
-      acceptFile(next, client, group, position);
-      void recordRecentDocument(next.canonicalPath ?? next.path, "open");
+      const recentPath = acceptFile(next, client, group, position);
+      if (recentPath) void recordRecentDocument(recentPath, "open");
       void offerRecovery(next, client);
       setNotice(openedNotice);
       return "";

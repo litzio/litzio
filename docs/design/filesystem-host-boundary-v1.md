@@ -152,7 +152,9 @@ Vite·Desktop·HTTP의 공유 Host는 사용자 경로·이름의 단독 UTF-16 
 ### Recent document identity
 
 The following HTTP success responses may include `canonicalPath` for the Editor's [recent document history](editing-session-save-v1.md#최근-문서-2873).
-It is the filesystem spelling from `canonicalFilePath()` within the Host's existing access policy.
+It is the filesystem spelling from `canonicalFilePath()` for identity only. The access boundary is the Host's fixed Roots, independent of folders open in the Editor.
+With fixed Roots, a link escaping the allowed Roots is refused and no identity is returned.
+A local Host without fixed Roots can return an accessible real path outside the folders open in the Editor.
 The Host omits an unavailable or out-of-scope identity. The field does not grant access or replace the original locator.
 
 | Operation | Optional response fields |

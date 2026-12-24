@@ -139,6 +139,28 @@ async (page, { changeFolderContents, folderAliasRoot, openDocument, openFolderPi
   await closeFolder(root);
   const openedAlias = sep === '\\' ? folderAliasRoot.toLowerCase() : folderAliasRoot;
   await openDocument(page, openedAlias + sep + 'inside.md');
+  await expect(page.getByTestId('current-file')).toHaveText('inside.md');
+  const toRecover = activeDocument(page).locator('.document-editor p').first();
+  await toRecover.click(); await page.keyboard.press('End'); await page.keyboard.type(' Recovered alias edit.');
+  await expect(page.getByRole('tab',{name:'inside.md, Unsaved changes',exact:true})).toBeVisible();
+  await expect.poll(async () => (await recoveryRecords(page)).some(record => record.path.endsWith(sep+'inside.md') && record.recoveryText.includes('Recovered alias edit.'))).toBe(true);
+  await expect.poll(recentPaths).toEqual([physical]);
+  await page.reload();
+  const recovery = page.getByTestId('recovery-prompt');
+  await recovery.getByRole('button',{name:'Restore work',exact:true}).click();
+  await expect(activeDocument(page).locator('.document-editor')).toContainText('Recovered alias edit.');
+  const lastOpen = () => page.evaluate(() => JSON.parse(localStorage.getItem("litzio.recentDocuments.v1"))
+    .find(entry => entry.path.endsWith("inside.md")).openedAt);
+  const beforeReopen = await lastOpen();
+  await row('inside.md').click();
+  await expect.poll(lastOpen).toBeGreaterThan(beforeReopen);
+  expect(await recentPaths()).toEqual([physical]);
+  await expect(activeDocument(page).locator('.document-editor')).toContainText('Recovered alias edit.');
+  // Finish the recovery case before testing deletion with an ordinary open document.
+  await page.getByRole('button',{name:'Close inside.md',exact:true}).click();
+  await page.getByRole('button',{name:"Don't save",exact:true}).click();
+  await expect(page.getByRole('tab',{name:/^inside\.md/})).toHaveCount(0);
+  await row('inside.md').click();
   await closeFolder(openedAlias);
   await expect.poll(recentPaths).toEqual([physical]);
   await openFolderPicker(page);
