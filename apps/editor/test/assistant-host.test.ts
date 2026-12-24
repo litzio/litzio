@@ -1659,7 +1659,10 @@ test("image import shares add-only Host and CLI behavior with document tools and
 });
 
 test("structured creation reuse Core batches and report image readiness separately", async t => {
-  const { executeDocumentTool } = await import("../server/assistant-document-tools.ts");
+  const { documentTools, executeDocumentTool } = await import("../server/assistant-document-tools.ts");
+  const create = documentTools.find(tool => tool.name === "create_document")!;
+  assert.deepEqual(create.inputSchema.required, ["path", "title"]);
+  assert.deepEqual(create.inputSchema.oneOf, [{ required: ["operations"] }, { required: ["blocks"] }]);
   const { RootAccess } = await import("../server/file-access.ts");
   const { parse, serialize, getEditableDocument } = await import("@litzio/core");
   const root = mkdtempSync(path.join(tmpdir(), "structured-tools-"));

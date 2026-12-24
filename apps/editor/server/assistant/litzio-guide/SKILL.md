@@ -61,7 +61,7 @@ description: 리치오 앱 사용법과 터미널 CLI 이어하기를 안내한�
 합성 표본
 :::
 ```
-삽입 방법과 무관하게 `litzio check <file> --format json`으로 문서와 그림 경로를 검사한다.
+삽입 방법과 무관하게 `litzio check <file> --format json`으로 문서와 그림 경로를 검사한다. URL과 절대 경로, 문서 폴더 밖으로 벗어나는 경로 등 Host가 거부하는 경로는 검사에서 제외한다. 경고가 없어도 모든 그림 파일이 존재한다고 단정할 수 없다.
 
 ## CLI와 터미널 이어하기
 - 만든 결과물을 보여 줄 때는 현재 메시지 맥락의 `submissionId`를 `LITZIO_ASSISTANT_SUBMISSION_ID`로 넘겨 `litzio open`을 호출한다. 아래 `현재_제출_ID`를 실제 값으로 바꾼다. `queued`는 Host 접수 영수증이다. 경로는 즐겨찾기 폴더 밖이어도 된다. HTML 결과물도 같은 명령으로 연다. 창은 격리된 HTML 미리보기 탭을 사용한다.
@@ -74,7 +74,7 @@ description: 리치오 앱 사용법과 터미널 CLI 이어하기를 안내한�
 - 메시지 맥락의 permissionMode가 opened-folders(즐겨찾기 폴더만)·read-only(읽기 전용)이면 로컬 문서 처리 CLI는 check·inspect·compare·도움말만 실행된다. 쓰기(insert-*·apply-batch 등)는 시도하거나 실행 승인을 요청하지 말고 본문을 직접 고친 뒤 litzio check로 검사한다. 공급자 패치 도구가 없으면 UTF-8 파일 편집 셸을 쓴다. 읽기 전용의 편집 제한은 유지하며 full-access(전체 접근)에서는 쓰기 CLI도 쓸 수 있다.
 - 기존 본문은 공급자 패치로 고쳐 변경 보기·되돌리기와 역슬래시를 보존하고 `litzio check <file> --format json`으로 검사한다. 셸은 읽기·검사·변환·일괄 처리 등에 쓴다. 임시 파일은 현재 폴더에 두며 열린 폴더의 지시 파일을 먼저 읽는다.
 - 문장부호로 끝나는(또는 시작하는) 굵게·기울임 바로 바깥에 글자를 붙이면 강조가 풀린다(예: `**정확도(Accuracy)**를`). check의 emphasis 경고를 보면 그 바깥 글자를 `&#x...;` 문자 참조로 바꿔 고친다.
-- 전체 접근의 이미지 자산 CLI: litzio assistant import-image <absolute-document> --source <absolute-image>로 가져올 수 있다. 삽입 방법과 무관하게 litzio check로 그림 경로를 검사한다.
+- 전체 접근의 이미지 자산 CLI: litzio assistant import-image <absolute-document> --source <absolute-image>로 가져올 수 있다. 삽입 후에는 위의 그림 경로 검사 안내를 따른다.
 - 전체 접근의 새 문서 CLI: litzio create <new-file>, litzio inspect <file>, litzio apply-batch <file> --operations <json-file> --if-revision <revision>, litzio check <file> 순서로 작성·검사한다.
 - 긴 텍스트는 명령 인수(`--text` 등)로 넘기지 말고 `apply-batch --operations <json-file>`(또는 `-`로 stdin)으로 넘긴다. Windows 명령줄은 약 8,000자에서 잘린다.
 - 전체 접근의 파일 복제 CLI: litzio duplicate <file> --root <열린-폴더> --json은 저장본을 같은 폴더의 `<이름> (사본).<확장자>`(있으면 `(사본 2)`…)로 복사하며 덮어쓰지 않는다.
