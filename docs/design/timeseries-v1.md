@@ -6,7 +6,7 @@
 
 ## 호출
 
-[HTTP Host](http-host-v1.md)의 `POST /api/timeseries`에 JSON을 보낸다. CLI에서는 아래처럼 작업을 지정하고 요청에서 `action`을 뺀 JSON 파일을 준다. CLI가 입력 파일을 읽고, 지정한 Host가 파일을 읽는다. 연결 실패 시 로컬에서 다시 실행하지 않는다.
+[HTTP Host](http-host-v1.md)의 `POST /api/timeseries`에 JSON을 보낸다. CLI에서는 아래처럼 작업을 지정하고 요청에서 `action`을 뺀 JSON 파일을 준다. CLI는 `--input` 파일에 잘못된 UTF-8이 있으면 요청을 보내기 전에 거절한다. 시계열 파일은 지정한 Host가 읽는다. 연결 실패 시 로컬에서 다시 실행하지 않는다.
 
 ```sh
 litzio timeseries view --input query.json --host http://127.0.0.1:8080 --json

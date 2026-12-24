@@ -3951,6 +3951,36 @@ test("CLI build constant selects distributed defaults even for checkout dist art
   assert.equal(actual.assistant, expected.assistant);
 });
 
+test("CLI rejects malformed UTF-8 in JSON strings before Host requests or settings writes", async t => {
+  const file = path.join(fixtures, "invalid-utf8.json");
+  const settings = process.env.LITZIO_ASSISTANT_SETTINGS_FILE!;
+  const snapshot = () => fs.existsSync(settings) ? readFileSync(settings) : undefined;
+  const before = snapshot();
+  const input = Buffer.from(JSON.stringify({ provider: "", model: "", reasoningEffort: "", ollamaUrl: "http://localhost:11434/x" }));
+  input[input.lastIndexOf("x")] = 0xff;
+  writeFileSync(file, input);
+  const host = ["--host", "http://127.0.0.1:5180"];
+  const requests = t.mock.method(globalThis, "fetch", async () => { throw new Error("unexpected request"); });
+  let stdout = "", stderr = "";
+  t.mock.method(process.stdout, "write", (chunk: string) => { stdout += chunk; return true; });
+  t.mock.method(process.stderr, "write", (chunk: string) => { stderr += chunk; return true; });
+  for (const args of [
+    ["operation", "invoke", "local.example.read", "--input", file, ...host, "--json"],
+    ["timeseries", "view", "--input", file, ...host, "--json"],
+    ["assistant", "answer", "conversation", "--file", file, ...host],
+    ["assistant", "configure", "--file", file],
+  ]) {
+    stdout = stderr = "";
+    assert.equal(await runCliAsync(args), 1);
+    if (args[0] === "operation") {
+      assert.equal(JSON.parse(stdout).outcome, "failure");
+      assert.match(JSON.parse(stdout).reason, /Invalid UTF-8/);
+    } else assert.match(stderr, /Invalid UTF-8/);
+  }
+  assert.equal(requests.mock.callCount(), 0);
+  assert.deepEqual(snapshot(), before);
+});
+
 test("assistant configure reports invalid fields without writing settings or calling a provider", () => {
   const file = path.join(fixtures, "invalid-ai.json");
   const settings = process.env.LITZIO_ASSISTANT_SETTINGS_FILE!;
@@ -4199,13 +4229,13 @@ test("plugin CLI forwards management requests and refuses malformed arguments be
 test("operation CLI preserves Host failure kind and read advice without replay", async t => {
   const root = mkdtempSync(path.join(tmpdir(), "litzio-operation-cli-"));
   t.after(() => rmSync(root, { recursive: true, force: true }));
-  const input = path.join(root, "input.json"); writeFileSync(input, "{}");
+  const input = path.join(root, "input.json"); writeFileSync(input, JSON.stringify({ text: "한글\uFFFD" }));
   const { PLUGIN_ERROR_MESSAGES } = await import("@litzio/plugin-sdk");
   const failure = { errorKind: "auth", error: PLUGIN_ERROR_MESSAGES.auth, receipt: { outcome: "failure" } };
   let calls = 0;
   t.mock.method(globalThis, "fetch", async (url: URL, init?: RequestInit) => {
     if (url.pathname === "/daemon/health") return new Response(JSON.stringify({ protocolVersion: DAEMON_PROTOCOL }));
-    calls++; assert.deepEqual(JSON.parse(init!.body as string), { action: "invoke", operation: "local.example.read", input: {} });
+    calls++; assert.deepEqual(JSON.parse(init!.body as string), { action: "invoke", operation: "local.example.read", input: { text: "한글\uFFFD" } });
     return new Response(JSON.stringify(failure));
   });
   let output = ""; t.mock.method(process.stdout, "write", (chunk: string) => { output += chunk; return true; });

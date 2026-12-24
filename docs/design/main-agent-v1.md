@@ -153,6 +153,8 @@ Host는 실행 파일(`codex`·`copilot`)을 진단·실행할 때마다 daemon 
 첫 설정 · 선택 [1440](assets/assistant-first-setup-2724/choose-1440-light-ko.png) / [어두움](assets/assistant-first-setup-2724/choose-1440-dark-ko.png) / [640](assets/assistant-first-setup-2724/choose-640-dark-ko.png) / [1920](assets/assistant-first-setup-2724/choose-1920-light-ko.png) · 설치 필요 [1440](assets/assistant-first-setup-2724/install-1440-light-ko.png) / [어두움](assets/assistant-first-setup-2724/install-1440-dark-ko.png) / [640](assets/assistant-first-setup-2724/install-640-dark-ko.png)
 설정 UI는 변경을 순차 자동 저장하며, 대화별 선택은 전역 기본값을 바꾸지 않는다. 설정을 저장해도 아직 보내지 않은 화면에서 고른 공급자·모델·추론 강도·권한은 그대로 둔다. 바뀐 기본값은 그 화면이 아직 기본값을 따르던 항목(공급자 묶음, 권한)과 새 대화에만 적용한다.
 같은 Host에 접수된 설정 변경은 앞 요청의 검증과 저장이 끝난 뒤 접수 순서대로 처리한다. 두 변경이 모두 성공하면 나중 요청의 설정 전체가 저장된다.
+CLI의 `assistant configure`와 `assistant answer`는 `--file`로 지정한 JSON 파일에 잘못된 UTF-8이 있으면 설정을 저장하거나 답변을 전달하기 전에 거절한다.
+
 저장 파일의 JSON이나 필드가 잘못되면 설정 조회와 새 비서 실행은 오류를 반환한다. 설정 PUT 또는 `litzio assistant configure --file <json-file>`로 전체 설정을 명시하면 입력을 검증하고 공급자가 지정된 경우 모델 목록과 대조한 뒤 손상 파일을 교체한다. 검증에 실패하면 기존 파일을 보존한다.
 
 ACP 연결의 상태는 연결마다 따로다. 전송 보호(연결마다 한 번에 하나의 전송), 연결 끊김 때의 정리(그 연결의 대화의 턴 실패·승인 만료·Host 도구 회수·다시 불러오기 표시), 권한 요청 콜백, 업데이트 뒤 다시 띄우기 대기는 그 연결의 공급자 대화에만 적용된다. 한 연결의 취소·장애·다시 띄우기는 다른 연결의 대화를 건드리지 않는다. 두 프로세스 모두 daemon의 부모 환경에서 물려받은 모델 출처 환경 변수(`COPILOT_PROVIDER_*`·`COPILOT_MODEL`)를 받지 않는다.
