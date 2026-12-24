@@ -21,12 +21,12 @@ async function hasTransparency(url: string): Promise<boolean> {
 
 /**
  * Fetch through the owning Host; blob: is already allowed by the app img-src.
- * `mono` draws the picture's shape in the current text color (Activity bar). A fully opaque
- * picture has no shape to tint, so it keeps the fallback icon there.
+ * The picture's shape is drawn in the current text color. A fully opaque picture has no shape
+ * to tint, so it keeps the fallback icon.
  */
-export function PluginIcon({ client, plugin, digest, fallback, mono = false }: { client: HostClient; plugin: string; digest?: string; fallback?: ReactNode; mono?: boolean }) {
+export function PluginIcon({ client, plugin, digest, fallback }: { client: HostClient; plugin: string; digest?: string; fallback?: ReactNode }) {
   const [image, setImage] = useState<{ key: string; url: string }>();
-  const key = `${client.url("/")}:${plugin}:${digest}:${mono}`;
+  const key = `${client.url("/")}:${plugin}:${digest}`;
   useEffect(() => {
     if (!digest) return;
     const controller = new AbortController(); let url: string | undefined;
@@ -35,18 +35,17 @@ export function PluginIcon({ client, plugin, digest, fallback, mono = false }: {
       const blob = await response.blob();
       if (controller.signal.aborted) return;
       url = URL.createObjectURL(blob);
-      if (mono && !await hasTransparency(url)) return;
+      if (!await hasTransparency(url)) return;
       if (!controller.signal.aborted) setImage({ key, url });
     }).catch(() => { /* Existing bundled icon remains the fallback. */ });
     return () => { controller.abort(); if (url) URL.revokeObjectURL(url); };
-  }, [client, plugin, digest, key, mono]);
+  }, [client, plugin, digest, key]);
   if (image?.key !== key) return <>{fallback}</>;
-  return mono ? <span className="plugin-icon plugin-icon--mono" style={{ "--plugin-icon-image": `url("${image.url}")` } as CSSProperties} aria-hidden="true" />
-    : <img className="plugin-icon" src={image.url} alt="" aria-hidden="true" onError={() => setImage(undefined)} />;
+  return <span className="plugin-icon plugin-icon--mono" style={{ "--plugin-icon-image": `url("${image.url}")` } as CSSProperties} aria-hidden="true" />;
 }
 
-/** The plugin as the Activity bar draws it: one color, with its main screen's named icon as the fallback. */
+/** The plugin as the Activity bar draws it, with its main screen's named icon as the fallback. */
 export function PluginScreenIcon({ client, screen }: { client: HostClient; screen: Pick<ViewScreen, "plugin" | "icon" | "iconDigest"> }) {
   const Icon = viewScreenIcon(screen.icon);
-  return <PluginIcon client={client} plugin={screen.plugin} digest={screen.iconDigest} mono fallback={<Icon aria-hidden="true" />} />;
+  return <PluginIcon client={client} plugin={screen.plugin} digest={screen.iconDigest} fallback={<Icon aria-hidden="true" />} />;
 }

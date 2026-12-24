@@ -514,7 +514,7 @@ function EditorApp() {
     : tab.label ?? tab.screen?.title ?? "";
   const taskTabs = [...viewTabs.map(tab => ({
     id: tab.id, path: tab.fileTarget?.path ?? viewerPath(tab) ?? tab.root,
-    icon: tab.screen ? <PluginIcon mono client={tab.client} plugin={tab.screen.plugin}
+    icon: tab.screen ? <PluginIcon client={tab.client} plugin={tab.screen.plugin}
       digest={tab.screen.primary ? screens.find(screen => screen.plugin === tab.screen!.plugin)?.iconDigest : undefined}
       fallback={(() => { const Icon = viewScreenIcon(tab.screen.icon); return <Icon aria-hidden="true" />; })()} /> : undefined,
     title: screenTabTitle(tab),
