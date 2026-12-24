@@ -2,7 +2,7 @@ import { OpenRefusalDialog, ReloadChangesDialog } from "./shell/DocumentOperatio
 import { requestFolder, requestCreateFolder, requestLinkedFile, screenFileExists } from "./shell/folder-requests.ts";
 import { fileActionFailure, requestFileAction, requestFileDuplicate, requestSaveAs, requestSaveAsName, saveFirstRefusal, trashedPaths } from "./shell/file-actions.ts";
 import { ScreenBoundary } from "./views/PluginScreenCode.tsx";
-import { PluginIcon } from "./PluginIcon.tsx";
+import { PluginIcon, PluginScreenIcon } from "./PluginIcon.tsx";
 import { PluginUpdateNotice } from "./views/PluginUpdateNotice.tsx";
 import { PluginNotificationSource } from "./views/PluginNotificationSource.tsx";
 import { WorkflowNotifications } from "./workflows/WorkflowNotifications.tsx";
@@ -2546,12 +2546,10 @@ function EditorApp() {
   ];
 
   const workflowItem: ActivityItem = { id: "workflows", label: i18n.t("Workflows"), icon: <Workflow aria-hidden="true" />, active: workflowsFocused, run: openWorkflows };
-  const activityItems = screens
-    .filter((screen, index, all) => screen.primary && all.findIndex(s => s.primary && s.plugin === screen.plugin) === index).map(screen => {
-      const Icon = viewScreenIcon(screen.icon);
-      return { badge: pluginBadges?.[screen.plugin], plugin: screen.plugin, id: `screen-${screen.plugin}`, label: screen.title, loading: Boolean(screen.activation), active: activeId === screenTabId(screen), run: () => openScreen(screen),
-        icon: <PluginIcon client={getHostClient()} plugin={screen.plugin} digest={screen.iconDigest} mono fallback={<Icon aria-hidden="true" />} /> };
-    });
+  const mainScreens = screens
+    .filter((screen, index, all) => screen.primary && all.findIndex(s => s.primary && s.plugin === screen.plugin) === index);
+  const activityItems = mainScreens.map(screen => ({ badge: pluginBadges?.[screen.plugin], plugin: screen.plugin, id: `screen-${screen.plugin}`, label: screen.title, loading: Boolean(screen.activation), active: activeId === screenTabId(screen), run: () => openScreen(screen),
+    icon: <PluginScreenIcon client={getHostClient()} screen={screen} /> }));
 
   /** What the window does for an Assistant view, the panel or a conversation tab. */
   const assistantActions = {
