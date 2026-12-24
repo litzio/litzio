@@ -23,17 +23,20 @@ test("local canonical Save agrees with full write, reread and repeat on seeded e
 });
 
 // The byte baseline includes the approved canonical spelling changes in #2050, #2053 and #2058.
-// Cases the baseline refused may now save if they are semantic and byte-stable.
+// Former refusals with a documented save guarantee must now round-trip.
 const expected = JSON.parse(readFileSync(EXPECTED_URL, "utf8")) as Expected;
 
-function check(name: string, make: () => MystDocument, master: string | null): void {
+function check(name: string, make: () => MystDocument, master: string | null, mustSave = false): void {
   const output = attempt(serialize, make);
   if (master !== null) {
     assert.equal(output, master, name);
     return;
   }
   // A newly saved document reads back with the same meaning and writes the same bytes again.
-  if (output === null) return;
+  if (output === null) {
+    assert.ok(!mustSave, `Expected save to succeed: ${name}`);
+    return;
+  }
   const reparsed = parse(output);
   assert.equal(semanticDifference(semanticFingerprint(make()), semanticFingerprint(reparsed)), undefined, name);
   assert.equal(serialize(reparsed), output, name);
@@ -46,7 +49,7 @@ test("repository Markdown fixtures keep master's canonical bytes", () => {
 test("line-start syntax, indentation and target-like text keep master's bytes in every context", () => {
   const cases = generatedCases(parse);
   assert.deepEqual(cases.map(([name]) => name).sort(), Object.keys(expected.generated).sort());
-  for (const [name, make] of cases) check(name, make, expected.generated[name]!);
+  for (const [name, make, mustSave] of cases) check(name, make, expected.generated[name]!, mustSave);
 });
 
 test("paragraph text that starts a line with MyST block syntax saves and reloads as the same text", () => {

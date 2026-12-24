@@ -57,11 +57,20 @@ const FORMS: Record<string, (token: string) => string> = {
   "between soft breaks": token => `a\n${token}\nb`,
 };
 
+// Physical paragraph lines, including nested paragraphs and inline marks.
+// MyST block starts (#1849), literal dollars (#2058) and inline escapes after breaks (#2176).
+const paragraphContexts = new Set([
+  "paragraph", "after hard break", "after strong", "strong", "emphasis", "link",
+  "figure caption", "admonition", "list", "ordered list", "quote", "footnote",
+]);
+const literalStarts = new Set(["+++", "+++ meta", "%", "% c", ":::", ":::{note}", "::::", "(lab)=", "$5", "@kim"]);
+
 /** Every generated case: a parsed context with its placeholder text replaced. */
-export function generatedCases(parse: Parse): [string, () => MystDocument][] {
+export function generatedCases(parse: Parse): [name: string, make: () => MystDocument, mustSave: boolean][] {
   return Object.entries(CONTEXTS).flatMap(([context, template]) =>
     TOKENS.flatMap(token => Object.entries(FORMS).map(([form, make]) =>
-      [`${context} | ${form} | ${JSON.stringify(token)}`, () => replaced(parse(template), make(token))] as [string, () => MystDocument])));
+      [`${context} | ${form} | ${JSON.stringify(token)}`, () => replaced(parse(template), make(token)),
+        paragraphContexts.has(context) && literalStarts.has(token)] as [string, () => MystDocument, boolean])));
 }
 
 function replaced(document: MystDocument, value: string): MystDocument {
