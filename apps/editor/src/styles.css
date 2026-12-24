@@ -3522,6 +3522,17 @@ body:has(.ui-portal [role="menu"]) :is(.app-titlebar, .top-bar) {
 }
 
 /* Recovery uses the start surface and existing control/type/spacing roles. */
+.recovery-warning {
+  background: var(--id-color-surface-warning);
+  border-color: var(--id-color-warning);
+}
+.recovery-warning .shared-row.settings-row {
+  grid-template-columns: minmax(0, 1fr) auto;
+  padding-block: 0;
+  border-bottom: 0;
+}
+.recovery-warning .shared-row > .settings-label { grid-column: 1; }
+.recovery-warning .shared-row > .settings-row-control { grid-column: 2; }
 .recovery-records {
   display: grid;
   gap: var(--space-4);

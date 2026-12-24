@@ -1,3 +1,4 @@
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip.tsx";
 import { productName } from "../../../../brand.ts";
 import { useTranslation } from "react-i18next";
 import { i18n } from "../i18n.ts";
@@ -48,6 +49,7 @@ export function DocumentStart({ mark, darkMark, user, recovery, recent, sample, 
         <Button size="sm" variant="outline" disabled={busy} onClick={event => onOpenFolder(event.currentTarget)}>
           <FolderOpen aria-hidden="true" />{i18n.t("Open folder…")}</Button>
       </div>
+      {recovery}
       {recent.length > 0 ? (
         <section className="document-start-section" aria-labelledby="document-start-recent">
           <h2 id="document-start-recent" className="document-start-label">{i18n.t("Recent folders")}</h2>
@@ -64,14 +66,17 @@ export function DocumentStart({ mark, darkMark, user, recovery, recent, sample, 
           </ul>
         </section>
       ) : null}
-      {recovery}
       {sample ? (
         <section className="document-start-section" aria-labelledby="document-start-sample">
           <h2 id="document-start-sample" className="document-start-label">{i18n.t("Sample")}</h2>
-          <p className="document-start-text">{i18n.t(window.litzioDesktop ? "A converter control design note you can edit. Changes are kept after restarting Desktop. A new sample folder is created only when the app version changes." : "A converter control design note you can edit. Changes are reset the next time the app starts.")}</p>
+          <p className="document-start-text">{i18n.t("A converter control design note you can edit.")}</p>
           <div className="document-start-actions">
-            <Button size="sm" variant="outline" disabled={busy} onClick={() => onOpenSample(sample)}>
-              <BookOpen aria-hidden="true" />{i18n.t("Open sample document")}</Button>
+            <Tooltip>
+              <TooltipTrigger render={<Button size="sm" variant="outline" disabled={busy} onClick={() => onOpenSample(sample)} />}>
+                <BookOpen aria-hidden="true" />{i18n.t("Open sample document")}
+              </TooltipTrigger>
+              <TooltipContent>{i18n.t(window.litzioDesktop ? "This is a writable sample copy. Changes are kept after restarting Desktop. A new sample folder is created only when the app version changes." : "This is a writable sample copy. Changes are reset the next time the app starts.")}</TooltipContent>
+            </Tooltip>
           </div>
         </section>
       ) : null}

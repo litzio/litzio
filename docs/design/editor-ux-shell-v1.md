@@ -830,10 +830,8 @@ See [Folder New](folder-picker-v1.md#new-document-in-a-sidebar-folder).
 
 ### New document entry (#553)
 
-The start screen says **Start an Litzio document / Litzio 문서 시작하기**, with purpose-focused
-guidance about creating or continuing an Litzio document. **New document… / 새 문서…** is the
-button (variants follow [DESIGN.md — Components](../../DESIGN.md#components)), followed by **Open folder… / 폴더 열기…**. Empty Files has the
-same actions; opened folders collect their creation actions in the folder heading (#582). The command center offers **New document… / 새 문서…**
+The start screen says **Start a Litzio document / Litzio 문서 시작하기**. **New document… / 새 문서…** is the
+button (variants follow [DESIGN.md — Components](../../DESIGN.md#components)), followed by **Open folder… / 폴더 열기…**. Empty Files always offers Open folder… and offers New document… only while the start screen is absent; opened folders collect their creation actions in the folder heading (#582). The command center offers **New document… / 새 문서…**
 with Korean and English document/file aliases, available without an open document and disabled
 during pending work or a close confirmation.
 
@@ -1049,14 +1047,14 @@ editor. A Host response without a default document does not prevent the Editor f
 Explicit paths, tab memory, recovery and the Vite fallback follow the
 [session startup contract](editing-session-save-v1.md#tab-navigation-memory-383).
 It is the app's start, not a document (#298): it sits on the
-canvas without the document paper, under the product mark and name. It offers Open folder… (primary), the
-recent folders from the folder picker (name, then full path) and, when the Host offers one, the
+canvas without the document paper, under the product mark and name. It offers New document… (primary) and Open folder…. Directly below these actions, a warning
+section shows [unsaved work](editing-session-save-v1.md#switching-and-recovery) or a storage read failure.
+A successful empty result leaves no section. Next come the recent folders from the folder picker (name, then full path) and, when the Host offers one, the
 sample. Choosing a recent folder lists it in the sidebar like Open folder; the start stays until
 a document is chosen in the sidebar. Choosing a folder never discards current edits or drafts;
 choosing another file or New preserves existing sessions under the
 [session protection contract](editing-session-save-v1.md#switching-and-recovery). Open sample document
-opens the Host's writable sample for the current UI language through Open and its checks. Its
-temporary notice explains that edits reset to the bundled original on the next app start. The sample is opened only on request. Without a document the TopBar keeps its Find documents and commands action, with `No file opened` only as optional secondary information; Save, File actions and the views
+opens the Host's writable sample for the current UI language through Open and its checks. One line describes the converter design note. Hovering or keyboard-focusing the sample button shows the same retention information as the notice on open. Desktop keeps edits across restarts and creates a new sample folder on version changes. The development Editor resets the sample on restart. The sample is opened only on request. Without a document the TopBar keeps its Find documents and commands action, with `No file opened` only as optional secondary information; Save, File actions and the views
 stay unavailable. Document settings is absent; the TopBar local-width toggle remains available. No error is shown. With nothing to lose, the Desktop app's
 update restart check allows the restart unless a document is opening. Closing the last document tab returns here while keeping the folder tree and preferences. Host start
 information is retained, including localized sample paths supplied alongside a Desktop launch file
@@ -2034,7 +2032,7 @@ last item, Enter/Space run the item, and the last focused item is the Tab stop. 
 DOM, keeps its own Tab stop after the shell. Pointer use of the bar never counts as an outside pointer for the narrow Explorer overlay.
 Command Center keeps its Explorer, screen, Workflows and Settings commands, and has a matching
 Expand / Collapse Assistant roster command in the main window.
-Korean captures [without screens](assets/user-button-2797/start-1440-light.png) and with synthetic plugins: [1440 light](assets/activity-bar-2484/light.png),
+Korean captures [without screens](assets/start-2868/after-empty-1440-light.png) and with synthetic plugins: [1440 light](assets/activity-bar-2484/light.png),
 [1440 dark](assets/activity-bar-2484/dark.png) and [1440×700 More](assets/activity-bar-2484/more.png).
 Reordering at 1440×700 in light mode ([drag](assets/activity-order-2532/light-drag.png), [drop](assets/activity-order-2532/light-drop.png))
 and dark mode ([drag](assets/activity-order-2532/dark-drag.png), [drop](assets/activity-order-2532/dark-drop.png)).
@@ -2383,7 +2381,7 @@ Desktop은 Windows 도메인에 로그인한 사용자를 [사용자 버튼과 �
 - 로컬 계정, 도메인에 가입하지 않은 PC, 조회 실패에서는 사용자 묶음 없이 계정만 표시하고 시작 화면에는 아무것도 더하지 않는다. 실패 알림은 띄우지 않는다.
 - 실행 계정 행은 조회한 계정과 Host의 `identity.runAs`가 대소문자를 무시하고 같을 때만 `이름 · 직책 · 부서`를 보이고 계정 원문을 보조 글씨로 함께 둔다. 이 행은 파일 권한의 주체를 뜻하므로 다르면 계정만 표시한다.
 
-한국어 기준 캡처(합성 Desktop bridge와 지어낸 사용자): 시작 화면 [1440 밝음](assets/user-button-2797/start-1440-light.png) · [1440 어두움](assets/user-button-2797/start-1440-dark.png), [사용자 버튼 표시](assets/user-button-2797/settings-1440-light.png), 정보의 도메인 사용자 [1440 밝음](assets/settings-about-updates-2795/about-user-1440-light.png) · [1440 어두움](assets/settings-about-updates-2795/about-user-1440-dark.png) · [1920 밝음](assets/settings-about-updates-2795/about-user-1920-light.png) · [640 밝음](assets/settings-about-updates-2795/about-user-640-light.png) · [640 어두움](assets/settings-about-updates-2795/about-user-640-dark.png), [불러오는 중](assets/settings-about-updates-2795/about-pending-1440-light.png), [사용자 없음](assets/settings-about-updates-2795/about-none-1440-light.png). 업데이트 [1440 밝음](assets/settings-about-updates-2795/updates-1440-light.png), 나누기 전 [1440 밝음](assets/settings-about-updates-2795/before-1440-light.png).
+한국어 기준 캡처(합성 Desktop bridge와 지어낸 사용자): [사용자 버튼 표시](assets/user-button-2797/settings-1440-light.png), 정보의 도메인 사용자 [1440 밝음](assets/settings-about-updates-2795/about-user-1440-light.png) · [1440 어두움](assets/settings-about-updates-2795/about-user-1440-dark.png) · [1920 밝음](assets/settings-about-updates-2795/about-user-1920-light.png) · [640 밝음](assets/settings-about-updates-2795/about-user-640-light.png) · [640 어두움](assets/settings-about-updates-2795/about-user-640-dark.png), [불러오는 중](assets/settings-about-updates-2795/about-pending-1440-light.png), [사용자 없음](assets/settings-about-updates-2795/about-none-1440-light.png). 업데이트 [1440 밝음](assets/settings-about-updates-2795/updates-1440-light.png), 나누기 전 [1440 밝음](assets/settings-about-updates-2795/before-1440-light.png).
 
 ## Document read lifetime and Host isolation (#1243)
 

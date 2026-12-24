@@ -480,7 +480,10 @@ Changed-record review: [1440 light](../reviews/assets/recovery-delete-2826/after
 
 Historical deletion captures and nested-dialog evidence: [Recovery deletion evidence](../reviews/editing-session-save-history-2026-11.md#recovery-deletion-evidence-382).
 
-The start screen lists records newest first, with document name/path/time and **Review recovery**.
+Below the start actions and before recent folders and the sample, a warning section lists records
+newest first. Each row shows the document name and path, unsaved changes, recording time and
+**Review recovery**. A read failure shows storage guidance even when there are no rows and does
+not hide available records. A successful empty list renders no recovery section.
 Opening a matching document proposes the latest record. If a recovery review is already open when
 an automatic offer arrives, it keeps its current target. The other record remains available on the
 start screen. **Not now** keeps the record. **Restore work**

@@ -15,16 +15,17 @@ const RecoveryCompare = lazy(() => import("./RecoveryCompare.tsx"));
 
 export function RecoveryList({ records, unavailable = false, onReview }: { records: RecoveryRecord[]; unavailable?: boolean; onReview(record: RecoveryRecord): void }) {
   useTranslation();
-  return <section className="document-start-section" aria-labelledby="recovery-title" data-testid="recovery-list">
+  if (!records.length && !unavailable) return null;
+  return <section className="document-start-section recovery-warning" aria-labelledby="recovery-title" data-testid="recovery-list">
     <h2 id="recovery-title" className="document-start-label">{i18n.t("Recover unsaved work")}</h2>
-    <p className="document-start-text">{unavailable ? i18n.t("Local recovery records could not be read. Open Settings to review storage information.") : records.length ? i18n.t("Local records, newest first. Review a record before restoring or deleting it.") : i18n.t("No local recovery records.")}</p>
-    <ul className="recovery-records">{records.map(record => <li key={record.id}>
+    {unavailable ? <p className="document-start-text">{i18n.t("Local recovery records could not be read. Open Settings to review storage information.")}</p> : null}
+    {records.length ? <ul className="recovery-records">{records.map(record => <li key={record.id}>
       <Row label={typeof record.path === "string" ? splitDocumentPath(record.path).name : i18n.t("Unknown document")} description={<>
         <p className="document-start-text">{typeof record.path === "string" ? record.path : i18n.t("Unknown path")}</p>
-        <p className="document-start-text">{Number.isFinite(record.recordedAt) ? new Date(record.recordedAt).toLocaleString(i18n.resolvedLanguage) : i18n.t("Unknown recording time")}</p></>}>
+        <p className="document-start-text">{i18n.t("Unsaved changes")} · {Number.isFinite(record.recordedAt) ? new Date(record.recordedAt).toLocaleString(i18n.resolvedLanguage) : i18n.t("Unknown recording time")}</p></>}>
       <Button size="sm" variant="outline" onClick={() => onReview(record)}>{i18n.t("Review recovery")}</Button>
       </Row>
-    </li>)}</ul>
+    </li>)}</ul> : null}
   </section>;
 }
 

@@ -364,6 +364,6 @@ fixture 공급자로 한국어의 1440px 밝음·어두움과 640px 밝음을 �
 
 GitHub 요청 한도에 도달하면 추가 Dialog의 FieldError가 재시도 시각을 표시하고, 업데이트 확인의 Status는 기존 Tooltip에 시각을 표시한다. 비로그인 요청의 로그인 안내는 Info Tooltip에서 hover와 키보드 focus로 볼 수 있다.
 
-시작 화면의 복구 기록 목록: 1440 밝음 [전](assets/settings-parts-1685/before-recovery-list-1440-light.png) / [후](assets/settings-parts-1685/after-recovery-list-1440-light.png), 1440 어두움 [전](assets/settings-parts-1685/before-recovery-list-1440-dark.png) / [후](assets/settings-parts-1685/after-recovery-list-1440-dark.png), 640 밝음 [전](assets/settings-parts-1685/before-recovery-list-640-light.png) / [후](assets/settings-parts-1685/after-recovery-list-640-light.png). 캡처의 로컬 경로는 가렸다.
+시작 화면의 복구 기록은 경고 배경과 테두리 안에 Row와 outline Button으로 표시한다. 한국어 화면은 [기록 없음](assets/start-2868/after-empty-1440-light.png), [기록 있음](assets/start-2868/after-record-1440-light.png), [읽기 실패](assets/start-2868/after-error-1440-light.png), [640 어두움](assets/start-2868/after-record-640-dark.png)에서 확인할 수 있다.
 
 표시·언어의 기기 저장 범위(표시 언어·포인트 색)와 새 문서 표 기본값 설명은 항목 이름의 title로 제공한다. 업데이트 idle 안내는 점 없는 보조 설명이며, 실제 업데이트 상태만 짧은 Status plain으로 표시하고 버전·진행률·실패 사유 등 기존 상세 설명은 별도로 유지한다.
