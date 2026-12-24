@@ -4020,6 +4020,10 @@ test("compare returns shared JSON receipts without changing either file; rejects
 test("plugin CLI forwards authoring and registration consent without implicit approval", async t => {
   const help = run(["plugins", "scaffold", "--help"]);
   assert.equal(help.status, 0);
+  assert.doesNotMatch(help.stdout, /(?:plugins |\|)(?:start|status|stop|result)\b/);
+  assert.match(help.stdout, /dependencies <directory>\|bundle <directory>/);
+  assert.match(help.stdout, /secret-status <id>\|secret-delete <id> <name>/);
+  assert.match(help.stdout, /settings <id>\|settings <id> --file <json-file>/);
   assert.match(help.stdout, /--template greet\|screen\|chart/);
   const bodies: unknown[] = [];
   t.mock.method(globalThis, "fetch", async (url: URL, init?: RequestInit) => {

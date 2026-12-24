@@ -5,13 +5,13 @@ import { decodeUtf8 } from "@litzio/file-commit";
 import { OPEN_SUBMISSION_ENV } from "../../../apps/editor/shared/open-file.ts";
 import { DAEMON_PROTOCOL } from "../../../apps/editor/shared/daemon-version.ts";
 import { PLUGIN_APPLY_LABELS, type PluginApplyProgress, type PluginApplyStage } from "../../../apps/editor/shared/plugin-apply-progress.ts";
+import { PLUGINS_USAGE } from "./plugin-usage.ts";
 import { parseHostOrigin, requestHostJson } from "./host-json-request.ts";
 
 type PluginRequest = Record<string, unknown>;
 /** Returns the Host request for `tokens`, or undefined when the arguments match no accepted form. */
 type ActionParser = (tokens: string[]) => PluginRequest | undefined;
 
-const PLUGINS_USAGE = "plugins list|notifications|file-actions <path>|install <directory-or-id>|install <github-url> [--track release|branch]|source-plugins <github-url>|sources add <folder-or-url>|sources create <folder> --name <name>|sources list|sources remove|show <source-id-folder-or-url>|install <id> --source <source-id-folder-or-url> [--sha256 <hash>] [--replace]|publish <directory-or-github-url> --to <folder> [--platform <target>] [--track release|branch] [--min-sdk <version>] [--min-host <version>] [--source-name <name>]|publish --installed <id> --to <source-id-or-folder>|unpublish <id> --from <source-id-or-folder>|mirror <id...>|--all --to <source-id-or-folder>|scaffold [directory] --id <id> [--template greet|screen|chart]|validate <directory>|register <directory-or-github-url>|unregister <id>|trust <id> --registration <registrationId> [--digest <digest>]|enable <id> [--trust --registration <registrationId>]|disable|reload <id>|check-screen <id> [--screen <screen>] [--file <path>] [--capture <path.png>]|check-updates [id]|update <id>|storage-show <id>|storage-clear <id>|settings <id> --file <json-file> --host <origin> --json";
 const readJson = (file: string): unknown => JSON.parse(decodeUtf8(readFileSync(file)));
 
 function parseOperationInvoke(tokens: string[]): PluginRequest {
