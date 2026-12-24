@@ -1,5 +1,5 @@
 import { requestFolder, withMetadata } from "./folder-requests.ts";
-import type { FolderResponse } from "../../shared/document-protocol.ts";
+import type { FolderEntry, FolderResponse } from "../../shared/document-protocol.ts";
 import { isHtmlPreviewFile } from "../../shared/html-preview.ts";
 import { readers } from "../timeseries/api.ts";
 import { getHostClient, type HostClient } from "../host-client.ts";
@@ -11,7 +11,7 @@ import { useTranslation } from "react-i18next";
 import { Menu } from "@base-ui/react/menu";
 import { i18n } from "../i18n.ts";
 import { Fragment, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent } from "react";
-import { Check, Copy, CopyPlus, Link, Pencil, Trash2, ChevronRight, Ellipsis, FileChartColumn, FileText, Folder, FolderOpen, Image as ImageIcon, NotebookText, FolderPlus, Info, PanelRightOpen, Plus, RotateCw, X } from "lucide-react";
+import { Check, Copy, CopyPlus, Link, Pencil, Trash2, ChevronRight, Ellipsis, FileChartColumn, FileText, Folder, FolderOpen, Image as ImageIcon, LoaderCircle, NotebookText, FolderPlus, Info, PanelRightOpen, Plus, RotateCw, X } from "lucide-react";
 import { viewFileActionIcon } from "../views/view-screen-icon.ts";
 import { viewFileActions, type OpenPluginFile } from "../views/view-file-actions.ts";
 import type { ViewScreen } from "../views/view-api.ts";
@@ -21,7 +21,7 @@ import { Button } from "@/components/ui/button.tsx";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger, MENU_ITEM_CLASS } from "@/components/ui/dropdown-menu.tsx";
 import { splitDocumentPath } from "./document-path.ts";
 import { fileIconKind, fileIcons, pluginFileIcon } from "./file-icon.ts";
-import { treeKey, visibleTreeItems, type FolderTreeState, type TreeItem } from "./folder-tree.ts";
+import { containsFolder, treeKey, visibleTreeItems, type FolderTreeState, type TreeItem } from "./folder-tree.ts";
 import { EXPLORER_SORTS, type ExplorerSort } from "./explorer-sort.ts";
 import type { TabPlacement } from "../document-tabs.ts";
 import type { StartFileDrag } from "./useEditorTabDrag.ts";
@@ -32,6 +32,7 @@ type FolderTreeProps = {
   onAddToChat?(path: string, returnFocus: HTMLElement): void;
   onRenameFile: RenameFileHandler;
   onDeleteItem: DeleteItemHandler;
+  deletions?: readonly FolderEntry[];
   onDuplicateFile?: DuplicateFileHandler;
   pluginScreens?: readonly ViewScreen[];
   onOpenPluginFile?: OpenPluginFile;
@@ -92,8 +93,10 @@ function pathActions(path: string, root: string, copy?: (path: string) => void):
   ];
 }
 
+const NO_DELETIONS: readonly FolderEntry[] = [];
+
 /** One opened folder as a tree: folders expand in place, documents open. */
-export function FolderTree({ onCopyPath, onAddToChat, onRenameFile, onDeleteItem, onDuplicateFile, pluginScreens = [], onOpenPluginFile, fileActionsDisabled, isFileDirty, tree, sort, onSortChange, focusFolder, onFolderFocused, documentPath, onToggleFolder, onToggleSection, onOpenFile, onPreviewFile, seriesClient, onOpenSeries, onDragFile, dropFolder, onOpenRight, openRightDisabled, nameEdit, onStartName, onCloseName, onCreate, onOpenFolder, onRevealFolder, onRevealFile, onRefresh, onClose }: FolderTreeProps) {
+export function FolderTree({ onCopyPath, onAddToChat, onRenameFile, onDeleteItem, deletions = NO_DELETIONS, onDuplicateFile, pluginScreens = [], onOpenPluginFile, fileActionsDisabled, isFileDirty, tree, sort, onSortChange, focusFolder, onFolderFocused, documentPath, onToggleFolder, onToggleSection, onOpenFile, onPreviewFile, seriesClient, onOpenSeries, onDragFile, dropFolder, onOpenRight, openRightDisabled, nameEdit, onStartName, onCloseName, onCreate, onOpenFolder, onRevealFolder, onRevealFile, onRefresh, onClose }: FolderTreeProps) {
   useTranslation();
   const treeId = useId();
   const section = useRef<HTMLElement>(null);
@@ -153,6 +156,17 @@ export function FolderTree({ onCopyPath, onAddToChat, onRenameFile, onDeleteItem
     return visibleTreeItems({ ...tree, nodes }, sort, locale);
   }, [tree, sort, locale, dated]);
   const rows = useRef(new Map<string, HTMLLIElement>());
+  // A deletion can finish long after its confirmation closed.
+  const latest = useRef({ items, deletions });
+  latest.current = { items, deletions };
+  /** Where keyboard focus goes from an item being deleted: the next row that stays, else the previous one, else the folder. */
+  function focusTargetAfter(path: string): HTMLElement | null {
+    const { items, deletions } = latest.current;
+    const index = items.findIndex(item => item.entry.path === path);
+    const stays = ({ entry }: TreeItem) => ![path, ...deletions.map(item => item.path)].some(gone => containsFolder(gone, entry.path));
+    const target = items.slice(index + 1).find(stays) ?? items.slice(0, Math.max(index, 0)).findLast(stays);
+    return target ? rows.current.get(target.entry.path) ?? null : sectionToggle.current;
+  }
   const sectionToggle = useRef<HTMLButtonElement>(null);
   useLayoutEffect(() => {
     const target = focusFolder === tree.root ? sectionToggle.current
@@ -212,6 +226,7 @@ export function FolderTree({ onCopyPath, onAddToChat, onRenameFile, onDeleteItem
 
   function activate(item: TreeItem, placement?: TabPlacement) {
     const { entry } = item;
+    if (deletions.some(gone => containsFolder(gone.path, entry.path))) return;
     if (entry.kind === "folder") { onToggleFolder(entry.path); return; }
     onOpenFile?.(entry, tree.root, rows.current.get(entry.path) ?? null, placement);
   }
@@ -278,9 +293,12 @@ export function FolderTree({ onCopyPath, onAddToChat, onRenameFile, onDeleteItem
             actionReturn.current = rows.current.get(entry.path) ?? null;
             setFileAction({ item, client: getHostClient() });
           };
+          const deletion = deletions.find(item => containsFolder(item.path, entry.path));
+          const holdsDeletion = deletions.some(item => containsFolder(entry.path, item.path));
           const trashUnavailable = fileDeletion() !== "trash";
           const deleteFolder: ContextMenuAction = { id: "delete-folder", group: "remove", label: i18n.t("Delete folder…"), icon: <Trash2 aria-hidden="true" />, danger: true,
-            disabled: fileActionsDisabled || trashUnavailable, disabledReason: trashUnavailable ? i18n.t("Folder deletion requires OS Trash. This Host does not provide it.") : undefined, run: chooseDelete };
+            disabled: fileActionsDisabled || trashUnavailable || holdsDeletion, disabledReason: trashUnavailable ? i18n.t("Folder deletion requires OS Trash. This Host does not provide it.")
+              : holdsDeletion ? i18n.t("Wait for the current file operation to finish.") : undefined, run: chooseDelete };
           const folderMenu = folderActions({
             onNew: origin => create("file", origin, entry.path),
             onNewFolder: origin => create("folder", origin, entry.path),
@@ -293,11 +311,11 @@ export function FolderTree({ onCopyPath, onAddToChat, onRenameFile, onDeleteItem
           const pluginActions = folder ? [] : viewFileActions(pluginScreens, entry.path);
           const html = entry.kind === "file" && isHtmlPreviewFile(entry.path);
           const usesPlugin = !folder && defaultFilePluginActions(pluginScreens, entry).length > 0;
-          const draggable = Boolean(onDragFile && !fileActionsDisabled && !folder && !editing);
+          const draggable = Boolean(onDragFile && !fileActionsDisabled && !folder && !editing && !deletion);
           const opensInDocument = opensFileTab(entry) || usesPlugin && onOpenPluginFile;
-          const description = html ? i18n.t("Read-only HTML preview") : entry.kind === "image" && !usesPlugin ? i18n.t("Read-only image preview") : entry.kind === "file" && !usesPlugin ? i18n.t("This file cannot be edited in {{product}}.") : undefined;
+          const description = deletion ? i18n.t("Deleting…") : html ? i18n.t("Read-only HTML preview") : entry.kind === "image" && !usesPlugin ? i18n.t("Read-only image preview") : entry.kind === "file" && !usesPlugin ? i18n.t("This file cannot be edited in {{product}}.") : undefined;
           const iconKind = folder ? undefined : fileIconKind(entry);
-          const Icon = iconKind ? pluginFileIcon(entry, pluginScreens) ?? fileIcons[iconKind] : expanded ? FolderOpen : Folder;
+          const Icon = deletion?.path === entry.path ? LoaderCircle : iconKind ? pluginFileIcon(entry, pluginScreens) ?? fileIcons[iconKind] : expanded ? FolderOpen : Folder;
           const row = (
             <li
               key={entry.path}
@@ -305,7 +323,9 @@ export function FolderTree({ onCopyPath, onAddToChat, onRenameFile, onDeleteItem
               role="treeitem"
               className={`sidebar-tree-item${folder ? " sidebar-tree-item--actions" : ""}${editing ? " sidebar-tree-item--input" : ""}`}
               data-path={entry.path}
-              data-destination-folder={folder ? entry.path : undefined}
+              data-destination-folder={folder && !deletion ? entry.path : undefined}
+              aria-busy={deletion ? true : undefined}
+              aria-disabled={deletion ? true : undefined}
               data-file-drop={folder && dropFolder === entry.path || undefined}
               style={{ "--tree-depth": item.depth + 1 } as CSSProperties}
               tabIndex={!editing && entry.path === tabStop ? 0 : -1}
@@ -324,11 +344,11 @@ export function FolderTree({ onCopyPath, onAddToChat, onRenameFile, onDeleteItem
             >
               <span className="sidebar-tree-guides" aria-hidden="true" />
               {folder && <span className="sidebar-tree-chevron" aria-hidden="true"><ChevronRight /></span>}
-              <Icon className="sidebar-tree-icon" aria-hidden="true"
+              <Icon className={`sidebar-tree-icon${deletion?.path === entry.path ? " motion-safe:animate-spin" : ""}`} aria-hidden="true"
                 style={iconKind ? { "--tree-file-color": `var(--id-color-explorer-file-${iconKind})` } as CSSProperties : undefined} />
               {editing ? editInput(editing) : <span className="sidebar-tree-name">{entry.name}</span>}
               {folder ? <DropdownMenu>
-                <DropdownMenuTrigger tabIndex={-1} render={<Button variant="ghost" size="icon-xs" aria-label={i18n.t("More actions for {{name}}", { name: entry.name })} />}
+                <DropdownMenuTrigger tabIndex={-1} disabled={!!deletion} render={<Button variant="ghost" size="icon-xs" aria-label={i18n.t("More actions for {{name}}", { name: entry.name })} />}
                   onClick={event => event.stopPropagation()} onKeyDown={event => event.stopPropagation()}><Ellipsis /></DropdownMenuTrigger>
                 <DropdownMenuContent align="end" onClick={event => event.stopPropagation()} onKeyDown={event => event.stopPropagation()}>
                   {folderMenu.filter(action => action.visible !== false).map(action => {
@@ -343,7 +363,7 @@ export function FolderTree({ onCopyPath, onAddToChat, onRenameFile, onDeleteItem
             </li>
           );
           if (folder) return [
-            <ContextMenu key={entry.path} trigger={row} actions={folderMenu} disabled={fileActionsDisabled} />,
+            <ContextMenu key={entry.path} trigger={row} actions={folderMenu} disabled={fileActionsDisabled || !!deletion} />,
             <Fragment key={`create-${entry.path}`}>{expanded ? creationRow(entry.path, item.depth + 2) : null}</Fragment>,
           ];
           const actions: ContextMenuAction[] = [
@@ -375,19 +395,19 @@ export function FolderTree({ onCopyPath, onAddToChat, onRenameFile, onDeleteItem
             const client = seriesClient?.(entry.path);
             if (client && client === getHostClient() && !folder && !/\.csv$/i.test(entry.path)) void readers({ path: entry.path, client })
               .then(matches => { if (request === menuRequest.current && matches.length) setReaderFile(entry.path); }).catch(() => {});
-          }} disabled={fileActionsDisabled} />;
+          }} disabled={fileActionsDisabled || !!deletion} />;
         })}
       </ul>
       {fileAction ? <FileActionDialog entry={fileAction.item.entry}
         root={tree.root} client={fileAction.client}
         trash={fileDeletion() === "trash"} dirty={isFileDirty(fileAction.item.entry.path)}
         returnFocus={actionReturn} onClose={() => setFileAction(undefined)} onExecute={async (identity) => {
-          const index = items.findIndex(item => item.entry.path === fileAction.item.entry.path);
-          await onDeleteItem(tree.root, fileAction.item.entry, identity, fileAction.client);
-          const surviving = items.filter(item => item.entry.path !== fileAction.item.entry.path && !item.entry.path.startsWith(fileAction.item.entry.path + (fileAction.item.entry.path.includes("\\") ? "\\" : "/")));
-          const focus = (surviving.find(item => items.indexOf(item) > index) ?? surviving.at(-1))?.entry.path;
-          actionReturn.current = focus ? rows.current.get(focus) ?? null : section.current?.querySelector<HTMLButtonElement>(".sidebar-folder-toggle") ?? null;
-          pendingFocus.current = focus ?? null;
+          const { entry } = fileAction.item;
+          await onDeleteItem(tree.root, entry, identity, fileAction.client, () => {
+            const row = section.current?.querySelector<HTMLElement>(".sidebar-tree-item:focus-within");
+            if (row?.dataset.path && containsFolder(entry.path, row.dataset.path)) focusTargetAfter(entry.path)?.focus({ preventScroll: true });
+          });
+          actionReturn.current = focusTargetAfter(entry.path);
         }} /> : null}
       {tree.nodes.get(tree.root)?.entries.length === 0 && !nameEdit ? <p className="sidebar-folder-empty" hidden={!tree.sectionExpanded}>{i18n.t("No files or folders")}</p> : null}
     </section>

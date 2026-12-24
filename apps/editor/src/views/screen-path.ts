@@ -57,6 +57,6 @@ export function openedFolderSpelling(path: string, roots: readonly string[]): st
   return root === undefined ? path : root + path.slice(root.length);
 }
 
-function asciiLower(value: string): string {
+export function asciiLower(value: string): string {
   return value.replace(/[A-Z]/g, letter => letter.toLowerCase());
 }

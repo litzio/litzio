@@ -85,7 +85,6 @@ const EXPECTED_CONSOLE_ERRORS: Record<string, ExpectedConsoleErrorRule[]> = {
   ],
   "plugin-screen-lifecycle": [
     {status:403,pathname:"/api/folder-version",minimum:0,description:"the screen revision checks wait for the injected policy refusal"},
-    {status:400,pathname:"/api/folder-trash",minimum:1,maximum:1,description:"a folder containing a dirty screen file is refused"},
     {pathname:"",text:"Fixture screen failure after install",minimum:1,description:"the screen check reports a render error caught by its boundary"},
   ],
   "plugin-screen-code": [
@@ -102,7 +101,7 @@ const EXPECTED_CONSOLE_ERRORS: Record<string, ExpectedConsoleErrorRule[]> = {
   ],
   "file-actions": [
     { status:500, pathname:"/api/file", minimum:1, description:"failed deletion preserves its tab and recovery without replay" },
-    { status:400, pathname:"/api/folder-trash", minimum:1, description:"folder changed after confirmation refuses without invoking trash" },
+    { status:400, pathname:"/api/folder-trash", minimum:1, description:"folder changed after confirmation, or holding unsaved work, refuses without invoking trash" },
     { status:400, pathname:"/api/file", minimum:2, description:"duplicate file name and dirty referenced image renames are refused" },
   ],
   "file-move": [

@@ -32,6 +32,7 @@ export async function requestFileAction(client: HostClient, request: FileActionR
   const interrupted = (cause: unknown): never => {
     if (rename?.checkOnly) throw cause;
     if (folder) throw new Error(i18n.t("The Trash operation did not complete reliably. Some items may have moved. Check the source folder and OS Trash before trying again."));
+    if (action === "delete") throw new Error(i18n.t("The deletion response was interrupted. Check the folder before trying again."));
     if (rename?.destinationFolder) throw new Error(i18n.t("The move response was interrupted. Check both folders before trying again."));
     if (figureDocument) throw new Error(i18n.t("The image rename response was interrupted. Files may have changed. Keep your edits and check the files before Reloading."));
     throw cause;

@@ -516,6 +516,8 @@ button {
 }
 
 .sidebar-tree-item { cursor: pointer; }
+.sidebar-tree-item[aria-busy="true"] { cursor: default; }
+.sidebar-tree-item[aria-busy="true"] > :not(.sidebar-tree-guides, button) { opacity: .5; }
 .sidebar-tree-item--actions { padding-right: var(--size-control-compact); }
 .sidebar-tree-item--actions > button { position: absolute; top: 0; right: 0; }
 .sidebar-tree-item--input { cursor: default; align-items: start; padding-block: 0; }

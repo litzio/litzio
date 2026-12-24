@@ -28,6 +28,8 @@ type TabProps = {
   active: boolean;
   focused: boolean;
   groupIndex: number;
+  /** The Host is deleting this file. The tab keeps its content, history and selection but takes no input until the reply. */
+  locked: boolean;
   onFocus(id: string): void;
   onReveal(id: string): void;
   onOpenFileLink(href: string, documentPath: string, client: HostClient): void;
@@ -51,11 +53,11 @@ export const DocumentTab = memo(function DocumentTab(props: TabProps) {
   </HostClientContext.Provider>;
 });
 
-const NativeDocumentTab = memo(function NativeDocumentTab({ client, settingsDisabled, id, file, restored, recoveryId, active, focused, groupIndex, onFocus, report, onAssetChange, renameImage, onReveal, onOpenFileLink, replaceFile, onCompare }:
+const NativeDocumentTab = memo(function NativeDocumentTab({ client, settingsDisabled, id, file, restored, recoveryId, active, focused, groupIndex, locked, onFocus, report, onAssetChange, renameImage, onReveal, onOpenFileLink, replaceFile, onCompare }:
   Omit<TabProps, "file" | "restored"> & { file: DocumentFileResponse; restored?: DocumentSessionSnapshot; replaceFile(file: EditorFileResponse): void }) {
   useTranslation();
   const [settingsExpanded, setSettingsExpanded] = useState(false);
-  const session = useDocumentSession(file, restored, recoveryId, onAssetChange, renameImage, replaceFile);
+  const session = useDocumentSession(file, restored, recoveryId, onAssetChange, renameImage, replaceFile, locked);
   useLayoutEffect(() => { if (!focused && session.noticeAction) session.setNotice(""); }, [focused]);
   useLayoutEffect(() => { report(id, session); });
   useLayoutEffect(() => () => report(id, null), [id, report]);
@@ -74,7 +76,7 @@ const NativeDocumentTab = memo(function NativeDocumentTab({ client, settingsDisa
     <DocumentScroll role="tabpanel" tabIndex={-1} id={`panel-${id}`} aria-labelledby={`tab-${id}`} hidden={!active} inert={!active}
       data-document-tab={id} data-active={focused ? "true" : "false"} data-visible={active ? "true" : "false"} data-group-index={groupIndex}
       onFocusCapture={() => onFocus(id)} onPointerDownCapture={() => onFocus(id)}>
-      <div className="document-column">
+      <div className="document-column" inert={locked}>
         {session.view === "source" ? (
           <article className="document source-view" data-testid="source-view" aria-label={i18n.t("Markdown source")}>
             <pre className="source-view-text"><SourceLines markdown={session.sourceMarkdown} /></pre>
@@ -82,7 +84,7 @@ const NativeDocumentTab = memo(function NativeDocumentTab({ client, settingsDisa
         ) : null}
         <div hidden={session.view === "source"}>
           <EditorVisibility value={active && session.view !== "source"}>
-            <DocumentEditor key={session.editorGeneration} ref={session.editorRef} readOnly={session.view === "read"}
+            <DocumentEditor key={session.editorGeneration} ref={session.editorRef} readOnly={session.view === "read"} inputHeld={locked}
               validateReplacement={session.validateReplacement}
               settingsExpanded={settingsExpanded} onSettingsExpandedChange={setSettingsExpanded} settingsDisabled={settingsDisabled || session.busy}
               document={session.document} bibliography={session.bibliography} initialSnapshot={session.initialEditorSnapshot} documentPath={session.openedPath}
