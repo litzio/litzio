@@ -15,7 +15,7 @@ async (page, { closeSettingsDialog, expect, clickAndWaitForPageClose, screenshot
     localStorage.setItem(prefix+'.theme','light');localStorage.setItem(prefix+'.uiLanguage','en');
     const connection=()=>Promise.resolve({url:location.origin,productVersion:version,desktopVersion:version});
     window.litzioDesktop={hostConnection:connection,reconnectDaemon:connection,startup:async()=>({}),
-      setTheme:async()=>true,setWindowBackground:async()=>{},reportPendingWork:pending=>{window.pendingWork=pending;},info:async()=>({version,channel:'beta',updatesSupported:false,update:{phase:'idle'},seenUpdate:null}),
+      setTheme:async()=>true,setWindowBackground:async()=>{},reportPendingWork:pending=>{window.pendingWork=pending;},info:async()=>({version,channel:'beta',updatesSupported:false,update:{phase:'idle'}}),
       launchAtLogin:async()=>null,
       signedInUser:()=>new Promise(resolve=>{window.answerUser=resolve;}),
       daemonInfo:async()=>({state:'running',url:location.origin,launcher:'desktop',productVersion:version,protocolVersion:'1',pid:1,startedAt:'2026-11-18T00:00:00Z',daemonHome:'daemon-home',executable:'litzio',roots:[],nonLoopback:false}),cliIntegration:async()=>{

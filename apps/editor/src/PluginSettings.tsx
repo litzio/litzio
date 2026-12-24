@@ -14,7 +14,7 @@ import { PluginSettingsError } from "../shared/plugin-settings-error.ts";
 import { PluginArtifactChangedError } from "../shared/plugin-artifact-error.ts";
 import type { DesktopBridge } from "../shared/desktop-bridge.ts";
 import { PLUGIN_MANIFEST_MISSING, PLUGIN_SOURCE_READD_REQUIRED, PLUGIN_SOURCE_UNAVAILABLE } from "../shared/plugin-registration-error.ts";
-import { PluginIcon } from "./PluginIcon.tsx";
+import { PluginHeading } from "./PluginHeading.tsx";
 import { FolderDialog } from "./shell/FolderDialog.tsx";
 import { i18n } from "./i18n.ts";
 import { FieldError } from "./ui/primitives.tsx";
@@ -196,7 +196,7 @@ export function PluginSettings({ desktop, browseOfficialPlugins }: {
       const origin = sourceFor(plugin);
       const sourceRemoved = wasSourceRemoved(plugin);
       return <section key={plugin.id} aria-label={plugin.name ?? plugin.id}>
-        <Row label={<span className="plugin-heading"><PluginIcon client={client} plugin={plugin.id} digest={plugin.iconDigest} />{plugin.name ?? plugin.id}</span>} description={<>{origin ? <>{version ? version + " · " : null}<span title={origin.path}>{origin.official ? i18n.t("Official source") : origin.name ?? origin.path}</span>{plugin.description ? " · " + plugin.description : null}</> : [version, sourceLabel(plugin), plugin.description].filter(Boolean).join(" · ")}{progress ? <PluginApplySteps progress={progress} /> : sourceRemoved ? <div><PluginSourceRemoved /></div> : <PluginUpdateState plugin={plugin} />}</>}>
+        <Row label={<PluginHeading client={client} plugin={plugin.id} name={plugin.name ?? plugin.id} icon={plugin.iconName} digest={plugin.iconDigest} />} description={<>{origin ? <>{version ? version + " · " : null}<span title={origin.path}>{origin.official ? i18n.t("Official source") : origin.name ?? origin.path}</span>{plugin.description ? " · " + plugin.description : null}</> : [version, sourceLabel(plugin), plugin.description].filter(Boolean).join(" · ")}{progress ? <PluginApplySteps progress={progress} /> : sourceRemoved ? <div><PluginSourceRemoved /></div> : <PluginUpdateState plugin={plugin} />}</>}>
           {plugin.artifactChanged ? <Button size="sm" variant="outline" disabled={busy} onClick={() => void runRow(plugin, "reload")}>{i18n.t(reinstalling === plugin.id ? "Reinstalling…" : "Reinstall")}</Button> : null}
           {plugin.update?.available && !sourceRemoved && (!catalog || !plugin.update.error) ? <Button size="sm" variant="outline" disabled={busy} aria-label={i18n.t("Update {{name}}", { name: plugin.name ?? plugin.id })} onClick={() => void runRow(plugin, "update")}>{i18n.t("Update")}</Button> : null}
           {activation === "slow" ? <Button size="sm" variant="outline" disabled={busy} onClick={() => void runRow(plugin, "restart")}>{i18n.t("Restart")}</Button> : null}

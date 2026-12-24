@@ -188,8 +188,9 @@ export function screenEntries(screens: readonly { entry: string }[], hostEntry?:
 export function validateManifest(input:unknown) {
  const card=cardSchema.parse(input);
  if(!isIconName(card.icon)&&(!pluginIconMime(card.icon)||/^(?:[a-z]+:|[/\\])/i.test(card.icon)||card.icon.split(/[/\\]/).includes("..")))throw new Error("Invalid icon path");
+ const iconName = isIconName(card.icon) ? card.icon : undefined;
  const screens = card.screen ? [
-  {id:"main",title:card.name,icon:isIconName(card.icon)?card.icon:"LayoutDashboard",entry:card.screen,primary:true},
+  {id:"main",title:card.name,icon:iconName??"LayoutDashboard",entry:card.screen,primary:true},
   ...card.screens.map(screen => ({...screen, primary:false})),
  ] : [];
  for(const file of [card.entry,...screens.map(screen=>screen.entry)]) if(/^(?:[a-z]+:|[/\\])/i.test(file)||file.split(/[/\\]/).includes(".."))throw new Error("Entry must stay inside package");
@@ -206,7 +207,7 @@ export function validateManifest(input:unknown) {
  compileSchema(card.settingsSchema);
  for(const op of card.operations){compileOperationInputSchema(op.inputSchema);compileSchema(op.outputSchema);}
  if(card.healthCheck){const op=card.operations.find(op=>op.id===card.healthCheck);if(!op||op.effect!=="read"||op.scope!=="host"||!compileSchema(op.inputSchema)({}))throw new Error("Health check must be a host read accepting empty input");}
- return {id:card.id,name:card.name,version:card.version,repository:card.repository,description:card.description,entry:card.entry,icon:isIconName(card.icon)?undefined:card.icon,settingsSchema:card.settingsSchema,secrets:card.secrets,
+ return {id:card.id,name:card.name,version:card.version,repository:card.repository,description:card.description,entry:card.entry,icon:iconName?undefined:card.icon,iconName,settingsSchema:card.settingsSchema,secrets:card.secrets,
  contributes:{operations:card.operations,healthCheck:card.healthCheck,skills:card.skills,fileActions:card.fileActions,timeseriesReaders:card.timeseriesReaders,timeseriesPresets:card.timeseriesPresets,screens}};
 }
 export type PluginManifest=ReturnType<typeof validateManifest>;

@@ -1077,8 +1077,8 @@ button {
 
 .command-center-trigger[data-slot="button"] {
   flex-shrink: 1;
-  /* If the caption reservation reaches the center, shift only enough to fit the icon. */
-  margin-left: min(var(--title-edge) - var(--brand-width), 100% - var(--actions-space) - var(--size-control));
+  /* If the actions and caption reservation reach the center, shift only enough to keep a readable name. */
+  margin-left: min(var(--title-edge) - var(--brand-width), 100% - var(--actions-space) - 10rem);
   margin-right: calc(var(--title-edge) - var(--window-controls-width));
   width: 100%;
   max-width: var(--layout-command-center-width);
@@ -1113,6 +1113,7 @@ button {
 @container (width < 22rem) {
   .command-center-trigger[data-slot="button"] {
     width: var(--size-control);
+    margin-left: min(var(--title-edge) - var(--brand-width), 100% - var(--actions-space) - var(--size-control));
     padding-inline: 0;
     justify-content: center;
   }
@@ -3633,18 +3634,7 @@ body:has(.ui-portal [role="menu"]) :is(.app-titlebar, .top-bar) {
 /* The Table metadata is its object-selection surface; cells retain text editing. */
 :where(.document-editor) .table-block:is(:hover, :focus-within, [data-selected="true"], [data-editing="true"]) > .block-metadata { pointer-events: auto; }
 
-/* Settings update cue on the Activity bar Settings icon slot. */
-.settings-entry-icon { position: relative; display: inline-flex; flex-shrink: 0; }
-.settings-update-dot {
-  position: absolute;
-  top: -2px;
-  right: -2px;
-  width: var(--size-update-dot);
-  height: var(--size-update-dot);
-  border-radius: 50%;
-  background: var(--id-color-signal);
-  box-shadow: 0 0 0 var(--size-mark-cutout) var(--mark-behind);
-}
+/* Settings → Updates opened from the title-strip Update button after a failed download. */
 .settings-update-highlight {
   background: var(--id-color-surface-selected);
   outline: 1px solid var(--id-color-interaction);

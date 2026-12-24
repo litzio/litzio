@@ -3,6 +3,7 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { test } from "node:test";
+import { setImmediate } from "node:timers/promises";
 import type { UpdateState } from "../../editor/shared/desktop-bridge.ts";
 import { packageConfiguration, updateChannelOf } from "../scripts/package.ts";
 import { readPreferences, writePreferences } from "../src/preferences.ts";
@@ -63,18 +64,18 @@ test("preferences follow the installed channel by default and preserve a saved c
     const installs = [["0.0.1", "stable"], ["0.0.1-beta.1", "beta"]] as const;
     for (const [version, channel] of installs) {
       rmSync(file, { force: true });
-      assert.deepEqual(readPreferences(file, version), { channel, seenUpdate: null, backgroundNoticeShown: false }, `first launch of ${version}`);
+      assert.deepEqual(readPreferences(file, version), { channel, backgroundNoticeShown: false }, `first launch of ${version}`);
       writeFileSync(file, "{ not json");
-      assert.deepEqual(readPreferences(file, version), { channel, seenUpdate: null, backgroundNoticeShown: false }, `damaged preferences on ${version}`);
-      writeFileSync(file, JSON.stringify({ channel: "nightly", seenUpdate: "../x" }));
-      assert.deepEqual(readPreferences(file, version), { channel, seenUpdate: null, backgroundNoticeShown: false }, `invalid channel on ${version}`);
+      assert.deepEqual(readPreferences(file, version), { channel, backgroundNoticeShown: false }, `damaged preferences on ${version}`);
+      writeFileSync(file, JSON.stringify({ channel: "nightly" }));
+      assert.deepEqual(readPreferences(file, version), { channel, backgroundNoticeShown: false }, `invalid channel on ${version}`);
       writeFileSync(file, JSON.stringify({ seenUpdate: "0.0.1-beta.2" }));
-      assert.deepEqual(readPreferences(file, version), { channel, seenUpdate: "0.0.1-beta.2", backgroundNoticeShown: false }, `missing channel on ${version}`);
+      assert.deepEqual(readPreferences(file, version), { channel, backgroundNoticeShown: false }, `an earlier version's preferences without a channel on ${version}`);
     }
     for (const channel of ["stable", "beta"] as const) {
-      writePreferences(file, { channel, seenUpdate: "0.0.1-beta.2", backgroundNoticeShown: true });
+      writePreferences(file, { channel, backgroundNoticeShown: true });
       for (const [version] of installs) {
-        assert.deepEqual(readPreferences(file, version), { channel, seenUpdate: "0.0.1-beta.2", backgroundNoticeShown: true }, `saved ${channel} on ${version}`);
+        assert.deepEqual(readPreferences(file, version), { channel, backgroundNoticeShown: true }, `saved ${channel} on ${version}`);
       }
     }
     assert.equal(parseChannel("beta"), "beta");
@@ -85,17 +86,34 @@ test("preferences follow the installed channel by default and preserve a saved c
 });
 
 /** A stand-in for electron-updater with scripted results, for the controller's own transitions. */
-function fakeUpdater(results: (() => Promise<{ isUpdateAvailable: boolean; updateInfo: { version: string } }>)[]) {
+type Check = () => Promise<{ isUpdateAvailable: boolean; updateInfo: { version: string } }>;
+const offers = (version: string): Check => async () => ({ isUpdateAvailable: true, updateInfo: { version } });
+function deferred<T = void>() {
+  let resolve!: (value: T) => void;
+  return { promise: new Promise<T>((done) => { resolve = done; }), resolve };
+}
+const offline: Check = async () => { throw new Error("offline"); };
+
+/** Answers each check from `results`; a download gives the last version found unless `downloads` says otherwise. */
+function fakeUpdater(results: Check[], downloads: (() => Promise<unknown>)[] = []) {
   const listeners: Record<string, ((value: never) => void)[]> = {};
-  const calls = { downloads: 0, installs: [] as [boolean | undefined, boolean | undefined][] };
+  const calls = { downloads: [] as string[], installs: [] as [boolean | undefined, boolean | undefined][] };
+  const emit = (event: string, value: unknown) => { for (const listener of listeners[event] ?? []) listener(value as never); };
+  let found = "";
   const updater = {
     channel: null as string | null, allowPrerelease: false, allowDowngrade: false, autoDownload: true, autoInstallOnAppQuit: true, autoRunAppAfterInstall: false,
     disableWebInstaller: false, fullChangelog: false,
-    checkForUpdates: () => results.shift()!(),
+    async checkForUpdates() {
+      const result = await results.shift()!();
+      found = result.updateInfo.version;
+      return result;
+    },
     async downloadUpdate() {
-      calls.downloads++;
-      for (const listener of listeners["download-progress"] ?? []) listener({ percent: 50, transferred: 5, total: 10 } as never);
-      for (const listener of listeners["update-downloaded"] ?? []) listener({ version: "0.3.0" } as never);
+      const version = found;
+      calls.downloads.push(version);
+      emit("download-progress", { percent: 50, transferred: 5, total: 10 });
+      await downloads.shift()?.();
+      emit("update-downloaded", { version });
       return [];
     },
     quitAndInstall(isSilent?: boolean, isForceRunAfter?: boolean) { calls.installs.push([isSilent, isForceRunAfter]); },
@@ -104,14 +122,17 @@ function fakeUpdater(results: (() => Promise<{ isUpdateAvailable: boolean; updat
   return { updater: updater as unknown as UpdaterPort, calls };
 }
 
+/** Holds the one scheduled run, as the real clock does; `fire` is that moment arriving. */
 function timers() {
   const scheduled: number[] = [];
-  return { scheduled, set: (_run: () => void, ms: number) => scheduled.push(ms), clear: () => {} };
+  let next: (() => void) | undefined;
+  return { scheduled, set: (run: () => void, ms: number) => { next = run; return scheduled.push(ms); }, clear: () => { next = undefined; },
+    async fire() { const run = next; next = undefined; run?.(); await setImmediate(); } };
 }
 
 test("checks are scheduled after launch, every interval, and sooner after a failure", async () => {
   const clock = timers();
-  const { updater } = fakeUpdater([async () => { throw new Error("offline"); }, async () => ({ isUpdateAvailable: false, updateInfo: { version: "0.2.0" } })]);
+  const { updater } = fakeUpdater([offline, async () => ({ isUpdateAvailable: false, updateInfo: { version: "0.2.0" } })]);
   const controller = new UpdateController(updater, { installed: "0.2.0", channel: "stable", emit() {}, saveChannel() {}, timers: clock });
   controller.start();
   await controller.check();
@@ -120,17 +141,19 @@ test("checks are scheduled after launch, every interval, and sooner after a fail
   assert.ok(CHECK_INTERVAL_MS >= 60 * 60 * 1000, "GitHub is not polled more than hourly");
 });
 
-test("install runs only from a downloaded update, after the Editor allowed it", async () => {
+test("a check downloads the version it offers, and only an allowed restart installs it", async () => {
   const states: UpdateState[] = [];
-  const { updater, calls } = fakeUpdater([async () => ({ isUpdateAvailable: true, updateInfo: { version: "0.3.0" } })]);
+  const { updater, calls } = fakeUpdater([offers("0.3.0")]);
   const controller = new UpdateController(updater, { installed: "0.2.0", channel: "stable", emit: (state) => states.push(state), saveChannel() {}, timers: timers() });
   controller.finishInstall();
   assert.equal(controller.beginInstall(), null, "nothing is installed before a download");
   await controller.check();
-  assert.equal(calls.downloads, 0, "finding an update downloads nothing");
-  await controller.download();
+  await setImmediate();
+  assert.deepEqual(calls.downloads, ["0.3.0"]);
   assert.deepEqual(states.find((state) => state.phase === "downloading" && state.percent === 50), { phase: "downloading", version: "0.3.0", prerelease: false, percent: 50, transferred: 5, total: 10 });
   assert.equal(controller.state.phase, "downloaded");
+  await controller.check();
+  assert.equal(controller.state.phase, "downloaded", "a later check does not replace a downloaded update");
   controller.finishInstall();
   assert.deepEqual(calls.installs, [], "a downloaded update waits for the restart the Editor allows");
   assert.deepEqual(controller.beginInstall(), { version: "0.3.0", prerelease: false });
@@ -140,6 +163,57 @@ test("install runs only from a downloaded update, after the Editor allowed it", 
   controller.finishInstall();
   assert.deepEqual(calls.installs, [[false, true]]);
   await assert.rejects(controller.setChannel("beta"), /after the current update finishes/);
+});
+
+test("a version the channel does not offer is never downloaded", async () => {
+  const { updater, calls } = fakeUpdater([offers("0.3.0-beta.1"), offers("0.1.0")]);
+  const controller = new UpdateController(updater, { installed: "0.2.0", channel: "stable", emit() {}, saveChannel() {}, timers: timers() });
+  for (const latest of ["0.3.0-beta.1", "0.1.0"]) {
+    await controller.check();
+    await setImmediate();
+    assert.deepEqual(controller.state, { phase: "up-to-date", latest });
+  }
+  assert.deepEqual(calls.downloads, []);
+});
+
+test("a channel change drops the check of the previous channel and answers before its own download ends", async () => {
+  const earlier = deferred<Awaited<ReturnType<Check>>>(), download = deferred();
+  const { updater, calls } = fakeUpdater([() => earlier.promise, offers("0.2.1")], [() => download.promise]);
+  const controller = new UpdateController(updater, { installed: "0.2.0", channel: "beta", emit() {}, saveChannel() {}, timers: timers() });
+  void controller.check();
+  const changed = controller.setChannel("stable");
+  earlier.resolve({ isUpdateAvailable: true, updateInfo: { version: "0.3.0" } });
+  await changed;
+  await setImmediate();
+  assert.deepEqual(calls.downloads, ["0.2.1"], "the version found for the previous channel is not downloaded");
+  assert.equal(controller.state.phase, "downloading");
+  await assert.rejects(controller.setChannel("beta"), /after the current update finishes/);
+  download.resolve();
+  await setImmediate();
+  assert.equal(controller.state.phase, "downloaded");
+});
+
+test("a failed download keeps its version named, checks again sooner and then downloads again", async () => {
+  const states: UpdateState[] = [];
+  const clock = timers();
+  const { updater, calls } = fakeUpdater([offers("0.3.0"), offline, offers("0.3.0"), offers("0.3.0")], [offline, offline]);
+  const controller = new UpdateController(updater, { installed: "0.2.0", channel: "stable", emit: (state) => states.push(state), saveChannel() {}, timers: clock });
+  const update = { version: "0.3.0", prerelease: false };
+  await controller.check();
+  await setImmediate();
+  assert.deepEqual(controller.state, { phase: "error", message: "offline", during: "download", update });
+  assert.equal(controller.beginInstall(), null);
+  states.length = 0;
+  await clock.fire();
+  assert.deepEqual(states, [{ phase: "checking", update }, { phase: "error", message: "offline", during: "check", update }]);
+  await clock.fire();
+  assert.deepEqual(controller.state, { phase: "error", message: "offline", during: "download", update });
+  assert.deepEqual(clock.scheduled, [CHECK_INTERVAL_MS, RETRY_INTERVAL_MS, RETRY_INTERVAL_MS, CHECK_INTERVAL_MS, RETRY_INTERVAL_MS]);
+  states.length = 0;
+  await controller.download();
+  assert.ok(states.slice(0, -1).every((state) => state.phase === "downloading" && state.retry), "a repeated download says so while it runs");
+  assert.deepEqual(controller.state, { phase: "downloaded", ...update });
+  assert.deepEqual(calls.downloads, ["0.3.0", "0.3.0", "0.3.0"]);
 });
 
 test("a development run reports that updates run in the installed app", async () => {
@@ -162,11 +236,11 @@ test("a failed channel preference write keeps the previous channel", async () =>
 });
 
 test("a cached download must pass verification before it becomes installable", async () => {
-  const { updater } = fakeUpdater([async () => ({ isUpdateAvailable: true, updateInfo: { version: "0.3.0" } })]);
+  const { updater } = fakeUpdater([offers("0.3.0")]);
   const controller = new UpdateController(updater, { installed: "0.2.0", channel: "stable", emit() {}, saveChannel() {}, timers: timers(),
     async verifyDownloaded() { throw new Error("signature publisher does not match"); } });
   await controller.check();
-  await controller.download();
+  await setImmediate();
   assert.equal(controller.state.phase, "error");
   assert.equal(controller.beginInstall(), null);
   assert.match(controller.state.phase === "error" ? controller.state.message : "", /signature publisher/);

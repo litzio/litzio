@@ -4,16 +4,15 @@ import { messageOf } from "../document-session.ts";
 import { monitorDesktopHost } from "../host-client.ts";
 import type { UiMessage } from "../ui-message.ts";
 
-/** The update on offer, including one whose download or installation failed. */
-function offeredUpdate(info: DesktopInfo | null) {
-  const update = info?.update;
-  return update && "version" in update ? update : update?.phase === "error" ? update.update : undefined;
-}
-
-/** The offered version the user has not viewed in Settings → Updates yet. */
-export function unseenUpdateVersion(info: DesktopInfo | null): string | undefined {
-  const version = offeredUpdate(info)?.version;
-  return info?.update.phase !== "installing" && version !== info?.seenUpdate ? version : undefined;
+/**
+ * The version the title-strip Update button names: one ready to install, or one whose download failed. A failed
+ * version keeps the button while it is checked and downloaded again; a first download does not show it.
+ */
+export function updateButton(info: DesktopInfo | null): { version: string; failed: boolean; installing: boolean } | undefined {
+  const state = info?.update;
+  if (state?.phase === "downloaded" || state?.phase === "installing") return { version: state.version, failed: false, installing: state.phase === "installing" };
+  const failed = state?.phase === "downloading" ? state.retry && state : state?.phase === "checking" || state?.phase === "error" ? state.update : undefined;
+  return failed ? { version: failed.version, failed: true, installing: false } : undefined;
 }
 
 type DesktopRuntimeHandlers = {
@@ -31,16 +30,12 @@ type DesktopRuntimeHandlers = {
  */
 export function createDesktopRuntime(desktop: DesktopBridge, on: DesktopRuntimeHandlers) {
   let info: DesktopInfo | null = null;
-  let viewing = false;
   let stop: (() => void) | undefined;
   const listeners = new Set<() => void>();
 
-  // Viewing the offered version acknowledges it, including an offer arriving while Updates is open.
   function setInfo(next: DesktopInfo): void {
-    const seen = viewing ? unseenUpdateVersion(next) : undefined;
-    info = seen ? { ...next, seenUpdate: seen } : next;
+    info = next;
     listeners.forEach(listener => listener());
-    if (seen) void desktop.markUpdateSeen(seen).catch((cause: unknown) => on.problem(cause instanceof Error ? cause : String(cause)));
   }
 
   function start(): () => void {
@@ -74,11 +69,6 @@ export function createDesktopRuntime(desktop: DesktopBridge, on: DesktopRuntimeH
   return {
     get: () => info,
     setInfo,
-    /** Call when Settings → Updates opens or closes. */
-    viewUpdates(open: boolean): void {
-      viewing = open;
-      if (info && open && unseenUpdateVersion(info)) setInfo(info);
-    },
     subscribe(listener: () => void): () => void {
       listeners.add(listener);
       stop ??= start();

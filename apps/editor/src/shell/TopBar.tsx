@@ -2,7 +2,7 @@ import { ASSISTANT_SHORTCUT, COMMAND_CENTER_SHORTCUT } from "../shortcuts.ts";
 import { useTranslation } from "react-i18next";
 import { i18n } from "../i18n.ts";
 import { useLayoutEffect, useRef, useState } from "react";
-import { Maximize, MessageSquare, Minimize, Search } from "lucide-react";
+import { Maximize, MessageSquare, Minimize, RefreshCw, Search } from "lucide-react";
 import { Button } from "@/components/ui/button.tsx";
 import { splitDocumentPath } from "./document-path.ts";
 import type { AssistantButtonStatus } from "./AssistantPanel.tsx";
@@ -22,6 +22,8 @@ type TopBarProps = {
   assistantOpen?: boolean;
   /** Shown only in tab full screen, where the Activity bar and its Assistant item are hidden. */
   assistantStatus?: AssistantButtonStatus;
+  /** Desktop only: a new version ready to install, or one whose download `failed`. */
+  update?: { version: string; failed: boolean; disabled: boolean; onPress(button: HTMLElement): void };
 };
 
 /** The name of the conversations' combined status, shared by the Activity bar Assistant item and the full-screen title-strip button. */
@@ -30,7 +32,7 @@ export function assistantStatusLabel(status: AssistantButtonStatus): string | un
 }
 
 /** Shared title-strip search. Document actions belong to the owning tab row. */
-export function TopBar({ onOpenCommandCenter, documentPath, location = [], fullscreen, fullscreenDisabled, onFullscreen, onAssistant, assistantOpen, assistantStatus: conversationsStatus }: TopBarProps) {
+export function TopBar({ onOpenCommandCenter, documentPath, location = [], fullscreen, fullscreenDisabled, onFullscreen, onAssistant, assistantOpen, assistantStatus: conversationsStatus, update }: TopBarProps) {
   useTranslation();
   const { name } = splitDocumentPath(documentPath);
   // The status has one place: the Activity bar item, or this button while full screen hides the bar.
@@ -38,6 +40,7 @@ export function TopBar({ onOpenCommandCenter, documentPath, location = [], fulls
   const statusLabel = assistantStatusLabel(assistantStatus);
   const assistantLabel = statusLabel ? `${i18n.t("Assistant")} — ${statusLabel}` : i18n.t("Assistant");
   const fullscreenLabel = i18n.t(fullscreen ? "Exit full screen" : "Full screen");
+  const updateHint = update && i18n.t(update.failed ? "New version {{version}} · Could not be downloaded" : "New version {{version}} · Restarts to install", { version: update.version });
   const commandButton = useRef<HTMLButtonElement>(null);
   const commandName = useRef<HTMLSpanElement>(null);
   const commandShortcut = useRef<HTMLElement>(null);
@@ -88,6 +91,14 @@ export function TopBar({ onOpenCommandCenter, documentPath, location = [], fulls
         <kbd ref={commandShortcut} aria-hidden="true">{COMMAND_CENTER_SHORTCUT.label}</kbd>
       </Button>
       <div className="title-actions">
+        {update ? <Tooltip>
+          {/* The focus stays here while the press is answered, and returns here from its dialogs. */}
+          <TooltipTrigger render={<Button type="button" size="sm" variant={update.failed ? "outline" : "default"} data-testid="title-update"
+            aria-label={`${i18n.t("Update")} — ${updateHint}`} disabled={update.disabled} focusableWhenDisabled onClick={event => update.onPress(event.currentTarget)} />}>
+            <RefreshCw aria-hidden="true" />{i18n.t("Update")}
+          </TooltipTrigger>
+          <TooltipContent side="bottom">{updateHint}</TooltipContent>
+        </Tooltip> : null}
         <Tooltip>
           <TooltipTrigger render={<Button type="button" variant="ghost" size="icon-sm" aria-label={fullscreenLabel}
             aria-pressed={fullscreen} aria-keyshortcuts="F11" disabled={fullscreenDisabled} onClick={onFullscreen} />}>

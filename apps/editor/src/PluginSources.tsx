@@ -15,11 +15,12 @@ import { useHostClient } from "./host-context.tsx";
 import { i18n } from "./i18n.ts";
 import { FolderDialog } from "./shell/FolderDialog.tsx";
 import { newPluginObservationId, PluginSourceError, type usePlugins } from "./plugin-state.ts";
+import { PluginHeading } from "./PluginHeading.tsx";
 import { PluginApplySteps } from "./PluginApplySteps.tsx";
 import { FieldError, InPlaceStatus } from "./ui/primitives.tsx";
 import { pluginSourceError, sourceError, type Source, type usePluginSources } from "./plugin-source-registry.ts";
 
-type Entry = { id: string; name: string; description?: string; version: string | null; sha256: string; compatible: boolean; code?: string; minSdkVersion?: string; minHostVersion?: string };
+type Entry = { id: string; name: string; description?: string; icon?: string; version: string | null; sha256: string; compatible: boolean; code?: string; minSdkVersion?: string; minHostVersion?: string };
 type Publication = { available?: boolean; env?: string[]; sha256?: string; originChanged?: boolean };
 type PublishRow = { id: string; name: string; env: string[] };
 
@@ -343,7 +344,7 @@ export function PluginSources({ registry, plugins, applyProgress, change, busy, 
             const mirrorHint = label === "Not in this source" && writable && officialId && installed?.source?.kind === "catalog" &&
               installed.source.sourceId === officialId ? i18n.t("Use Import from official source to add this plugin here.") : undefined;
             return <section key={id} aria-label={name}>
-              <Row label={name} description={<>
+              <Row label={<PluginHeading client={client} plugin={id} name={name} icon={entry?.icon} />} description={<>
                 <div>{version}</div>
                 {progressVisible
                   ? <PluginApplySteps progress={progress} errorText={progress.error ? failure || pluginSourceError(progress.code, progress.reason) : undefined} catalog />

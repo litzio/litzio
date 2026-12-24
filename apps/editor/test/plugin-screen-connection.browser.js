@@ -13,7 +13,7 @@ async (page, { clickAndWaitForPageClose, expect, openPath, openFolderPicker, plu
         url: location.origin, instanceId: legacy ? "legacy-instance" : instanceId, productVersion,
         screenInstanceGuard: legacy ? undefined : screenInstanceGuard, desktopVersion: productVersion,
       }),
-      info: async () => ({ version: productVersion, channel: "stable", updatesSupported: false, update: { phase: "idle" }, seenUpdate: null }),
+      info: async () => ({ version: productVersion, channel: "stable", updatesSupported: false, update: { phase: "idle" } }),
       startup: async () => ({}),
       onReopen: listener => { window.reopen = listener; },
       reportLateHealth: async () => { window.healthDelayed = true; },

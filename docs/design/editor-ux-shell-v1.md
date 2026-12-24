@@ -313,7 +313,7 @@ migration, Core semantic operation or CLI surface is needed for this editor inte
 
 ## Tab full screen (#2037)
 
-The title strip keeps the Full screen and Assistant buttons at the same coordinates in both modes. The shared toggle shows the current state through its icon, accessible pressed state and F11 tooltip. The tab row's ellipsis can also enter full screen. Command Center and F11 toggle it. Browser-owned F11 stays with the browser when it takes the keystroke. The window retains its size, position and maximized state. [Desktop retains its native window controls](desktop-distribution-v1.md#tab-full-screen).
+The title strip keeps the Full screen and Assistant buttons at the same coordinates in both modes. Desktop's [Update button](desktop-distribution-v1.md#update-lifecycle-and-work-protection) also stays before them. The shared toggle shows the current state through its icon, accessible pressed state and F11 tooltip. The tab row's ellipsis can also enter full screen. Command Center and F11 toggle it. Browser-owned F11 stays with the browser when it takes the keystroke. The window retains its size, position and maximized state. [Desktop retains its native window controls](desktop-distribution-v1.md#tab-full-screen).
 
 The activity bar, Explorer, title strip's brand and command search, tab rows and document navigation panel are hidden. The available area below the title actions shows the active tab of each group in a split window when both groups fit. The resize separator and ratio work the same way there. When only one group fits, the focused tab fills the area. An open Assistant keeps its width, conversation, draft and scroll. It docks or overlays at the same window-width breakpoint in both modes. The title button, Assistant shortcut and Command Center can open and close it in full screen. Tabs and panels stay mounted. Command Center can select another open tab, and Desktop also supports Ctrl+Tab and Ctrl+Shift+Tab in full screen. Closing a tab follows the existing confirmation and selection rules. Closing the final tab restores the start surface and the shell.
 
@@ -344,7 +344,10 @@ Half-way: [Explorer opening](assets/panel-motion-2803/left-opening-light.png), [
 ## Title strip and tab-row actions (#695)
 
 The shared title strip is always exactly one `--layout-header-row` (40px): brand,
-Find documents and commands, and Desktop caption reservation. Search shrinks within
+Find documents and commands, the right action group and Desktop caption reservation. The group
+holds Full screen and Assistant, with Desktop's
+[Update](desktop-distribution-v1.md#update-lifecycle-and-work-protection) first while an update
+is ready or its download failed. Search shrinks within
 its remaining width, yielding secondary location then shortcut then label; below a
 22rem available title container it becomes a named search icon button. Its tooltip,
 shortcut and accessible name remain unchanged. One 1px DOM bottom separator spans
@@ -728,7 +731,7 @@ operation or CLI parity command is needed.
 
 ## Structure
 
-The Activity bar has a Settings entry in both Explorer states (also available through the command center), opening the [Settings modal](#settings-modal-2410). The start screen adds a minimal recovery list/empty state; matching Open offers the newest record in a shared recovery dialog. Standing recording failures use MessageArea. The [recovery contract](editing-session-save-v1.md#local-recovery-records) owns retention and lifecycle. The typed Desktop bridge additionally provides Settings → Updates and About, and the update notice/actions. Update notices do not take editor focus. Version/channel/progress/retry/restart policy is defined by [Desktop distribution](desktop-distribution-v1.md).
+The Activity bar has a Settings entry in both Explorer states (also available through the command center), opening the [Settings modal](#settings-modal-2410). The start screen adds a minimal recovery list/empty state; matching Open offers the newest record in a shared recovery dialog. Standing recording failures use MessageArea. The [recovery contract](editing-session-save-v1.md#local-recovery-records) owns retention and lifecycle. The typed Desktop bridge additionally provides Settings → Updates and About, and the title strip's Update button. Its appearance does not take editor focus. Version/channel/progress/retry/restart policy is defined by [Desktop distribution](desktop-distribution-v1.md).
 
 Each document tab keeps one Tiptap/ProseMirror document state owning selection, history and editing; typed blocks use NodeViews and overlays.
 
@@ -1960,7 +1963,7 @@ at the window's left edge, from below the title strip to the bottom, at `--layou
   Like Workflows, each item opens or selects its task tab through the same handler as Command Center.
   All task entries including Workflows are disabled during window-level operations and use the selected
   surface/text and `aria-current="page"` when their tab is active in the focused group.
-- **Bottom group:** Notifications, Settings (with the update dot), Color mode and the round
+- **Bottom group:** Notifications, Settings, Color mode and the round
   [user button](#user-button-2797). While the [Settings modal](#settings-modal-2410)
   is open, its button uses the selected surface/text and `aria-current="page"`. The window notification
   button stays outside the shell history boundary and is placed over its reserved slot here
@@ -1970,8 +1973,8 @@ Top and middle items show a 20px icon with the name below in 12/16px muted text,
 name ellipsizes. Each item's full name is its accessible name and right-side Tooltip. Bottom items are
 compact icon-only buttons with Tooltips. Icons in the bar use one color: plugin SVG/PNG artwork is drawn
 as its shape in the bar's text color. A fully opaque picture has no shape to draw, so the bar uses the
-manifest's named icon (or the default) instead. Tabs, Settings and other surfaces keep the plugin's own
-artwork.
+manifest's named icon (or the default) instead. The [plugin lists in Settings](#plugin-settings-2125) draw
+icons the same way. Tabs keep the plugin's own artwork.
 
 Settings → Appearance & language → **Activity bar labels / 작업 막대 이름** chooses **Show / 표시**
 (default) or **Hide / 숨기기** (#1877). Hide removes the names below the icons: the bar narrows to
@@ -2119,8 +2122,8 @@ verified independently in two groups at 1280px, without changing that rule.
 ## Settings modal (#2410)
 
 The Activity bar and Command Center open Settings over the current workbench. The normal
-entry opens Appearance. The update notice and the Activity bar's unseen-update cue open
-Updates. Manage sets… opens [Highlight sets](#highlight-sets-2020), the Assistant's setup
+entry opens Appearance. The title strip's Update button opens Updates after a
+failed download. Manage sets… opens [Highlight sets](#highlight-sets-2020), the Assistant's setup
 action opens Assistant, and Browse official plugins opens the [Official source](#plugin-settings-2125).
 Opening an already open Settings changes its category in place. Window-level loading, file operations
 and a pending continuation disable entry. Tab-owned Save and Source work still allow Settings
@@ -2171,6 +2174,7 @@ absent, the version label and value are omitted.
 [About capture](assets/settings-about-updates-2795/about-none-1440-light.png).
 
 플러그인 설정 본문은 **설치된 플러그인**, **공식 배포처**, **기타 배포처** 탭으로 나뉜다.
+설치된 플러그인과 두 배포처 목록은 이름 앞에 플러그인 아이콘을 16px로 그린다. [작업 막대](#activity-bar-671--1817)처럼 글자색 한 가지로 그리며, 화면이 없는 플러그인도 신분증의 아이콘 이름을 쓴다. 배포처 목록은 목록 자료의 아이콘 이름만 쓰므로 그림 파일 아이콘은 기본 아이콘(`LayoutDashboard`)으로 보인다. 신뢰하지 않은 플러그인의 그림, 설치본이 바뀌었거나 읽을 수 없는 플러그인도 기본 아이콘이다. 아이콘은 장식이며 접근성 이름에 넣지 않는다.
 설치된 플러그인 탭에서 켜기·끄기와 설정, 업데이트 확인·적용, 다시 설치와 제거를 한다.
 행의 버전 아래 설명에는 공식 배포처, 배포처 이름 또는 주소, GitHub 출처, 로컬 폴더를 표시한다.
 배포처 주소는 출처 이름의 hover로도 확인할 수 있다. 설치본이 없으면 [공식 플러그인 둘러보기]로 공식 탭에 간다.
@@ -2205,14 +2209,14 @@ absent, the version label and value are omitted.
 
 | 기준 화면 | 1440px 한국어 밝음 | 1440px 한국어 어두움 |
 | --- | --- | --- |
-| 설치된 플러그인 | [보기](assets/plugin-settings-2194/after-installed-1440-light.png) | — |
-| 공식 배포처 | [보기](assets/plugin-settings-2194/after-official-1440-light.png) | [보기](assets/plugin-settings-2194/after-official-1440-dark.png) |
-| 기타 배포처 | [보기](assets/plugin-sources-2198/after-1440-light.png) | [보기](assets/plugin-sources-2198/after-1440-dark.png) |
+| 설치된 플러그인 | [보기](assets/plugin-list-icons-2813/after-installed-1440-light.png) | [보기](assets/plugin-list-icons-2813/after-installed-1440-dark.png) |
+| 공식 배포처 | [보기](assets/plugin-list-icons-2813/after-official-1440-light.png) | [보기](assets/plugin-list-icons-2813/after-official-1440-dark.png) |
+| 기타 배포처 | [보기](assets/plugin-list-icons-2813/after-other-1440-light.png) | [보기](assets/plugin-list-icons-2813/after-other-1440-dark.png) |
 
-공식 배포처 캡처는 시험용 폴더를 사용한다.
-[1920×1080 한국어 밝음](assets/plugin-settings-2194/after-official-1920-light.png) · [640px 한국어 어두움](assets/plugin-settings-2194/after-official-640-dark.png)
+캡처는 지어낸 플러그인과 배포처를 사용한다. [640px 설치 목록](assets/plugin-list-icons-2813/after-installed-640-light.png)
+[1920×1080 한국어 밝음](assets/plugin-list-icons-2813/after-official-1920-light.png) · [640px 한국어 어두움](assets/plugin-list-icons-2813/after-official-640-dark.png)
 
-[배포처 제거 확인](assets/plugin-sources-2198/confirm-1440-light.png) · [640px 기타 배포처](assets/plugin-sources-2198/after-640-dark.png)
+[배포처 제거 확인](assets/plugin-sources-2198/confirm-1440-light.png) · [640px 기타 배포처](assets/plugin-list-icons-2813/after-other-640-dark.png)
 
 배포 제거 화면은 1440px 영문 밝은 테마의 [목록 행](assets/plugin-unpublish-2245/row-1440-light.png)과 [확인창](assets/plugin-unpublish-2245/confirm-1440-light.png)을 기준으로 한다.
 [1920×1080 목록 행](assets/plugin-unpublish-2245/row-1920-light.png) · 640px 한국어 어두운 테마의 [목록 행](assets/plugin-unpublish-2245/row-640-dark-ko.png)과 [확인창](assets/plugin-unpublish-2245/confirm-640-dark-ko.png)

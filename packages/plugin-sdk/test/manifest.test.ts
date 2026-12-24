@@ -37,7 +37,7 @@ test('code identity declares settings, connection secrets, skills and public ope
 });
 test('manifest rejects obsolete syntax, escapes, duplicate declarations and invalid schemas before execution',()=>{
  for(const version of ['', '  ', '1\n2', '1\r2', '1\u20282', 1])assert.throws(()=>validateManifest({...card,version}));
- for(const icon of ['icon.svg','icon.SVG','icons/icon.png','icons/icon.PNG'])assert.equal(validateManifest({...card,icon}).icon,icon);
+ for(const icon of ['icon.svg','icon.SVG','icons/icon.png','icons/icon.PNG']){const m=validateManifest({...card,icon});assert.deepEqual([m.icon,m.iconName],[icon,undefined]);}
  for(const icon of ['icon.webp','icon.WEBP','icon.jpg','icon.gif','icon','circuit-board','Circuit Board','https://example.com/icon.svg','C:/icon.svg','/icon.svg','icons/../../icon.svg'])assert.throws(()=>validateManifest({...card,icon}),/Invalid icon path/);
  for(const bad of [{...card,tier:'official'},{...card,contributes:{}},{...card,entry:'../host.mjs'},{...card,screen:'/screen.jsx'},{...card,icon:'../icon.svg'},{...card,secrets:[{id:'token',title:'Token',scope:'connection'},{id:'token',title:'Again',scope:'connection'}]},{...card,skills:[{id:'guide',directory:'../guide'}]},{...card,settingsSchema:{type:'object',required:['url']}},{...card,operations:[{id:'read',inputSchema:{$ref:'https://example.com/schema'}}]}])assert.throws(()=>validateManifest(bad));
 });
@@ -46,7 +46,7 @@ test('every icon place takes any Lucide-style name, including one Litzio does no
  for(const icon of ['LayoutDashboard','CircuitBoard','ArrowDown01','NoSuchIcon']){
   const named=validateManifest({...card,icon});
   // A name is not a package file for the Host to read.
-  assert.deepEqual([named.icon,named.contributes.screens[0]?.icon],[undefined,icon]);
+  assert.deepEqual([named.icon,named.iconName,named.contributes.screens[0]?.icon],[undefined,icon,icon]);
   const {screens,fileActions}=declare(icon).contributes;
   assert.deepEqual([screens[1]?.icon,fileActions[0]?.icon],[icon,icon]);
  }

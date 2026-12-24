@@ -2616,13 +2616,13 @@ test("registration trust survives updates and restart, but not removal", async (
 
 
 
-test("a screenless plugin validates and serves its health check without a screen bundle", async t => {
+test("a screenless plugin validates, lists its named icon and serves its health check without a screen bundle", async t => {
   const root = testDirectory(t, "litzio-operations-");
   const host = new PluginHost(path.join(root, "state.json"), {});
   const directory = path.join(root, "plugin"), id = "fixture.operations";
   mkdirSync(directory);
   writeFileSync(path.join(directory, "litzio-plugin.json"), JSON.stringify({
-    id, name: "Operations", entry: "host.mjs", operations: [{ id: "check" }], healthCheck: "check",
+    id, name: "Operations", icon: "Wrench", entry: "host.mjs", operations: [{ id: "check" }], healthCheck: "check",
   }));
   writeFileSync(path.join(directory, "host.mjs"), `export function activate() {
     return {operations:{check:()=>({ok:true,message:"Ready"})},status:()=>({available:true,message:"Ready"}),dispose(){}};
@@ -2630,6 +2630,17 @@ test("a screenless plugin validates and serves its health check without a screen
   try {
     assert.equal((await host.invoke("validate", { directory }) as { valid: boolean }).valid, true);
     assert.deepEqual((await host.invoke("bundle", { directory }) as { files: unknown[] }).files, []);
+    const source = path.join(root, "source");
+    mkdirSync(source);
+    const published = await host.invoke("publish", { input: directory, to: source }) as { receipt: { outcome: string } };
+    assert.equal(published.receipt.outcome, "success", JSON.stringify(published));
+    await host.invoke("source-add", { source });
+    const shown = await host.invoke("source-show", { source }) as { plugins: { icon?: string }[] };
+    assert.equal(shown.plugins[0]?.icon, "Wrench");
+    await host.invoke("register", { directory });
+    const [listed] = await host.list();
+    assert.deepEqual([listed?.trusted, listed?.iconName], [false, "Wrench"]);
+    await host.invoke("unregister", { id });
     await host.invoke("install", { directory });
     assert.deepEqual(host.viewScreens(), []);
     const reload = await host.invoke("reload", { id }) as { receipt: { outcome: string } };

@@ -3,6 +3,7 @@
 - Status: Accepted
 - Amended by: [ADR-0016](0016-shared-local-daemon-host.md) — 공유 로컬 HTTP daemon의 연결·Root·수명.
 - Release policy amendment: 2026-11-12 — owner authorized unsigned Stable publication; signing remains mandatory for signed mode. Actual Stable publication/update not run.
+- Update approval amendment: 2026-12-24 — 소유자 결정(#2810)으로 새 버전은 승인 없이 자동으로 내려받고, 설치만 사용자가 승인한다.
 - Last verified: 2026-11-16 — 현재 계약·코드와 삭제된 기능의 잔재를 정적으로 대조했다. 제품·브라우저·Desktop·AI 실행 재검증 없음.
 - Authority: architectural decision under [AGENTS.md](../../AGENTS.md). Related: [ADR-0002](0002-document-persistence-semantic-ownership.md) · [Filesystem Host boundary](../design/filesystem-host-boundary-v1.md) · [Desktop distribution](../design/desktop-distribution-v1.md) · historical evidence [Desktop shell spike](../reviews/desktop-shell-spike-v1.md)
 - Decision date: 2026-10-12
@@ -25,7 +26,7 @@ Desktop은 별도의 문서 저장 규칙, Markdown 처리나 경로 정책을 �
 
 - **배포**: electron-builder의 per-user NSIS installer(x64)를 기본 배포 형식으로 한다. Portable exe는 공식 배포하지 않는다. 제품 식별자는 [#859 브랜드 결정](../guides/branding.md)에 따라 설정에서 정한다. 공식 기본값은 앱 ID `io.github.litzio.litzio`, 표시 이름 `Litzio`, 사용자 데이터 `%APPDATA%\litzio`이며 과거 Beta 데이터 이전은 하지 않는다.
 - **업데이트**: electron-updater의 GitHub provider와 GitHub Releases를 쓴다. 채널은 Stable과 Beta 둘이며 같은 앱의 사용자 설정이다. 최초 실행 기본값은 설치 버전에 따라 Stable 또는 Beta이며, 저장된 유효한 사용자 선택을 우선한다. Stable은 GitHub의 정식 최신 Release만, Beta는 Beta와 Stable을 함께 받는다. 설치된 버전보다 낮은 버전으로는 채널을 바꿔도 내려가지 않는다.
-- **설치 승인**: 업데이트 확인은 자동이지만 다운로드와 설치는 사용자가 각각 승인한다. 일반 종료는 설치 승인이 아니다. 설치를 위한 재시작은 Editor가 미저장 작업이 없다고 답하고 창이 정상적으로 닫힌 뒤에만 시작한다.
+- **설치 승인**: 업데이트 확인은 자동이지만 다운로드와 설치는 사용자가 각각 승인한다. 2026-12-24 소유자 결정으로 다운로드는 승인 없이 자동으로 하며, 설치는 계속 사용자가 승인한다. 일반 종료는 설치 승인이 아니다. 설치를 위한 재시작은 Editor가 미저장 작업이 없다고 답하고 창이 정상적으로 닫힌 뒤에만 시작한다.
 - **릴리즈**: GitHub Actions가 Windows에서 빌드·검증한다. Beta는 검증된 unsigned installer를 신뢰할 수 있는 main 이력의 기존 `vX.Y.Z-beta.N` tag에 GitHub Prerelease로 게시할 수 있다. 소유자가 승인한 릴리스는 main에서 workflow를 수동 실행하며, 검증 성공 후 별도 environment 승인 없이 게시한다(2026-10-28 소유자 결정; 종전 required reviewer 승인 단계를 대체). `main` 배포 제한은 유지한다. 서명되지 않았고 Windows 경고가 나타날 수 있음을 알린다. 2026-11-12 소유자 결정으로 Stable도 기존 `vX.Y.Z` tag에 unsigned로 게시할 수 있다. Stable은 `prerelease=false`, `make_latest=true`, `latest.yml`을 유지하고 첫 줄 unsigned 경고를 표시한다. Signed 모드만 Authenticode 서명을 요구한다. 게시 권한과 실제 환경 보호 규칙은 [Desktop contract](../design/desktop-distribution-v1.md)를 따른다.
 
 ## Rationale

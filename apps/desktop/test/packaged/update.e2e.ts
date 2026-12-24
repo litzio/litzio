@@ -1,7 +1,8 @@
 // Install and update for real on Windows: two test builds whose update host is a local stand-in for
-// GitHub Releases, the per-user NSIS installer run silently, and the update the user asks for in
-// Settings: download, the Editor asking before a restart with unsaved work, then saving it from there,
-// installing and starting the new version. Nothing is published; only the update host differs from a release.
+// GitHub Releases, the per-user NSIS installer run silently, and its update: the check
+// downloads the new version by itself, the title strip offers it, and the user restarts from there or from
+// Settings, with the Editor asking before a restart with unsaved work, then saving it from there, installing
+// and starting the new version. The public old version in the GitHub case still downloads on request. Nothing is published; only the update host differs from a release.
 //   pnpm --filter @litzio/desktop test:update
 //   LITZIO_TEST_UPDATE_CHANNEL=beta pnpm --filter @litzio/desktop test:update
 // It installs the configured product for the current user and uninstalls it afterwards.
@@ -87,6 +88,17 @@ async function openCategory(page: Page, category: "Updates" | "About"): Promise<
   const own = navigation.getByRole("button", { name: category, exact: true });
   await combined.or(own).waitFor();
   await (LIVE && await combined.count() ? combined : own).click();
+}
+
+/** Builds of this source download an offer by themselves; public releases up to 0.0.6-beta.5 wait for the button. */
+async function awaitDownload(page: Page): Promise<void> {
+  const restart = page.getByRole("button", { name: "Restart to update" });
+  if (LIVE) {
+    const download = page.getByRole("button", { name: "Download update" });
+    await download.or(restart).waitFor({ timeout: 30_000 });
+    if (await download.count()) await download.click();
+  }
+  await restart.waitFor({ timeout: 120_000 });
 }
 
 async function selectBetaOnPublishedStable(page: Page): Promise<void> {
@@ -283,7 +295,7 @@ test("installs per user, then updates from Settings only after the open document
     const exe = path.join(installedAt, `${brand.executableName}.exe`);
     assert.equal(existsSync(exe), true);
     console.log(`installed ${OLD} in ${Date.now() - started} ms at ${installedAt}`);
-    const prefs = { channel: BETA ? "beta" as const : "stable" as const, seenUpdate: OLD, backgroundNoticeShown: false };
+    const prefs = { channel: BETA ? "beta" as const : "stable" as const, backgroundNoticeShown: false };
     const preferencesFile = path.join(appData, "preferences.json");
     const canary = path.join(appData, "update-test-canary.txt");
     mkdirSync(appData, { recursive: true });
@@ -340,18 +352,12 @@ test("installs per user, then updates from Settings only after the open document
     }
     await openCategory(page, "Updates");
     await expect(page.getByRole("combobox", { name: "Release channel", exact: true }), "first install uses its own channel").toHaveValue(channel);
-    // CLI verification can outlast the scheduled initial check. Wait for its actual offer,
-    // which replaces Check for updates with Download update; local-feed cases exercise
-    // manual checking after relaunch below.
-    await page.getByRole("button", { name: "Download update" }).waitFor({ timeout: 30_000 });
-    assert.match(await page.getByTestId("update-status").innerText(), new RegExp(`${brand.name.en.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")} ${NEW.replaceAll(".", "\\.")} \\(${NEW.includes("-beta.") ? "Beta" : "Stable"}\\) is available`));
-    if (!LIVE) {
-      assert.ok(requests.some((url) => url.endsWith(`/${CHANNEL_FILE}`)), "the installed channel fetched its update metadata");
-      assert.equal(requests.some((url) => url.endsWith(".exe")), false, "finding the update downloaded nothing");
-    }
-    await page.getByRole("button", { name: "Download update" }).click();
-    await page.getByRole("button", { name: "Restart to update" }).waitFor({ timeout: 120_000 });
+    // CLI verification can outlast the scheduled initial check, whose offer downloads by itself. Local-feed
+    // cases exercise manual checking after relaunch below.
+    await awaitDownload(page);
     assert.equal(await phase(), "downloaded");
+    assert.ok((await page.getByTestId("update-status").innerText()).includes(`${brand.name.en} ${NEW} `), "the offered version is the published one");
+    if (!LIVE) assert.ok(requests.some((url) => url.endsWith(`/${CHANNEL_FILE}`)), "the installed channel fetched its update metadata");
     if (!LIVE) assert.ok(requests.some((url) => url.endsWith(`${brand.executableName}-Setup-${NEW}.exe`)), "the installer was downloaded from the release");
 
     if (!LIVE) {
@@ -371,7 +377,7 @@ test("installs per user, then updates from Settings only after the open document
     }
 
     // Normal quit with a downloaded update is not consent to install. Restart the old app,
-    // then explicitly download again (the updater may reuse its checksum-verified cache).
+    // whose next check downloads again (the updater may reuse its checksum-verified cache).
     const quitDaemon = !LIVE ? desktopRecord(channel, OLD) : undefined;
     await app.close();
     if (quitDaemon) { assertExited(quitDaemon); assertNoDiscovery(channel); }
@@ -387,15 +393,9 @@ test("installs per user, then updates from Settings only after the open document
     await page.getByRole("button", { name: /^Settings/ }).click();
     await openCategory(page, "Updates");
     assert.equal(await page.getByTestId("app-version").innerText(), OLD);
-    const download = page.getByRole("button", { name: "Download update" });
-    if (LIVE) {
-      // The public app checks on startup. It may already be offering the update.
-      await download.waitFor({ timeout: 30_000 });
-    } else {
-      await page.getByRole("button", { name: "Check for updates" }).click();
-    }
-    await download.click();
-    await page.getByRole("button", { name: "Restart to update" }).waitFor({ timeout: 120_000 });
+    // The public app checks on startup.
+    if (!LIVE) await page.getByRole("button", { name: "Check for updates" }).click();
+    await awaitDownload(page);
 
     // Fault probes share the fixture but have separate results; Beta runs them once.
     await t.test("missing restart IPC answer refuses installation", { skip: !BETA }, async () => {
@@ -460,7 +460,6 @@ test("installs per user, then updates from Settings only after the open document
       }
       assert.equal(await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().length), 1);
       const savedPreferences = readPreferences(preferencesFile, OLD);
-      if (!LIVE) assert.equal(savedPreferences.seenUpdate, NEW, "viewing Updates acknowledges the offered update");
       const oldDaemon = !LIVE ? desktopRecord(channel, OLD) : undefined;
       let closed = false;
       app.once("close", () => { closed = true; });
@@ -468,8 +467,13 @@ test("installs per user, then updates from Settings only after the open document
         await page.getByRole("button", { name: /^Settings/ }).click();
         await openCategory(page, "Updates");
       }
+      if (!LIVE) {
+        // The title strip offers the same restart without Settings.
+        await page.keyboard.press("Escape");
+        await page.getByTestId("settings-dialog").waitFor({ state: "detached" });
+      }
       const restarted = Date.now();
-      await page.getByRole("button", { name: "Restart to update" }).click();
+      await (LIVE ? page.getByRole("button", { name: "Restart to update" }) : page.getByTestId("title-update")).click();
       if (asks) await review.getByRole("button", { name: "Save all and update", exact: true }).click();
       // The installer starts the new version without arguments, so it logs to the default user data.
       const log = path.join(appData, "logs", "desktop.log");
