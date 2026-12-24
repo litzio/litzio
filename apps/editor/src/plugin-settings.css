@@ -1,4 +1,4 @@
-.plugin-heading { display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-2); }
+.plugin-heading { display: flex; align-items: center; gap: var(--space-2); }
 
 .plugin-secret-form { display: grid; gap: var(--space-2); }
 

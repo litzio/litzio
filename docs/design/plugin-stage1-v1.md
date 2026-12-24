@@ -109,7 +109,7 @@ SDK는 신분증을 읽을 때 위 규칙을 검사하고 틀린 칸의 경로(�
 
 흐름 단계로 제공한 시작 작업의 성공 출력은 해당 호출이 새로 만든 작업을 가리켜야 한다. 이미 다른 작업이 실행 중이어서 새 요청을 받을 수 없으면 작업 오류를 반환한다. 다른 작업의 `id`를 성공 출력으로 돌려주면 그 작업이 이 실행의 상태 조회와 취소 대상이 된다.
 
-<a id="신분증-아이콘-2737"></a>아이콘을 선언하는 세 자리(신분증 최상위, `screens[]`, `fileActions[]`)의 `icon`에는 [Lucide](https://lucide.dev/icons) 아이콘 이름을 컴포넌트 이름 모양(`CircuitBoard`, `AudioWaveform`)으로 쓴다. SDK는 이름의 모양(대문자로 시작하는 영문자·숫자)만 검사하고, Editor가 자신에게 포함된 Lucide에서 모양을 찾는다. Lucide의 옛 이름(`Home`, `BarChart3`)도 찾는다. 모르는 이름은 거부하지 않고 그 자리의 기본 아이콘(파일 동작은 `FileText`, 플러그인과 화면은 `LayoutDashboard`)으로 보인다. `SCREEN_ICONS`의 다섯 이름은 바로 그리고, 나머지 이름은 처음 그릴 때 별도 묶음을 한 번 읽는 동안 기본 아이콘을 보인다.
+<a id="신분증-아이콘-2737"></a>아이콘을 선언하는 세 자리(신분증 최상위, `screens[]`, `fileActions[]`)의 `icon`에는 [Lucide](https://lucide.dev/icons) 아이콘 이름을 컴포넌트 이름 모양(`CircuitBoard`, `AudioWaveform`)으로 쓴다. SDK는 이름의 모양(대문자로 시작하는 영문자·숫자)만 검사하고, Editor가 자신에게 포함된 Lucide에서 모양을 찾는다. Lucide의 옛 이름(`Home`, `BarChart3`)도 찾는다. 모르는 이름은 거부하지 않고 그 자리의 기본 아이콘(파일 동작은 `FileText`, 플러그인과 화면은 `LayoutDashboard`)으로 보인다. `SCREEN_ICONS`의 다섯 이름은 바로 그리고, 나머지 이름은 처음 그릴 때 별도 묶음을 한 번 읽는 동안 기본 아이콘을 보인다. 신분증 최상위의 이름은 화면이 없는 플러그인에서도 정규화한 신분증의 `iconName`으로 남고, Host는 신뢰와 관계없이 `plugins list` 항목의 `iconName`으로 보낸다. 그림 경로를 쓴 신분증에는 이 값이 없다.
 
 신분증 최상위의 `icon`에는 이름 대신 artifact 내부 SVG/PNG 경로도 쓸 수 있다(확장자 대소문자 무관, 최대 64 KiB·가로/세로 1–256px). WebP 등 다른 형식은 거부한다. SDK의 공통 형식 정의를 manifest 검증과 Host 로더가 함께 사용한다. host/screen/icon의 절대 경로·URL·상위 탈출을 거부하며 파일은 artifact 안에서 해석한다. 화면 소스와 SDK handler 검증은 설치 시 실행 전에 수행한다. 스키마의 외부 참조·중복 작업/secret/skill ID를 거부한다. SDK는 Editor/React 엔진에 의존하지 않는다.
 
@@ -341,7 +341,7 @@ tar.gz의 루트에는 UTF-8 JSON `litzio-bundle.json`과 실행 폴더 `plugin/
 
 CLI에서 최소 버전을 낮추려면 값을 명시한다. 기존 최소 버전 필드를 없애는 CLI 옵션은 없으며, 네이티브 파일이 없는 꾸러미의 플랫폼 제한은 `--platform any`로 풀 수 있다.
 
-UTF-8 목록 `plugins.json`은 `{formatVersion:1,name?,plugins:[{id,name,description?,version,file,sha256,targetPlatform,minSdkVersion?,minHostVersion?,icon?}]}`이다. 최상위 `name`은 공백을 제외한 1~160자 표시 이름이며 제어 문자를 허용하지 않는다. 이름이 없는 목록도 형식 버전 1이다. ID마다 현재 항목 하나를 둔다. 버전이 없는 경우 `version`은 null이다. `file`은 배포 폴더의 상대 파일명이며 해시는 압축한 바이트에 대한 소문자 SHA-256이다. 같은 해시의 정상 파일은 재사용하고 새 파일은 목록보다 먼저 올린다. 임시 형제 파일을 rename해 목록을 교체한다. 같은 Host에서 게시·공식 꾸러미 가져오기·배포 제거는 순서대로 처리한다. 여러 Host에서 같은 폴더의 목록을 동시에 쓰는 것은 지원하지 않는다. 목록 교체를 확인할 수 없으면 실패를 반환하고 목록을 다시 확인하도록 안내한다. SHA-256은 목록과 수신한 파일의 바이트 일치를 확인한다. 목록과 꾸러미를 모두 쓸 수 있는 쪽은 둘 다 바꿀 수 있다.
+UTF-8 목록 `plugins.json`은 `{formatVersion:1,name?,plugins:[{id,name,description?,version,file,sha256,targetPlatform,minSdkVersion?,minHostVersion?,icon?}]}`이다. 최상위 `name`은 공백을 제외한 1~160자 표시 이름이며 제어 문자를 허용하지 않는다. 이름이 없는 목록도 형식 버전 1이다. ID마다 현재 항목 하나를 둔다. 버전이 없는 경우 `version`은 null이다. `file`은 배포 폴더의 상대 파일명이며 해시는 압축한 바이트에 대한 소문자 SHA-256이다. 같은 해시의 정상 파일은 재사용하고 새 파일은 목록보다 먼저 올린다. 임시 형제 파일을 rename해 목록을 교체한다. 같은 Host에서 게시·공식 꾸러미 가져오기·배포 제거는 순서대로 처리한다. 여러 Host에서 같은 폴더의 목록을 동시에 쓰는 것은 지원하지 않는다. 목록 교체를 확인할 수 없으면 실패를 반환하고 목록을 다시 확인하도록 안내한다. `icon`은 신분증의 아이콘 이름이며 화면이 없는 플러그인에도 넣는다. 그림 파일 경로는 넣지 않는다. SHA-256은 목록과 수신한 파일의 바이트 일치를 확인한다. 목록과 꾸러미를 모두 쓸 수 있는 쪽은 둘 다 바꿀 수 있다.
 
 게시 결과는 `entry`, 꾸러미의 `changed`, 선택적인 `sourceName`, 이름 변경 여부 `sourceNameChanged`, 압축 `bytes`, `contents: {fileCount,bytes,largest:[{path,bytes}]}`, `unreferencedBundles`, `warnings`와 receipt를 돌려준다. 큰 항목은 최대 5개이며 경로는 꾸러미 내부 상대 경로다. 펼친 크기가 300 MiB 이상이면 경고한다.
 

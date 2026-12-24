@@ -519,7 +519,7 @@ export async function activate(context){
       mkdirSync(catalogPlugin, { recursive: true });
       mkdirSync(catalogSource, { recursive: true });
       writeFileSync(path.join(catalogPlugin, "litzio-plugin.json"), JSON.stringify({
-        id: "fixture.official", name: "Official fixture", version: "1.0.0", entry: "host.mjs", operations: [{ id: "read" }],
+        id: "fixture.official", name: "Official fixture", icon: "Wrench", version: "1.0.0", entry: "host.mjs", operations: [{ id: "read" }],
       }));
       writeFileSync(path.join(catalogPlugin, "host.mjs"), "export function activate() { return {operations:{read:()=>({})},status:()=>({available:true,message:'Ready'}),dispose(){}}; }");
     }

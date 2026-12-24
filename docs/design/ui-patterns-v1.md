@@ -248,11 +248,11 @@ ContextMenu 항목 실행 뒤 닫힐 때 focus가 메뉴 안이나 body에 남�
 
 플러그인 목록은 공통 상태 점/톤과 톱니·스위치 배치를 사용하며 꺼진 플러그인도 정보·설정에 진입한다. 화면 진입은 작업 막대이며 설정에 화면 이동 버튼이나 “동작 · 이름” 합성 라벨을 두지 않는다.
 
-목록은 이름 아래에 버전·출처·설명을 표시한다. 설치된 플러그인 탭 머리의 테두리 [업데이트 확인]은 모든 등록의 출처를 확인한다. 새 내용이 있는 행은 버전 아래에 경고 Status plain(버전이 다르면 “새 버전 있음”, 같거나 없으면 “새 내용 있음”)과 설치·원본 버전 Tooltip을, 오른쪽 동작 맨 앞에 테두리 [업데이트]를 둔다. 확인 실패는 오류 Status와 사유 Tooltip이다. 모두 최신이면 확인 버튼 옆에 정상 Status “최신 버전”을 보인다. 목록 머리와 설정 대화 상자의 동작 줄은 상태와 단추의 세로 중심을 맞춘다. 설정 창은 이름·설명 → schema 선언 순서의 일반 설정 → secret → 연결 확인 → 제거 → 접힌 상세(신뢰·digest) 순서다. 일반 설정과 secret의 title은 label, description은 hover/keyboard-focus Tooltip이다. 목록의 실행 중·설치됨·오류·사용 불가는 Status plain으로 표시하고 켜짐은 기존 스위치로 조작한다. 폭은 settings-content-width와 viewport 양쪽 16px 여백을 사용한다.
+목록은 이름 앞에 [플러그인 아이콘](editor-ux-shell-v1.md#plugin-settings-2125)을, 이름 아래에 버전·출처·설명을 표시한다. 설치된 플러그인 탭 머리의 테두리 [업데이트 확인]은 모든 등록의 출처를 확인한다. 새 내용이 있는 행은 버전 아래에 경고 Status plain(버전이 다르면 “새 버전 있음”, 같거나 없으면 “새 내용 있음”)과 설치·원본 버전 Tooltip을, 오른쪽 동작 맨 앞에 테두리 [업데이트]를 둔다. 확인 실패는 오류 Status와 사유 Tooltip이다. 모두 최신이면 확인 버튼 옆에 정상 Status “최신 버전”을 보인다. 목록 머리와 설정 대화 상자의 동작 줄은 상태와 단추의 세로 중심을 맞춘다. 설정 창은 이름·설명 → schema 선언 순서의 일반 설정 → secret → 연결 확인 → 제거 → 접힌 상세(신뢰·digest) 순서다. 일반 설정과 secret의 title은 label, description은 hover/keyboard-focus Tooltip이다. 목록의 실행 중·설치됨·오류·사용 불가는 Status plain으로 표시하고 켜짐은 기존 스위치로 조작한다. 폭은 settings-content-width와 viewport 양쪽 16px 여백을 사용한다.
 
 행의 스위치나 동작이 실패하면 해당 행의 오류 Status plain과 자세히 보기 Tooltip에 표시한다. 설치본이 바뀐 행은 식별자와 복구에 사용하는 출처를 표시하고, 오른쪽 동작 맨 앞의 테두리 [다시 설치]로 Host의 reload를 요청한다. 대기 중인 버튼에는 “다시 설치 중…”을 표시한다. 폴더 경로 입력과 GitHub 주소 찾기의 오류는 입력 곁에 둔다. 고른 폴더의 추가가 거절되면 폴더 대화 상자 안에 오류를 표시하고 입력 경로를 유지한다. 목록 읽기와 전체 업데이트 확인 등 목록 공통 요청이 실패하거나 해당 행이나 열린 대화 상자가 없는 실패는 알림 센터에 한 번 표시한다.
 
-기준 화면은 [설치본 불일치 행](assets/plugin-error-row-1909/after-1440-light.png), [추가 실패](assets/plugin-error-row-1909/after-add-error-1440-light.png), [공식 배포처 목록](assets/plugin-settings-2194/after-official-1440-dark.png), [설정 대화 상자](assets/plugin-error-row-1909/after-alignment-dialog-1440-dark-ko.png)다.
+기준 화면은 [설치본 불일치 행](assets/plugin-error-row-1909/after-1440-light.png), [추가 실패](assets/plugin-error-row-1909/after-add-error-1440-light.png), [공식 배포처 목록](assets/plugin-list-icons-2813/after-official-1440-dark.png), [설정 대화 상자](assets/plugin-error-row-1909/after-alignment-dialog-1440-dark-ko.png)다.
 
 자동 또는 직접 켜는 동안 행은 진행 Status “불러오는 중”을 표시한다. Host가 30초 경과를 알리면 경고 Status “응답이 늦음”과 테두리 [다시 시작]을 표시한다. 상태의 설명은 자세히 보기 Tooltip에 둔다. 실패하면 “플러그인 오류”와 [실패 종류](plugin-stage1-v1.md#수명과-공용-작업)에 맞는 Tooltip을 표시한다. 준비 전 프로세스 종료에는 정해진 안내를, 그 밖의 실패에는 구체적인 사유가 있으면 그 사유를 표시한다. 기준 화면은 [불러오는 중](assets/plugin-startup-1918/loading-1440-light.png), [응답이 늦음](assets/plugin-startup-1918/slow-1440-light.png), [한국어 어두움](assets/plugin-startup-1918/slow-1440-dark-ko.png)이다.
 
@@ -260,7 +260,7 @@ GitHub에서 추가하거나 업데이트를 적용하는 동안 해당 작업 �
 
 일반 설정은 Dialog 안의 Row·Input·SettingsSwitch·FieldError를 사용한다. 필드별 저장 중·저장됨·실패를 가까이에 표시하고 실패 시 초안을 보존한다. 연결 확인은 순차 저장 완료 뒤 저장값으로 실행하며 저장 실패·꺼짐·미실행이면 막고 이유를 Tooltip으로 보인다. secret은 password Input에 명시적으로 저장한 뒤 비우며 값을 재조회하거나 비서에 입력하지 않는다. 목록 갱신은 picker 초안·focus를 초기화하지 않으며 선택한 등록이 외부에서 제거될 때만 Dialog를 닫고 알림 센터에 표시한다.
 
-첫 켜기 확인의 registrationId·신뢰 수명과 secret 저장은 [플러그인 계약](plugin-stage1-v1.md#수명과-공용-작업), [설정·비밀값 계약](plugin-stage1-v1.md#설정비밀값비서-지침)이 소유한다. PluginIcon은 탭·제목 행의 장식용 16px img를 공유하고 비율을 contain하며 기존 화면 아이콘으로 fallback한다. 작업 막대에서는 그림의 모양을 막대 글자색 한 가지로 칠하고(mask), 투명한 부분이 없는 그림은 manifest의 아이콘 이름(없으면 기본 아이콘)으로 보인다. 형식·크기·Host 전달은 [신분증 계약](plugin-stage1-v1.md#신분증), 화면 부품은 [화면 계약](plugin-screens-v1.md#화면-부품)이 소유한다.
+첫 켜기 확인의 registrationId·신뢰 수명과 secret 저장은 [플러그인 계약](plugin-stage1-v1.md#수명과-공용-작업), [설정·비밀값 계약](plugin-stage1-v1.md#설정비밀값비서-지침)이 소유한다. PluginIcon은 탭·설정 목록의 장식용 16px 아이콘을 공유하고 비율을 contain하며 기존 화면 아이콘으로 fallback한다. 작업 막대와 설정의 플러그인 목록(PluginHeading)에서는 그림의 모양을 글자색 한 가지로 칠하고(mask), 투명한 부분이 없는 그림은 manifest의 아이콘 이름(없으면 기본 아이콘)으로 보인다. 형식·크기·Host 전달은 [신분증 계약](plugin-stage1-v1.md#신분증), 화면 부품은 [화면 계약](plugin-screens-v1.md#화면-부품)이 소유한다.
 
 ### 비서 질문과 보조 작업
 
