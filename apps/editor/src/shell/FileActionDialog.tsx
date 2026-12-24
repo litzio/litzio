@@ -24,16 +24,17 @@ export function FileActionDialog({ entry, trash, dirty, root, client, returnFocu
   const folder = entry.kind === "folder";
   const [inspection, setInspection] = useState<Partial<FolderTrashResult>>();
   useEffect(() => {
-    let active = true;
+    // Closing the dialog also stops the Host check, which can take long for a large folder.
+    const closed = new AbortController();
     const check = folder ? client.request("/api/folder-trash", { method: "POST", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ root, path: entry.path, checkOnly: true }) })
-      : client.request("/api/file-delete-check?" + new URLSearchParams({ root, path: entry.path }), { cache: "no-store" });
+      body: JSON.stringify({ root, path: entry.path, checkOnly: true }), signal: closed.signal })
+      : client.request("/api/file-delete-check?" + new URLSearchParams({ root, path: entry.path }), { cache: "no-store", signal: closed.signal });
     void check.then(async response => {
       const result: Partial<FolderTrashResult> = await response.json();
       if (!response.ok) throw new Error(result.error);
-      if (active) setInspection(result);
-    }).catch(cause => { if (active) setError(cause instanceof Error ? t(cause.message, { defaultValue: cause.message }) : String(cause)); });
-    return () => { active = false; };
+      if (!closed.signal.aborted) setInspection(result);
+    }).catch(cause => { if (!closed.signal.aborted) setError(cause instanceof Error ? t(cause.message, { defaultValue: cause.message }) : String(cause)); });
+    return () => closed.abort();
   }, [folder, root, entry.path, client, t]);
   const execute = async () => {
     if (pendingRef.current || !inspection?.identity || !inspection.revision) return;

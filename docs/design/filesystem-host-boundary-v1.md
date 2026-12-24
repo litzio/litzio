@@ -498,10 +498,13 @@ identity, symlink/junction ancestry refusal, regular directory type and strict d
 requirement. The operator allowlist applies in HTTP. No opened-folder registry is retained.
 
 `checkOnly` returns `{path, identity, revision?, fileCount, countComplete, referenceRoot, references,
-referencesComplete, receipt}`. Inspection never follows descendant links, includes hidden
-entries in counts, and bounds each count/reference scan to 2,000 entries with a shared 250ms work deadline per request; one
-in-progress filesystem read/Core parse can finish beyond that deadline. Reference inspection
-loads at most 200 native Markdown documents of at most 1 MiB each beneath the target's immediate
+referencesComplete, receipt}`. Inspection never follows descendant links and includes hidden
+entries in counts. The folder's own check has no entry or time limit. It reads through asynchronous
+file system calls, at most two at a time, so saves and other Host requests keep running during a long check.
+When the caller of a `checkOnly` request disconnects, the check stops; a confirmed move continues.
+The reference check only warns, so it stays bounded by itself: 2,000 entries and a 250ms deadline that
+starts after the folder check; one in-progress filesystem read/Core parse can finish beyond that deadline.
+It loads at most 200 native Markdown documents of at most 1 MiB each beneath the target's immediate
 parent (`referenceRoot`), excluding the target subtree. Reference names are relative
 to this parent, independent of the Explorer tree. The check uses the existing Core
 read model, Figure media decoding and Host media resolver. It warns
@@ -514,10 +517,14 @@ The confirmation revision binds the target name and its parent's real path and i
 to a complete metadata manifest of relative names, item kinds,
 file identities, sizes and nanosecond modification/change timestamps, including hidden files,
 subfolders and link metadata without following links. Execution requires that revision and
-recomputes the complete manifest immediately before calling the adapter. Editing (even at the
+recomputes the complete manifest before calling the adapter. Editing (even at the
 same size with restored mtime), adding, removing or renaming an item refuses and requires a
-new confirmation. A missing revision or a scan exceeding the 2,000-entry/250ms safety bound
-never grants permission: the dialog shows the incomplete count and disables moving. CLI
+new confirmation. A missing revision or an item that cannot be read
+never grants permission: the dialog shows the incomplete count and disables moving. After recomputing,
+the Host rechecks scope, folder identity, unsaved documents and `containedPaths`, then calls the adapter without
+yielding to another request. Other requests can run while the manifest is recomputed. A change to an item
+not yet read, or an item added to, removed from or renamed directly in the target folder, refuses. A change
+deeper inside to an item already read is not detected, and that item moves to Trash as it then is. CLI
 without `--revision` inspects immediately before execution; `--check` plus `--revision` also
 supports a separate review step. This is a metadata precondition, not a filesystem lock or
 protection against a hostile privileged writer changing files between validation and OS use.

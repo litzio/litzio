@@ -120,12 +120,17 @@ test("folder trash bounds reference inspection and never reports partial removal
   fs.writeFileSync(path.join(root, "ref.md"), nativeSource(":::{figure} ./images/a.svg\n\nCaption.\n:::\n"));
   const checked = await executeFolderTrash({ root, path: folder, checkOnly: true }, { remove: () => {} });
   assert.deepEqual(checked.references, ["ref.md"]); assert.equal(checked.referencesComplete, true);
-  const incomplete = await executeFolderTrash({ root, path: folder, checkOnly: true }, { remove: () => {}, entryLimit: 1 });
-  assert.equal(incomplete.fileCount, 1); assert.equal(incomplete.countComplete, false);
+  const lstat = fs.promises.lstat;
+  const unreadable = t.mock.method(fs.promises, "lstat", async (...args: Parameters<typeof lstat>) => {
+    if (args[0] === path.join(folder, "a.svg")) throw Object.assign(new Error("denied"), { code: "EACCES" });
+    return lstat(...args);
+  });
+  const incomplete = await executeFolderTrash({ root, path: folder, checkOnly: true }, { remove: () => {} });
+  assert.equal(incomplete.countComplete, false);
   assert.equal(incomplete.revision, undefined, "an incomplete manifest never grants deletion permission");
-  const unverified = await executeFolderTrash({ root, path: folder, expectedRevision: checked.revision }, { entryLimit: 1, remove: () => { throw new Error("must not invoke trash"); } });
+  const unverified = await executeFolderTrash({ root, path: folder, expectedRevision: checked.revision }, { remove: () => { throw new Error("must not invoke trash"); } });
   assert.equal(unverified.receipt.outcome, "refused");
-  assert.equal(incomplete.referencesComplete, false);
+  unreadable.mock.restore();
   const partial = await executeFolderTrash({ root, path: folder, expectedRevision: checked.revision }, { remove: () => { fs.unlinkSync(path.join(folder, "a.svg")); } });
   assert.equal(partial.receipt.outcome, "uncertain");
   const afterPartial = await executeFolderTrash({ root, path: folder, checkOnly: true }, { remove: () => {} });
@@ -133,6 +138,42 @@ test("folder trash bounds reference inspection and never reports partial removal
   assert.equal(failed.receipt.outcome, "uncertain");
   fs.renameSync(folder, path.join(root, "old")); fs.mkdirSync(folder);
   assert.equal((await executeFolderTrash({ root, path: folder, expectedIdentity: checked.identity }, { remove: () => {} })).receipt.outcome, "refused");
+});
+
+test("folder trash checks every entry of a large folder while its reference warning stays bounded", async t => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "folder-large-"));
+  t.after(() => removeTestDirectory(root));
+  const large = path.join(root, "large"), nested = path.join(large, "nested"), images = path.join(root, "images");
+  fs.mkdirSync(nested, { recursive: true }); fs.mkdirSync(images);
+  for (let index = 0; index < 2100; index++) fs.writeFileSync(path.join(nested, `${index}.txt`), "");
+  fs.writeFileSync(path.join(large, "a.svg"), "<svg/>");
+  fs.writeFileSync(path.join(root, "ref.md"), nativeSource(":::{figure} ./large/a.svg\n\nCaption.\n:::\n"));
+  let calls = 0;
+  const remove = (target: string) => { calls++; fs.renameSync(target, path.join(root, "moved")); };
+  const check = () => executeFolderTrash({ root, path: large, checkOnly: true }, { remove });
+  const checked = await check();
+  assert.equal(checked.fileCount, 2101); assert.equal(checked.countComplete, true);
+  assert.deepEqual(checked.references, ["ref.md"]);
+  assert.equal(checked.referencesComplete, true, "the target's own size does not use up the reference check");
+  assert.equal((await check()).revision, checked.revision, "an unchanged folder keeps its revision");
+  assert.equal((await executeFolderTrash({ root, path: images, checkOnly: true }, { remove })).referencesComplete, false, "a large neighbor still ends the reference check");
+
+  // Another Host request changes the folder while the confirmed move verifies it again.
+  const changing = executeFolderTrash({ root, path: large, expectedRevision: checked.revision }, { remove });
+  fs.writeFileSync(path.join(large, "added.txt"), "");
+  assert.equal((await changing).receipt.outcome, "refused"); assert.equal(calls, 0);
+  fs.unlinkSync(path.join(large, "added.txt"));
+
+  // A caller that left stops its check, but never a move it already confirmed.
+  const { revision } = await check();
+  const left = new AbortController(), lstat = t.mock.method(fs.promises, "lstat");
+  const stopped = executeFolderTrash({ root, path: large, checkOnly: true }, { remove, signal: left.signal });
+  left.abort();
+  assert.equal((await stopped).receipt.outcome, "refused");
+  assert.ok(lstat.mock.callCount() < 10, "the remaining entries are not read");
+  lstat.mock.restore();
+  const moved = await executeFolderTrash({ root, path: large, expectedRevision: revision }, { remove, signal: left.signal });
+  assert.equal(moved.receipt.outcome, "success"); assert.equal(calls, 1);
 });
 
 test("folder trash and image rename find references in OneDrive items without following real links", async t => {

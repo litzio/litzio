@@ -521,8 +521,9 @@ Otherwise Delete folder… remains unavailable with a hover/focus Tooltip explai
 OS Trash is required. No permanent folder deletion or assistant tool is provided.
 
 The shared DangerConfirmation names the folder and counts all contained files (including
-hidden files). Cancel has initial focus. Bounded inspection can show “at least N” and an
-incomplete count. The dialog states that the Host checks saved documents under the target's immediate
+hidden files), whatever their number. Cancel has initial focus. While the Host checks the contents the dialog
+says so and the move stays disabled; Cancel closes the dialog and stops the check. A folder with an unreadable
+item shows “at least N” and an incomplete count. The dialog states that the Host checks saved documents under the target's immediate
 parent. It names native documents outside the target that reference its images.
 This warning does not block the move. Documents beyond that parent are outside the check. Unreadable/non-native documents and
 inspection limits produce an explicit incomplete-reference warning.
@@ -534,7 +535,7 @@ The dialog names the affected files. It asks users to save documents or to save 
 changes when the folder contains a file opened in an unsaved screen.
 Once the affected tabs are clean, confirmation moves the entire folder once through the Host OS adapter.
 Confirmation carries a complete folder-state revision; a subsequent content/list change refuses
-and asks the user to check the folder and delete it again. Incomplete bounded state inspection disables the
+and asks the user to check the folder and delete it again. Incomplete state inspection disables the
 move rather than authorizing an unchecked folder. Success closes tabs only for paths the Host confirms inside the trashed folder, removes matching local recovery records and refreshes loaded
 parent listings.
 Opened Root preferences are unchanged; descendant cache entries are no longer reachable.

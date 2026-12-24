@@ -7,7 +7,7 @@ import { createDocumentSourceFile } from "../../../apps/editor/server/document-c
 import { brand } from "../../../brand.ts";
 import { readBibliographySources } from "../../../apps/editor/server/bibliography.ts";
 import { versionText } from "./version.ts";
-import { parseHostOrigin, requestHostJson } from "./host-json-request.ts";
+import { parseHostOrigin, postLongHostJson, requestHostJson } from "./host-json-request.ts";
 import fs, { readFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -1556,7 +1556,7 @@ export async function runCliAsync(args: string[]): Promise<number> {
         if (!origin) return executeFolderTrash(request, { remove: await osTrashAvailable() ? trashFile : undefined });
         const url = new URL("/api/folder-trash", parseHostOrigin(origin));
         try {
-          return await (await requestHostJson(url, request, { method: "POST" })).json();
+          return await postLongHostJson(url, request) as Result;
         } catch {
           return { error: "The Host response was interrupted. Check the source folder and OS Trash before trying again.",
             receipt: { operation: "folder.trash", outcome: request.checkOnly ? "refused" : "uncertain", source: request.checkOnly ? "unchanged" : "unknown", checkOnly: request.checkOnly === true } };

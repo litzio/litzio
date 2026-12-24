@@ -453,7 +453,8 @@ export async function handleDocumentRequest(
     if (req.method !== "POST") { res.statusCode = 405; res.end(); return; }
     try {
       const folderTrash = removeFile === trashFile && !await osTrashAvailable() ? undefined : removeFile;
-      const result = await executeFolderTrash(JSON.parse(await readBody(req)), { access, remove: folderTrash });
+      const input = JSON.parse(await readBody(req));
+      const result = await withDocumentResponse(res, signal => executeFolderTrash(input, { access, remove: folderTrash, signal }));
       sendJson(res, result.receipt.outcome === "success" ? 200 : 400, result);
     } catch (error) { failure(error); }
     return;
