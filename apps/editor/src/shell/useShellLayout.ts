@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent } from "react";
 import { usePanelWidth, useRememberedSize } from "./panel-width.ts";
 import { assistantWidth } from "./AssistantPanel.tsx";
+import { usePanelMotion } from "./panel-motion.ts";
 
 // Below the docking width of styles.css the Document panel starts closed and overlays the
 // document; at and above it the panel docks. Independent of the narrow sidebar (64rem).
@@ -22,17 +23,22 @@ const navigationOverlayLayout = () => `(width < ${getComputedStyle(globalThis.do
 export function useShellLayout({ fileOperationPending, fullscreen, detached }: {
   fileOperationPending: boolean; fullscreen: boolean; detached: boolean;
 }) {
+  const shell = useRef<HTMLDivElement>(null);
+  const slidePanels = usePanelMotion(shell);
   const [assistantOpen, setAssistantOpen] = useState(false);
+  /** The user's own opening or closing, which slides; `setAssistantOpen` alone is for what follows another action. */
+  const chooseAssistantOpen = (open: boolean) => { if (open !== assistantOpen) slidePanels(); setAssistantOpen(open); };
   const [splitRatio, setSplitRatio] = useRememberedSize("splitRatio", 1);
   const [sidebarSize, setSidebarSize] = usePanelWidth("sidebar");
   const [documentPanelSize, setDocumentPanelSize] = usePanelWidth("document-panel", !detached);
   const [assistantSize, setAssistantSize] = useState(assistantWidth);
   const [assistantOverlay, setAssistantOverlay] = useState(() => matchMedia(navigationOverlayLayout()).matches);
   const assistantReturn = useRef<HTMLElement | null>(null);
-  const closeAssistant = () => { setAssistantOpen(false); requestAnimationFrame(() => assistantReturn.current?.focus({ preventScroll: true })); };
-  const toggleAssistant = () => {
-    if (assistantOpen) closeAssistant();
-    else { assistantReturn.current = globalThis.document.activeElement as HTMLElement; setAssistantOpen(true); }
+  /** `byKey`: closed from the keyboard to go on writing, so the panel is gone at once (DESIGN.md Motion). */
+  const closeAssistant = (byKey = false) => { if (!byKey) slidePanels(); setAssistantOpen(false); requestAnimationFrame(() => assistantReturn.current?.focus({ preventScroll: true })); };
+  const toggleAssistant = (byKey = false) => {
+    if (assistantOpen) closeAssistant(byKey);
+    else { assistantReturn.current = globalThis.document.activeElement as HTMLElement; chooseAssistantOpen(true); }
   };
   const sidebarOverlay = assistantOverlay;
   const sidebarLayout = useRef(sidebarOverlay);
@@ -47,6 +53,7 @@ export function useShellLayout({ fileOperationPending, fullscreen, detached }: {
   const showSidebarView = (view: SidebarView) => { setSidebarView(view); if (!sidebarOpen) chooseSidebarOpen(true); };
   /** An Activity bar view item: shows its view, or closes the Sidebar when that view is already shown. */
   const toggleSidebarView = (view: SidebarView) => {
+    if (!sidebarOpen || sidebarView === view) slidePanels();
     if (sidebarOpen && sidebarView === view) chooseSidebarOpen(false);
     else showSidebarView(view);
   };
@@ -54,6 +61,8 @@ export function useShellLayout({ fileOperationPending, fullscreen, detached }: {
   const assistantToggle = useRef<HTMLButtonElement>(null);
   const sidebarFocus = useRef<"sidebar" | null>(null);
   const closeSidebar = () => { if (!fullscreen) { sidebarFocus.current = "sidebar"; setSidebarOpen(false); } };
+  /** Escape or a press outside the overlay, as opposed to `closeSidebar` after another action. */
+  const dismissSidebar = () => { if (!fullscreen) slidePanels(); closeSidebar(); };
   useEffect(() => {
     const media = matchMedia(navigationOverlayLayout());
     const change = () => {
@@ -75,7 +84,7 @@ export function useShellLayout({ fileOperationPending, fullscreen, detached }: {
       // Nested Explorer interactions dismiss first so their return target stays visible.
       if (!(target instanceof Element) || target.closest('.sidebar, .activity-bar, .ui-portal, [role="dialog"], [role="menu"]')) return;
       if ([...globalThis.document.querySelectorAll('[role="menu"], [role="dialog"], .sidebar .explorer-name-field')].some(element => element.getClientRects().length)) return;
-      closeSidebar();
+      dismissSidebar();
     };
     window.addEventListener("pointerdown", outside);
     return () => window.removeEventListener("pointerdown", outside);
@@ -92,6 +101,7 @@ export function useShellLayout({ fileOperationPending, fullscreen, detached }: {
   // Only explicit docked choices survive layout changes; overlays always start closed.
   const dockedPanelOpen = useRef<boolean | undefined>(undefined);
   const choosePanelOpen = (open: boolean) => {
+    slidePanels();
     if (!panelOverlay) dockedPanelOpen.current = open;
     setPanelOpen(open);
   };
@@ -100,7 +110,6 @@ export function useShellLayout({ fileOperationPending, fullscreen, detached }: {
     else choosePanelOpen(!panelOpen);
   };
   const outlineToggle = useRef<HTMLButtonElement>(null);
-  const shell = useRef<HTMLDivElement>(null);
   const header = useRef<HTMLDivElement>(null);
   const main = useRef<HTMLDivElement>(null);
   const titlebar = useRef<HTMLDivElement>(null);
@@ -211,8 +220,8 @@ export function useShellLayout({ fileOperationPending, fullscreen, detached }: {
   }, [fullscreen, panelOverlay, detached]);
 
   return {
-    assistantModal, keepAssistantFocus, assistantOpen, setAssistantOpen, assistantOverlay, assistantSize, setAssistantSize, assistantReturn, closeAssistant, toggleAssistant,
-    sidebarSize, setSidebarSize, sidebarOverlay, sidebarOpen, chooseSidebarOpen, closeSidebar, sidebarToggle, sidebarFocus,
+    assistantModal, keepAssistantFocus, assistantOpen, setAssistantOpen, chooseAssistantOpen, assistantOverlay, assistantSize, setAssistantSize, assistantReturn, closeAssistant, toggleAssistant,
+    sidebarSize, setSidebarSize, sidebarOverlay, sidebarOpen, chooseSidebarOpen, closeSidebar, dismissSidebar, sidebarToggle, sidebarFocus,
     sidebarView, showSidebarView, toggleSidebarView, assistantToggle,
     documentPanelSize, setDocumentPanelSize, panelOverlay, panelOpen, choosePanelOpen, toggleOutline, outlineToggle,
     splitRatio: splitRatio ?? 0.5, setSplitRatio,

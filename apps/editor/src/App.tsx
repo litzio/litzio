@@ -186,8 +186,8 @@ function EditorApp() {
   if (tabFullscreen && !fullscreen) setTabFullscreen(false);
   const split = navigation.groups.length === 2;
   const {
-    assistantModal, keepAssistantFocus, assistantOpen, setAssistantOpen, assistantOverlay, assistantSize, setAssistantSize, assistantReturn, closeAssistant, toggleAssistant,
-    sidebarSize, setSidebarSize, sidebarOverlay, sidebarOpen, chooseSidebarOpen, closeSidebar, sidebarToggle,
+    assistantModal, keepAssistantFocus, assistantOpen, setAssistantOpen, chooseAssistantOpen, assistantOverlay, assistantSize, setAssistantSize, assistantReturn, closeAssistant, toggleAssistant,
+    sidebarSize, setSidebarSize, sidebarOverlay, sidebarOpen, chooseSidebarOpen, closeSidebar, dismissSidebar, sidebarToggle,
     sidebarView, showSidebarView, toggleSidebarView, assistantToggle,
     documentPanelSize, setDocumentPanelSize, panelOverlay, panelOpen, choosePanelOpen, toggleOutline, outlineToggle,
     splitRatio, setSplitRatio, shell, header, main, titlebar, notifications, notificationSlot, shellReturnFocus,
@@ -744,9 +744,9 @@ function EditorApp() {
   const emptyImageRef = useRef<HTMLElement | null>(null);
   const session = activeId ? sessions.current.get(activeId) : undefined;
   const assistantReadId = useAssistantReadTab(activeId, navigation);
-  const assistant = useAssistantWindow({ available: assistantAvailable, windowId, open: assistantOpen, setOpen: setAssistantOpen,
+  const assistant = useAssistantWindow({ available: assistantAvailable, windowId, open: assistantOpen, setOpen: chooseAssistantOpen,
     returnFocus: assistantReturn, toggle: assistantToggle, commandOpen,
-    sidebar: { rosterShown: !fullscreen && sidebarOpen && sidebarView === "assistant", overlay: sidebarOverlay, close: closeSidebar },
+    sidebar: { rosterShown: !fullscreen && sidebarOpen && sidebarView === "assistant", overlay: sidebarOverlay, close: closeSidebar, dismiss: dismissSidebar },
     folders: openedFolderPaths, activeView: viewTabs.find(tab => tab.id === assistantReadId),
     session: assistantReadId ? sessions.current.get(assistantReadId) : undefined,
     notificationButton: () => notifications.current?.querySelector<HTMLButtonElement>(".notification-center > button") ?? null,
@@ -2174,7 +2174,7 @@ function EditorApp() {
     shell, editor: editorRef, historyAvailable: !busy && Boolean(document) && view === "visual",
     enterFullscreen: () => enterFullscreen(), exitFullscreen: () => setTabFullscreen(false),
     activateTab, closeTab, reopenClosedTab: () => void reopenClosedTab(),
-    toggleAssistant: () => toggleAssistant(), openCommandCenter, save: () => void save(),
+    toggleAssistant: () => toggleAssistant(true), openCommandCenter, save: () => void save(),
   });
 
   const restartCheck = useRef<() => RestartCheck>(() => ({ ok: false, reason: i18n.t("The editor is not ready.") }));
@@ -2410,7 +2410,7 @@ function EditorApp() {
     ...(assistantAvailable ? [{ id: "assistant", kind: "command" as const, label: i18n.t("Assistant"), icon: MessageSquare, takesFocus: true,
       shortcut: ASSISTANT_SHORTCUT.label, keywords: ["assistant", "비서"], run: () => {
         if (fullscreen && assistantOpen) closeAssistant();
-        else { assistantReturn.current = commandReturnFocus.current; setAssistantOpen(true); }
+        else { assistantReturn.current = commandReturnFocus.current; chooseAssistantOpen(true); }
       } }, {
       id: "switch-assistant", kind: "command" as const, label: i18n.t("Switch Assistant"), icon: ArrowLeftRight, takesFocus: true,
       shortcut: ASSISTANT_SWITCH_SHORTCUT.label, ariaShortcut: ASSISTANT_SWITCH_SHORTCUT.aria,
@@ -2612,7 +2612,7 @@ function EditorApp() {
         onWidth={setSidebarSize}
         open={sidebarOpen}
         overlay={sidebarOverlay}
-        onClose={closeSidebar}
+        onClose={dismissSidebar}
         documentPath={activeViewPath ?? openedPath}
         onOpenFolder={(returnFocus) => {
           dialogReturnFocus.current = returnFocus;
@@ -2653,7 +2653,7 @@ function EditorApp() {
           <TopBar onOpenCommandCenter={() => openCommandCenter()} documentPath={activeViewPath ?? openedPath}
             fullscreen={fullscreen} fullscreenDisabled={!activeId || fileOperationPending}
             onFullscreen={() => { if (fullscreen) setTabFullscreen(false); else enterFullscreen(); }}
-            onAssistant={assistantAvailable ? toggleAssistant : undefined} assistantOpen={assistantOpen} assistantStatus={assistant.status}
+            onAssistant={assistantAvailable ? () => toggleAssistant() : undefined} assistantOpen={assistantOpen} assistantStatus={assistant.status}
 
             location={documentLocation(activeViewPath ?? openedPath, folders.rootOf(activeViewPath ?? openedPath) ?? (activeViewPath ? activeViewTab?.root : undefined))} />
         </div>
@@ -2846,7 +2846,7 @@ function EditorApp() {
               }}
                 openConversation={assistantAvailable ? (id, control) =>
                   assistant.openConversation(assistant.list.entries?.find(entry => entry.id === id) ?? { id }, control) : undefined}
-              openAssistant={assistantAvailable ? control => { assistantReturn.current = control; setAssistantOpen(true); } : undefined} /></Suspense>
+              openAssistant={assistantAvailable ? control => { assistantReturn.current = control; chooseAssistantOpen(true); } : undefined} /></Suspense>
           </div> : null}
         </main>
       </div>

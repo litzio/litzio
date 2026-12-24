@@ -1,5 +1,6 @@
 import { useEditorVisible } from "../editor-visibility.ts";
 import { documentContentBounds, documentScrollContainer } from "../document-scroll.ts";
+import { panelMotionOffset } from "../shell/panel-motion.ts";
 import { useLayoutEffect, useRef, type RefObject } from "react";
 
 export type OverlayAnchor = {
@@ -21,10 +22,12 @@ export function useOverlayBounds<T extends HTMLElement>(open = true, anchor?: Ov
     const viewport = documentScrollContainer(origin?.current ?? element);
     const fit = () => {
       const scrollTop = element.scrollTop;
+      // Fit where the document comes to rest, not where a panel slide draws it on the way.
+      const offset = panelMotionOffset(origin?.current ?? element);
       // A portaled menu keeps a zero-size origin in its document's coordinate space.
       if (origin?.current) {
         const point = origin.current.getBoundingClientRect();
-        element.style.left = `${point.left}px`;
+        element.style.left = `${point.left - offset}px`;
         element.style.top = `${point.top}px`;
       }
       const inset = 8;
@@ -38,14 +41,14 @@ export function useOverlayBounds<T extends HTMLElement>(open = true, anchor?: Ov
       // Apply the size cap before measuring so forms and menus can wrap/scroll, then fit.
       let rect = element.getBoundingClientRect();
       // Subtract our previous translation so repeated fitting never accumulates offsets.
-      const left = rect.left - x;
+      const left = rect.left - x - (origin?.current ? 0 : offset);
       const above = rect.top - y;
       x = Math.max(leftEdge + inset, Math.min(left, rightEdge - rect.width - inset)) - left;
       y = Math.max(topEdge + inset, Math.min(above, bottomEdge - rect.height - inset)) - above;
       element.style.visibility = "";
       if (anchor) {
         const target = anchor.rect(element);
-        const detached = target.bottom <= topEdge || target.top >= bottomEdge || target.right <= leftEdge || target.left >= rightEdge;
+        const detached = target.bottom <= topEdge || target.top >= bottomEdge || target.right - offset <= leftEdge || target.left - offset >= rightEdge;
         if (detached) {
           if (anchor.hideWhenDetached) element.style.visibility = "hidden";
         } else {

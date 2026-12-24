@@ -319,6 +319,19 @@ The activity bar, Explorer, title strip's brand and command search, tab rows and
 
 Escape in a menu or dialog follows that surface's dismissal rules. The full-screen shortcut handles F11 only. The window notification center remains available with the same producers and actions.
 
+## Side panel slide (#2803)
+
+When the user opens or closes the Explorer, the Assistant roster, the document navigation panel or the Assistant panel, the panel slides for `--duration-panel` with `--ease-motion`: the left ones from behind the Activity bar, the right ones from the window edge. What stands beside it (tab row, tab-row actions, page, work tab) slides with it. The entries are the Activity bar, the title-strip and tab-row buttons, Command Center, shortcuts, a panel's own close button, and any other command that shows the Assistant. [panel-motion.ts](../../apps/editor/src/shell/panel-motion.ts) owns the whole slide.
+
+- The final layout is committed once, at the start. Only `transform` moves, so lines wrap once and scroll, caret, selection and composition stay. Everything beside the panel starts where it was seen: a page as wide as its area travels as far as the panel, a centered page only as far as its place changes.
+- A closing panel is closed from the start for focus, assistive technology and the pointer (`hidden`, `inert`, `aria-expanded`), and is only drawn until it is out of sight. Input is never blocked. Pressing again half-way turns around from there.
+- Below the docking widths the panel covers the document, so the panel moves alone. Beside the left one of two groups, the navigation panel comes from the edge of that group and is drawn only in its own place.
+- These change at once: replacing what an open side shows (Explorer and roster, navigation and Assistant panel), start and restore, opening a folder, a panel closed as a result of another action, a new window size, a dragged width, full screen, and moving between tabs or groups. Closing the Assistant with its shortcut or Escape is immediate too, because typing goes back to the document ([DESIGN.md — Motion](../../DESIGN.md#motion)). Reduced motion makes every change immediate.
+- Overlays that measure the document (selection tools, menus, Find) use its place in the final layout, not the one drawn on the way. Nothing of the slide (`transform`, clip, marker attributes) stays after it.
+- The layer around the scroll box moves, not the scroll box: Chromium otherwise paints a long document whole.
+
+Half-way: [Explorer opening](assets/panel-motion-2803/left-opening-light.png), [navigation closing](assets/panel-motion-2803/right-closing-light.png), [Explorer over the document](assets/panel-motion-2803/narrow-over-document.png).
+
 ## 문서 글자 수 (#2041)
 
 네이티브 문서를 열고 명령 센터에서 **글자 수**를 실행하면 공용 대화상자가 열린다. 기존 읽기 전용 Source 미리보기로 현재 적용된 본문 스냅샷을 받아 [Core 집계](document-support-v1.md#문서-글자-수-2041)를 수행한다. 대화상자에 공백 포함·제외 값 또는 미리보기를 만들 수 없는 이유를 표시하고, 닫으면 결과를 버린다. 전체화면에서도 명령 센터로 실행할 수 있다.

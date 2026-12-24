@@ -130,6 +130,7 @@ export const STABLE_SCENARIOS = [
   "empty-elements",
   "panel-headers-assistant",
   "save-before-update",
+  "panel-motion",
 ];
 
 /** These scenarios inspect notification content, actions, history or stacking.

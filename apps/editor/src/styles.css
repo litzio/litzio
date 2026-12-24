@@ -71,6 +71,43 @@ button {
   --sidebar-effective-width: clamp(var(--layout-sidebar-min-width), var(--sidebar-width, var(--layout-sidebar-width)), var(--sidebar-resize-max));
 }
 
+/* A side panel slides out from behind the Activity bar or the window edge (shell/panel-motion.ts). The layout is
+ * already final, so these rules only stack and fill what the slide uncovers, and end with it. */
+.app-shell[data-panel-motion] { overflow-x: clip; }
+.app-shell[data-panel-motion] > .activity-bar { z-index: 5; }
+.app-shell[data-panel-motion] > :is(.sidebar, .document-panel):not(.sidebar--overlay, .document-panel--overlay) { z-index: 3; }
+.app-shell > [data-panel-closing] {
+  position: fixed !important;
+  inset: var(--panel-closing-top) auto auto var(--panel-closing-left) !important;
+  width: var(--panel-closing-width) !important;
+  height: var(--panel-closing-height) !important;
+  margin: 0;
+}
+/* The panel and its view are already hidden; the base layer's rule for that yields only within that layer. */
+@layer base {
+  .app-shell > [data-panel-closing],
+  .sidebar[data-panel-closing][data-view="explorer"] > .sidebar-content,
+  .sidebar[data-panel-closing][data-view="assistant"] > .assistant-roster-slot { display: flex !important; }
+}
+/* A layer around the scroll box moves, not the box: Chromium paints the whole document of a scroll box that moves by
+ * itself. Moving makes the layer the box's containing block, and both have the same place. */
+.app-shell .document-scroll-slide[data-panel-moving] > .document-scroll { inset: 0; width: auto; }
+/* The left of two groups can travel farther than the right one, which then covers it. */
+.app-shell--split[data-panel-motion] :is(.document-scroll-frame, .shell-tab)[data-group-index="1"] { z-index: 1; }
+.app-shell--split[data-panel-motion] :is(.document-scroll, .shell-tab)[data-group-index="1"] { background: var(--id-color-canvas); }
+/* Tabs and actions travel separately: the row's face continues beside them, and tabs pass under the actions. */
+.app-shell[data-panel-motion] .document-tab-row { position: relative; }
+.app-shell[data-panel-motion] .document-tab-row::after,
+.app-shell[data-panel-motion] section:first-child > .document-tab-row::before {
+  content: "";
+  position: absolute;
+  inset: 0 -100vw calc(-1 * var(--border-width)) 100%;
+  border-bottom: inherit;
+  background: inherit;
+}
+.app-shell[data-panel-motion] section:first-child > .document-tab-row::before { inset-inline: -100vw 100%; }
+.app-shell[data-panel-motion] .top-bar-actions { position: relative; z-index: 1; background: inherit; }
+
 /* Document panel geometry is also consumed outside the shell history boundary. */
 .app-shell, .shell-notifications {
   --document-panel-effective-width: clamp(var(--layout-document-panel-min-width), var(--document-panel-width, var(--layout-document-panel-width)), var(--layout-document-panel-max-width));
@@ -795,6 +832,7 @@ button {
 .document-scroll[hidden] { display: none; }
 .document-scroll-frame { position: fixed; inset: var(--app-header-height, var(--layout-header-row)) 0 0; pointer-events: none; }
 .document-scroll-frame[hidden] { display: none; }
+.document-scroll-slide { position: absolute; inset: 0; }
 .document-scroll-frame .document-scroll { pointer-events: auto; }
 .document-scrollbar { width: var(--space-3); padding: var(--space-1) calc(var(--border-width) * 2); pointer-events: auto; }
 .document-scrollbar-thumb { width: 100%; border-radius: var(--radius-sm); background: var(--id-color-border-strong); }
@@ -3605,6 +3643,7 @@ body:has(.ui-portal [role="menu"]) :is(.app-titlebar, .top-bar) {
   .app-titlebar, .activity-bar, .sidebar, .app-header, .document-panel { display: none; }
   .document-scroll { position: static; overflow: visible !important; padding: 0; }
   .document-scroll-frame { position: static !important; }
+  .document-scroll-slide { position: static; }
   .document-scrollbar { display: none; }
   .document-scroll[data-active="false"] { display: none; }
   .app-shell--split .document-scroll { width: auto; padding: 0; }
@@ -3849,7 +3888,7 @@ html[data-theme="dark"] [data-brand-dark] { display: block; }
 .settings-progress > span { display: block; height: 100%; background: var(--id-color-accent); transform-origin: left; transition: transform var(--duration-normal) var(--ease-motion); }
 
 @media (prefers-reduced-motion: reduce) {
-  :root { --duration-fast: 0s; --duration-normal: 0s; }
+  :root { --duration-fast: 0s; --duration-normal: 0s; --duration-panel: 0s; }
   /* Base UI clears starting/ending attributes on its lifecycle frame. Zero
    * duration alone must not leave that frame scaled or transparent. */
   :is([data-slot="dialog-content"], [data-slot="dropdown-menu-content"],

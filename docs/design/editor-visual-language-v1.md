@@ -256,7 +256,7 @@ Values tuned by hand or changed by taste live under **Adjustable values** in `st
 | Command Center | `--layout-command-center-width`, `--layout-command-center-popup-width`, `--layout-command-center-list-height` |
 | Settings | `--layout-settings-content-width`, `--layout-settings-control-width`, `--layout-document-settings-label-width`, `--layout-document-settings-label-width-narrow`, `--space-document-settings-after` |
 | Figure metadata | `--layout-figure-popover-width`, `--size-figure-property-thumbnail-max-width/height`, `--space-figure-popover-gap`; preview retains intrinsic ratio |
-| Motion | `--duration-fast` (250ms, control colors), `--duration-normal` (250ms, surfaces, progress, disclosure), `--ease-motion` (deceleration); at most 250ms, reduced motion disables both durations |
+| Motion | `--duration-fast` (250ms, control colors), `--duration-normal` (250ms, surfaces, progress, disclosure), `--duration-panel` (200ms, [side panel slide](editor-ux-shell-v1.md#side-panel-slide-2803)), `--ease-motion` (deceleration); at most 250ms, reduced motion disables every duration |
 | Highlight sets | `--id-color-highlight-blue/green/teal/violet/pink/amber/red/gray`, `--font-weight-highlight` (650), `--id-color-highlight-*-paper`, `--pdf-highlight-strength`; see the palette above |
 | Heading depth | `--font-size-heading-level`, `--id-color-heading-level`, `--space-heading-level-gap`, `--layout-reading-heading-gutter`, `--space-heading-level-reading-gap`; all in Adjustable values, using existing metadata/theme tokens |
 | Folder/image picker | `--layout-folder-picker-width`, `--layout-folder-picker-height` |

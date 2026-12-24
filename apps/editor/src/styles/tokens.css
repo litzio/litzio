@@ -9,6 +9,7 @@
   --pdf-highlight-strength: 28%;
   --duration-fast: 250ms;
   --duration-normal: 250ms;
+  --duration-panel: 200ms; /* A side panel sliding in or out together with the document beside it. */
   --ease-motion: cubic-bezier(0.2, 0, 0, 1);
   /* Initial assistant dock width; an explicit 340–560px user resize overrides it. */
   --layout-assistant-width: 24.5rem;
