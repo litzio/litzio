@@ -1,3 +1,4 @@
+import { reportAsCloudEntries } from "./helpers/cloud-entries.ts";
 import { removeTestDirectory, testDirectory } from "../../../test/helpers/test-directory.ts";
 import { PLUGIN_CLI_SOURCE, PLUGIN_CLI_OPERATION, verifyPluginCli } from "../../../test/helpers/external-plugin.ts";
 import { listenForFetch } from "../../../test/helpers/fetch-server.ts";
@@ -3597,11 +3598,16 @@ test("folder sources publish and apply immutable bundles while retaining the run
   writeFileSync(path.join(installedCopy, "runtime-cache.json"), "synthetic runtime data");
   writeFileSync(path.join(installedCopy, ".env.fixture"), "FIXTURE=installed-only");
   await publisher.invoke("source-add", { source });
-  const publishRegistered = () => publisher.invoke("publish", { installed: id, to: sourceId, confirmEnv: [] }) as Promise<typeof first>;
+  const status = () => publisher.invoke("source-publications", { source: sourceId }) as Promise<any>;
+  const publishRegistered = (confirmEnv: string[] = []) => publisher.invoke("publish", { installed: id, to: sourceId, confirmEnv }) as Promise<typeof first>;
   const envFile = path.join(directory, ".env.fixture");
   writeFileSync(envFile, "FIXTURE=synthetic");
+  reportAsCloudEntries(t, ".env.fixture");
+  const env = (await status()).publications[id].env;
+  assert.deepEqual(env, [".env.fixture"]);
   assert.equal((await publishRegistered()).code, "publish_env_changed");
   assert.equal((await show(sourceId)).plugins[0].sha256, first.entry.sha256);
+  assert.equal((await publishRegistered(env)).receipt.outcome, "success");
   fs.unlinkSync(envFile);
   const second = await publishRegistered();
   assert.equal(second.receipt.outcome, "success", JSON.stringify(second));
@@ -3611,7 +3617,6 @@ test("folder sources publish and apply immutable bundles while retaining the run
   const received = await stageBundle(source, second.entry, receivedStage);
   assert.equal(existsSync(path.join(received, "runtime-cache.json")), false);
   assert.equal(existsSync(path.join(received, ".env.fixture")), false);
-  const status = () => publisher.invoke("source-publications", { source: sourceId }) as Promise<any>;
   const published = (await status()).publications[id];
   assert.equal(published.sha256, second.entry.sha256);
   assert.equal(published.originChanged, false);

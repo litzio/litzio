@@ -1,5 +1,6 @@
 import { fileActionMatchDepth } from "../../shared/plugin-file-actions.ts";
 import { availableHostCli } from "../host-cli.ts";
+import { entryKindAsync } from "../entry-kind.ts";
 import type { PluginCli } from "@litzio/plugin-sdk";
 import { installScreenDependencies, ScreenDependencyError } from "./screen-dependencies.ts";
 import { compileScreen, bundleScreens } from "./screen-code.ts";
@@ -135,8 +136,13 @@ const publishOriginKey = (origin: PublishOrigin, digest?: string) => createHash(
   .update(JSON.stringify("commit" in origin ? [origin.location.owner, origin.location.repo, origin.location.path, origin.commit] : [origin.directory, digest]))
   .digest("hex");
 async function envFiles(directory: string) {
-  return (await readdir(directory, { withFileTypes: true }))
-    .filter(entry => entry.isFile() && entry.name.toLowerCase().startsWith(".env")).map(entry => entry.name).sort();
+  const files: string[] = [];
+  for (const entry of await readdir(directory, { withFileTypes: true })) {
+    if (entry.name.toLowerCase().startsWith(".env") && await entryKindAsync(directory, entry) === "file") {
+      files.push(entry.name);
+    }
+  }
+  return files.sort();
 }
 /** structuredClone would turn the icon Buffer into a plain Uint8Array; nothing mutates the bytes. */
 const copyArtifact = ({ icon, ...rest }: Artifact): Artifact => ({ ...structuredClone(rest), ...(icon ? { icon } : {}) });
