@@ -40,6 +40,7 @@ import { SaveContentError } from "../shared/save-error.ts";
 import { NewDialog } from "../src/shell/NewDialog.tsx";
 import { useFolderBrowser, type FolderBrowserOptions } from "../src/shell/folder-browser.tsx";
 import { PickerFoldersContext, pickerFavorites, type PickerFolders } from "../src/shell/picker-folders.ts";
+import { RecoveryList } from "../src/shell/Recovery.tsx";
 import { Sidebar } from "../src/shell/Sidebar.tsx";
 import { ActivityBar, activityOrder } from "../src/shell/ActivityBar.tsx";
 import { DocumentActions } from "../src/shell/DocumentActions.tsx";
@@ -902,6 +903,12 @@ test("Activity order appends new screens and preserves disabled plugin slots acr
   const moved = activityOrder(saved, screens, { from: 0, to: 2 });
   assert.deepEqual(moved.visible, ["a", "d", "b", "c"]);
   assert.deepEqual(activityOrder(moved.saved, [...screens, "missing"]).visible, ["a", "missing", "d", "b", "c"]);
+});
+
+test("an unreadable recovery store still shows guidance without records", () => {
+  const list = renderToStaticMarkup(<RecoveryList records={[]} unavailable onReview={noop} />);
+  assert.match(list, /Local recovery records could not be read/);
+  assert.doesNotMatch(list, /<ul/);
 });
 
 test("sidebar without a folder offers only Open folder, and the Activity bar toggles it", () => {
