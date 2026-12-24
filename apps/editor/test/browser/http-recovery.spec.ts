@@ -238,7 +238,7 @@ test("HTTP recovery survives browser crash and daemon reconnect, then Save/Reloa
     const beforeReconnect = await page.locator(".document-editor").innerText();
     await page.locator(".document-editor p").first().click();
     await page.keyboard.press("End"); await page.keyboard.insertText(" Unsaved across daemon reconnect.");
-    await page.getByRole("button", { name: /^User info/ }).click();
+    await page.getByRole("button", { name: /^Background service/ }).click();
     await page.getByRole("button", { name: "Stop background service", exact: true }).click();
     // A health tick can display disconnection before the native stop promise
     // finishes. Await that operation's completion, not the earlier notice.

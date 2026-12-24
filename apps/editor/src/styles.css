@@ -325,8 +325,9 @@ button {
 :root[data-activity-labels="hidden"] .activity-bar-screens { min-height: calc(var(--activity-icon) + 2 * var(--space-1) + 2 * var(--border-width)); }
 /* scroll-margin carries the list gap (--space-2) to the shell as a resolved length; it never affects layout. */
 .notification-slot { flex-shrink: 0; width: var(--size-control-compact); height: var(--size-control-compact); scroll-margin-right: var(--space-2); }
-.user-button { position: relative; width: var(--size-user-button); height: var(--size-user-button); border-radius: 50%; }
-.activity-bar .user-button[aria-expanded="true"] { --mark-behind: var(--id-color-surface-pressed); }
+.service-button { position: relative; }
+.user-button { width: var(--size-user-button); height: var(--size-user-button); border-radius: 50%; }
+.activity-bar .service-button[aria-expanded="true"] { --mark-behind: var(--id-color-surface-pressed); }
 /* Names keep the label roles' sizes; two letters fit the circle at the metadata size. */
 .user-mark { display: inline-flex; align-items: center; justify-content: center; flex: none; width: var(--size-control-compact); height: var(--size-control-compact); border-radius: 50%; background: var(--id-color-surface-selected); color: var(--id-color-text-selected); box-shadow: inset 0 0 0 var(--border-width) color-mix(in srgb, var(--id-color-text-selected) 28%, transparent); font-size: var(--font-size-xs); font-weight: var(--font-weight-semibold); line-height: 1; letter-spacing: -.02em; white-space: nowrap; }
 .user-mark[data-letters="1"] { font-size: var(--font-size-sm); }
@@ -334,8 +335,8 @@ button {
 .user-mark[data-large] { width: var(--size-user-mark-large); height: var(--size-user-mark-large); font-size: var(--font-size-md); }
 .user-mark[data-large][data-letters="1"] { font-size: var(--font-size-lg); }
 .user-mark[data-large] > svg { width: var(--space-6); height: var(--space-6); }
-/* The connection at the circle's corner. A lost connection also changes shape, so color is not the only cue. */
-.activity-bar-status { position: absolute; right: var(--size-mark-cutout); bottom: var(--size-mark-cutout); width: var(--size-update-dot); height: var(--size-update-dot); border-radius: 50%; background: var(--id-color-success); box-shadow: 0 0 0 var(--size-mark-cutout) var(--mark-behind); pointer-events: none; }
+/* The connection at the service icon's corner. A lost connection also changes shape, so color is not the only cue. */
+.activity-bar-status { position: absolute; right: 0; bottom: 0; width: var(--size-update-dot); height: var(--size-update-dot); border-radius: 50%; background: var(--id-color-success); box-shadow: 0 0 0 var(--size-mark-cutout) var(--mark-behind); pointer-events: none; }
 .activity-bar-status[data-tone="progress"] { background: var(--mark-behind); border: 2px solid var(--id-color-text-muted); }
 .activity-bar-status[data-tone="warning"] { background: var(--id-color-warning); }
 .activity-bar-status[data-tone="error"] { right: calc(-1 * var(--space-1)); bottom: calc(-1 * var(--space-1)); width: var(--size-icon-slot); height: var(--size-icon-slot); background: var(--id-color-surface); color: var(--id-color-danger); }

@@ -14,7 +14,7 @@ type HostStatusProps = {
   showDetails?: boolean;
 };
 
-/** The state's words and tone, shared by HostStatus and the user button's dot. */
+/** The state's words and tone, shared by HostStatus and the service button's indicator. */
 export function hostStatus(runtime?: ObservedHost): { label: string; tone: "ok" | "progress" | "warning" | "error" } {
   if (!runtime || runtime.state === "connecting") return { label: i18n.t("Connecting"), tone: "progress" };
   if (runtime.failure === "protocol-mismatch") return { label: i18n.t("Protocol mismatch"), tone: "error" };

@@ -8,9 +8,8 @@ import { Popover, PopoverContent } from "@/components/ui/popover.tsx";
 import { Row } from "@/components/ui/row.tsx";
 import { Status } from "@/components/ui/status.tsx";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip.tsx";
-import { ServiceDetails, ServiceMark, useService } from "./ServiceButton.tsx";
+import { hostConnection } from "../host-client.ts";
 import { i18n } from "../i18n.ts";
-import type { DaemonActions } from "./DesktopDaemon.tsx";
 import { NO_USER, type DesktopUserStore } from "./desktop-user.ts";
 import { useUserMark } from "./user-mark.ts";
 
@@ -38,27 +37,23 @@ export function StartUser({ user: store = NO_USER }: { user?: DesktopUserStore }
 
 type UserButtonProps = {
   user?: DesktopUserStore & { read(): void };
-  /** Desktop only. The browser Editor shows the connection without acting on it. */
-  daemon?: DaemonActions;
   tabIndex: number;
   settingsDisabled?: boolean;
   onSettings?(returnFocus: HTMLElement): void;
 };
 
-/** The Activity bar's last item: who uses the app and the background service connection, with their actions in a card. */
-export function UserButton({ user: store, daemon, tabIndex, settingsDisabled, onSettings }: UserButtonProps) {
+export function UserButton({ user: store, tabIndex, settingsDisabled, onSettings }: UserButtonProps) {
   useTranslation();
   const source = store ?? NO_USER;
   const { user, loading } = useSyncExternalStore(source.subscribe, source.get, source.get);
-  const service = useService(daemon);
-  const { host, status, tone } = service;
+  useSyncExternalStore(hostConnection.subscribe, hostConnection.snapshot, hostConnection.snapshot);
+  const host = hostConnection.get();
   const button = useRef<HTMLButtonElement>(null);
-  const card = useRef<HTMLDivElement>(null);
   const [open, setOpen] = useState(false);
   // False where the closing action moves focus itself.
   const [returnFocus, setReturnFocus] = useState(true);
   const close = (focusButton: boolean) => { setReturnFocus(focusButton); setOpen(false); };
-  const label = i18n.t("User info") + (tone === "error" || tone === "warning" ? ` — ${status}` : "");
+  const label = i18n.t("User info");
   const runAs = host.state === "connected" ? host.identity?.runAs : undefined;
   const role = [user?.title, user?.department].filter(Boolean).join(" · ");
   return <Popover open={open} onOpenChange={next => {
@@ -69,13 +64,12 @@ export function UserButton({ user: store, daemon, tabIndex, settingsDisabled, on
       <TooltipTrigger render={<PopoverPrimitive.Trigger render={<Button ref={button} variant="ghost" size="icon-sm" className="user-button" data-activity-id="user"
         aria-label={label} tabIndex={tabIndex} />} />}>
         <UserMark user={user} />
-        <ServiceMark tone={tone} />
       </TooltipTrigger>
       <TooltipContent side="right">{label}</TooltipContent>
     </Tooltip>
     {/* The bar's bottom group ends with this button and spans the bar, so the card clears the bar. */}
-    <PopoverContent ref={card} side="right" align="end" sideOffset={8} anchor={() => button.current?.closest(".activity-bar-group") ?? button.current}
-      finalFocus={returnFocus} className="user-card" aria-label={i18n.t("User info")}>
+    <PopoverContent side="right" align="end" sideOffset={8} anchor={() => button.current?.closest(".activity-bar-group") ?? button.current}
+      finalFocus={returnFocus} className="user-card" aria-label={label}>
       {user ? <>
         {user.name || role ? <div className="user-card-person">
           <UserMark user={user} large />
@@ -91,7 +85,6 @@ export function UserButton({ user: store, daemon, tabIndex, settingsDisabled, on
           {runAs ? <><span className="type-value-name">{i18n.t("Run as")}</span><span className="type-body">{runAs}</span></>
             : <span className="type-value-name">{i18n.t("The account cannot be determined.")}</span>}</div>
       </div>}
-      <ServiceDetails service={service} card={card} close={close} />
       {onSettings ? <div className="user-card-section user-card-foot">
         {user ? <span className="type-helper">{i18n.t("Windows account information")}</span> : null}
         <Button variant="ghost" size="sm" disabled={settingsDisabled} onClick={() => { close(false); onSettings(button.current!); }}>{i18n.t("View in Settings")}</Button>

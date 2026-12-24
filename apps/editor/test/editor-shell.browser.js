@@ -35,11 +35,16 @@ async (page, { expect, showNotifications }) => {
     result.settingsToColorMode = await colorMode.evaluate(n=>n===document.activeElement);
     const userButton = bar.getByRole('button',{name:'User info',exact:true});
     await page.keyboard.press('ArrowDown');
+    const service = bar.getByRole('button',{name:/^Background service — /});
+    await expect(service).toBeFocused();
+    await page.keyboard.press('ArrowDown');
     result.colorModeToUser = await userButton.evaluate(n=>n===document.activeElement);
     await page.keyboard.press('ArrowDown');
     result.barArrowWraps = await barExplorer.evaluate(n=>n===document.activeElement);
     await page.keyboard.press('End');
     result.barEnd = await userButton.evaluate(n=>n===document.activeElement);
+    await page.keyboard.press('ArrowUp');
+    await expect(service).toBeFocused();
     await page.keyboard.press('Home');
     result.barHome = await barExplorer.evaluate(n=>n===document.activeElement);
     result.barSingleTabStop = await bar.evaluate(n=>[...n.querySelectorAll('button')].filter(b=>b.tabIndex===0).length===1);
@@ -114,6 +119,7 @@ async (page, { expect, showNotifications }) => {
       await files.getAttribute('aria-expanded') === 'false' && await files.getAttribute('aria-controls') === 'sidebar-files';
     await files.focus();
     await page.keyboard.press('End');
+    await page.keyboard.press('ArrowUp');
     await page.keyboard.press('ArrowUp');
     await page.keyboard.press('ArrowUp');
     result.railSettingsKeyboardReachable = await isFocused(railSettings);
