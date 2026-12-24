@@ -1,0 +1,34 @@
+diff --git a/dist/index.js b/dist/index.js
+--- a/dist/index.js
++++ b/dist/index.js
+@@ -940,7 +940,12 @@
+ 		const nodeViewContentRef = (element) => {
+ 			if (element && this.contentDOMElement && element.firstChild !== this.contentDOMElement) {
+ 				if (element.hasAttribute("data-node-view-wrapper")) element.removeAttribute("data-node-view-wrapper");
+-				const restoreSelection = captureDOMSelection(this.contentDOMElement);
++				// Tiptap #9018: reading the DOM selection can force layout on every mount.
++				// During composition the DOM selection may be ahead of the editor state.
++				const pos = this.getPos();
++				const { from, to } = this.editor.state.selection;
++				const inside = typeof pos === "number" && from > pos && to < pos + this.node.nodeSize;
++				const restoreSelection = this.view.composing || inside ? captureDOMSelection(this.contentDOMElement) : null;
+ 				element.appendChild(this.contentDOMElement);
+ 				restoreSelection === null || restoreSelection === void 0 || restoreSelection();
+ 			}
+diff --git a/dist/index.cjs b/dist/index.cjs
+--- a/dist/index.cjs
++++ b/dist/index.cjs
+@@ -964,7 +964,12 @@
+ 		const nodeViewContentRef = (element) => {
+ 			if (element && this.contentDOMElement && element.firstChild !== this.contentDOMElement) {
+ 				if (element.hasAttribute("data-node-view-wrapper")) element.removeAttribute("data-node-view-wrapper");
+-				const restoreSelection = captureDOMSelection(this.contentDOMElement);
++				// Tiptap #9018: reading the DOM selection can force layout on every mount.
++				// During composition the DOM selection may be ahead of the editor state.
++				const pos = this.getPos();
++				const { from, to } = this.editor.state.selection;
++				const inside = typeof pos === "number" && from > pos && to < pos + this.node.nodeSize;
++				const restoreSelection = this.view.composing || inside ? captureDOMSelection(this.contentDOMElement) : null;
+ 				element.appendChild(this.contentDOMElement);
+ 				restoreSelection === null || restoreSelection === void 0 || restoreSelection();
+ 			}
