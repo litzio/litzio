@@ -148,7 +148,11 @@ function controller(updater: InstanceType<typeof NsisUpdater>, installed: string
 /** Runs `start`, by default a check, until the download that follows an offer has ended too. */
 async function settled(instance: UpdateController, start = () => instance.check()): Promise<void> {
   await start();
-  while (instance.state.phase === "checking" || instance.state.phase === "downloading") await new Promise((resolve) => setTimeout(resolve, 5));
+  const deadline = performance.now() + 10_000;
+  while (instance.state.phase === "checking" || instance.state.phase === "downloading") {
+    if (performance.now() > deadline) throw new Error(`The update did not settle within 10 s: ${JSON.stringify(instance.state)}`);
+    await new Promise((resolve) => setTimeout(resolve, 5));
+  }
 }
 
 test("branded metadata channels retain Stable/Beta selection and the Stable fallback", async () => {

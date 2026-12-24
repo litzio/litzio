@@ -2170,9 +2170,10 @@ function EditorApp() {
     if (openedPath) folders.reveal(openedPath, tabMemory.hasExplicitNavigation);
   }, [openedPath]);
 
+  const dialogDecision = Boolean(folderDialog || newDialog || reloadDialog || openRefusal || continuation || recoveryReview || saveComparison);
   useShellShortcuts({
     desktop: Boolean(desktop), detached, fullscreen, settingsOpen, fileOperationPending, assistantAvailable, activeId, groups: navigation.groups,
-    decisionPending: Boolean(folderDialog || newDialog || reloadDialog || openRefusal || continuation || recoveryReview || saveComparison || updateReview),
+    decisionPending: dialogDecision || Boolean(updateReview),
     shell, editor: editorRef, historyAvailable: !busy && Boolean(document) && view === "visual",
     enterFullscreen: () => enterFullscreen(), exitFullscreen: () => setTabFullscreen(false),
     activateTab, closeTab, reopenClosedTab: () => void reopenClosedTab(),
@@ -2272,9 +2273,15 @@ function EditorApp() {
 
   /**
    * The restart of the title-strip button and of Settings → Updates. Resolves to why the app did not restart, or ""
-   * when it is restarting to install or the user cancelled.
+   * when it is restarting to install or the user cancelled. A press during a running request joins it.
    */
-  async function installUpdate(assistantAsked = false): Promise<string> {
+  function installUpdate(): Promise<string> {
+    updateReturnFocus.current = globalThis.document.activeElement as HTMLElement | null;
+    return updateRequest.current ??= continueUpdate("assistant").finally(() => { updateRequest.current = undefined; });
+  }
+  const updateRequest = useRef<Promise<string>>(undefined);
+  /** One step of `installUpdate`. The window stays usable while the list is read, so each step starts from the refusals. */
+  async function continueUpdate(step: "assistant" | "ask" | "save"): Promise<string> {
     if (awaitingRestore() || operationRef.current) return restartToUpdate();
     // Work in progress refuses without a question; it finishes on its own.
     for (const [id, owner] of sessions.current) {
@@ -2282,15 +2289,22 @@ function EditorApp() {
       if (!reason || !owner.busyRef.current && owner.editorRef.current?.hasUnsavedChanges()) continue;
       return i18n.t("“{{name}}”: {{reason}}", { name: tabNames(tabs)[tabs.findIndex(tab => tab.id === id)] ?? splitDocumentPath(owner.openedPath).name, reason });
     }
-    if (!assistantAsked) updateReturnFocus.current = globalThis.document.activeElement as HTMLElement | null;
-    if (assistant.working && !assistantAsked) {
+    if (dialogDecision) return i18n.t("Wait for the current operation to finish.");
+    if (step === "assistant" && !assistant.working) {
+      const working = await assistant.readWorking();
+      flushSync(refreshShell);
+      return latestContinueUpdate.current(working ? "ask" : "save");
+    }
+    if (step !== "save") {
       const update = await new Promise<boolean>(resolve => setUpdateReview({ kind: "assistant", close(update) { setUpdateReview(null); resolve(update); } }));
-      return update ? installUpdate(true) : "";
+      return update ? latestContinueUpdate.current("save") : "";
     }
     if (!unsavedTabs().length) return restartToUpdate();
     return new Promise(resolve => setUpdateReview({ kind: "save", close(problem) { setUpdateReview(null); resolve(problem); } }));
   }
-  /** Opens over Settings when the restart was asked for there. */
+  /** Tabs can change while a step waits; the next one reads the current ones. */
+  const latestContinueUpdate = useRef(continueUpdate); latestContinueUpdate.current = continueUpdate;
+  /** Opens over Settings while they are open. */
   const updateDialog = updateReview?.kind === "assistant" ? <AssistantWorkingDialog returnFocus={updateReturnFocus.current} onClose={updateReview.close} />
     : updateReview ? <SaveBeforeUpdateDialog returnFocus={updateReturnFocus.current} unsavedTabs={unsavedTabs} restart={restartToUpdate}
       onSaveFailed={id => activateTab(id)} onClose={updateReview.close} /> : null;
@@ -2899,7 +2913,7 @@ function EditorApp() {
         info={desktopInfo}
         user={desktopUser}
         onInfo={info => desktopRuntime?.setInfo(info)}
-        onInstall={() => installUpdate()}
+        onInstall={installUpdate}
         updateReview={settingsOpen && updateDialog}
       />
       {settingsOpen ? null : updateDialog}

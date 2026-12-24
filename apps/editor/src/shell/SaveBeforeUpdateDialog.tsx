@@ -30,7 +30,7 @@ export function AssistantWorkingDialog({ returnFocus, onClose }: { returnFocus: 
     if (doubleClicked(details)) details.cancel();
     else if (!open) onClose(false);
   }}>
-    <DialogContent showCloseButton={false} initialFocus={cancel} finalFocus={() => returnFocus ?? true} className="sm:max-w-md" data-testid="assistant-working">
+    <DialogContent showCloseButton={false} initialFocus={cancel} finalFocus={() => returnFocus?.isConnected ? returnFocus : true} className="sm:max-w-md" data-testid="assistant-working">
       <DialogHeader>
         <DialogTitle className="leading-snug">{i18n.t("The Assistant is working. Update now?")}</DialogTitle>
         <DialogDescription>{i18n.t("Restarting stops the work in progress, and it does not continue by itself.")}</DialogDescription>
@@ -111,7 +111,7 @@ export function SaveBeforeUpdateDialog({ returnFocus, unsavedTabs, onSaveFailed,
     if (doubleClicked(details)) details.cancel();
     else if (!open && !running.current) onClose("");
   }}>
-    <DialogContent showCloseButton={false} finalFocus={() => returnFocus ?? true} aria-busy={pending} className="sm:max-w-md" data-testid="save-before-update">
+    <DialogContent showCloseButton={false} finalFocus={() => returnFocus?.isConnected ? returnFocus : true} aria-busy={pending} className="sm:max-w-md" data-testid="save-before-update">
       <DialogHeader>
         <DialogTitle className="leading-snug">{i18n.t("{{count}} tabs have unsaved changes", { count: tabs.length })}</DialogTitle>
       </DialogHeader>

@@ -292,7 +292,7 @@ The `cross-reference` record-removal wait and #407 observation are retained in [
 
 `desktop-updates`는 mock bridge와 실제 Editor 상태로 Settings, 제목 줄의 [업데이트](준비됨·받지 못함·거절 알림·탭 전체 화면·640px 폭), 미저장·초안 탭의 저장 확인 창, 진행 중인 Save/Source/asset의 restart refusal을 검증한다. 키보드로 Settings를 열면 선택된 분류의 실제 포커스를 기다린다. 대화상자 표시만으로 Base UI의 비동기 초기 포커스 완료를 가정하지 않으며, 검사에서 포커스를 강제로 이동하지 않는다. 포커스가 오지 않으면 5초 안에 실패한다(#342). `--screenshots`로 UI 비교를 저장할 수 있다. 업데이트 버전/feed/checksum은 Desktop의 real `NsisUpdater` + mock GitHub integration에서 검증하며 동일 의미 사례를 브라우저에 반복하지 않는다.
 
-`save-before-update`는 mock bridge와 실제 Editor 상태로 [업데이트 전 저장](../design/desktop-distribution-v1.md#save-before-updating-770)의 탭 순서 저장, 첫 실패에서 중단과 다시 시도, 여기서 저장할 수 없는 탭과 다른 창의 탭 안내, 비서가 작업 중일 때의 확인과 두 확인의 순서, 설정 위에 열리는 플러그인 화면의 저장 위치 선택을 검증한다. `--screenshots`는 1440px 한국어 확인·저장 불가·실패 화면을 `tmp/save-before-update-770/`에 저장한다.
+`save-before-update`는 mock bridge와 실제 Editor 상태로 [업데이트 전 저장](../design/desktop-distribution-v1.md#save-before-updating-770)의 탭 순서 저장, 첫 실패에서 중단과 다시 시도, 여기서 저장할 수 없는 탭과 다른 창의 탭 안내, 비서가 작업 중일 때의 확인(다른 창에서 새로 시작한 대화 포함)과 두 확인의 순서, 설정 위에 열리는 플러그인 화면의 저장 위치 선택을 검증한다. `--screenshots`는 1440px 한국어 확인·저장 불가·실패 화면을 `tmp/save-before-update-770/`에 저장한다.
 
 ## 편집 세션과 저장 검증
 

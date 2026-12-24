@@ -187,7 +187,7 @@ type SettingsDialogProps = {
   onInfo(info: DesktopInfo): void;
   /** Restart to install; resolves to why not, or "" when the app is restarting. */
   onInstall(): Promise<string>;
-  /** Confirmation opened by onInstall. It is nested so that Escape in it keeps Settings open. */
+  /** Confirmation of an update, in any category. It is nested so that Escape in it keeps Settings open. */
   updateReview?: ReactNode;
 };
 
@@ -404,7 +404,6 @@ function SettingsBody({ categoryControl, onAssistantSaved, assistantProviderRevi
               <SettingsSelect label={i18n.t("Release channel")} testId="release-channel" disabled={busy} value={info.channel}
                 description={CHANNELS.find(channel => channel.value === info.channel)?.hint}
                 options={CHANNELS} onChange={value => run(async () => onInfo(await desktop.setChannel(value as ReleaseChannel)))} />
-              {updateReview}
             </>
           ) : category === "updates" && desktop ? <p className="settings-status">{i18n.t("Loading…")}</p> : null}
           {category === "about" && desktop ? (
@@ -438,6 +437,7 @@ function SettingsBody({ categoryControl, onAssistantSaved, assistantProviderRevi
           ) : null}
         </div>
       </section>
+      {updateReview}
     </div>
   );
 }

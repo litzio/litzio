@@ -311,6 +311,7 @@ test("an update asks about a conversation that works or waits, whether or not th
   assert.equal(conversationsWorking([entry("a", "waitingForUser")], {}, [{ id: "a", visible: true, status: "attention" }]), true);
   assert.equal(conversationsWorking([], {}, [{ visible: true, status: "working" }]), true, "a message just sent, before the list has its conversation");
   assert.equal(conversationsWorking([entry("a", "inProgress")], {}, [{ id: "a", visible: true, status: undefined }]), false, "a view that saw its turn end is newer than the list");
+  assert.equal(conversationsWorking([entry("a", "inProgress")], {}, [{ visible: false, status: undefined }]), true, "a fresh list counts a placed conversation another window continued");
   assert.equal(conversationsWorking([entry("a"), entry("b", "inProgress", 2)], {}, [{ id: "a", visible: false, status: "completed" }]), false);
 });
 

@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useState, type ComponentProps, type MutableRefObject, type RefObject } from "react";
+import { useCallback, useMemo, useRef, useState, type ComponentProps, type MutableRefObject, type RefObject } from "react";
 import { useHostClient } from "../host-context.tsx";
 import { createAssistantRequest } from "../assistant-api.ts";
 import { useAssistantReferenceHandoff, type ChatFiles, type ReferenceRequest } from "../assistant-reference-handoff.ts";
@@ -14,6 +14,9 @@ import { useConversationTabs, type ConversationTab } from "./conversation-tabs.t
 
 type PanelProps = ComponentProps<typeof AssistantPanel>;
 type TabProps = ComponentProps<typeof AssistantConversationTab>;
+
+/** How long an action waits for the Host's conversation list before it goes by what the window knows. */
+const LIST_ANSWER_TIME = 3000;
 
 /**
  * The window's Assistant assembly: the conversation list and read marks, local submissions, settings revisions,
@@ -65,6 +68,19 @@ export function useAssistantWindow({ available, windowId, open, setOpen, returnF
   const views = [...panelShown ? [panelShown.view] : [], ...tabReported.flatMap(tab => tab.shown ? [tab.shown] : [])];
   const status = panelShown ? windowButtonStatus(list.entries ?? [], list.seen, views, panelShown.history) : undefined;
   const working = conversationsWorking(list.entries ?? [], list.seen, views);
+  // A list read just now is not older than the views, so a conversation another window continued counts even where it is placed.
+  const workingIn = useRef<(read?: Awaited<ReturnType<typeof list.load>>) => boolean>(() => false);
+  workingIn.current = read => read ? conversationsWorking(read, list.seen, views.map(({ visible, status }) => ({ visible, status }))) : working;
+  /**
+   * `working` from one more read of the list, for an action that would end that work: a quiet window does not follow
+   * conversations started elsewhere on the Host. Without an answer in time, what the window knows by then counts.
+   */
+  const readWorking = async (): Promise<boolean> => {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const late = new Promise<undefined>(resolve => { timer = setTimeout(() => resolve(undefined), LIST_ANSWER_TIME); });
+    const read = await Promise.race([list.load().catch(() => undefined), late]).finally(() => clearTimeout(timer));
+    return workingIn.current(read);
+  };
   const handoff = useAssistantReferenceHandoff({ assistantReturn: returnFocus, setAssistantOpen: setOpen });
   // "Add to chat" goes to the conversation tab that last had the focus while it is visible, otherwise to the panel.
   const [tabReference, setTabReference] = useState<ReferenceRequest & { tab: string }>();
@@ -133,7 +149,7 @@ export function useAssistantWindow({ available, windowId, open, setOpen, returnF
   }) satisfies Partial<TabProps>;
   const notifications = available ? assistantNotifications(list.entries ?? [], list.seen, viewing,
     entry => openConversation(entry, notificationButton())) : [];
-  return { list, status, working, panel, notifications, openConversation, addToChat, dropToChat, setRosterSlot,
+  return { list, status, working, readWorking, panel, notifications, openConversation, addToChat, dropToChat, setRosterSlot,
     tabs: conversationTabs, tabProps,
     providerRevision, settingsSaved: () => setSettingsRevision(value => value + 1),
     /** Each view checks its own provider again, as after Assistant settings closed. */
