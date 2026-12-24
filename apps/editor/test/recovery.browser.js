@@ -470,6 +470,22 @@ async (page, { openPath, waitForActivePath, reloadDocument, activeDocument, scre
     await page.getByTestId('save').click();
     await page.locator('[data-testid="status"][data-operation="saved"]').waitFor(); await count(1);
     check((await records())[0].recoveryText.includes('Window B.'), 'Saving A removed B');
+    await page.reload(); await ready(page);
+    await page.getByRole('button',{name:'Review recovery'}).click();
+    await page.getByText('Plaintext recovery copy',{exact:true}).click();
+    const copy = page.getByRole('textbox',{name:'Plaintext recovery copy'});
+    await expect(copy).toHaveValue(/Window B\./);
+    await edit(other,'Latest edit. ');
+    await expect.poll(async () => (await records())[0]?.recoveryText).toContain('Latest edit.');
+    const latest = await records();
+    await expect(copy).not.toHaveValue(/Latest edit/);
+    await deleteButton.click();
+    await deleteConfirm.getByRole('button',{name:'Delete record',exact:true}).click();
+    await deleteConfirm.waitFor({state:'hidden'});
+    check(JSON.stringify(await records()) === JSON.stringify(latest), 'Stale confirmation deleted newer work');
+    await expect(copy).toHaveValue(latest[0].recoveryText);
+    await expect(prompt.getByRole('alert')).toHaveText('The record changed and was not deleted. Review the latest copy.');
+    await page.getByRole('button',{name:'Not now',exact:true}).click();
   } finally { await other.close(); }
   await page.reload(); await ready(page); await count(1);
   await page.getByRole('button',{name:'Review recovery'}).click();
