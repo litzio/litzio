@@ -33,7 +33,10 @@ export function createSeriesCache(directory: string, chunkSize = 32 * 2 ** 20) {
       autoinstall_known_extensions: "false", autoload_known_extensions: "false",
       extension_directory: path.join(directory, "extensions"),
       preserve_insertion_order: "true", threads: "4",
-    }));
+    })).catch(error => {
+      database = undefined;
+      throw error;
+    });
     const connection = await (await database).connect();
     try {
       // During instance creation this option triggers an extension lookup before built-in Parquet is registered.

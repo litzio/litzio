@@ -48,6 +48,8 @@ litzio timeseries view --input query.json --host http://127.0.0.1:8080 --json
 
 ### 정의 파일 기억
 
+`timeseries-definitions.json`에 JSON 구문 오류가 있으면 연결과 후보가 없는 것으로 보고 정의 파일을 직접 고를 수 있다. 구문 오류가 있는 동안에는 새 선택을 기록하거나 기존 기록을 지우지 않는다. 읽기 권한 등 입출력 오류는 요청 실패로 알린다.
+
 정의 파일이 필요한 해석기에서 `definition` 작업의 get은 같은 원본 정규 경로와 해석기 작업의 유효한 연결을 `definition`으로 돌려준다. 연결이 없는 새 로그에는 해당 해석기가 마지막으로 변환을 마친 파일을 `candidate`로만 준다. 선택 이력이 없으면 둘 다 생략한다. 원본이나 설치본, 정의 파일이 바뀌거나 정의 파일 접근이 불가능하면 각각 reason에 source-changed, reader-changed, definition-changed, definition-unavailable을 준다.
 
 HTTP 조회에서 definition을 생략하면 같은 로그의 유효한 연결만 재사용한다. 명시한 경로가 우선이고 null은 기억을 쓰지 않는다. CLI 조회는 필요한 경로를 항상 명시한다. info에는 사용한 definition과 자동 재사용 여부 remembered가 들어간다.
@@ -80,6 +82,8 @@ UTF-8 CSV(LF 또는 CRLF)의 앞 1 MiB 안에 머리 줄과 첫 표본이 있어
 - Host는 `partial`일 때 요청 구간 전체가 공개 범위에 들어오는 경우(`axis.start ≤ start`이고 `end ≤ axis.end`)에만 측정한다. 그 밖에는 통계를 반환하지 않고 `converting`으로 거절한다. `ready`이면 파일 밖까지 걸친 요청도 전체 자료를 기준으로 계산한다. 측정은 신호별 원본 유효 표본의 개수, 산술평균, 제곱의 평균의 제곱근, 최솟값과 최댓값을 준다. 표본이 없으면 count는 0이고 나머지 통계는 null이다.
 
 ## 오류와 캐시
+
+같은 Host의 요청은 진행 중이거나 성공한 DuckDB 초기화를 공유한다. 초기화가 실패하면 그 결과를 기다리던 요청은 실패하고 다음 요청에서 초기화를 다시 시도한다.
 
 작업 오류는 `{receipt:{operation,outcome},code,error}`로 돌려준다. CLI 종료값은 1이다. 작업을 정하기 전의 operation은 `timeseries`다. HTTP 본문 해석과 전송 오류는 기존 Host 처리를 따른다.
 

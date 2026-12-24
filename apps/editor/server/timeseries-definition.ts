@@ -16,7 +16,15 @@ export function definitions(directory: string, reader: Reader, file: string, rev
     const stat = lstatSync(table, { throwIfNoEntry: false });
     if (stat && !stat.isFile()) throw new Error("Invalid definition table");
     const text = stat && readFileSync(table, "utf8");
-    const data: Table = text === undefined ? { logs: {}, last: {} } : JSON.parse(text);
+    let data: Table = { logs: {}, last: {} };
+    if (text !== undefined) {
+      try { data = JSON.parse(text); }
+      catch (error) {
+        if (!(error instanceof SyntaxError)) throw error;
+        // Allow an explicit choice without overwriting the damaged table.
+        return { data, save() {} };
+      }
+    }
     return { data, save() {
       const next = JSON.stringify(data) + "\n";
       if (text === undefined) createFile(table, next);
