@@ -23,8 +23,9 @@ test("a deletion locks its item, what is inside it and the folders holding it, a
 });
 
 test("a deletion is refused while its file is open under a path that only Windows reads as the same", async () => {
-  /** Confirms deleting `item` with these files open; resolves once the Host request is on its way. */
-  const confirm = async (item: FolderEntry, open: { tab?: string; viewer?: string; detached?: string }) => {
+  const cancelled: string[] = [];
+  /** Confirms deleting `item` with these files open or being read; resolves once the Host request is on its way. */
+  const confirm = async (item: FolderEntry, open: { tab?: string; viewer?: string; detached?: string; reading?: string }) => {
     const deletions = createDeletions(() => {});
     let requests = 0;
     const client = { assertCurrent() {}, request: () => { requests++; return new Promise(() => {}); } };
@@ -32,7 +33,7 @@ test("a deletion is refused while its file is open under a path that only Window
       deletions, operationRef: { current: false }, sessions: { current: new Map() }, screenUnsaved: { current: new Map() },
       latestTabs: { current: open.tab ? [{ id: "tab", path: open.tab }] : [] },
       latestViewTabs: { current: open.viewer ? [{ id: "viewer", pdf: open.viewer }] : [] },
-      opens: { cancelWhere() {} }, assertNotDetached() {}, detachedFiles: () => open.detached ? [open.detached] : [],
+      opens: { cancelWhere(matches: (read: { path: string }) => boolean) { if (open.reading && matches({ path: open.reading })) cancelled.push(open.reading); } }, assertNotDetached() {}, detachedFiles: () => open.detached ? [open.detached] : [],
       viewerPath: (tab: { pdf?: string }) => tab.pdf, onConnection: () => () => true,
     } as unknown as Parameters<typeof createFileDeletion>[0]);
     const refusal = await remove("", item, { identity: "1", revision: "1" } as never, client as never, () => {}).then(() => "", (cause: Error) => cause.message);
@@ -45,6 +46,11 @@ test("a deletion is refused while its file is open under a path that only Window
   }
   assert.equal(await confirm(item, { tab: "C:\\Work\\a.md" }), "", "the listed spelling is locked, not refused");
   assert.equal(await confirm(item, { tab: "C:\\work\\b.md" }), "");
+  // Windows folds letter case beyond ASCII too.
+  const accented = file("C:\\Équipe\\a.md");
+  assert.match(await confirm(accented, { tab: "C:\\équipe\\a.md" }), /different path spelling.*: a\.md$/i);
+  assert.equal(await confirm(accented, { reading: "C:\\équipe\\a.md" }), "");
+  assert.deepEqual(cancelled, ["C:\\équipe\\a.md"], "a file already being read under the other spelling does not open");
   // A Host that tells letter case apart keeps two folders.
   assert.equal(await confirm(file("/srv/Work/a.md"), { tab: "/srv/work/a.md", detached: "/srv/work/a.md" }), "");
 });

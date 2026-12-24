@@ -1,6 +1,5 @@
 import { useReducer, useState } from "react";
 import type { FolderEntry, FolderResponse } from "../../shared/document-protocol.ts";
-import { asciiLower } from "../views/screen-path.ts";
 import { containsFolder, folderChain } from "./folder-tree.ts";
 
 type DeletionFailure = { readonly id: number; readonly path: string; readonly name: string; readonly message: string };
@@ -8,8 +7,11 @@ type DeletionFailure = { readonly id: number; readonly path: string; readonly na
 // A browser keeps at most six connections to one Host. Later deletions wait their turn so Save and Open still get one.
 const MAX_REQUESTS = 3;
 
-/** A path as Windows compares it, for paths that did not come from the Explorer listing. */
-const comparable = (path: string) => /^(?:[A-Za-z]:|[\\/]{2})/.test(path) ? asciiLower(path.replaceAll("/", "\\")) : path;
+/**
+ * A path roughly as Windows compares it, for paths that did not come from the Explorer listing. A match only refuses or
+ * pauses, so all letter case folds here; [openTabSpelling] joins two paths into one file and folds only ASCII.
+ */
+const comparable = (path: string) => /^(?:[A-Za-z]:|[\\/]{2})/.test(path) ? path.replaceAll("/", "\\").toLowerCase() : path;
 
 /** Whether only a Windows Host reads `path` as the item or something inside it. The text alone does not prove it is that file. */
 export const spelledDifferently = (item: string, path: string) =>
