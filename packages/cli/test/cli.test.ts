@@ -3962,7 +3962,11 @@ test("CLI rejects malformed UTF-8 in JSON strings before Host requests or settin
   const host = ["--host", "http://127.0.0.1:5180"];
   const requests = t.mock.method(globalThis, "fetch", async () => { throw new Error("unexpected request"); });
   let stdout = "", stderr = "";
-  t.mock.method(process.stdout, "write", (chunk: string) => { stdout += chunk; return true; });
+  const write = process.stdout.write.bind(process.stdout);
+  t.mock.method(process.stdout, "write", (chunk: string | Uint8Array) => {
+    if (typeof chunk !== "string") return write(chunk);
+    stdout += chunk; return true;
+  });
   t.mock.method(process.stderr, "write", (chunk: string) => { stderr += chunk; return true; });
   for (const args of [
     ["operation", "invoke", "local.example.read", "--input", file, ...host, "--json"],
