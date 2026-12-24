@@ -303,12 +303,15 @@ async (page, { expect, showNotifications }) => {
     await page.getByTestId('error').waitFor();
     const request = requests.at(-1);
     result.saveRequest = {
-      inserts: request.inserts?.map(insert => insert.block === 'paragraph'
-        ? insert.content.map(item => item.text).join('')
-        : insert.text),
+      inserts: request.inserts?.filter(insert => insert.block === 'paragraph')
+        .map(insert => insert.content.map(item => item.text).join('')),
       deletes: request.deletes,
       orderLength: request.order?.length,
     };
+    expect(result.saveRequest).toMatchObject({
+      inserts: ['PLUS_INSERTED ', 'SLASH_INSERTED'],
+      deletes: [[13]],
+    });
     await page.waitForTimeout(6000);
     result.errorPersists = await page.getByTestId('error').isVisible();
     await page.getByRole('button',{name:'Dismiss error'}).click();
