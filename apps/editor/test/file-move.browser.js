@@ -53,6 +53,8 @@ async (page, { activeDocument, brand, expect, fileActionsRoot, openFolderPicker,
   const assertMoved = async theme => {
     await drag(row('대상'), theme);
     await waitForActivePath(page, moved);
+    await expect.poll(() => page.evaluate(paths => JSON.parse(localStorage.getItem("litzio.recentDocuments.v1") ?? "[]")
+      .map(entry => entry.path).filter(path => paths.includes(path)), [original, moved])).toEqual([moved]);
     await expect(tab).toHaveAttribute('id', tabId);
     await expect(paragraph).toContainText(work);
     await expect(row('안내.md')).toHaveAttribute('data-path', moved);

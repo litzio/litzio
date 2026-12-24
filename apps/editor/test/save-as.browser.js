@@ -93,6 +93,10 @@ async (page, { activeDocument, closeSettingsDialog, expect, fileActionsRoot, ope
   const copy = tab("reference-copy.md");
   await expect(copy).toHaveAttribute("aria-selected", "true");
   await expect(copy).toBeFocused();
+  await expect.poll(() => page.evaluate(() => {
+    const copy = JSON.parse(localStorage.getItem("litzio.recentDocuments.v1") ?? "[]")[0];
+    return Number.isSafeInteger(copy?.openedAt) && Number.isSafeInteger(copy?.savedAt) && copy.path;
+  })).toBe([root, "nested", "reference-copy.md"].join(separator));
   await expect(original).toBeVisible();
   await expect.poll(() => activeDocument(page).getByRole("img", { name: "Figure", exact: true })
     .evaluate(image => image.complete && image.naturalWidth > 0)).toBe(true);

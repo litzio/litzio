@@ -1320,7 +1320,7 @@ test("Host opens unsupported Markdown as text while native Save stays fail-close
     assert.equal(saved.status, 200);
     assert.equal(loadDocumentFile(writable).document.title, "HTTP title");
     assert.equal(loadDocumentFile(writable).document.status, "review");
-    assert.deepEqual(await saved.json(), { revision: documentRevision(readFileSync(writable, "utf8")), normalizedLineCount: 0 });
+    assert.deepEqual(await saved.json(), { canonicalPath: fs.realpathSync.native(writable), revision: documentRevision(readFileSync(writable, "utf8")), normalizedLineCount: 0 });
   } finally {
     server.closeAllConnections();
     await new Promise<void>((resolve) => server.close(() => resolve()));
@@ -1371,7 +1371,7 @@ test("HTTP Save reports file and revision failures without leaking paths or writ
     assert.deepEqual(decisions, [false]);
     const saved = await post(request);
     assert.equal(saved.status, 200);
-    assert.deepEqual(await saved.json(), { revision: documentRevision(readFileSync(file, "utf8")), normalizedLineCount: 0 });
+    assert.deepEqual(await saved.json(), { canonicalPath: fs.realpathSync.native(file), revision: documentRevision(readFileSync(file, "utf8")), normalizedLineCount: 0 });
     assert.deepEqual(decisions, [false, true]);
   } finally {
     await documents.close();

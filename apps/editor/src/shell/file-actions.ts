@@ -65,13 +65,13 @@ export async function requestSaveAsName(client: HostClient, root: string, path: 
   return result.name;
 }
 
-export async function requestSaveAs(client: HostClient, request: import("../../shared/file-operations.ts").SaveAsRequest): Promise<string> {
+export async function requestSaveAs(client: HostClient, request: import("../../shared/file-operations.ts").SaveAsRequest): Promise<{ path: string; canonicalPath?: string }> {
   const interrupted = (): never => { throw new Error(i18n.t("The Save as response was interrupted. Check the folder before trying again.")); };
   const response = await client.request("/api/file-save-as", { method: "POST", headers: { "Content-Type": "application/json" },
     body: JSON.stringify(request) }).catch(interrupted);
   const result: Partial<DuplicateFileResponse> & { error?: string } = await response.json().catch(interrupted);
   if (!response.ok || typeof result.path !== "string") throw new Error(result.error ? i18n.t(result.error as MessageKey) : `File operation failed (${response.status})`);
-  return result.path;
+  return { path: result.path, canonicalPath: result.canonicalPath };
 }
 
 /** The Host refused because open work needs attention first. */

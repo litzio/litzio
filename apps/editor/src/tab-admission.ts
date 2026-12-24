@@ -4,10 +4,25 @@ import type { EditorSession, SessionSnapshot } from "./DocumentTab.tsx";
 import { type HostClient, getHostClient } from "./host-client.ts";
 import { openedTab, type GroupAction, type TabPosition } from "./document-tabs.ts";
 import { newRecoveryId, recoveryStorage, type RecoveryRecord } from "./recovery-storage.ts";
+import { createDocumentRequests } from "./document-session.ts";
+import { recordRecentDocument } from "./recent-documents.ts";
 import { prepareRecovery } from "./recovery-restore.ts";
 import { UiError } from "./ui-message.ts";
 
 export type Tab = { client: HostClient; id: string; path: string; file: EditorFileResponse; recoveryId: string; restored?: SessionSnapshot };
+
+// Startup skips the disk read for a document with recovery work. Resolve only its
+// identity on an explicit reopen, without replacing the live editor or its checkpoint.
+export async function recordReopenedDocument(client: HostClient, file: { path: string; canonicalPath?: string },
+  rememberIfCurrent: (canonicalPath: string) => boolean): Promise<void> {
+  if (file.canonicalPath) return recordRecentDocument(file.canonicalPath, "open");
+  try {
+    const next = await createDocumentRequests(client).requestDocument("GET", file.path);
+    client.assertCurrent();
+    if ("start" in next || next.path !== file.path || !next.canonicalPath || !rememberIfCurrent(next.canonicalPath)) return;
+    await recordRecentDocument(next.canonicalPath, "open");
+  } catch { /* An unavailable original must not prevent selecting recovered work. */ }
+}
 
 /** Shell admission; callers retain operation UI and Host restoration lifetimes. */
 export function createTabAdmission({ tabs, latestTabs, nextId, startupOverrides, splitAvailable, focused,
@@ -26,18 +41,31 @@ export function createTabAdmission({ tabs, latestTabs, nextId, startupOverrides,
   setRecoveryReview: (value: null) => void;
   refreshRecovery: () => Promise<RecoveryRecord[] | null>;
 }) {
-  function acceptFile(file: EditorFileResponse, client: HostClient, group = focused, position?: TabPosition): void {
+  function rememberIdentity(tab: Tab, canonicalPath: string): boolean {
+    if (!latestTabs.current.includes(tab)) return false;
+    setTabs(previous => previous.map(item => item === tab ? { ...tab, file: { ...tab.file, canonicalPath } } : item));
+    return true;
+  }
+  function reopenDocument(tab: Tab): void {
+    void recordReopenedDocument(tab.client, tab.file, path => rememberIdentity(tab, path));
+  }
+  // A resolved path can match an existing tab even when the requested spelling did not.
+  function acceptFile(file: EditorFileResponse, client: HostClient, group = focused, position?: TabPosition): string | undefined {
     client.assertCurrent();
     startupOverrides.current.add(file.path);
     const existing = openedTab(latestTabs.current, file.path);
     const target = splitAvailable.current ? group : focused;
     const placement = position?.preserveFocus && target !== group ? { ...position, background: true } : position;
-    if (existing) placeTab(existing.id, target, placement);
-    else {
+    if (existing) {
+      if (file.canonicalPath && !existing.file.canonicalPath) rememberIdentity(existing, file.canonicalPath);
+      placeTab(existing.id, target, placement);
+      return file.canonicalPath ?? existing.file.canonicalPath;
+    } else {
       const id = `document-${++nextId.current}`;
       const recoveryId = newRecoveryId();
       setTabs(previous => [...previous, { client, id, path: file.path, file, recoveryId }]);
       placeTab(id, target, placement);
+      return file.canonicalPath ?? file.path;
     }
   }
   async function restoreRecovery(record: RecoveryRecord): Promise<void> {
@@ -60,7 +88,8 @@ export function createTabAdmission({ tabs, latestTabs, nextId, startupOverrides,
       throw cause;
     }
     const id = `document-${++nextId.current}`;
-    setTabs(previous => [...previous.filter(tab => tab.id !== existing?.id), { client, id, path: record.path, file: restored.file, recoveryId, restored }]);
+    const file = { ...restored.file, canonicalPath: existing?.file.canonicalPath };
+    setTabs(previous => [...previous.filter(tab => tab.id !== existing?.id), { client, id, path: record.path, file, recoveryId, restored }]);
     if (existing) navigate({ type: "close", id: existing.id });
     navigate({ type: "open", id });
     rememberTabs();
@@ -72,5 +101,5 @@ export function createTabAdmission({ tabs, latestTabs, nextId, startupOverrides,
     if (startupOverrides.current.has(file.path)) return;
     if (!openedTab(initialTabs, file.path)) initialTabs.push({ client, id: `document-${++nextId.current}`, path: file.path, file, recoveryId: newRecoveryId() });
   }
-  return { acceptFile, restoreRecovery, addInitial };
+  return { acceptFile, reopenDocument, restoreRecovery, addInitial };
 }

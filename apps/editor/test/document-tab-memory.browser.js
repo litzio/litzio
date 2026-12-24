@@ -65,6 +65,9 @@ async (page, { openPath, activeDocument, recoveryRecords, expect }) => {
 
   await openPath(page, b);
   await expect(page).toHaveTitle('technical-2.md — Litzio');
+  const recent = () => page.evaluate(() => JSON.parse(localStorage.getItem("litzio.recentDocuments.v1") ?? "[]"));
+  await expect.poll(async () => (await recent()).slice(0, 2).map(entry => entry.path)).toEqual([b, a]);
+  const beforeRestore = await recent();
   await activate('technical-1.md');
   await page.reload(); await ready();
   check(await page.getByRole('tablist', {name:'Documents', exact:true}).getByRole('tab').count() === 2, 'Reload did not restore both open document tabs');
@@ -72,6 +75,7 @@ async (page, { openPath, activeDocument, recoveryRecords, expect }) => {
   check(await page.getByRole('tab',{name:'technical-1.md',exact:true}).getAttribute('aria-selected') === 'true', 'Reload did not restore the last active tab');
   check(JSON.stringify(await memory()) === JSON.stringify({paths:[a,b],activePath:a}), 'Navigation memory contains more than paths, order and active identity');
   await flush();
+  expect(await recent()).toEqual(beforeRestore);
   check(await page.evaluate(() => window.tabMemoryWrites) === 0, 'Restoration rewrote tab memory');
 
   // Undo to the acknowledged snapshot and Reload in the same browser turn. Waiting for

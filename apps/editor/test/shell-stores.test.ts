@@ -1,5 +1,6 @@
 import { test, type TestContext } from "node:test";
 import assert from "node:assert/strict";
+import { readRecentDocuments, recordRecentDocument, relocateRecentDocument, removeRecentDocument, subscribeRecentDocuments } from "../src/recent-documents.ts";
 import { bindDesktopConnection, disconnectDesktop } from "../src/desktop-connection.ts";
 import { createHostClient, createHostConnection, hostConnection, setHostConnection } from "../src/host-client.ts";
 import { createDesktopRuntime, monitorDetachedScreenHost, updateButton } from "../src/shell/desktop-runtime.ts";
@@ -10,6 +11,56 @@ import type { DesktopBridge, DesktopInfo, HostConnection, RestartCheck, SignedIn
 import type { UiMessage } from "../src/ui-message.ts";
 
 const settled = () => new Promise<void>(resolve => setImmediate(resolve));
+
+test("recent documents merge under the lock, retain only ten paths and tolerate storage failures", async t => {
+  let raw = "{";
+  const events = new EventTarget();
+  let locked = false;
+  const locks = { async request(key: string, write: () => void) {
+    assert.equal(key, "litzio.recentDocuments.v1");
+    await settled();
+    locked = true;
+    try { write(); } finally { locked = false; }
+  } };
+  const storage = {
+    getItem: () => raw,
+    setItem(_key: string, value: string) { assert.ok(locked); raw = value; },
+  };
+  for (const [name, value] of Object.entries({ window: events, navigator: { locks }, localStorage: storage })) {
+    const original = Object.getOwnPropertyDescriptor(globalThis, name);
+    Object.defineProperty(globalThis, name, { configurable: true, value });
+    t.after(() => {
+      if (original) Object.defineProperty(globalThis, name, original);
+      else Reflect.deleteProperty(globalThis, name);
+    });
+  }
+  assert.deepEqual(readRecentDocuments(), []);
+  let notifications = 0;
+  const unsubscribe = subscribeRecentDocuments(() => notifications++);
+  const opening = recordRecentDocument("a.md", "open");
+  // Another window writes before this window gets the lock.
+  raw = JSON.stringify([null, { path: "b.txt", savedAt: 1, content: "ignored" }]);
+  events.dispatchEvent(Object.assign(new Event("storage"), { key: "litzio.recentDocuments.v1" }));
+  await opening;
+  unsubscribe();
+  assert.equal(notifications, 2);
+  assert.deepEqual(JSON.parse(raw), [
+    { path: "a.md", openedAt: readRecentDocuments()[0]!.openedAt, savedAt: null },
+    { path: "b.txt", openedAt: null, savedAt: 1 },
+  ]);
+  await recordRecentDocument("b.txt", "save");
+  await relocateRecentDocument("a.md", "c.md");
+  assert.deepEqual(readRecentDocuments().map(item => item.path), ["b.txt", "c.md"]);
+  await removeRecentDocument("b.txt");
+  await relocateRecentDocument("b.txt", "d.txt");
+  assert.deepEqual(readRecentDocuments().map(item => item.path), ["c.md"]);
+  for (let i = 0; i < 11; i++) await recordRecentDocument(i + ".md", "create");
+  assert.deepEqual(readRecentDocuments().map(item => item.path), Array.from({ length: 10 }, (_, i) => (10 - i) + ".md"));
+  assert.equal(notifications, 2);
+  Object.defineProperty(globalThis, "localStorage", { get() { throw new Error("disabled"); } });
+  await recordRecentDocument("blocked.md", "save");
+  assert.deepEqual(readRecentDocuments(), []);
+});
 
 test("a media query follows changes while subscribed and reads false without matchMedia", t => {
   const missing = mediaQueryStore("(max-width: 64rem)");

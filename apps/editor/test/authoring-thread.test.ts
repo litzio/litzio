@@ -58,7 +58,7 @@ test("Host answers health and small reads while a large authored document is sav
   // and receipt as Core authoring on the caller thread.
   const expected = await authorDocument(request.authoring, Object.fromEntries(request.images.map(image => [image.key, `./assets/${image.key}.png`])));
   assert.equal(fs.readFileSync(first!.target, "utf8"), expected.source);
-  assert.deepEqual(first!.receipt, { path: first!.target, source: expected.source, revision: expected.documentRevision,
+  assert.deepEqual(first!.receipt, { path: first!.target, canonicalPath: fs.realpathSync.native(first!.target), source: expected.source, revision: expected.documentRevision,
     identity: first!.receipt.identity, inputs: expected.inputs });
   for (const image of request.images) assert.deepEqual(fs.readFileSync(path.join(root, "assets", `${image.key}.png`)), Buffer.from(image.base64, "base64"));
 });

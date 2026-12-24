@@ -609,6 +609,8 @@ async (page, { expect, openDocument, waitForActivePath, reloadDocument, recovery
   }
   // A late correction is an external revision for a dirty tab. It must not replace
   // input entered after the acknowledgement. Worker mismatch injection lives in the HTTP test.
+  const savedAt = path => page.evaluate(path => JSON.parse(localStorage.getItem("litzio.recentDocuments.v1") ?? "[]")
+    .find(entry => entry.path === path)?.savedAt, path);
   const localFile = [root, 'tmp', 'save-session', 'local-write.md'].join(separator);
   await open(localFile);
   let correctionRevision;
@@ -620,6 +622,7 @@ async (page, { expect, openDocument, waitForActivePath, reloadDocument, recovery
     await save();
     const provisional = await (await posted).json();
     expect(provisional.pendingLocalWrite).toBe(true);
+    expect(await savedAt(localFile)).toBeNull();
     await paragraph().click(); await page.keyboard.press('End'); await page.keyboard.type(' Keep this edit.');
     const source = (await read(localFile)).source;
     const corrected = await page.request.post(origin + '/api/document', {headers: {Origin:origin, Connection:'close'},
@@ -629,6 +632,7 @@ async (page, { expect, openDocument, waitForActivePath, reloadDocument, recovery
     correctionRevision = (await corrected.json()).revision;
     await expect(page.getByTestId('local-write-correction')).toContainText('The Host checked your save and corrected the file.');
     await expect(page.getByTestId('external-change')).toBeVisible();
+    await expect.poll(() => savedAt(localFile)).toBeGreaterThan(0);
     await expect(paragraph()).toHaveText('First paragraph. Fast. Keep this edit.');
     check('dirtyTabKeepsInputAfterLocalSaveCorrection', (await read(localFile)).revision === correctionRevision);
   } finally { await page.unroute('**/api/local-write-status?*'); }
@@ -661,6 +665,7 @@ async (page, { expect, openDocument, waitForActivePath, reloadDocument, recovery
         return receipt.state;
       }).toBe('rejected');
       expect(receipt.revision).toBe(original.revision);
+      expect(await savedAt(path)).toBeNull();
       expect((await read(path)).source).toBe(original.source);
       holdReceipt = false;
       if (closeBeforeReceipt) {

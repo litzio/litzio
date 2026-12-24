@@ -127,12 +127,42 @@ async (page, { changeFolderContents, folderAliasRoot, openDocument, openFolderPi
   await dialog.getByRole('button',{name:'Move to Trash',exact:true}).click();
   await dialog.waitFor({state:'hidden'});
   await deleteFailed('trash-target','Check it, then delete it again.');
+  const physical = [root, 'trash-target', 'inside.md'].join(sep);
+  const recentPaths = () => page.evaluate(() => JSON.parse(localStorage.getItem("litzio.recentDocuments.v1") ?? "[]")
+    .filter(entry => entry.path.endsWith("inside.md")).map(entry => entry.path));
+  await openDocument(page, physical);
+  await expect.poll(recentPaths).toEqual([physical]);
+  await page.getByRole('button',{name:'Close inside.md',exact:true}).click();
+  await expect(page.getByRole('tab',{name:'inside.md',exact:true})).toHaveCount(0);
   // The document is physically in trash-target, but its opened path passes through a junction/symlink.
   // Close the ancestor first: overlapping roots absorb descendants, whose symlink rows are hidden.
   await closeFolder(root);
   const openedAlias = sep === '\\' ? folderAliasRoot.toLowerCase() : folderAliasRoot;
   await openDocument(page, openedAlias + sep + 'inside.md');
+  await expect(page.getByTestId('current-file')).toHaveText('inside.md');
+  const toRecover = activeDocument(page).locator('.document-editor p').first();
+  await toRecover.click(); await page.keyboard.press('End'); await page.keyboard.type(' Recovered alias edit.');
+  await expect(page.getByRole('tab',{name:'inside.md, Unsaved changes',exact:true})).toBeVisible();
+  await expect.poll(async () => (await recoveryRecords(page)).some(record => record.path.endsWith(sep+'inside.md') && record.recoveryText.includes('Recovered alias edit.'))).toBe(true);
+  await expect.poll(recentPaths).toEqual([physical]);
+  await page.reload();
+  const recovery = page.getByTestId('recovery-prompt');
+  await recovery.getByRole('button',{name:'Restore work',exact:true}).click();
+  await expect(activeDocument(page).locator('.document-editor')).toContainText('Recovered alias edit.');
+  const lastOpen = () => page.evaluate(() => JSON.parse(localStorage.getItem("litzio.recentDocuments.v1"))
+    .find(entry => entry.path.endsWith("inside.md")).openedAt);
+  const beforeReopen = await lastOpen();
+  await row('inside.md').click();
+  await expect.poll(lastOpen).toBeGreaterThan(beforeReopen);
+  expect(await recentPaths()).toEqual([physical]);
+  await expect(activeDocument(page).locator('.document-editor')).toContainText('Recovered alias edit.');
+  // Finish the recovery case before testing deletion with an ordinary open document.
+  await page.getByRole('button',{name:'Close inside.md',exact:true}).click();
+  await page.getByRole('button',{name:"Don't save",exact:true}).click();
+  await expect(page.getByRole('tab',{name:/^inside\.md/})).toHaveCount(0);
+  await row('inside.md').click();
   await closeFolder(openedAlias);
+  await expect.poll(recentPaths).toEqual([physical]);
   await openFolderPicker(page);
   await page.getByTestId('folder-path').fill(root);
   await page.getByTestId('folder-open').click();
@@ -153,6 +183,10 @@ async (page, { changeFolderContents, folderAliasRoot, openDocument, openFolderPi
   // The tab turns clean when the editor accepts the save; opening waits until its follow-up work
   // ends, which the status shows as Saved.
   await page.locator('[data-testid="status"][data-operation="saved"]').waitFor({state:'attached'});
+  const recentInside = () => page.evaluate(() => JSON.parse(localStorage.getItem("litzio.recentDocuments.v1") ?? "[]")
+    .find(entry => entry.path.endsWith("inside.md")));
+  await expect.poll(async () => (await recentInside())?.savedAt).toBeGreaterThan(0);
+  expect(await recentPaths()).toEqual([physical]);
   if (screenshots) {
     await setLanguage('ko');
     for (const width of [1440,640]) {
@@ -312,6 +346,7 @@ async (page, { changeFolderContents, folderAliasRoot, openDocument, openFolderPi
   await context('trash-target','Delete folder…');
   await dialog.getByRole('button',{name:'Move to Trash',exact:true}).click(); await dialog.waitFor({state:'hidden'});
   await expect(row('trash-target')).toHaveCount(0);
+  await expect.poll(recentInside).toBeUndefined();
   await expect(viewerTab('trace.csv')).toHaveCount(0);
   await expect(viewerTab('Reading.pdf')).toBeVisible();
   await expect(page.getByRole('tab',{name:'inside.md',exact:true})).toHaveCount(0);

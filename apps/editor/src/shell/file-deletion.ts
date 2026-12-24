@@ -1,3 +1,4 @@
+import { removeRecentDocuments } from "../recent-documents.ts";
 import type { Dispatch, MutableRefObject, SetStateAction } from "react";
 import type { FolderEntry } from "../../shared/document-protocol.ts";
 import type { EditorSession } from "../DocumentTab.tsx";
@@ -117,6 +118,8 @@ export function createFileDeletion({ deletions, latestTabs, latestViewTabs, sess
         const failure = saveFirstRefusal(reply.result, isFolder, screens) ?? fileActionFailure(reply);
         if (failure) throw failure;
         if (isFolder) confirmedPaths = trashedPaths(reply.result);
+        const deleted = reply.result.canonicalPath ?? entry.path;
+        void removeRecentDocuments(path => confirmedPaths.includes(path) || (isFolder ? containsFolder(deleted, path) : path === deleted));
       } catch (cause) {
         release(cause instanceof Error ? cause.message : String(cause));
         folders.refreshParents(entry.path);
