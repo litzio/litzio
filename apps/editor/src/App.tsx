@@ -62,7 +62,7 @@ import { useMessageState, type PlainMessageKey } from "./ui-message.ts";
 import { useTranslation } from "react-i18next";
 import { i18n } from "./i18n.ts";
 import { type Operation } from "./operation.ts";
-import { recoveryStorage, type RecoveryRecord } from "./recovery-storage.ts";
+import { recoveryStorage, watchRecoveryChanges, type RecoveryRecord } from "./recovery-storage.ts";
 import { discardConfirmedRecovery, prepareRecovery } from "./recovery-restore.ts";
 import type { SaveComparison } from "./shell/SaveCompare.tsx";
 import { SaveDisplayError } from "./save-error.ts";
@@ -601,12 +601,6 @@ function EditorApp() {
     }
     if (record) setRecoveryReview(null);
   }
-  useEffect(() => {
-    void refreshRecovery();
-    const focused = () => { void refreshRecovery(); };
-    window.addEventListener("focus", focused);
-    return () => window.removeEventListener("focus", focused);
-  }, [refreshRecovery, tabs.length]);
   const nextId = useRef(0);
   const focusAfterClose = useRef(false);
   const closedTabs = useRef<ClosedTab[]>([]);
@@ -2421,6 +2415,31 @@ function EditorApp() {
   const inlineInsertionDisabled = !document || documentBusy || view !== "visual" ||
     !editorRef.current?.canInsertInline() || commandReturnFocus.current !== editorRef.current?.getFocusTarget();
   const historyDisabled = !document || documentBusy || view !== "visual";
+  const showStart = tabs.length === 0 && !workflowGroup && !viewTabs.length && !assistant.tabs.open.length && start !== null;
+  const recoveryVisible = showStart || (settingsOpen && settingsCategory === "recovery");
+  useEffect(() => {
+    // A burst during a read needs only one more snapshot after that read.
+    let reading = false, pending = false, closed = false;
+    const refresh = async () => {
+      if (closed) return;
+      if (reading) { pending = true; return; }
+      reading = true;
+      try {
+        do {
+          pending = false;
+          await refreshRecovery();
+        } while (pending && !closed);
+      } finally { reading = false; }
+    };
+    const stop = recoveryVisible ? watchRecoveryChanges(refresh) : undefined;
+    window.addEventListener("focus", refresh);
+    void refresh();
+    return () => {
+      closed = true;
+      stop?.();
+      window.removeEventListener("focus", refresh);
+    };
+  }, [refreshRecovery, tabs.length, recoveryVisible]);
   const sampleWarning = start?.sampleProblem
     ? i18n.t("Sample documents could not be prepared. You can still open your documents.") : "";
   const samplePath = start?.samples?.[i18n.language === "ko" ? "ko" : "en"];
@@ -2661,7 +2680,7 @@ function EditorApp() {
           openFolderDialog();
         }}
         recent={visibleRecent}
-        onNewDocument={newDocument}
+        onNewDocument={showStart ? undefined : newDocument}
         onOpenRecent={(folder) => void openFolder(folder).then((message) => { if (message) setError(message); })}
         onCreate={createExplorerItem}
         folders={folders.trees}
@@ -2809,7 +2828,7 @@ function EditorApp() {
           if (event.button === 0 && event.target instanceof HTMLElement && event.target.classList.contains("document-column") && (owner?.kind === "text" || owner?.view === "visual") &&
             owner.editorRef.current?.focusEnd(event.clientY)) event.preventDefault();
         }}>
-          {tabs.length === 0 && !workflowGroup && !viewTabs.length && !assistant.tabs.open.length && start ? (
+          {showStart ? (
             <DocumentScroll data-active="true"><div className="document-column"><DocumentStart
               mark={productMark} darkMark={darkIcon} user={desktopUser}
               recovery={<RecoveryList records={recoveryRecords.filter(record => !tabs.some(tab => tab.recoveryId === record.id))} unavailable={Boolean(recoveryProblem)} onReview={reviewRecovery} />}

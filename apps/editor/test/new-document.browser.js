@@ -29,6 +29,12 @@ async (page, { expect, openFolderPicker } = {}) => {
   };
   const create = page.getByRole('button', {name:'New document…', exact:true});
 
+  const filesNew = page.getByTestId('sidebar').getByRole('button', {name:'New document…',exact:true});
+  await filesNew.click();
+  await page.getByRole('dialog').getByRole('button', {name:'Cancel',exact:true}).click();
+  await page.getByRole('dialog').waitFor({state:'detached'});
+  check(await filesNew.evaluate(node => node === document.activeElement), 'Explorer New lost focus after cancelling location');
+  await page.evaluate(() => localStorage.removeItem('litzio.openTabs.v2'));
   await page.reload();
   await ready();
   const startNew = page.getByTestId('document-start').getByRole('button', {name:'New document…', exact:true});
@@ -40,13 +46,8 @@ async (page, { expect, openFolderPicker } = {}) => {
   check(await startNew.evaluate(node => node === document.activeElement), 'Cancelled location did not return to New document');
   check(await page.getByTestId('folder').count() === 0 && await page.getByRole('tab').count() === 0,
     'Cancelled location opened a folder or document');
-  const filesNew = page.getByTestId('sidebar').getByRole('button', {name:'New document…',exact:true});
-  await filesNew.click();
-  await expect(page.getByTestId('new-file-directory')).toHaveAttribute('title', '');
-  await page.getByRole('dialog').getByRole('button', {name:'Cancel',exact:true}).click();
-  await page.getByRole('dialog').waitFor({state:'detached'});
-  check(await filesNew.evaluate(node => node === document.activeElement), 'Explorer New lost focus after cancelling location');
-  await filesNew.click();
+  await expect(filesNew).toHaveCount(0);
+  await startNew.click();
   const form = page.getByRole('dialog', {name:'New document',exact:true});
   const name = form.getByTestId('new-file-name');
   const location = form.getByTestId('new-file-directory');

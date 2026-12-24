@@ -52,10 +52,18 @@ async (page, { closeSettingsDialog, screenshots = false, fullLayout = true, open
   const userCard = page.getByRole('dialog', {name:'User info', exact:true});
   await userButton.click();
   await expect(userCard).toContainText('Run as');
-  await expect(userCard.getByRole('status')).toHaveText('Connected');
+  await expect(userCard.locator('.host-status')).toHaveCount(0);
   await expect(userCard.getByRole('button')).toHaveCount(0);
   await page.keyboard.press('Escape');
   await expect(userButton).toBeFocused();
+  const serviceButton = page.getByRole('button', {name:/^Background service — /});
+  const serviceCard = page.getByRole('dialog', {name:'Background service', exact:true});
+  await serviceButton.click();
+  await expect(serviceCard.getByRole('status')).toHaveText('Connected');
+  await expect(serviceCard).toHaveText('Background serviceConnected');
+  await expect(serviceCard.getByRole('button')).toHaveCount(0);
+  await page.keyboard.press('Escape');
+  await expect(serviceButton).toBeFocused();
   const capture = async name => {
     if (!screenshots) return;
     await page.evaluate(async () => {
@@ -132,13 +140,18 @@ async (page, { closeSettingsDialog, screenshots = false, fullLayout = true, open
   const protocolVersion = await page.evaluate(async () => (await import('/shared/daemon-version.ts')).DAEMON_PROTOCOL);
   await page.route("**/daemon/health", route => route.fulfill({json:{protocolVersion, productVersion:"0.2.0"}}));
   await page.reload();
-  await expect(userButton).toHaveAccessibleName('User info — Unreachable');
+  await expect(serviceButton).toHaveAccessibleName('Background service — Unreachable');
+  await expect(userButton).toHaveAccessibleName('User info');
+  await expect(userButton.locator('.activity-bar-status')).toHaveCount(0);
+  await expect(serviceButton.locator('.activity-bar-status')).toHaveAttribute('data-tone','error');
   await page.getByRole("listitem").filter({has:page.getByTestId("daemon-disconnected")}).getByRole("button", {name:"Dismiss notification"}).click();
   // A failed Reconnect in the card hands over to the dismissed notice, which has the reason and Force restart.
   await page.evaluate(() => { window.__desktop.failure = 'Daemon startup failed'; });
-  await userButton.press("Enter");
-  await userCard.getByRole("button", {name:"Reconnect",exact:true}).click();
-  await expect(userCard).toHaveCount(0);
+  await serviceButton.hover();
+  await expect(page.locator('[data-slot="tooltip-content"][data-open]')).toHaveText('Background service — Unreachable');
+  await serviceButton.press("Enter");
+  await serviceCard.getByRole("button", {name:"Reconnect",exact:true}).click();
+  await expect(serviceCard).toHaveCount(0);
   await expect(page.getByTestId("daemon-disconnected").getByRole("button", {name:"Reconnect"})).toBeFocused();
   await page.evaluate(() => { window.__desktop.failure = null; });
   expect(await page.evaluate(() => ({
@@ -152,16 +165,16 @@ async (page, { closeSettingsDialog, screenshots = false, fullLayout = true, open
   await page.waitForFunction(() => window.__desktop.pendingWork === false);
   // The connection is watched while the card is closed, and the card itself can restore it.
   await page.evaluate(() => { window.__desktop.connected = false; });
-  await expect(userButton).toHaveAccessibleName('User info — Unreachable', {timeout:12000});
-  await expect(userCard).toHaveCount(0);
-  await userButton.click();
-  await capture('user-card-disconnected');
-  await userCard.getByRole("button", {name:"Reconnect",exact:true}).click();
-  await expect(userCard.getByRole('status')).toHaveText('Connected');
-  await expect(userCard).toBeFocused();
-  await expect(userButton).toHaveAccessibleName('User info');
+  await expect(serviceButton).toHaveAccessibleName('Background service — Unreachable', {timeout:12000});
+  await expect(serviceCard).toHaveCount(0);
+  await serviceButton.click();
+  await capture('service-card-disconnected');
+  await serviceCard.getByRole("button", {name:"Reconnect",exact:true}).click();
+  await expect(serviceCard.getByRole('status')).toHaveText('Connected');
+  await expect(serviceCard).toBeFocused();
+  await expect(serviceButton).toHaveAccessibleName('Background service — Connected');
   await page.keyboard.press('Escape');
-  await expect(userButton).toBeFocused();
+  await expect(serviceButton).toBeFocused();
   await page.getByRole('button',{name:'Settings',exact:true}).click();
   await page.getByRole('button',{name:'Plugins',exact:true}).click();
   await page.getByRole('tab',{name:'Other sources',exact:true}).click();
@@ -181,9 +194,9 @@ async (page, { closeSettingsDialog, screenshots = false, fullLayout = true, open
   await page.keyboard.press('Escape');
   await page.getByTestId('settings-dialog').waitFor({state:'detached'});
   // Shared production controls; only the native boundary is a bridge stand-in.
-  await userButton.click();
-  await userCard.getByRole('button', {name:'Open in browser',exact:true}).click();
-  await expect(userCard).toHaveCount(0);
+  await serviceButton.click();
+  await serviceCard.getByRole('button', {name:'Open in browser',exact:true}).click();
+  await expect(serviceCard).toHaveCount(0);
   check(await page.evaluate(() => window.__desktop.calls.some(call => call[0] === 'browser')), 'Open in browser did not call the Desktop opener');
   for (const width of screenshots ? [1440,640] : [640]) {
     await page.setViewportSize({width,height:1000});
@@ -250,8 +263,8 @@ async (page, { closeSettingsDialog, screenshots = false, fullLayout = true, open
   await pluginBell.click();
   await page.getByRole('listitem').filter({hasText:'Update available: Weather 2.0'}).getByRole('button', {name:'Dismiss notification'}).click();
   await expect(pluginBell).toHaveAttribute('aria-description', 'Notifications: none');
-  await userButton.click();
-  await userCard.getByRole('button', {name:'Stop background service',exact:true}).click();
+  await serviceButton.click();
+  await serviceCard.getByRole('button', {name:'Stop background service',exact:true}).click();
   await page.getByTestId('daemon-disconnected').waitFor();
   if (screenshots) { await page.setViewportSize({width:1440,height:1000}); await capture('daemon-disconnected-1440'); await page.setViewportSize({width:640,height:1000}); }
   await capture('daemon-disconnected-640');

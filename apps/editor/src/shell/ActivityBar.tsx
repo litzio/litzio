@@ -10,6 +10,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip
 import { i18n } from "../i18n.ts";
 import { ACTIVITY_ORDER_KEY, readActivityOrder, writeActivityOrder, THEME_LABELS, type ThemePreference } from "../preferences.ts";
 import { DesktopDaemon } from "./DesktopDaemon.tsx";
+import { ServiceButton } from "./ServiceButton.tsx";
 import { UserButton } from "./UserButton.tsx";
 import type { DesktopUserStore } from "./desktop-user.ts";
 import type { AssistantButtonStatus } from "./AssistantPanel.tsx";
@@ -95,7 +96,7 @@ export function moveActivityFocus(event: React.KeyboardEvent) {
 }
 
 /**
- * Always-visible left bar: Sidebar views, a pinned task, screen entries, then Notifications, Settings, Color mode and
+ * Always-visible left bar: Sidebar views, a pinned task, screen entries, then Notifications, Settings, Color mode, Background service and
  * the user button. One Tab stop; Up/Down/Home/End move between items (roving tabindex).
  */
 export function ActivityBar({ explorerOpen, onExplorer, explorerRef, assistant, pinnedItem, items: screens, itemsDisabled, theme, onThemeChange, onSettings, settingsActive, settingsDisabled, notificationSlot, user, onUserSettings }: ActivityBarProps) {
@@ -164,7 +165,7 @@ export function ActivityBar({ explorerOpen, onExplorer, explorerRef, assistant, 
   const desktop = typeof window !== "undefined" ? window.litzioDesktop : undefined;
   const stops = ["explorer", ...(assistant ? ["assistant"] : []),
     ...(itemsDisabled ? [] : [pinnedItem.id, ...items.slice(0, fit).map(item => item.id)]), ...(overflow && !itemsDisabled ? [MORE] : []),
-    ...(settingsDisabled ? [] : ["settings"]), "theme", "user"];
+    ...(settingsDisabled ? [] : ["settings"]), "theme", "service", "user"];
   const stop = stops.includes(current) ? current : "explorer";
   const tabIndex = (id: string) => id === stop ? 0 : -1;
   const themeLabel = `${i18n.t("Color mode")}: ${i18n.t(THEME_LABELS[theme])}`;
@@ -175,7 +176,7 @@ export function ActivityBar({ explorerOpen, onExplorer, explorerRef, assistant, 
     hidden={hidden} draggable={!hidden && !itemsDisabled && item !== pinnedItem} disabled={itemsDisabled} active={item.active} loading={item.loading}
     ariaLabel={badgeLabel(item.label, item.badge)}
     tooltip={badgeLabel(item.loading ? `${item.label} · ${i18n.t("Loading")}` : item.label, item.badge)} onClick={event => item.run(event.currentTarget)}>{item.icon}<ActivityBadge badge={item.badge} /></BarItem>;
-  const userProps = { user, tabIndex: tabIndex("user"), settingsDisabled, onSettings: onUserSettings };
+  const serviceIndex = tabIndex("service");
   return <div className="activity-bar" role="toolbar" aria-orientation="vertical" aria-label={i18n.t("Activity bar")} data-testid="activity-bar"
     onFocus={event => { const id = (event.target as Element).closest<HTMLElement>("[data-activity-id]")?.dataset.activityId; if (id) setCurrent(id); }}
     onKeyDown={moveActivityFocus}>
@@ -232,7 +233,8 @@ export function ActivityBar({ explorerOpen, onExplorer, explorerRef, assistant, 
       <IconItem id="theme" label={themeLabel} tooltip={themeLabel} tabIndex={tabIndex("theme")} onClick={() => onThemeChange(theme === "dark" ? "light" : "dark")}>
         {theme === "dark" ? <Moon aria-hidden="true" /> : <Sun aria-hidden="true" />}
       </IconItem>
-      {desktop ? <DesktopDaemon desktop={desktop}>{daemon => <UserButton {...userProps} daemon={daemon} />}</DesktopDaemon> : <UserButton {...userProps} />}
+      {desktop ? <DesktopDaemon desktop={desktop}>{daemon => <ServiceButton tabIndex={serviceIndex} daemon={daemon} />}</DesktopDaemon> : <ServiceButton tabIndex={serviceIndex} />}
+      <UserButton user={user} tabIndex={tabIndex("user")} settingsDisabled={settingsDisabled} onSettings={onUserSettings} />
     </div>
   </div>;
 }

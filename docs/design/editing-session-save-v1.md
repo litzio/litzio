@@ -481,7 +481,19 @@ Changed-record review: [1440 light](../reviews/assets/recovery-delete-2826/after
 
 Historical deletion captures and nested-dialog evidence: [Recovery deletion evidence](../reviews/editing-session-save-history-2026-11.md#recovery-deletion-evidence-382).
 
-The start screen lists records newest first, with document name/path/time and **Review recovery**.
+Below the start actions and before recent folders and the sample, a warning section lists records
+newest first. Each row shows the document name and path, unsaved changes, recording time and
+**Review recovery**. A read failure shows storage guidance even when there are no rows and does
+not hide available records. A successful empty list renders no recovery section.
+
+The start list and the Settings recovery count follow changes in other windows sharing the same
+storage. After a successful record mutation, the recovery BroadcastChannel sends only a change
+signal, without document data or identifiers. Visible consumers reread the local list, coalescing
+signals received during a read into one follow-up read. Window focus still refreshes the list
+when the channel is unavailable. There is no polling. The signal does not authorize deletion or
+replace a record under review. [App reset](app-reset-v1.md) removes the Desktop profile after
+all windows exit, so the next launch reads fresh storage.
+
 Opening a matching document proposes the latest record. If a recovery review is already open when
 an automatic offer arrives, it keeps its current target. The other record remains available on the
 start screen. **Not now** keeps the record. **Restore work**

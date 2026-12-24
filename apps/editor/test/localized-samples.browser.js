@@ -47,7 +47,16 @@ async (page, { activeDocument, waitForActivePath, waitForExplorerLayout, screens
   page.once('dialog', dialog => dialog.accept());
   await page.reload();
   await page.getByTestId('document-start').waitFor();
-  await page.getByRole('button',{name:'샘플 문서 열기',exact:true}).click();
+  const sample = page.getByRole('button',{name:'샘플 문서 열기',exact:true});
+  const help = page.locator('[data-slot=tooltip-content][data-open]').filter({hasText:'다음 앱 시작'});
+  await sample.hover();
+  await help.waitFor();
+  await page.mouse.move(0, 0);
+  await help.waitFor({state:'hidden'});
+  await sample.press('Shift+Tab');
+  await page.keyboard.press('Tab');
+  await help.waitFor();
+  await sample.click();
   await waitForActivePath(page, loaded.samples.ko);
   check(await editor().locator('h1').innerText() === sampleTitles.ko, 'Start screen opened the wrong sample language');
   await page.unroute('**/api/document');
