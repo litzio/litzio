@@ -940,6 +940,10 @@ by checks; closing a root, hiding the page or disconnecting stops renewal and re
 Unsupported or missed watch events are covered by refreshing every 60 seconds while visible and
 on window focus/visibility return. Browser timings are adjustable together in `FOLDER_REFRESH`.
 
+These checks include loaded folders that are now collapsed. Request bookkeeping and unchanged
+listings do not trigger a tree render. Date sorting still checks metadata when names are unchanged,
+since editing a file can change its position without changing the basic listing.
+
 Only automatic folder listings use low fetch priority. Version checks keep the default priority
 because they also carry screen signals. File open requests use their own poll ([File open](http-host-v1.md#file-open-2327)). Each window runs at most two
 automatic listings at once across all roots. Expanding a folder, manual refresh and updates after

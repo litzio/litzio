@@ -21,7 +21,7 @@ import { Button } from "@/components/ui/button.tsx";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger, MENU_ITEM_CLASS } from "@/components/ui/dropdown-menu.tsx";
 import { splitDocumentPath } from "./document-path.ts";
 import { fileIconKind, fileIcons, pluginFileIcon } from "./file-icon.ts";
-import { containsFolder, treeKey, visibleTreeItems, type FolderTreeState, type TreeItem } from "./folder-tree.ts";
+import { containsFolder, onListingRechecked, sameListing, treeKey, visibleTreeItems, type FolderTreeState, type TreeItem } from "./folder-tree.ts";
 import { EXPLORER_SORTS, type ExplorerSort } from "./explorer-sort.ts";
 import type { TabPlacement } from "../document-tabs.ts";
 import type { StartFileDrag } from "./useEditorTabDrag.ts";
@@ -118,6 +118,8 @@ export function FolderTree({ onCopyPath, onAddToChat, onRenameFile, onDeleteItem
   const locale = i18n.language;
   // Only date sorting needs stats. Tie each answer to the exact listing it describes.
   const [dated, setDated] = useState(() => new Map<string, { source: FolderResponse; listing: FolderResponse }>());
+  // A change in another folder can interrupt a date check even when this listing is reused.
+  const checkingDates = useRef(new WeakSet<FolderResponse>());
   useEffect(() => {
     if (sort !== "modifiedAt") {
       if (dated.size) setDated(new Map());
@@ -132,17 +134,32 @@ export function FolderTree({ onCopyPath, onAddToChat, onRenameFile, onDeleteItem
       if (cached && cached.source.rootId === node.rootId && node.entries.length) next.set(node.path, cached);
     }
     if (next.size !== dated.size) setDated(new Map(next));
-    for (const node of nodes) {
-      if (next.get(node.path)?.source === node || !node.entries.length) continue;
-      void requestFolder(node.root, node.path, true, client, controller.signal, true).then(reply => {
-        if (controller.signal.aborted || client !== getHostClient() || reply.rootId !== node.rootId) return;
-        next.set(node.path, { source: node, listing: { ...node, entries: withMetadata(node.entries, reply.entries) } });
-        setDated(new Map(next));
-      }, () => {
-        if (!controller.signal.aborted && next.delete(node.path)) setDated(new Map(next));
-      });
-    }
-    return () => controller.abort();
+    const unsubscribe = nodes.filter(node => node.entries.length).map(node => {
+      let request = 0;
+      const check = () => {
+        const id = ++request;
+        checkingDates.current.add(node);
+        void requestFolder(node.root, node.path, true, client, controller.signal, true).then(reply => {
+          if (controller.signal.aborted || id !== request || client !== getHostClient() || reply.rootId !== node.rootId) return;
+          checkingDates.current.delete(node);
+          const listing = { ...node, entries: withMetadata(node.entries, reply.entries) };
+          const cached = next.get(node.path);
+          if (cached?.source === node && sameListing(cached.listing, listing)) return;
+          next.set(node.path, { source: node, listing });
+          setDated(new Map(next));
+        }, () => {
+          if (controller.signal.aborted || id !== request) return;
+          checkingDates.current.delete(node);
+          if (next.delete(node.path)) setDated(new Map(next));
+        });
+      };
+      if (next.get(node.path)?.source !== node || checkingDates.current.has(node)) check();
+      return onListingRechecked(node, check);
+    });
+    return () => {
+      controller.abort();
+      for (const stop of unsubscribe) stop();
+    };
   }, [tree.nodes, sort]);
   const items = useMemo(() => {
     if (sort !== "modifiedAt") return visibleTreeItems(tree, sort, locale);

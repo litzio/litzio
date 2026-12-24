@@ -65,6 +65,19 @@ test("a late answer never replaces a newer one or reopens what was collapsed", (
   assert.deepEqual(visibleTreeItems(state).map(item => item.entry.path), before);
   assert.equal(state.expanded.has("/r/a"), false);
 
+  // A collapsed listing still feeds search. A fresh but identical answer finishes the request
+  // without invalidating the tree; a new Host root identity must invalidate it.
+  const nodes = state.nodes;
+  const path = "/r/a";
+  const same = listing(path, [doc("/r/a/x.md")]);
+  state = folderTreeReducer(state, { type: "loadStart", root: ROOT, path, request: 5 })!;
+  state = folderTreeReducer(state, { type: "loadSuccess", root: ROOT, path, request: 5, listing: same })!;
+  assert.equal(state.nodes, nodes);
+  assert.equal(state.pending.has(path), false);
+  state = folderTreeReducer(state, { type: "loadStart", root: ROOT, path, request: 6 })!;
+  state = folderTreeReducer(state, { type: "loadSuccess", root: ROOT, path, request: 6, listing: { ...same, rootId: "new" } })!;
+  assert.equal(state.nodes.get(path)?.rootId, "new");
+
   // Two requests for one folder: the older answer, arriving second, is ignored.
   state = folderTreeReducer(state, { type: "loadStart", root: ROOT, path: "/r/b", request: 3 })!;
   state = folderTreeReducer(state, { type: "loadStart", root: ROOT, path: "/r/b", request: 4 })!;

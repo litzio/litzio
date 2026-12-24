@@ -38,6 +38,16 @@ type FolderTreeAction = (
   | { type: "removeEntry"; path: string }
 );
 
+export function sameListing(previous: FolderResponse | undefined, next: FolderResponse): boolean {
+  return !!previous && previous.rootId === next.rootId && previous.root === next.root &&
+    previous.path === next.path && previous.parent === next.parent &&
+    previous.entries.length === next.entries.length && previous.entries.every((entry, index) => {
+      const other = next.entries[index];
+      return entry.path === other.path && entry.name === other.name && entry.kind === other.kind &&
+        entry.modifiedAt === other.modifiedAt && entry.size === other.size;
+    });
+}
+
 export function folderTreeReducer(state: FolderTreeState | null, action: FolderTreeAction): FolderTreeState | null {
   if (action.type === "openRoot") {
     // Restore a manual section hidden by an automatic ancestor, without reviving old requests.
@@ -72,7 +82,11 @@ export function folderTreeReducer(state: FolderTreeState | null, action: FolderT
       if (action.root !== state.root || state.pending.get(action.path) !== action.request) return state;
       const pending = new Map(state.pending);
       pending.delete(action.path);
-      if (action.type === "loadSuccess") return { ...state, pending, nodes: new Map(state.nodes).set(action.path, action.listing) };
+      if (action.type === "loadSuccess") {
+        const nodes = sameListing(state.nodes.get(action.path), action.listing)
+          ? state.nodes : new Map(state.nodes).set(action.path, action.listing);
+        return { ...state, pending, nodes };
+      }
       if (action.preserveExpansion) return { ...state, pending };
       const expanded = new Set(state.expanded);
       expanded.delete(action.path);
@@ -209,21 +223,40 @@ export function treeKey(items: TreeItem[], index: number, key: string, expanded:
 
 type RevisionCheck = { path: string; client?: HostClient; accept(revision: string | null): void };
 
+// The basic listing omits dates. Only a mounted date-sorted tree needs to recheck them.
+const dateChecks = new WeakMap<FolderResponse, () => void>();
+export function onListingRechecked(node: FolderResponse, check: () => void) {
+  dateChecks.set(node, check);
+  return () => dateChecks.delete(node);
+}
+
 /** Opened folders with their Host requests. `request` lists one level of a folder inside an opened one. */
 export function useFolderTrees(request: (root: string, path?: string, background?: boolean, client?: HostClient, signal?: AbortSignal) => Promise<FolderResponse>, onError: (message: string) => void,
   revisionChecks?: () => RevisionCheck[], hasScreens = false) {
 
-  const [trees, reduce] = useReducer(folderTreesReducer, []);
+  const [trees, setTrees] = useState<FolderTreeState[]>([]);
   const latest = useRef(trees);
-  latest.current = trees;
   const revisionChecksRef = useRef(revisionChecks);
   revisionChecksRef.current = revisionChecks;
   const checkRevisions = useRef<() => void>(undefined);
   // Async Open completions can share a render. Resolve their containment against every prior action.
-  const dispatch = (input: FolderTreesAction) => {
-    const action = input;
-    latest.current = folderTreesReducer(latest.current, action);
-    reduce(action);
+  const dispatch = (action: FolderTreesAction) => {
+    const previous = latest.current;
+    const next = folderTreesReducer(previous, action);
+    latest.current = next;
+    // Request numbers are consumed only through latest. Publish changes to the tree itself.
+    if (action.type === "loadStart") return;
+    if (action.type === "loadSuccess" || action.type === "loadFailure") {
+      const index = previous.findIndex(tree => tree.root === action.root);
+      if (index < 0 || next[index] === previous[index]) return;
+      const tree = next[index];
+      if (tree.nodes === previous[index].nodes && tree.expanded === previous[index].expanded) {
+        const node = tree.nodes.get(action.path);
+        if (action.type === "loadSuccess" && node) dateChecks.get(node)?.();
+        return;
+      }
+    }
+    setTrees(next);
   };
   const requests = useRef(0);
   const roots = trees.map(tree => tree.root);
