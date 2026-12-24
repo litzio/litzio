@@ -1695,7 +1695,7 @@ the counts of cleared document choices and folder defaults. Create can
 store words and apply the set to a document in one commit. Updates add, recolor or remove multiple
 words. The optional revision condition guards writes, and deletion requires it. The Host also
 serves preset listings and individual exchange definitions and returns the imported set in a write
-receipt. The CLI exposes these operations under `litzio highlight-sets --help`. Host file choices and CLI `highlight-sets apply` accept existing `.md` and `.pdf` files. CLI failures exit nonzero. A dispatched
+receipt. The CLI exposes these operations under `litzio highlight-sets --help`. Each option may appear only once. The CLI rejects duplicates before contacting the Host. Host file choices and CLI `highlight-sets apply` accept existing `.md` and `.pdf` files. CLI failures exit nonzero. A dispatched
 write with a lost response is reported as uncertain and never automatically run again.
 
 A full rescan happens when a set or choice changes; an edit rescans only the text blocks it touched. With 5,000

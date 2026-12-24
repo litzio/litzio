@@ -1,6 +1,24 @@
 import http from "node:http";
 import https from "node:https";
 import { json } from "node:stream/consumers";
+import { DAEMON_INSTANCE_HEADER, DAEMON_PROTOCOL } from "../../../apps/editor/shared/daemon-version.ts";
+
+export function rejectDuplicateOptions(tokens: readonly { kind: string; name?: string }[]): void {
+  const seen = new Set<string>();
+  for (const token of tokens) {
+    if (token.kind !== "option" || !token.name) continue;
+    if (seen.has(token.name)) throw new Error(`Specify --${token.name} only once.`);
+    seen.add(token.name);
+  }
+}
+
+export async function checkedHostHeaders(origin: URL) {
+  const headers = { "X-Litzio-Protocol": DAEMON_PROTOCOL };
+  const health = await fetch(new URL("/daemon/health", origin), { headers, redirect: "error", signal: AbortSignal.timeout(5000) });
+  const status = health.ok ? await health.json() : null;
+  if (status?.protocolVersion !== DAEMON_PROTOCOL || typeof status.instanceId !== "string") throw new Error("Host protocol check failed.");
+  return { ...headers, [DAEMON_INSTANCE_HEADER]: status.instanceId };
+}
 
 export function parseHostOrigin(value: string, message = "Expected a Host origin."): URL {
   const origin = new URL(value);
