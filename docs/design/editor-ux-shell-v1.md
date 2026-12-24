@@ -571,7 +571,7 @@ defines the same-window boundary and other-window Save conflicts.
 
 Deletion pins the file and parent at confirmation time. A changed target requires fresh confirmation.
 The dialog names the file and distinguishes permanent deletion in Vite from OS Trash on
-the HTTP daemon and Desktop. When Trash is unavailable on a Trash-only Host, both file and child-folder deletion are disabled. Hover or focus explains that the Host trash is unavailable. An open confirmation also disables the move. Only explicit `permanent` enables permanent file deletion. A dirty document or file-action screen for the file adds a warning
+the HTTP daemon and Desktop. When Trash is unavailable on a Trash-only Host, both file and child-folder deletion are disabled. Hover or focus shows the [unavailable Trash message](assets/trash-probe-2837/after-1440-ko-dark.png). An open confirmation also disables the move. Only explicit `permanent` enables permanent file deletion. A dirty document or file-action screen for the file adds a warning
 about unsaved changes and uses Delete and discard changes. Cancel has initial focus. Success closes the deleted file's tabs
 and removes all local recovery records for that path. An inactive deletion leaves the active tab intact.
 
