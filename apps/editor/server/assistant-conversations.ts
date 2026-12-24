@@ -254,8 +254,8 @@ export class AssistantConversations {
   private saveFromProviderEvent(conversation: AssistantConversation) {
     try { this.save(conversation); }
     catch (error) {
-      if (!(error instanceof ConversationIndexUnavailable)) throw error;
-      this.connection.log(`assistant conversation index unavailable ${conversationField(conversation.id)}`);
+      const detail = error instanceof ConversationIndexUnavailable ? "" : ` ${errorFields(error)} file=conversations.json`;
+      this.connection.log(`assistant conversation index unavailable ${conversationField(conversation.id)}${detail}`);
     }
   }
   remove(id: string) {
@@ -974,11 +974,20 @@ export class AssistantConversations {
       return;
     }
     if (method === "thread/tokenUsage/updated") {
-      conversation.tokenUsage = { used: params.tokenUsage.last.totalTokens, limit: params.tokenUsage.modelContextWindow };
-
+      const used = params.tokenUsage?.last?.totalTokens, limit = params.tokenUsage?.modelContextWindow;
+      if (!Number.isFinite(used) || (limit !== null && !Number.isFinite(limit))) {
+        this.connection.log(`assistant invalid notification method=${method} ${conversationField(conversation.id)}`);
+        return;
+      }
+      conversation.tokenUsage = { used, limit };
       return;
     }
     const turnId = params.turnId ?? params.turn?.id;
+    if (method === "turn/plan/updated" && (typeof turnId !== "string" || !turnId || !Array.isArray(params.plan) ||
+      params.plan.some((step: any) => typeof step?.status !== "string" || typeof step.step !== "string"))) {
+      this.connection.log(`assistant invalid notification method=${method} ${conversationField(conversation.id)}`);
+      return;
+    }
     if (!turnId) return;
     let turn = conversation.turns.find(turn => turn.id === turnId);
     if (!turn) { turn = { id: turnId, status: "inProgress", items: [] }; conversation.turns.push(turn); }

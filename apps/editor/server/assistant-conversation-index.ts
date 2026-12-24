@@ -1,6 +1,7 @@
-import { readFileSync, writeFileSync, renameSync, rmSync } from "node:fs";
+import { readFileSync, writeFileSync, rmSync } from "node:fs";
 import { randomUUID } from "node:crypto";
 import path from "node:path";
+import { replaceFile } from "@litzio/file-commit";
 import { isAiProvider, type AssistantConversationInfo, type AssistantHistoryNotice, type AssistantConversation, type AssistantQuestionRecord } from "../shared/assistant.ts";
 import type { AttachmentRecord } from "./assistant-attachments.ts";
 import { conversationProvider, providerEngine } from "./provider-engine.ts";
@@ -208,7 +209,7 @@ export class AssistantConversationIndex {
   /** `flush`: the copy reaches the disk before the file it protects is replaced. */
   private put(file: string, data: string | Buffer, flush = false) {
     const temporary = `${file}.${randomUUID()}.tmp`;
-    try { writeFileSync(temporary, data, { flag: "wx", flush }); renameSync(temporary, file); }
+    try { writeFileSync(temporary, data, { flag: "wx", flush }); replaceFile(temporary, file); }
     finally { rmSync(temporary, { force: true }); }
   }
 }
