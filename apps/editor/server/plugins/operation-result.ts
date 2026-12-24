@@ -1,18 +1,22 @@
 import { safePluginValue } from "./secret-redaction.ts";
 export { safePluginValue };
-import { PluginPublicError, PLUGIN_ERROR_MESSAGES, pluginErrorKind, type PluginErrorKind, compileSchema, type OperationDefinition } from "@litzio/plugin-sdk";
-
-const validators = new WeakMap<Record<string, unknown>, ReturnType<typeof compileSchema>>();
+import { PluginPublicError, PLUGIN_ERROR_MESSAGES, pluginErrorKind, type PluginErrorKind, compileOperationInputSchema, compileSchema, type OperationDefinition } from "@litzio/plugin-sdk";
 
 /** Keys belong to the loaded manifest. Consume errors synchronously before the next validation. */
-export function operationValidator(schema: Record<string, unknown>) {
-  let validate = validators.get(schema);
-  if (!validate) {
-    validate = compileSchema(schema);
-    validators.set(schema, validate);
-  }
-  return validate;
+function cachedValidator(compile: typeof compileSchema) {
+  const validators = new WeakMap<Record<string, unknown>, ReturnType<typeof compileSchema>>();
+  return (schema: Record<string, unknown>) => {
+    let validate = validators.get(schema);
+    if (!validate) {
+      validate = compile(schema);
+      validators.set(schema, validate);
+    }
+    return validate;
+  };
 }
+
+export const operationValidator = cachedValidator(compileSchema);
+export const operationInputValidator = cachedValidator(compileOperationInputSchema);
 
 /** Common publication boundary, independent of plugin transport and lifetime. */
 export function publicOperationResult(operation: Pick<OperationDefinition, "outputSchema">, result: unknown, secrets: readonly string[]): unknown {

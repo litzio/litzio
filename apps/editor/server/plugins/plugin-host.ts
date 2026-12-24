@@ -21,7 +21,7 @@ import { GitHubSource, GitHubSourceError, type GitHubLocation, type GitHubTarget
 import { mkdir, readdir, rm } from "node:fs/promises";
 import { z } from "zod";
 import { PLUGIN_MANIFEST_MISSING, PLUGIN_SOURCE_MOVED, PLUGIN_SOURCE_READD_REQUIRED, PLUGIN_SOURCE_UNAVAILABLE } from "../../shared/plugin-registration-error.ts";
-import { operationValidator, publicOperationError, publicOperationResult, publicInputIssues, safePluginValue } from "./operation-result.ts";
+import { operationInputValidator, operationValidator, publicOperationError, publicOperationResult, publicInputIssues, safePluginValue } from "./operation-result.ts";
 import { assertNoPluginSecrets } from "./secret-redaction.ts";
 import { createHash, randomUUID } from "node:crypto";
 import { existsSync, readFileSync, realpathSync, statSync, lstatSync, mkdirSync, writeFileSync, unlinkSync } from "node:fs";
@@ -423,7 +423,7 @@ export class PluginHost {
     const entry = realpathSync(path.join(directory, manifest.entry));
     if (path.relative(directory, entry).startsWith("..") || !statSync(entry).isFile()) throw new Error("Invalid entry");
     compileSchema(manifest.settingsSchema);
-    for (const op of manifest.contributes.operations) { compileSchema(op.inputSchema); compileSchema(op.outputSchema); }
+    for (const op of manifest.contributes.operations) compileSchema(op.outputSchema);
     this.artifacts.set(directory, { manifest, digest, entry, icon, presets });
     // The compiled screens belong to this load so the artifact cache stays small.
     return { ...copyArtifact({ manifest, digest, entry, icon, presets }), screenCode };
@@ -1328,7 +1328,7 @@ export class PluginHost {
     if (this.disabling.has(live.manifest.id) || this.loaded.get(live.manifest.id) !== live) throw new Error("Plugin is stopping");
     if (op.scope === "folder") throw new Error("Folder-scoped plugin operations are unsupported in stage 1");
     const requestId = randomUUID();
-    const validate = operationValidator(op.inputSchema);
+    const validate = op.inputSchema === live.screenSchema ? operationValidator(live.screenSchema) : operationInputValidator(op.inputSchema);
     if (!validate(input)) {
       const inputIssues = publicInputIssues(validate.errors, op.inputSchema, this.secretValues(live.manifest.id));
       const message = "Invalid operation input: " + inputIssues.map(issue => `${issue.path}: ${issue.reason}`).join(" ");

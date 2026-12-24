@@ -55,7 +55,10 @@ test('every icon place takes any Lucide-style name, including one Litzio does no
 test('settings save incrementally and health checks must be host reads accepting empty input',()=>{
  assert.throws(()=>validateManifest({...card,healthCheck:'absent'}));
  assert.throws(()=>validateManifest({...card,healthCheck:'check',operations:[{id:'check',effect:'write'}]}));
- assert.equal(validateManifest({...card,healthCheck:'check',operations:[{id:'check'}]}).contributes.healthCheck,'check');
+ const inputSchema = {type:'object',properties:{day:{type:'string',format:'date'}}};
+ const check = {...card,healthCheck:'check',operations:[{id:'check',inputSchema}]};
+ assert.equal(validateManifest(check).contributes.healthCheck,'check');
+ assert.throws(()=>validateManifest({...check,operations:[{id:'check',inputSchema:{...inputSchema,required:['day']}}]}),/accepting empty input/);
 });
 test("screenless manifests need a contribution and cannot reference screens", () => {
  const base = { id: card.id, name: card.name, entry: card.entry };
