@@ -1513,8 +1513,13 @@ async (page, { closeSettingsDialog, expect, openPath, openDocument, reloadDocume
   expect(sent.length).toBe(sendsBeforeResume);
   await panel.getByRole('button', { name: 'Model settings', exact: true }).click();
   await page.getByRole('menuitem', { name: 'Copilot fixture model', exact: true }).click();
-  await message.fill('Recover supported model'); await message.press('Enter');
-  await expect(panel.getByText('Fixture rejection response lost', { exact: true })).toBeVisible();
+  // A background lookup can deliver the rejection before the lost POST is visible.
+  // Exercise the lost-response state first, then allow receipt reconciliation.
+  receiptGate = new Promise(resolve => { releaseReceipt = resolve; });
+  try {
+    await message.fill('Recover supported model'); await message.press('Enter');
+    await expect(panel.getByText('Fixture rejection response lost', { exact: true })).toBeVisible();
+  } finally { releaseReceipt(); receiptGate = undefined; }
   const retryId = sent.at(-1).submissionId;
   await message.fill('New draft survives retry');
   await panel.getByRole('button', { name: 'Reasoning effort settings', exact: true }).click();
