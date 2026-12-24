@@ -8,7 +8,8 @@ import { recoveryStorage, type FolderRecoverySnapshot } from "../recovery-storag
 import type { Tab } from "../tab-admission.ts";
 import type { UiMessage } from "../ui-message.ts";
 import { screenTarget, withScreenCurrentFile, type ScreenTarget, type ViewTab } from "../views/view-page.ts";
-import type { Deletions } from "./deletions.ts";
+import { spelledDifferently, type Deletions } from "./deletions.ts";
+import { splitDocumentPath } from "./document-path.ts";
 import { fileActionFailure, requestFileAction, saveFirstRefusal, trashedPaths } from "./file-actions.ts";
 import type { DeleteItemHandler } from "./FileActionDialog.tsx";
 import { containsFolder } from "./folder-tree.ts";
@@ -26,6 +27,8 @@ type FileDeletionShell = {
   folders: { refreshParents(path: string): void; removeEntry(path: string): void };
   /** Refuses while another window holds a document or screen for the item. */
   assertNotDetached(entry: FolderEntry): void;
+  /** Files open in other windows of this one. */
+  detachedFiles(): string[];
   viewerPath(tab: ViewTab): string | undefined;
   onConnection(client: EditorSession["client"]): (tab: ViewTab) => boolean;
   setTabs: Dispatch<SetStateAction<Tab[]>>;
@@ -43,7 +46,7 @@ type FileDeletionShell = {
  * already knows rejects it, and everything later is shown on the item, its tabs and the notification center.
  */
 export function createFileDeletion({ deletions, latestTabs, latestViewTabs, sessions, screenUnsaved, operationRef, opens, folders,
-  assertNotDetached, viewerPath, onConnection, setTabs, setViewTabs, navigate, focusAfterClose, rememberTabs, rememberDetachedScreen,
+  assertNotDetached, detachedFiles, viewerPath, onConnection, setTabs, setViewTabs, navigate, focusAfterClose, rememberTabs, rememberDetachedScreen,
   refreshRecovery, setError }: FileDeletionShell): DeleteItemHandler {
   const anySessionBusy = () => [...sessions.current.values()].some(owner => owner.busyRef.current);
   const wait = () => new Error(i18n.t("Wait for the current file operation to finish."));
@@ -65,6 +68,11 @@ export function createFileDeletion({ deletions, latestTabs, latestViewTabs, sess
       return path && sameConnection(tab) ? [{ tab, path }] : [];
     });
     const unsavedScreens = () => views().filter(({ tab }) => screenUnsaved.current.has(tab.id)).map(({ path }) => path);
+    // These tabs are neither locked nor closed with the item, so they must not outlive its deletion.
+    const respelled = [...latestTabs.current.map(tab => tab.path), ...views().map(view => view.path), ...detachedFiles()]
+      .filter(path => spelledDifferently(entry.path, path));
+    if (respelled.length) throw new Error(i18n.t("Close the tabs opened with a different path spelling, then delete again: {{names}}",
+      { names: [...new Set(respelled.map(path => splitDocumentPath(path).name))].join(", ") }));
     if (isFolder) {
       // The Host still judges tabs whose path only its filesystem places inside, such as through a junction.
       const screens = unsavedScreens();
@@ -77,8 +85,8 @@ export function createFileDeletion({ deletions, latestTabs, latestViewTabs, sess
     heldSessions.forEach(session => session.client.assertCurrent());
     // Invalidate before any await: the read may already contain the pre-mutation file.
     // Folder membership needs Host filesystem identity, so cancel all this Host's pending reads.
-    opens.cancelWhere(open => isFolder || open.path === entry.path);
     deletions.start(entry);
+    opens.cancelWhere(open => isFolder || deletions.blocks(open.path));
     heldSessions.forEach(session => session.suspendRecovery());
     // A session is reported anew on every render; its tab identifies it.
     const resumeRecovery = () => { for (const id of held) sessions.current.get(id)?.resumeRecovery(); };

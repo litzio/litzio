@@ -2,6 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import type { FolderEntry, FolderResponse } from "../shared/document-protocol.ts";
 import { createDeletions } from "../src/shell/deletions.ts";
+import { createFileDeletion } from "../src/shell/file-deletion.ts";
 
 const folder = (path: string) => ({ kind: "folder", name: path.split(/[\\/]/).at(-1)!, path }) as FolderEntry;
 const file = (path: string) => ({ kind: "file", name: path.split(/[\\/]/).at(-1)!, path }) as FolderEntry;
@@ -19,6 +20,33 @@ test("a deletion locks its item, what is inside it and the folders holding it, a
   // Other hosts tell letter case apart.
   deletions.start(file("/srv/A.md"));
   assert.equal(deletions.blocks("/srv/a.md"), false);
+});
+
+test("a deletion is refused while its file is open under a path that only Windows reads as the same", async () => {
+  /** Confirms deleting `item` with these files open; resolves once the Host request is on its way. */
+  const confirm = async (item: FolderEntry, open: { tab?: string; viewer?: string; detached?: string }) => {
+    const deletions = createDeletions(() => {});
+    let requests = 0;
+    const client = { assertCurrent() {}, request: () => { requests++; return new Promise(() => {}); } };
+    const remove = createFileDeletion({
+      deletions, operationRef: { current: false }, sessions: { current: new Map() }, screenUnsaved: { current: new Map() },
+      latestTabs: { current: open.tab ? [{ id: "tab", path: open.tab }] : [] },
+      latestViewTabs: { current: open.viewer ? [{ id: "viewer", pdf: open.viewer }] : [] },
+      opens: { cancelWhere() {} }, assertNotDetached() {}, detachedFiles: () => open.detached ? [open.detached] : [],
+      viewerPath: (tab: { pdf?: string }) => tab.pdf, onConnection: () => () => true,
+    } as unknown as Parameters<typeof createFileDeletion>[0]);
+    const refusal = await remove("", item, { identity: "1", revision: "1" } as never, client as never, () => {}).then(() => "", (cause: Error) => cause.message);
+    assert.deepEqual([requests, deletions.pending().length], refusal ? [0, 0] : [1, 1]);
+    return refusal;
+  };
+  const item = file("C:\\Work\\a.md");
+  for (const open of [{ tab: "C:\\work\\a.md" }, { viewer: "c:\\Work\\a.md" }, { detached: "C:/WORK/A.md" }]) {
+    assert.match(await confirm(item, open), /different path spelling.*: a\.md$/i);
+  }
+  assert.equal(await confirm(item, { tab: "C:\\Work\\a.md" }), "", "the listed spelling is locked, not refused");
+  assert.equal(await confirm(item, { tab: "C:\\work\\b.md" }), "");
+  // A Host that tells letter case apart keeps two folders.
+  assert.equal(await confirm(file("/srv/Work/a.md"), { tab: "/srv/work/a.md", detached: "/srv/work/a.md" }), "");
 });
 
 test("a row leaves only with the Host's reply, and a retry replaces the earlier failure", () => {

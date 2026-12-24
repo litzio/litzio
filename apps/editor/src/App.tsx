@@ -1295,13 +1295,14 @@ function EditorApp() {
     navigate({ type: "close", id });
     rememberTabs();
   }
+  /** Files that documents and screens in other windows of this one hold. */
+  function detachedFiles(): string[] {
+    return [...detachedTabs.current.values()].filter(item => item.moved && !item.child.closed).flatMap(item =>
+      item.target.kind === "document" ? [item.target.path] : [item.target.file?.path, childScreenFile(item.child)].flatMap(path => path || []));
+  }
   /** Another window's document or screen for this item, or inside this folder, must come back first. */
   function assertNotDetached(entry: FolderEntry): void {
-    if ([...detachedTabs.current.values()].some(item => {
-      if (!item.moved || item.child.closed) return false;
-      const paths = item.target.kind === "document" ? [item.target.path] : [item.target.file?.path, childScreenFile(item.child)];
-      return paths.some(path => path && containsFolder(entry.path, path));
-    })) {
+    if (detachedFiles().some(path => containsFolder(entry.path, path))) {
       throw new UiError({ key: "Return the document to the main window before moving or deleting it." });
     }
   }
@@ -1501,7 +1502,7 @@ function EditorApp() {
     }
   };
   const deleteItem = createFileDeletion({ deletions, latestTabs, latestViewTabs, sessions, screenUnsaved: screenUnsavedRef, operationRef, opens, folders,
-    assertNotDetached, viewerPath, onConnection, setTabs, setViewTabs, navigate, focusAfterClose, rememberTabs, rememberDetachedScreen, refreshRecovery, setError });
+    assertNotDetached, detachedFiles, viewerPath, onConnection, setTabs, setViewTabs, navigate, focusAfterClose, rememberTabs, rememberDetachedScreen, refreshRecovery, setError });
   /** Saved bytes only: open tabs and their drafts stay as they are. */
   const duplicateFile: DuplicateFileHandler = async (chosenRoot, entry, client) => {
     if (operationRef.current || deletions.blocks(entry.path)) { setError({ key: "Wait for the current file operation to finish." }); return undefined; }

@@ -821,6 +821,26 @@ async (page, { changeFolderContents, folderAliasRoot, openDocument, openFolderPi
       await expect(outsidePanel).toContainText('Outside save.');
     } finally {releaseRename();await other.close();await page.unroute('**/api/file',delayedRename);}
   }
+  // Windows opens the same folder under another letter case, and the tab keeps that spelling.
+  if (sep === '\\') {
+    await closeFolder(root+sep+'nested');
+    await openDocument(page, root.toLowerCase()+sep+'notes-copy.txt');
+    await expect(page.getByTestId('current-file')).toHaveText('notes-copy.txt');
+    await closeFolder(root.toLowerCase());
+    await openFolderPicker(page);
+    await page.getByTestId('folder-path').fill(root);
+    await page.getByTestId('folder-open').click();
+    await context('notes-copy.txt','Delete file…');
+    const remove = dialog.getByRole('button',{name:'Delete file',exact:true});
+    await remove.click();
+    await expect(remove).toHaveAccessibleDescription('Close the tabs opened with a different path spelling, then delete again: notes-copy.txt');
+    await cancel();
+    await expect(row('notes-copy.txt')).not.toHaveAttribute('aria-busy');
+    await page.getByRole('button',{name:'Close notes-copy.txt',exact:true}).click();
+    await context('notes-copy.txt','Delete file…');
+    await remove.click();
+    await expect(row('notes-copy.txt')).toHaveCount(0);
+  }
   return {metadata,root,renamedWithoutRead:true,undoPreserved:true,recoveryMovedAndDeleted:true,otherWindowFirstWriteRevoked:true,
     dirtyReferenceRefused:true,draftReferenceRefused:true,cleanReferenceTabsReloaded:true,otherWindowSaveConflict:true};
 }

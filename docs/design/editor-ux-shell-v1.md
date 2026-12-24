@@ -578,7 +578,8 @@ and removes all local recovery records for that path. An inactive deletion leave
 
 Confirming a file or folder deletion closes the dialog as soon as the request is on its way. The dialog stays
 open only for a refusal this window already knows: unsaved work in the folder, a document or screen in a detached
-window, or another file operation.
+window, another file operation, or a tab that holds the item under a different letter case or separator of a drive or
+UNC path. Such a tab is named and must be closed first. It is never locked or closed on that resemblance alone.
 
 Until the Host replies, the row stays in the tree. It is dimmed, a spinner takes the place of its icon, and assistive
 technology reads it as busy with the description Deleting…. Items inside a folder are dimmed too. None of them can be

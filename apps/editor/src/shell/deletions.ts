@@ -11,6 +11,10 @@ const MAX_REQUESTS = 3;
 /** A path as Windows compares it, for paths that did not come from the Explorer listing. */
 const comparable = (path: string) => /^(?:[A-Za-z]:|[\\/]{2})/.test(path) ? asciiLower(path.replaceAll("/", "\\")) : path;
 
+/** Whether only a Windows Host reads `path` as the item or something inside it. The text alone does not prove it is that file. */
+export const spelledDifferently = (item: string, path: string) =>
+  containsFolder(comparable(item), comparable(path)) && !containsFolder(item, path);
+
 /**
  * The Explorer items this window is deleting, from the confirmation until the Host replies. Only these items and
  * their open tabs are locked; the window's other work goes on.
