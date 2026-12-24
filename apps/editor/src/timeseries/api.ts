@@ -20,6 +20,7 @@ export type Info = {
   reader?: string;
   definition?: string;
   remembered?: boolean;
+  definitionWarning?: "invalid-json";
   readerTitle?: string;
   reading?: Reading;
   preset?: Preset;

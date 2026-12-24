@@ -1,9 +1,10 @@
 import assert from "node:assert/strict";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import test, { type TestContext } from "node:test";
 import { fileURLToPath } from "node:url";
 import { createSeriesCache } from "../server/timeseries-cache.ts";
+import type { Reader } from "../server/timeseries-reader.ts";
 import { executeTimeseries } from "../server/timeseries.ts";
 import { imageLayout, imageSize } from "../src/timeseries/graph-image.ts";
 import { shortenName, shortNames } from "../src/timeseries/names.ts";
@@ -136,8 +137,69 @@ function csvFixture(t: TestContext, chunkSize?: number) {
   });
   const file = path.join(directory, "samples.csv");
   const run = (input: object) => executeTimeseries(input, null, cache, path.join(directory, "presets"));
-  return { file, run };
+  return { file, run, cache };
 }
+
+test("broken definition JSON permits reading but refuses explicit save without replacing the record", async t => {
+  const { file, cache } = csvFixture(t);
+  const table = path.join(path.dirname(file), "timeseries-definitions.json");
+  const definition = path.join(path.dirname(file), "signals.dbc");
+  writeFileSync(file, "sample");
+  writeFileSync(definition, "signals");
+  writeFileSync(table, '{"logs":');
+  let append!: (batch: unknown) => Promise<void>;
+  const reader: Reader = {
+    declaration: { operation: "test.read", extensions: [".csv"], definitionExtension: ".dbc",
+      title: "Read", plugin: "test", pluginName: "Test" },
+    digest: "test", active: () => true,
+    bind(_, send) { append = send; return () => true; },
+    async invoke({ id, path }) {
+      if (!path) return { id, state: "succeeded" };
+      await append({ group: 0, groups: [{ axis: { kind: "explicit", name: "T" },
+        signals: [{ name: "A", kind: "analog" }] }], rows: [[0, 1], [1, 2]] });
+      return { id };
+    },
+  };
+  const run = (input: object) => executeTimeseries({ path: file, reader: reader.declaration.operation, ...input },
+    null, cache, undefined, () => ({ timeseriesReaders: async () => [reader], timeseriesPresets: async () => [] }));
+  const info = { action: "info", definition };
+  const first = await run(info);
+  assert.equal(first.receipt.outcome, "success");
+  let ready = first;
+  while (ready.conversion?.state === "partial") {
+    await new Promise(resolve => setImmediate(resolve));
+    ready = await run(info);
+  }
+  assert.equal(ready.conversion?.state, "ready");
+  assert.equal(ready.receipt.reused, true);
+  const save = await run({ action: "definition", mode: "save", definition });
+  assert.equal(save.receipt.outcome, "refused");
+  assert.equal(save.code, "definition");
+  assert.match(save.error!, /기록/);
+  for (const result of [first, ready]) {
+    assert.ok("definitionWarning" in result && result.definitionWarning === "invalid-json");
+  }
+  const get = { action: "definition", mode: "get" };
+  const found = await run(get);
+  assert.equal(found.receipt.outcome, "success");
+  assert.ok(!("definition" in found) && !("candidate" in found));
+  assert.equal((await run({ action: "definition", mode: "delete" })).receipt.outcome, "success");
+  assert.equal(readFileSync(table, "utf8"), '{"logs":');
+  rmSync(table);
+  mkdirSync(table);
+  assert.equal((await run(get)).code, "engine");
+});
+
+test("DuckDB initialization is shared and retries only after failure", async t => {
+  const { cache } = csvFixture(t);
+  const { DuckDBInstance } = (await import("@duckdb/node-api")).default;
+  const create = t.mock.method(DuckDBInstance, "create");
+  create.mock.mockImplementationOnce(async () => { throw new Error("temporary failure"); });
+  await Promise.all([assert.rejects(cache.connect(), /temporary failure/), assert.rejects(cache.connect(), /temporary failure/)]);
+  (await cache.connect()).closeSync();
+  (await cache.connect()).closeSync();
+  assert.equal(create.mock.callCount(), 2);
+});
 
 test("CSV non-finite signals become gaps across conversion parts and do not count as measurements", async t => {
   const first = "T,A,B\n1,2,NaN\n2,NaN,NaN\n3,6,NaN\n";

@@ -16,7 +16,15 @@ export function definitions(directory: string, reader: Reader, file: string, rev
     const stat = lstatSync(table, { throwIfNoEntry: false });
     if (stat && !stat.isFile()) throw new Error("Invalid definition table");
     const text = stat && readFileSync(table, "utf8");
-    const data: Table = text === undefined ? { logs: {}, last: {} } : JSON.parse(text);
+    let data: Table = { logs: {}, last: {} };
+    if (text !== undefined) {
+      try { data = JSON.parse(text); }
+      catch (error) {
+        if (!(error instanceof SyntaxError)) throw error;
+        // Allow an explicit choice without overwriting the damaged table.
+        return { data, warning: "invalid-json" as const };
+      }
+    }
     return { data, save() {
       const next = JSON.stringify(data) + "\n";
       if (text === undefined) createFile(table, next);
@@ -32,6 +40,7 @@ export function definitions(directory: string, reader: Reader, file: string, rev
   }
   return {
     select,
+    warning: () => load().warning,
     lookup() {
       const { data } = load();
       const log = data.logs[key], choice = log ?? data.last[operation];
@@ -45,7 +54,8 @@ export function definitions(directory: string, reader: Reader, file: string, rev
       } catch { return { reason: "definition-unavailable" }; }
     },
     remember(choice: Choice) {
-      const { data, save } = load();
+      const { data, save, warning } = load();
+      if (warning) return warning;
       const matches = (saved?: Choice) => saved?.definitionRevision === choice.definitionRevision && saved.digest === choice.digest;
       if (data.logs[key]?.revision === revision && matches(data.logs[key]) && matches(data.last[operation])) return;
       data.logs[key] = { ...choice, revision };
@@ -55,7 +65,7 @@ export function definitions(directory: string, reader: Reader, file: string, rev
     forget() {
       const { data, save } = load();
       const log = data.logs[key];
-      if (!log) return;
+      if (!log || !save) return;
       if (data.last[operation]?.definition === log.definition) delete data.last[operation];
       delete data.logs[key];
       save();

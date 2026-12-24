@@ -63,11 +63,12 @@ export default function Viewer({ client, path, initial, changeDefinition }: Sour
         <PopoverContent className="grid gap-2">
           <span className="break-all">{opened.definition}</span>
           <BasePopover.Close render={<Button variant="outline" size="sm" onClick={changeDefinition} />}>{t("Change definition")}</BasePopover.Close>
-          <Button variant="ghost" size="sm" disabled={!ready || forgotten || loading}
+          <Button variant="ghost" size="sm" disabled={!ready || forgotten || loading || !!opened.definitionWarning}
             onClick={() => run(async () => { await memory(source, "delete"); forget(true); })}>{t("Forget definition")}</Button>
         </PopoverContent>
       </Popover>}
       {opened.remembered && !forgotten && <span>{t("Remembered file")}</span>}
+      {opened.definitionWarning && <span role="status">{t("Damaged record · Cannot remember definition")}</span>}
     </> : <Button size="sm" variant="outline" disabled={loading} onClick={() => run(() => showSettings())}>{t("Reading settings")}</Button>}
     {error && <span role="alert">{error}</span>}
   </>;
