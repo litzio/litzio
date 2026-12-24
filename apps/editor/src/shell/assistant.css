@@ -219,6 +219,7 @@ body:has(.assistant-panel--overlay:not([hidden])) .notification-center { visibil
 .assistant-steps pre { font-family: var(--font-family-mono); background: var(--id-color-surface-muted); padding: var(--space-2); max-height: 24rem; overflow: auto; }
 /* A provider choice names the provider and the one line that tells it apart. */
 .assistant-choice-option { display: grid; gap: var(--space-1); min-width: 0; }
-/* With a description under the name, the check stays on the name's line. */
+/* With a description under the name, the check stays on the name's line. The check has a class because `svg` after
+ * `:has()` restyles every icon in the window (see .activity-bar-icon in styles.css). */
 .assistant-choices [data-slot="dropdown-menu-item"]:has(> .assistant-choice-option) { align-items: flex-start; }
-.assistant-choices [data-slot="dropdown-menu-item"]:has(> .assistant-choice-option) > svg { height: 1lh; }
+.assistant-choices [data-slot="dropdown-menu-item"]:has(> .assistant-choice-option) > .assistant-choice-check { height: 1lh; }

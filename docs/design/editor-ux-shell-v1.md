@@ -329,6 +329,7 @@ When the user opens or closes the Explorer, the Assistant roster, the document n
 - These change at once: replacing what an open side shows (Explorer and roster, navigation and Assistant panel), start and restore, opening a folder, a panel closed as a result of another action, a new window size, a dragged width, full screen, and moving between tabs or groups. Closing the Assistant with its shortcut or Escape is immediate too, because typing goes back to the document ([DESIGN.md — Motion](../../DESIGN.md#motion)). Reduced motion makes every change immediate.
 - Overlays that measure the document (selection tools, menus, Find) use its place in the final layout, not the one drawn on the way. Nothing of the slide (`transform`, clip, marker attributes) stays after it.
 - The layer around the scroll box moves, not the scroll box: Chromium otherwise paints a long document whole.
+- The shell's panel and split widths are not inherited into a document or a work tab: they are unset on `.document-scroll-content` and on the child of `.shell-tab`. A toggle therefore does not restyle a long document's elements. Content that needs its width measures its own box or uses a container query (#2806).
 
 Half-way: [Explorer opening](assets/panel-motion-2803/left-opening-light.png), [navigation closing](assets/panel-motion-2803/right-closing-light.png), [Explorer over the document](assets/panel-motion-2803/narrow-over-document.png).
 

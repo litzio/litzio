@@ -40,6 +40,13 @@ async (page, { brand, expect, openPath, activeDocument }) => {
   };
   const near = (value, expected) => expect(Math.abs(value - expected), `${value} ≈ ${expected}`).toBeLessThanOrEqual(1);
 
+  /** The shell widths as an element inside the shown document receives them (#2806). */
+  const inherited = () => activeDocument(page).locator('.document-editor p').first().evaluate(element => {
+    const style = getComputedStyle(element);
+    return ['--shell-sidebar', '--shell-panel', '--sidebar-resize-max', '--sidebar-docked-bar', '--sidebar-effective-width',
+      '--document-panel-effective-width', '--split-width', '--split-left', '--split-left-panel', '--split-right-start'].map(name => name + ':' + style.getPropertyValue(name));
+  });
+
   // Starting and restoring the window moves nothing.
   expect(await slides()).toBe(0);
 
@@ -53,7 +60,7 @@ async (page, { brand, expect, openPath, activeDocument }) => {
   const editor = activeDocument(page).locator('.document-editor');
   const position = () => editor.evaluate(node => JSON.stringify({selection:node.editor.state.selection.toJSON(), top:node.closest('.document-scroll').scrollTop}));
   const kept = await position();
-  const open = await at(0);
+  const open = await at(0), widths = await inherited();
   await explorerItem.click();
   await expect(explorerItem).toHaveAttribute('aria-expanded', 'false');
   let start = await at(0), middle = await at(0.3);
@@ -64,6 +71,8 @@ async (page, { brand, expect, openPath, activeDocument }) => {
   near(middle.tabs - start.tabs, middle.sidebar - start.sidebar);
   near(middle.actions, open.actions); near(middle.scrollbar, open.scrollbar);
   expect(middle).toMatchObject({overflow:0, scrolled:0});
+  // The page moved, yet nothing inside it inherits a changed width: that would restyle every element of the document.
+  expect(await inherited()).toEqual(widths);
   // It slides behind the Activity bar, and what still shows of it takes neither the pointer nor the focus.
   await expect(sidebar).toHaveAttribute('inert', '');
   const place = await page.evaluate(() => {
@@ -177,10 +186,11 @@ async (page, { brand, expect, openPath, activeDocument }) => {
   await expect(page.locator('.app-shell--split')).toBeVisible();
   await page.locator('.document-scroll[data-group-index="0"]:not([hidden]) .document-editor p').first().click();
   await expect(page.locator('.app-shell--split-left-panel')).toBeVisible();
-  const docked = (await at(0)).outline;
+  const docked = (await at(0)).outline, splitWidths = await inherited();
   await outlineToggle.click();
   start = await at(0); middle = await at(0.3);
   near(start.outline, docked);
+  expect(await inherited()).toEqual(splitWidths);
   expect(middle.outline).toBeLessThan(docked - 20);
   expect(await page.evaluate(x => !!document.elementFromPoint(x - 6, 400).closest('.document-panel'), docked)).toBe(false);
   await settle();

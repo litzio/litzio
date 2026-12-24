@@ -650,7 +650,7 @@ function AssistantChoice({ triggerRef, label, value, help, disabled, visible, ch
     <DropdownMenuContent side="top" align="start" aria-label={label} className="assistant-choices">
       {options.map(option => <DropdownMenuItem disabled={option.disabled} key={option.value} aria-current={selected === option.value ? "true" : undefined} onClick={() => onSelect(option.value)}
         aria-label={option.description ? option.label : undefined} aria-description={option.description}>
-        <Check aria-hidden="true" style={{ visibility: selected === option.value ? "visible" : "hidden" }} />
+        <Check aria-hidden="true" className="assistant-choice-check" style={{ visibility: selected === option.value ? "visible" : "hidden" }} />
         {option.description ? <span className="assistant-choice-option"><span>{option.label}</span><span className="type-helper">{option.description}</span></span> : option.label}
       </DropdownMenuItem>)}
     </DropdownMenuContent>
