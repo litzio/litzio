@@ -10,7 +10,7 @@ import { createRoot } from "react-dom/client";
 import { captureScreen } from "../src/views/screen-capture.ts";
 import { ScreenDiagnostics } from "../src/views/screen-diagnostics.ts";
 import { getHostClient, type HostClient } from "../src/host-client.ts";
-import { buttonStatusOf, conversationState, mostUrgent, mostUrgentStatus, switchableConversations, windowButtonStatus } from "../src/shell/useAssistantConversationList.ts";
+import { buttonStatusOf, conversationState, conversationsWorking, mostUrgent, mostUrgentStatus, switchableConversations, windowButtonStatus } from "../src/shell/useAssistantConversationList.ts";
 import { assistantNotifications } from "../src/shell/assistant-notifications.ts";
 import { currentOutlineTick, outlineRanges } from "../src/shell/TranscriptOutline.tsx";
 import { responseRows } from "../src/shell/assistant-transcript.ts";
@@ -302,6 +302,16 @@ test("the window's Assistant status counts what its placed views do not show", (
   assert.equal(windowButtonStatus(entries, {}, [{ id: "shown", visible: false, status: "attention" }, { id: "other", visible: true, status: "working" }], false), "attention");
   assert.equal(windowButtonStatus(entries, {}, [{ visible: true, status: undefined }], false), "attention", "a new conversation hides no listed one");
   assert.equal(windowButtonStatus(entries, {}, [{ id: "shown", visible: true, status: undefined }], true), undefined, "an open list shows every state");
+});
+
+test("an update asks about a conversation that works or waits, whether or not the window shows it", () => {
+  const entry = (id: string, status?: "waitingForUser" | "inProgress", archivedAt?: number): AssistantConversationListEntry =>
+    ({ id, title: id, folders: [], createdAt: 1, updatedAt: 1, archivedAt, ...(status ? { activity: { status, summary: "" } } : {}) });
+  assert.equal(conversationsWorking([entry("a", "inProgress")], {}, []), true);
+  assert.equal(conversationsWorking([entry("a", "waitingForUser")], {}, [{ id: "a", visible: true, status: "attention" }]), true);
+  assert.equal(conversationsWorking([], {}, [{ visible: true, status: "working" }]), true, "a message just sent, before the list has its conversation");
+  assert.equal(conversationsWorking([entry("a", "inProgress")], {}, [{ id: "a", visible: true, status: undefined }]), false, "a view that saw its turn end is newer than the list");
+  assert.equal(conversationsWorking([entry("a"), entry("b", "inProgress", 2)], {}, [{ id: "a", visible: false, status: "completed" }]), false);
 });
 
 test("quick switch ranks every active conversation and preserves Host order for ties", () => {
@@ -1246,22 +1256,6 @@ test("command menu exposes disabled actions and an empty state", () => {
   assert.match(empty, /No matches/);
 });
 
-
-test("Settings exposes the offered update without relying on color in both Explorer states", () => {
-  for (const language of ["en", "ko"]) {
-    i18n.changeLanguage(language);
-    for (const open of [true, false]) {
-      const render = (updateVersion?: string) => renderToStaticMarkup(
-        <ActivityBar explorerOpen={open} onExplorer={noop} explorerRef={{ current: null }} pinnedItem={pinnedItem} items={[]} theme="light" onThemeChange={noop}
-          onSettings={noop} settingsActive={false} updateVersion={updateVersion} />);
-      assert.doesNotMatch(render(), /settings-update-dot/);
-      const offered = render("0.3.0-beta.1");
-      assert.match(offered, /data-testid="settings-update-dot"/);
-      assert.ok(offered.includes(`aria-label="${i18n.t("Settings, new version available")}"`));
-    }
-  }
-  i18n.changeLanguage("en");
-});
 
 test("missing-file notice only claims additions after a successful comparison", () => {
   const language = i18n.resolvedLanguage ?? "en";

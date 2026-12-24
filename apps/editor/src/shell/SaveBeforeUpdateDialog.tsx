@@ -1,8 +1,8 @@
 import { useTranslation } from "react-i18next";
 import { i18n } from "../i18n.ts";
-import { useRef, useState } from "react";
+import { useRef, useState, type ComponentProps } from "react";
 import { Button } from "@/components/ui/button.tsx";
-import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog.tsx";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog.tsx";
 import { FieldError } from "../ui/primitives.tsx";
 import { messageOf } from "../document-session.ts";
 
@@ -15,8 +15,38 @@ export type UnsavedTab = {
   save(): Promise<string>;
 };
 
+type OpenChange = NonNullable<ComponentProps<typeof Dialog>["onOpenChange"]>;
+
+/** The second click of a double-click on the update button lands on the newly mounted backdrop. */
+function doubleClicked(details: Parameters<OpenChange>[1]): boolean {
+  return details.reason === "outside-press" && details.event instanceof MouseEvent && details.event.detail > 1;
+}
+
+/** Asks before a restart that ends the Assistant's work. The question stays even if that work finishes meanwhile. */
+export function AssistantWorkingDialog({ returnFocus, onClose }: { returnFocus: HTMLElement | null; onClose(update: boolean): void }) {
+  useTranslation();
+  const cancel = useRef<HTMLButtonElement>(null);
+  return <Dialog open onOpenChange={(open, details) => {
+    if (doubleClicked(details)) details.cancel();
+    else if (!open) onClose(false);
+  }}>
+    <DialogContent showCloseButton={false} initialFocus={cancel} finalFocus={() => returnFocus ?? true} className="sm:max-w-md" data-testid="assistant-working">
+      <DialogHeader>
+        <DialogTitle className="leading-snug">{i18n.t("The Assistant is working. Update now?")}</DialogTitle>
+        <DialogDescription>{i18n.t("Restarting stops the work in progress, and it does not continue by itself.")}</DialogDescription>
+      </DialogHeader>
+      <DialogFooter>
+        <Button ref={cancel} variant="outline" size="sm" onClick={() => onClose(false)}>{i18n.t("Cancel")}</Button>
+        <Button size="sm" onClick={() => onClose(true)}>{i18n.t("Update")}</Button>
+      </DialogFooter>
+    </DialogContent>
+  </Dialog>;
+}
+
 /** Saves every unsaved tab in order, then restarts. The caller owns the tabs, their Save and the restart. */
-export function SaveBeforeUpdateDialog({ unsavedTabs, onSaveFailed, restart, onClose }: {
+export function SaveBeforeUpdateDialog({ returnFocus, unsavedTabs, onSaveFailed, restart, onClose }: {
+  /** The pressed update button. */
+  returnFocus: HTMLElement | null;
   /** Reads the live tabs, so a retry sees what an earlier attempt saved. */
   unsavedTabs(): UnsavedTab[];
   onSaveFailed(id: string): void;
@@ -30,7 +60,6 @@ export function SaveBeforeUpdateDialog({ unsavedTabs, onSaveFailed, restart, onC
   const [failure, setFailure] = useState<{ id?: string; reason: string }>();
   const [pending, setPending] = useState(false);
   const running = useRef(false);
-  const returnFocus = useRef(document.activeElement instanceof HTMLElement ? document.activeElement : null);
   const latestTabs = useRef(unsavedTabs);
   latestTabs.current = unsavedTabs;
   const blocked = tabs.some(tab => tab.blocked);
@@ -79,11 +108,10 @@ export function SaveBeforeUpdateDialog({ unsavedTabs, onSaveFailed, restart, onC
 
   const listed = failure && tabs.some(tab => tab.id === failure.id);
   return <Dialog open onOpenChange={(open, details) => {
-    // The second click of a double-click on the update button lands on the newly mounted backdrop.
-    if (details.reason === "outside-press" && details.event instanceof MouseEvent && details.event.detail > 1) details.cancel();
+    if (doubleClicked(details)) details.cancel();
     else if (!open && !running.current) onClose("");
   }}>
-    <DialogContent showCloseButton={false} finalFocus={returnFocus} aria-busy={pending} className="sm:max-w-md" data-testid="save-before-update">
+    <DialogContent showCloseButton={false} finalFocus={() => returnFocus ?? true} aria-busy={pending} className="sm:max-w-md" data-testid="save-before-update">
       <DialogHeader>
         <DialogTitle className="leading-snug">{i18n.t("{{count}} tabs have unsaved changes", { count: tabs.length })}</DialogTitle>
       </DialogHeader>

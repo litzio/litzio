@@ -100,7 +100,7 @@ test("HTTP recovery survives browser crash and daemon reconnect, then Save/Reloa
       window.litzioDesktop = {
         reportPendingWork: () => {},
         startup: async () => ({}), setTheme: async () => false, setWindowBackground: async () => {},
-        info: async () => ({ version: "test", channel: "stable", updatesSupported: false, update: { phase: "idle" }, seenUpdate: null }),
+        info: async () => ({ version: "test", channel: "stable", updatesSupported: false, update: { phase: "idle" } }),
         onUpdateState: () => () => {}, onRestartCheck: () => () => {},
         stopDaemon: () => bridge.testStopDaemon(), hostConnection: async () => ({url:location.origin, productVersion:"test", desktopVersion:"test"}), reconnectDaemon: async () => { await bridge.testReconnectDaemon(); return {url:location.origin, productVersion:"test", desktopVersion:"test"}; }, checkDaemon: () => bridge.testCheckDaemon(),
       } as unknown as NonNullable<Window["litzioDesktop"]>;

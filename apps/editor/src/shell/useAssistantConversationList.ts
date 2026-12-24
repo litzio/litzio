@@ -78,6 +78,18 @@ export function windowButtonStatus(entries: readonly AssistantConversationListEn
 }
 
 /**
+ * Whether a conversation works or waits for the user, on the same states as `windowButtonStatus` but wherever it is
+ * shown. The list does not tell a question that holds a turn from one left after its turn, so every waiting one counts.
+ */
+export function conversationsWorking(entries: readonly AssistantConversationListEntry[], seen: SeenTurns, views: readonly ShownConversation[]): boolean {
+  const placed = new Set(views.map(view => view.id));
+  return views.some(view => view.status === "working") || entries.some(entry => {
+    const state = entry.archivedAt ? undefined : conversationState(entry, seen);
+    return state === "waiting" || state === "working" && !placed.has(entry.id);
+  });
+}
+
+/**
  * The Host conversation list with each conversation's activity, and which finished turns this browser has shown.
  * Reads repeat while the panel, roster or command center is visible, or a listed conversation waits or works, and once
  * when a shown transcript has a finished turn the list does not know; never more than once a second and never overlapping. Read marks are this browser's display state: they are not sent to the Host.

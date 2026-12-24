@@ -1,5 +1,5 @@
 // The Desktop app's Editor UI with a stand-in for its bridge: Settings → Updates and About, the release channel,
-// update notifications and the restart check the Desktop app asks before installing. The browser
+// the title-strip Update button and the restart check the Desktop app asks before installing. The browser
 // Editor without the bridge shows common recovery Settings only. Updater behavior itself is tested in apps/desktop.
 // pnpm browser:test desktop-updates
 async (page, { closeSettingsDialog, screenshots = false, fullLayout = true, openPath, brand, waitForExplorerLayout, expect }) => {
@@ -70,8 +70,8 @@ async (page, { closeSettingsDialog, screenshots = false, fullLayout = true, open
   await page.addInitScript(() => {
     const listeners = new Set();
     let restartCheck = null;
-    const info = {version:'0.2.0', channel:sessionStorage.getItem('update-channel') || 'stable', updatesSupported:true, update:{phase:'idle'}, seenUpdate:sessionStorage.getItem('update-seen')};
-    const calls = JSON.parse(sessionStorage.getItem('update-calls') || '[]');
+    const info = {version:'0.2.0', channel:'stable', updatesSupported:true, update:{phase:'idle'}};
+    const calls = [];
     window.__desktop = {restart: () => restartCheck(), connected:true, calls, info, push(state) { info.update = state; for (const listener of listeners) listener(state); }};
     window.__cli = {state:{status:'off'}, calls:[], pending:false, fail:false};
     window.litzioDesktop = {
@@ -107,11 +107,10 @@ async (page, { closeSettingsDialog, screenshots = false, fullLayout = true, open
       downloadUpdate: async () => { calls.push(['download']); },
       // The Desktop app asks the Editor's registered check before it restarts.
       installUpdate: async () => {
-        const answer = restartCheck ? restartCheck() : {ok:false, reason:'no restart check'};
+        const answer = await window.__desktop.refusal ?? (restartCheck ? restartCheck() : {ok:false, reason:'no restart check'});
         calls.push(['install', answer]);
         return answer;
       },
-      markUpdateSeen: async (version) => { calls.push(['seen', version]); info.seenUpdate = version; },
       openReleaseNotes: async (version) => { calls.push(['notes', version ?? null]); },
       openLogFolder: async (...args) => {
         calls.push(['logs', ...args]);
@@ -512,7 +511,7 @@ async (page, { closeSettingsDialog, screenshots = false, fullLayout = true, open
   const push = state => page.evaluate(state => window.__desktop.push(state), state);
   const bar = page.getByTestId('activity-bar');
   const settings = bar.getByRole('button', {name:/^Settings/});
-  // Activity bar items name their action; the tooltip names the offered version.
+  // The tooltip names the new version and what a press does.
   const tooltipOf = async (target, text) => { const tip = page.locator('[data-slot="tooltip-content"][data-open]'); await page.mouse.move(720, 500); await target.hover(); await expect(tip).toHaveText(text); await page.mouse.move(720, 500); await expect(tip).toHaveCount(0); };
   const dialog = page.getByTestId('settings-dialog');
   const status = () => page.getByTestId('update-status').innerText();
@@ -523,11 +522,10 @@ async (page, { closeSettingsDialog, screenshots = false, fullLayout = true, open
     const status = detail.locator('..').locator('.screen-status');
     if(await detail.getAttribute('data-phase') === 'idle') check(await status.count() === 0, 'Idle update guidance must have no status dot');
     else {
-      const labels = {checking:'Checking…','no-stable-release':'No Stable release','up-to-date':'Up to date',available:'Update available',downloading:'Downloading…',downloaded:'Downloaded',installing:'Installing…',error:'Update failed'};
+      const labels = {checking:'Checking…','no-stable-release':'No Stable release','up-to-date':'Up to date',downloading:'Downloading…',downloaded:'Downloaded',installing:'Installing…',error:'Update failed'};
       check(await status.innerText() === labels[await detail.getAttribute('data-phase')], 'Update Status must be a short label separate from its explanation');
     }
   };
-  const notice = page.getByTestId('update-notice');
 
   // Built-in task entries precede Settings in the Activity bar; retain the real keyboard route through the bar.
   await bar.getByRole('button', {name:/^(Collapse|Expand) Explorer$/}).focus();
@@ -551,7 +549,7 @@ async (page, { closeSettingsDialog, screenshots = false, fullLayout = true, open
   await push({phase:'no-stable-release'});
   await waitForStatus('No Stable release has been published yet.');
   check(await status() === 'No Stable release has been published yet.', 'Stable absence is not explained');
-  check(await notice.count() === 0, 'Stable absence displayed an update notification');
+  await expect(page.getByTestId('title-update'), 'Stable absence offers no update').toHaveCount(0);
   check(await page.getByRole('button', {name:'Check for updates'}).isEnabled(), 'Stable absence disabled checking');
   await page.keyboard.press('ArrowDown');
   await page.waitForFunction(() => window.__desktop.calls.some(call => call[0] === 'channel'));
@@ -563,89 +561,69 @@ async (page, { closeSettingsDialog, screenshots = false, fullLayout = true, open
   await dialog.waitFor({state:'detached'});
   check(await settings.evaluate(node => node === document.activeElement), 'Closing Settings did not return focus to Settings');
 
-  // One Settings dot acknowledges the viewed version, with Explorer expanded or collapsed and across reloads.
-  const dot = page.getByTestId('settings-update-dot');
+  // A first download shows only in Updates, and Settings always opens on Appearance.
   const bell = page.locator('.shell-notifications .notification-center > button');
-  const updateNotification = message => page.getByRole('status').filter({hasText: message});
-  const expectUpdateCount = count =>
-    expect(bell).toHaveAttribute('aria-description', count ? `Notifications: Information, ${count}` : 'Notifications: none');
-  await push({phase:'available', version:'0.3.0-beta.0', prerelease:true});
-  await expectUpdateCount(1);
-  await expect(bell).toHaveAttribute('aria-expanded', 'false');
-  await bell.click();
-  await updateNotification('New version 0.3.0-beta.0 available').waitFor();
-  await page.getByRole('button', {name:'Dismiss notification', exact:true}).click();
-  await expectUpdateCount(0);
-  await expect(dot).toBeVisible();
+  const update = page.getByTestId('title-update');
+  const offer = {version:'0.3.0-beta.1', prerelease:true}, progress = {percent:42.5, transferred:425, total:1000};
+  const failure = {phase:'error', message:'The connection was lost.', during:'download', update:offer};
+  const updatesEntry = dialog.getByRole('button',{name:'Updates',exact:true});
+  await push({phase:'downloading', ...offer, ...progress});
+  await settings.click(); await dialog.waitFor();
+  await expect(dialog.getByRole('button',{name:'Appearance & language',exact:true})).toHaveAttribute('aria-current', 'page');
+  await updatesEntry.click();
+  await waitForStatus('Downloading Litzio 0.3.0-beta.1… 42%');
+  await expect(page.getByRole('progressbar', {name:'Update download'})).toHaveAttribute('value', '42.5');
+  await expect(beta, 'The channel cannot change during a download').toBeDisabled();
+  await expect(update).toHaveCount(0);
 
-  await push({phase:'available', version:'0.3.0-beta.1', prerelease:true});
-  await dot.waitFor();
-  await expectUpdateCount(1);
-  await expect(bell).toHaveAttribute('aria-expanded', 'false');
-  check(await notice.count() === 0, 'Top update banner remains');
-  check(await settings.getAttribute('aria-label') === 'Settings, new version available', 'Update cue has no accessible name');
-  await tooltipOf(settings, 'New version 0.3.0-beta.1 available');
-  for (const width of [1440,640]) {
-    await page.setViewportSize({width,height:900});
-    await page.waitForFunction(width=>document.querySelector('.app-shell').classList.contains('app-shell--navigation-overlay') === (width<1100),width);
-    const expand=page.getByRole('button',{name:'Expand Explorer',exact:true});
-    if(await expand.isVisible()) await expand.click();
-    const geometry = await dot.evaluate(n => { const r=n.getBoundingClientRect(); return {width:r.width,height:r.height}; });
-    check(geometry.width === 8 && geometry.height === 8, 'Update dot is not 8px');
-    if (screenshots) await page.screenshot({path:`tmp/665/after-en-dark-${width}.png`});
+  // A failed download offers its reason and another try; the same button stays through the next check and download.
+  await push(failure);
+  await waitForStatus('Could not download the update: The connection was lost.');
+  await page.keyboard.press('Escape'); await dialog.waitFor({state:'detached'});
+  await tooltipOf(update, 'New version 0.3.0-beta.1 · Could not be downloaded');
+  const failedButton = await update.elementHandle();
+  for (const state of [{phase:'checking', update:offer}, {phase:'downloading', ...offer, ...progress, retry:true}, {...failure, during:'check'}, failure]) {
+    await push(state);
+    await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+    check(await failedButton.evaluate(node => node.isConnected && node.textContent === 'Update'), `The failed version left the title strip at ${state.phase}`);
   }
-  await page.getByRole('button',{name:'Collapse Explorer',exact:true}).click();
-  check(await dot.isVisible(), 'Collapsed Explorer lost the update dot');
-  if (screenshots) await page.screenshot({path:'tmp/665/after-en-dark-640-rail.png'});
-  await settings.click();
+  await update.click();
   await dialog.waitFor();
-  await waitForStatus('Litzio 0.3.0-beta.1 (Beta) is available. You have 0.2.0.');
-  check(await dialog.getByRole('button',{name:'Updates',exact:true}).getAttribute('aria-current') === 'page', 'Dot did not open Updates');
-  check((await page.getByTestId('settings-update-section').getAttribute('class')).includes('settings-update-highlight'), 'Update section is not highlighted');
-  await dot.waitFor({state:'detached'});
-  await capture('update-highlight-en-dark-640');
-  await page.keyboard.press('Escape'); await dialog.waitFor({state:'detached'});
-  check(await settings.evaluate(n => n === document.activeElement), 'Activity bar Settings lost return focus');
-  await page.getByRole('button',{name:'Expand Explorer',exact:true}).click();
-  await settings.click(); await dialog.waitFor();
-  check(await dialog.getByRole('button',{name:'Appearance & language',exact:true}).getAttribute('aria-current') === 'page', 'Seen update changed default Settings category');
-  await page.keyboard.press('Escape'); await dialog.waitFor({state:'detached'});
-  // Reload re-reads the persisted acknowledgement; the mock Host preserves preferences.
-  await page.evaluate(() => { sessionStorage.setItem('update-seen', window.__desktop.info.seenUpdate); sessionStorage.setItem('update-channel',window.__desktop.info.channel); sessionStorage.setItem('update-calls',JSON.stringify(window.__desktop.calls)); });
-  await page.reload(); await ready();
-  // Desktop startup supplies an explicit initial path, so reopen the scratch document after reload.
-  await openPath(page, file);
-  await push({phase:'available', version:'0.3.0-beta.1', prerelease:true});
-  await settings.click(); await dialog.waitFor();
-  await dialog.getByRole('button',{name:'Updates',exact:true}).click();
-  await waitForStatus('Litzio 0.3.0-beta.1 (Beta) is available. You have 0.2.0.');
-  check(await dot.count() === 0, 'Viewed version notified after reload');
-  // About is not where the version is shown, so an offer arriving there stays unseen.
-  await dialog.getByRole('button',{name:'About',exact:true}).click();
-  await dialog.getByText('Running', {exact:true}).waitFor();
-  await push({phase:'available', version:'0.3.0-beta.2', prerelease:true});
-  await dot.waitFor();
-  check(await page.evaluate(() => window.__desktop.info.seenUpdate) === '0.3.0-beta.1', 'Opening About acknowledged the offered version');
-  await page.keyboard.press('Escape'); await dialog.waitFor({state:'detached'});
-  await expectUpdateCount(1);
-  await expect(bell).toHaveAttribute('aria-expanded', 'false');
-  await bell.click();
-  const nextOffer = updateNotification('New version 0.3.0-beta.2 available');
-  await nextOffer.getByRole('button', {name:'Updates', exact:true}).click();
-  await dialog.waitFor();
-  await waitForStatus('Litzio 0.3.0-beta.2 (Beta) is available. You have 0.2.0.');
-  await expect(dialog.getByRole('button', {name:'Updates', exact:true})).toHaveAttribute('aria-current', 'page');
+  await expect(updatesEntry).toHaveAttribute('aria-current', 'page');
   await expect(page.getByTestId('settings-update-section')).toHaveClass(/settings-update-highlight/);
-  await expect(dot).toHaveCount(0);
-  await expectUpdateCount(0);
-  await expect(bell).toHaveAttribute('aria-expanded', 'false');
-  await page.getByRole('button', {name:'Download update'}).click();
-  await push({phase:'downloading', version:'0.3.0-beta.2', prerelease:true, percent:42.5, transferred:425, total:1000});
-  await page.getByRole('progressbar', {name:'Update download'}).and(page.locator('[value="42.5"]')).waitFor({state:'attached', timeout:5000});
-  await beta.and(page.locator(':disabled')).waitFor({state:'attached', timeout:5000});
-  check(await page.getByRole('progressbar', {name:'Update download'}).getAttribute('value') === '42.5', 'Download progress is not shown');
-  check(!await beta.isEnabled(), 'The channel can change during a download');
-  await push({phase:'downloaded', version:'0.3.0-beta.2', prerelease:true});
+  await dialog.getByRole('button', {name:'Download update', exact:true}).click();
+  await page.keyboard.press('Escape'); await dialog.waitFor({state:'detached'});
+  await expect(update).toBeFocused();
+
+  // A downloaded version waits in the title strip; looking at Updates does not dismiss it.
+  await push({phase:'downloaded', ...offer});
+  await tooltipOf(update, 'New version 0.3.0-beta.1 · Restarts to install');
+  await expect(update).toHaveAccessibleName('Update — New version 0.3.0-beta.1 · Restarts to install');
+  await settings.click(); await dialog.waitFor(); await updatesEntry.click();
+  await page.keyboard.press('Escape'); await dialog.waitFor({state:'detached'});
+  await expect(bell).toHaveAttribute('aria-description', 'Notifications: none');
+  const updatePlace = () => page.evaluate(() => {
+    const box = selector => document.querySelector(selector).getBoundingClientRect();
+    const button = box('[data-testid="title-update"]'), search = box('.command-center-trigger'), next = document.querySelector('[data-testid="title-update"]').nextElementSibling.getBoundingClientRect();
+    const node = document.querySelector('[data-testid="title-update"]');
+    return search.width >= 160 && search.right <= button.left && button.right <= next.left && next.right <= innerWidth && node.scrollWidth <= node.clientWidth;
+  });
+  await page.evaluate(() => document.documentElement.style.setProperty('--window-controls-width', '138px'));
+  for (const width of [1440, 640]) {
+    await page.setViewportSize({width, height:900});
+    await waitForExplorerLayout(page);
+    await expect.poll(updatePlace, `The Update button crowds the title strip at ${width}`).toBe(true);
+  }
+  await page.evaluate(() => document.documentElement.style.removeProperty('--window-controls-width'));
+  await page.setViewportSize(originalViewport);
+  await waitForExplorerLayout(page);
+  await page.keyboard.press('F11');
+  await expect(page.locator('.app-shell--fullscreen')).toBeVisible();
+  await expect(update).toBeVisible();
+  await expect(page.locator('.command-center-trigger')).toBeHidden();
+  await page.keyboard.press('F11');
+  await expect(page.locator('.app-shell--fullscreen')).toHaveCount(0);
+  await settings.click(); await dialog.waitFor(); await updatesEntry.click();
   const restart = page.getByRole('button', {name:'Restart to update'});
   await restart.waitFor();
   if (screenshots) {
@@ -794,14 +772,39 @@ async (page, { closeSettingsDialog, screenshots = false, fullLayout = true, open
   await page.getByRole('button', {name:'Save', exact:true}).click();
   await page.getByText('Saved', {exact:true}).filter({visible:true}).waitFor();
 
-  // With everything saved, the Editor allows the restart without a question.
+  // The title-strip button waits for the answer, and a refusal is one notification that the next press replaces.
+  const reason = 'A CLI daemon is using this installation.';
+  const refusals = page.locator('.notification-center').getByText(reason, {exact:true});
+  for (let press = 0; press < 2; press++) {
+    await page.evaluate(reason => {
+      window.__desktop.refusal = new Promise(resolve => { window.__desktop.refuse = () => resolve({ok:false, reason}); });
+    }, reason);
+    await update.click();
+    await expect(update).toHaveAttribute('aria-disabled', 'true');
+    await expect(bell).toHaveAttribute('aria-description', 'Notifications: none');
+    await page.evaluate(() => window.__desktop.refuse());
+    await expect(refusals.filter({visible:true})).toHaveCount(1);
+    await expect(bell).toHaveAttribute('aria-description', 'Notifications: Error, 1');
+    await expect(update).not.toHaveAttribute('aria-disabled', 'true');
+    await expect(update).toBeFocused();
+  }
+  await page.evaluate(() => { window.__desktop.refusal = undefined; });
+
+  // With everything saved, the Editor allows the restart without a question from either place.
+  await update.click();
+  await expect.poll(async () => (await calls()).at(-1)).toBe('install:true');
+  await expect(bell).toHaveAttribute('aria-description', 'Notifications: none');
+  await expect(review).toHaveCount(0);
+  await push({phase:'installing', ...offer});
+  await expect(update).toHaveAttribute('aria-disabled', 'true');
+  await push({phase:'downloaded', ...offer});
   await settings.click(); await dialog.waitFor();
   await dialog.getByRole('button',{name:'Updates',exact:true}).click();
   await restart.click();
-  await page.waitForFunction(() => window.__desktop.calls.some(call => call[0] === 'install' && call[1].ok));
+  await expect.poll(async () => (await calls()).slice(-2)).toEqual(['install:true', 'install:true']);
   await expect(review).toHaveCount(0);
   const recorded = await calls();
-  check(JSON.stringify(recorded) === JSON.stringify(['logs', 'logs', 'channel:beta', 'check', 'notes:', 'seen:0.3.0-beta.1', 'seen:0.3.0-beta.2', 'download', 'install:true']),
+  check(JSON.stringify(recorded) === JSON.stringify(['logs', 'logs', 'channel:beta', 'check', 'notes:', 'download', 'install:false', 'install:false', 'install:true', 'install:true']),
     `Unexpected Desktop calls ${JSON.stringify(recorded)}`);
 
   // Restore the baseline display state for the screen comparison (mock version 0.2.0,
@@ -809,33 +812,6 @@ async (page, { closeSettingsDialog, screenshots = false, fullLayout = true, open
   await stable.selectOption('stable');
   await push({phase:'idle'});
   await waitForStatus('Litzio checks for updates automatically.');
-  await page.keyboard.press('Escape'); await dialog.waitFor({state:'detached'});
-
-  // Korean/light uses the same cue and direct destination, including a new offer while Updates is open.
-  await settings.click(); await dialog.waitFor();
-  await page.getByTestId('theme').selectOption('light');
-  await page.getByTestId('ui-language').selectOption('ko');
-  await page.keyboard.press('Escape'); await dialog.waitFor({state:'detached'});
-  await push({phase:'available',version:'0.3.0-beta.3',prerelease:true});
-  await dot.waitFor();
-  const koreanSettings = bar.getByRole('button',{name:'설정, 새 버전 사용 가능',exact:true});
-  await tooltipOf(koreanSettings, '새 버전 0.3.0-beta.3 사용 가능');
-  for (const width of [1440,640]) {
-    await page.setViewportSize({width,height:900});
-    if (screenshots) await page.screenshot({path:`tmp/665/after-ko-light-${width}.png`});
-  }
-  await koreanSettings.click(); await dialog.waitFor(); await dot.waitFor({state:'detached'});
-  check(await dialog.getByRole('button',{name:'업데이트',exact:true}).getAttribute('aria-current') === 'page', 'Korean cue did not open Updates');
-  await dialog.getByText('새 버전 있음', {exact:true}).waitFor();
-  await capture('update-highlight-ko-light-640');
-  await push({phase:'available',version:'0.3.0-beta.4',prerelease:true});
-  await page.waitForFunction(() => window.__desktop.info.seenUpdate === '0.3.0-beta.4');
-  await page.keyboard.press('Escape'); await dialog.waitFor({state:'detached'});
-  check(await dot.count() === 0, 'Offer viewed in open Updates was not acknowledged');
-  await push({phase:'up-to-date',latest:'0.3.0-beta.4'});
-  await page.getByRole('button',{name:'설정',exact:true}).click();
-  await page.getByTestId('theme').selectOption('dark');
-  await page.getByTestId('ui-language').selectOption('en');
   await page.keyboard.press('Escape'); await dialog.waitFor({state:'detached'});
 
   // The actual screen stays bounded with every category and both languages, using the
@@ -961,7 +937,6 @@ async (page, { closeSettingsDialog, screenshots = false, fullLayout = true, open
   const firstRequest = route => route.request().method() === 'GET' ? route.fulfill({json:{start:true}}) : route.continue();
   await page.route(/\/api\/document$/, firstRequest);
   try {
-    await page.evaluate(() => { sessionStorage.removeItem('update-calls'); sessionStorage.removeItem('update-seen'); });
     await page.reload();
     await page.getByTestId('document-start').waitFor();
     await page.getByRole('button',{name:'Settings',exact:true}).click();
@@ -969,12 +944,10 @@ async (page, { closeSettingsDialog, screenshots = false, fullLayout = true, open
     check(await dialog.getByRole('button',{name:'Open document settings',exact:true}).count() === 0, 'Start offers document settings');
     await closeSettingsDialog(page);
     await dialog.waitFor({state:'detached'});
-    await push({phase:'downloaded', version:'0.3.0-beta.2', prerelease:true});
-    await dot.waitFor();
-    await settings.click(); await dialog.waitFor();
-    await restart.click();
+    await push({phase:'downloaded', ...offer});
+    await update.click();
     await page.waitForFunction(() => window.__desktop.calls.some(call => call[0] === 'install'));
-    check(JSON.stringify(await calls()) === JSON.stringify(['seen:0.3.0-beta.2','install:true']), `The start refused the restart: ${JSON.stringify(await calls())}`);
+    check(JSON.stringify(await calls()) === JSON.stringify(['install:true']), `The start refused the restart: ${JSON.stringify(await calls())}`);
   } finally {
     await page.unroute(/\/api\/document$/, firstRequest);
   }

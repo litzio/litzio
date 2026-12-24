@@ -2,7 +2,7 @@ import { test, type TestContext } from "node:test";
 import assert from "node:assert/strict";
 import { bindDesktopConnection, disconnectDesktop } from "../src/desktop-connection.ts";
 import { createHostClient, createHostConnection, hostConnection, setHostConnection } from "../src/host-client.ts";
-import { createDesktopRuntime, monitorDetachedScreenHost } from "../src/shell/desktop-runtime.ts";
+import { createDesktopRuntime, monitorDetachedScreenHost, updateButton } from "../src/shell/desktop-runtime.ts";
 import { createDesktopUser } from "../src/shell/desktop-user.ts";
 import { mediaQueryStore } from "../src/shell/media-query.ts";
 import { createOutsideFolderRevisionMonitor } from "../src/shell/outside-folder-revisions.ts";
@@ -44,18 +44,15 @@ function monitoredConnection(t: TestContext): string[] {
   return probes;
 }
 
-const available = (version: string): UpdateState => ({ phase: "available", version, prerelease: true });
-
 function runtimeFixture(read?: () => Promise<DesktopInfo>) {
-  const calls = { info: 0, seen: [] as string[], problems: [] as UiMessage[], connections: [] as (HostConnection | undefined)[] };
+  const calls = { info: 0, problems: [] as UiMessage[], connections: [] as (HostConnection | undefined)[] };
   const updates = new Set<(state: UpdateState) => void>();
   const checks = new Set<() => RestartCheck>();
-  const answer: { check: RestartCheck; seen: () => Promise<void> } = { check: { ok: true }, seen: async () => {} };
+  const answer: { check: RestartCheck } = { check: { ok: true } };
   const register = <T>(set: Set<T>, value: T) => { set.add(value); return () => { set.delete(value); }; };
-  const info: DesktopInfo = { version: "1.0.0", channel: "beta", updatesSupported: true, update: { phase: "idle" }, seenUpdate: null };
+  const info: DesktopInfo = { version: "1.0.0", channel: "beta", updatesSupported: true, update: { phase: "idle" } };
   const runtime = createDesktopRuntime({
     info: () => { calls.info++; return read ? read() : Promise.resolve(info); },
-    markUpdateSeen: (version: string) => { calls.seen.push(version); return answer.seen(); },
     onUpdateState: (listener: (state: UpdateState) => void) => register(updates, listener),
     onRestartCheck: (check: () => RestartCheck) => register(checks, check),
   } as unknown as DesktopBridge, {
@@ -116,27 +113,18 @@ test("a Desktop read that settles after the runtime stopped has no effect, and a
   assert.deepEqual(failed.calls.problems, [{ key: "Desktop settings unavailable: {{reason}}", values: { reason: "no bridge" } }]);
 });
 
-test("an offered update is acknowledged once, only while Updates is open", async t => {
-  monitoredConnection(t);
-  const { runtime, calls, answer, push } = runtimeFixture();
-  t.after(runtime.subscribe(() => {}));
-  await settled();
-  push(available("1.1.0"));
-  assert.deepEqual(calls.seen, []);
-  runtime.viewUpdates(true);
-  assert.equal(runtime.get()?.seenUpdate, "1.1.0");
-  push({ phase: "installing", version: "1.1.0", prerelease: true });
-  push({ phase: "error", message: "failed", during: "install", update: { version: "1.1.0", prerelease: true } });
-  assert.deepEqual(calls.seen, ["1.1.0"]);
-  answer.seen = () => Promise.reject(new Error("not stored"));
-  push(available("1.2.0"));
-  await settled();
-  assert.deepEqual(calls.seen, ["1.1.0", "1.2.0"], "an offer arriving while Updates is open");
-  assert.deepEqual(calls.problems.map(String), ["Error: not stored"]);
-  runtime.viewUpdates(false);
-  push(available("1.3.0"));
-  assert.equal(calls.seen.length, 2);
-  assert.equal(runtime.get()?.seenUpdate, "1.2.0");
+test("the Update button names a downloaded version, and a failed one through its next check and download", () => {
+  const version = "1.1.0", update = { version, prerelease: true }, progress = { percent: 5, transferred: 1, total: 20 };
+  const shown = (state: UpdateState) => updateButton({ version: "1.0.0", channel: "beta", updatesSupported: true, update: state });
+  assert.equal(updateButton(null), undefined);
+  for (const state of [{ phase: "idle" }, { phase: "checking" }, { phase: "up-to-date" }, { phase: "error", message: "offline", during: "check" },
+    { phase: "downloading", ...update, ...progress }] satisfies UpdateState[]) assert.equal(shown(state), undefined, JSON.stringify(state));
+  assert.deepEqual(shown({ phase: "downloaded", ...update }), { version, failed: false, installing: false });
+  assert.deepEqual(shown({ phase: "installing", ...update }), { version, failed: false, installing: true });
+  for (const state of [{ phase: "error", message: "offline", during: "download", update }, { phase: "checking", update },
+    { phase: "error", message: "offline", during: "check", update }, { phase: "downloading", ...update, ...progress, retry: true }] satisfies UpdateState[]) {
+    assert.deepEqual(shown(state), { version, failed: true, installing: false }, JSON.stringify(state));
+  }
 });
 
 test("the signed-in user shows loading only for a slow lookup, asks again without an answer and keeps a found user", async t => {

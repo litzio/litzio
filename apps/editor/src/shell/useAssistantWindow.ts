@@ -8,7 +8,7 @@ import type { AssistantConversationInfo } from "../../shared/assistant.ts";
 import type { EditorGroups } from "../document-tabs.ts";
 import type { AssistantPanel, AssistantLocalSubmission } from "./AssistantPanel.tsx";
 import type { AssistantConversationTab } from "./AssistantConversationTab.tsx";
-import { useAssistantConversationList, windowButtonStatus, type ShownConversation, type ViewedConversation } from "./useAssistantConversationList.ts";
+import { conversationsWorking, useAssistantConversationList, windowButtonStatus, type ShownConversation, type ViewedConversation } from "./useAssistantConversationList.ts";
 import { assistantNotifications } from "./assistant-notifications.ts";
 import { useConversationTabs, type ConversationTab } from "./conversation-tabs.ts";
 
@@ -62,8 +62,9 @@ export function useAssistantWindow({ available, windowId, open, setOpen, returnF
   const [providerRevision, setProviderRevision] = useState(0);
   const [panelShown, setPanelShown] = useState<{ view: ShownConversation; history: boolean }>();
   /** The Activity bar Assistant item, or the title-strip button in full screen: what the window's placed views do not show. */
-  const status = panelShown ? windowButtonStatus(list.entries ?? [], list.seen,
-    [panelShown.view, ...tabReported.flatMap(tab => tab.shown ? [tab.shown] : [])], panelShown.history) : undefined;
+  const views = [...panelShown ? [panelShown.view] : [], ...tabReported.flatMap(tab => tab.shown ? [tab.shown] : [])];
+  const status = panelShown ? windowButtonStatus(list.entries ?? [], list.seen, views, panelShown.history) : undefined;
+  const working = conversationsWorking(list.entries ?? [], list.seen, views);
   const handoff = useAssistantReferenceHandoff({ assistantReturn: returnFocus, setAssistantOpen: setOpen });
   // "Add to chat" goes to the conversation tab that last had the focus while it is visible, otherwise to the panel.
   const [tabReference, setTabReference] = useState<ReferenceRequest & { tab: string }>();
@@ -132,7 +133,7 @@ export function useAssistantWindow({ available, windowId, open, setOpen, returnF
   }) satisfies Partial<TabProps>;
   const notifications = available ? assistantNotifications(list.entries ?? [], list.seen, viewing,
     entry => openConversation(entry, notificationButton())) : [];
-  return { list, status, panel, notifications, openConversation, addToChat, dropToChat, setRosterSlot,
+  return { list, status, working, panel, notifications, openConversation, addToChat, dropToChat, setRosterSlot,
     tabs: conversationTabs, tabProps,
     providerRevision, settingsSaved: () => setSettingsRevision(value => value + 1),
     /** Each view checks its own provider again, as after Assistant settings closed. */

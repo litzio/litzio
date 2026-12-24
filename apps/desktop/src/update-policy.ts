@@ -16,7 +16,7 @@ export class NoStableReleaseError extends Error {
 export const FIRST_CHECK_DELAY_MS = 15_000;
 /** GitHub is asked at most every 6 hours while the app runs (two small requests each time). */
 export const CHECK_INTERVAL_MS = 6 * 60 * 60 * 1000;
-/** After a failed check (offline, GitHub unavailable), try again sooner than the interval. */
+/** After a failed check or download (offline, GitHub unavailable), try again sooner than the interval. */
 export const RETRY_INTERVAL_MS = 30 * 60 * 1000;
 /** The Editor has this long to answer whether it may restart; no answer means no. */
 export const RESTART_CHECK_TIMEOUT_MS = 5_000;
@@ -42,8 +42,9 @@ export type UpdaterSettings = {
  * prerelease) and its `latest.yml`; Beta reads the newest semver tag in the release feed and its
  * `beta.yml`, else `latest.yml`. Setting `channel` turns `allowDowngrade` on, and the updater starts
  * with `allowPrerelease` on when the installed version is a prerelease, so both are set afterwards:
- * switching channel never installs an older version. Downloading and installing wait for the user,
- * and quitting the app never installs an update.
+ * switching channel never installs an older version. The library downloads nothing by itself: the
+ * controller downloads only a version `offerFor` accepts. Installing waits for the user, and quitting
+ * the app never installs an update.
  */
 export function configureUpdater(updater: UpdaterSettings, channel: ReleaseChannel): void {
   updater.autoDownload = false;
