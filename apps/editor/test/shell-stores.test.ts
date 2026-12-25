@@ -49,17 +49,25 @@ test("recent documents merge under the lock, retain only ten paths and tolerate 
     { path: "b.txt", openedAt: null, savedAt: 1 },
   ]);
   const section = JSON.stringify([2, "Child"]);
-  await recordRecentDocument("a.md", "save", section);
+  raw = JSON.stringify([{ path: "a.md", savedAt: 1, section }, { path: "b.txt", savedAt: 1 }]);
+  assert.deepEqual(readRecentDocuments()[0], { path: "a.md", savedAt: 1, openedAt: null, section });
+  await recordRecentDocument("a.md", "save", { section, sectionNumber: "3.2" });
   await recordRecentDocument("a.md", "open");
   await recordRecentDocument("a.md", "save");
   await recordRecentDocument("b.txt", "save");
   await relocateRecentDocument("a.md", "c.md");
   assert.deepEqual(readRecentDocuments().map(item => item.path), ["b.txt", "c.md"]);
   assert.equal(readRecentDocuments()[1]!.section, section);
+  assert.equal(readRecentDocuments()[1]!.sectionNumber, "3.2");
+  await recordRecentDocument("c.md", "save", { section });
+  assert.equal(readRecentDocuments()[0]!.sectionNumber, undefined);
   const valid = raw;
-  raw = JSON.stringify([{ ...readRecentDocuments()[1], section: "{" }]);
+  raw = JSON.stringify([{ ...readRecentDocuments()[0], section: "{" }]);
   assert.equal(readRecentDocuments()[0]!.path, "c.md");
   assert.equal(readRecentDocuments()[0]!.section, undefined);
+  raw = JSON.stringify([{ ...JSON.parse(valid)[0], sectionNumber: "broken" }]);
+  assert.equal(readRecentDocuments()[0]!.sectionNumber, undefined);
+  assert.equal(readRecentDocuments()[0]!.section, section);
   raw = valid;
   await recordRecentDocument("c.md", "save", null);
   assert.equal(readRecentDocuments()[0]!.section, undefined);

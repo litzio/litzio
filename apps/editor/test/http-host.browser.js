@@ -14,7 +14,7 @@ async (page, { openFolderPicker, openPath, waitForActivePath, reloadDocument, bi
   const stale = a + '-outside';
   await page.evaluate(({stale, valid, paths}) => {
     localStorage.setItem("litzio.recentFolders.v2", JSON.stringify([stale, valid]));
-    localStorage.setItem("litzio.recentDocuments.v1", JSON.stringify(paths.map(path => ({path, openedAt: Date.now(), savedAt: null}))));
+    localStorage.setItem("litzio.recentDocuments.v1", JSON.stringify(paths.map(path => ({path, openedAt: Date.now(), savedAt: path.startsWith(stale) ? Date.now() : null}))));
   }, {stale, valid:join(a, 'fixture'), paths:[join(stale, 'outside.md'), fileB, join(a, 'missing.md'), fileA]});
   const reads = [];
   const trackRead = request => { if (request.url().includes('/api/document?path=')) reads.push(request.url()); };
@@ -22,6 +22,7 @@ async (page, { openFolderPicker, openPath, waitForActivePath, reloadDocument, bi
   await page.reload(); await ready();
   check(await page.getByText(stale, {exact:true}).filter({visible:true}).count() === 0, 'Stale outside Recent must be hidden');
   const home = page.getByTestId('document-start');
+  await expect(home.getByText('outside.md', {exact:true})).toHaveCount(0);
   const recent = home.getByRole('region', {name:'Recent documents'});
   await expect(recent.getByRole('listitem')).toHaveCount(3);
   await expect(home.getByText('Recent folders')).toHaveCount(0);
@@ -172,7 +173,9 @@ async (page, { openFolderPicker, openPath, waitForActivePath, reloadDocument, bi
   check(await page.getByTestId('current-file').getAttribute('title') === fileB, 'Close Save did not select the neighbour');
   await openPath(page, fileA);
   check((await editor.innerText()).includes('HTTP saved.'), 'Close Save did not persist through the real Host');
-  const observedA = observerHome.getByRole('region', {name:'Recent documents'}).getByRole('listitem').filter({hasText:'a.md'});
+  // Closing can precede the final local-write receipt. A is then still an opened entry.
+  const cardA = observerHome.getByRole('region', {name:'a.md', exact:true});
+  const observedA = cardA.or(observerHome.getByRole('listitem').filter({hasText:'a.md'}));
   await observer.bringToFront();
   await observedA.getByRole('button', {name:'Remove from list'}).click();
   await expect(observedA).toHaveCount(0);
@@ -181,7 +184,8 @@ async (page, { openFolderPicker, openPath, waitForActivePath, reloadDocument, bi
   await page.keyboard.insertText(' 한글 😀 �');
   await expect(observedA).toHaveCount(0);
   await save();
-  await expect(observedA).toContainText('Edited');
+  await expect(cardA).toContainText('Edited');
+  await expect(observedA).toHaveCount(1);
   await observer.close();
   await page.bringToFront();
   await page.getByRole('button', {name:'File actions', exact:true}).click();
