@@ -1,8 +1,12 @@
+import { Status } from "@/components/ui/status.tsx";
+import { Input } from "@/components/ui/input.tsx";
+import { ASSISTANT, type AssistantSettings } from "../../shared/assistant.ts";
+import type { useAssistantWindow } from "./useAssistantWindow.ts";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip.tsx";
 import { Trans, useTranslation } from "react-i18next";
 import { i18n } from "../i18n.ts";
-import { type MouseEvent, useState, useSyncExternalStore, type ReactNode } from "react";
-import { BookOpen, FileText, Folder, FolderOpen, X } from "lucide-react";
+import { useEffect, useRef, type MouseEvent, useState, useSyncExternalStore, type ReactNode } from "react";
+import { ArrowUp, BookOpen, FileText, Folder, FolderOpen, X } from "lucide-react";
 import { Button } from "@/components/ui/button.tsx";
 import { visibleRecentFolders } from "../preferences.ts";
 import { type RecentDocument, readRecentDocuments, removeRecentDocument, subscribeRecentDocuments } from "../recent-documents.ts";
@@ -16,6 +20,8 @@ type DocumentStartProps = {
   settingsDisabled: boolean;
   onUserSettings(returnFocus: HTMLElement): void;
   recovery?: ReactNode;
+  assistant?: ReturnType<typeof useAssistantWindow>["start"];
+  onConnectAI?(control: HTMLElement): void;
   /** Folders opened in this browser, newest first. */
   recent: string[];
   allowedRoots?: string[];
@@ -92,7 +98,7 @@ function continueLabel({ section, sectionNumber }: RecentDocument) {
 }
 
 /** The start sits on the canvas, separate from a document's paper (#298). */
-export function DocumentStart({ user: store = NO_USER, settingsDisabled, onUserSettings, recovery, recent, allowedRoots, onOpenDocument, sample, busy, onNewDocument, onOpenFolder, onOpenRecent, onOpenSample }: DocumentStartProps) {
+export function DocumentStart({ user: store = NO_USER, settingsDisabled, onUserSettings, recovery, assistant, onConnectAI, recent, allowedRoots, onOpenDocument, sample, busy, onNewDocument, onOpenFolder, onOpenRecent, onOpenSample }: DocumentStartProps) {
   useTranslation();
   const { user } = useSyncExternalStore(store.subscribe, store.get, store.get);
   const [history] = useState(recentDocumentStore);
@@ -132,6 +138,7 @@ export function DocumentStart({ user: store = NO_USER, settingsDisabled, onUserS
         </div>
       </div>
       {recovery}
+      {assistant && <StartAssistant assistant={assistant} settingsDisabled={settingsDisabled} onConnectAI={onConnectAI} />}
       {latest && card && label ? (
         <section key={latest.path} className="document-start-section continue-document" aria-labelledby="continue-title">
           <FileText aria-hidden="true" />
@@ -210,4 +217,47 @@ export function DocumentStart({ user: store = NO_USER, settingsDisabled, onUserS
       ) : null}
     </section>
   );
+}
+
+function StartAssistant({ assistant, settingsDisabled, onConnectAI }: Pick<DocumentStartProps, "settingsDisabled" | "onConnectAI"> & {
+  assistant: NonNullable<DocumentStartProps["assistant"]>;
+}) {
+  const { request, settingsRevision, starting, start } = assistant;
+  const [connected, setConnected] = useState<boolean | "error">();
+  const [text, setText] = useState("");
+  const input = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    let current = true;
+    void request<AssistantSettings>(ASSISTANT.settingsRoute).then(settings => {
+      if (current) setConnected(!!settings.provider);
+    }, () => { if (current) setConnected("error"); });
+    return () => { current = false; };
+  }, [request, settingsRevision]);
+  if (connected === undefined) return <div className="flex min-h-[var(--size-control)] items-center" role="status">
+    <Status variant="plain" tone="progress" label={i18n.t("Loading…")} />
+  </div>;
+  const send = () => {
+    if (text.trim() && !starting) start(text, input.current, () => setText(""));
+  };
+  const label = i18n.t("Ask the Assistant…");
+  return <div className="flex min-h-[var(--size-control)] w-full items-center gap-2">
+    {connected === true ? <>
+      <Input ref={input} aria-label={label} placeholder={label} value={text} disabled={starting}
+        onChange={event => setText(event.target.value)} onKeyDown={event => {
+          if (event.nativeEvent.isComposing || event.key !== "Enter" || event.shiftKey) return;
+          event.preventDefault();
+          if (!event.repeat) send();
+        }} />
+      {starting && <span role="status" className="shrink-0"><Status variant="plain" tone="progress" label={i18n.t("Sending…")} /></span>}
+      <Tooltip>
+        <TooltipTrigger render={<Button size="icon" aria-label={i18n.t("Send message")} disabled={starting || !text.trim()} onClick={send} />}>
+          <ArrowUp />
+        </TooltipTrigger>
+        <TooltipContent>{i18n.t("Send message")}</TooltipContent>
+      </Tooltip>
+    </> : <>
+      <span className="type-helper">{i18n.t(connected === "error" ? "Could not read Assistant settings." : "Connect AI to ask the Assistant here.")}</span>
+      <Button variant="outline" size="sm" disabled={settingsDisabled} onClick={event => onConnectAI?.(event.currentTarget)}>{i18n.t(connected === "error" ? "Open Assistant settings" : "Connect AI…")}</Button>
+    </>}
+  </div>;
 }

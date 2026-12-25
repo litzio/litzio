@@ -1049,9 +1049,16 @@ Explicit paths, tab memory, recovery and the Vite fallback follow the
 It is the app's start, not a document (#298): it sits on the
 canvas without the document paper. It offers New document… (primary) and Open folder…. Directly below these actions, a warning
 section shows [unsaved work](editing-session-save-v1.md#switching-and-recovery) or a storage read failure.
-A successful empty result leaves no section. The start uses up to ten [recent documents](editing-session-save-v1.md#최근-문서-2873) within the allowed roots.
+A successful empty result leaves no section. Below the greeting and any recovery section, windows with the
+[Assistant panel](main-agent-v1.md#대화와-표시) offer a single-line prompt and Send. With no default provider,
+Connect AI… opens the first Assistant setup in its place. Saving the default reveals the prompt without reloading.
+The row reserves its height while loading settings. A failed read offers Assistant settings with an error.
+While the panel prepares and submits the request, the prompt and Send are disabled and the row shows progress.
+The submitted request stays locked only while its own receipt is pending, even across provider changes.
+Like a panel draft, unconfirmed text does not survive closing or reloading the window.
+The start uses up to ten [recent documents](editing-session-save-v1.md#최근-문서-2873) within the allowed roots.
 If any have a save time, the greeting says Continue writing (with the visible user name when available).
-A single card immediately below recovery, or directly below the greeting when there is no warning, shows the latest save by time, file name and folder.
+A single card below the Assistant row shows the latest save by time, file name and folder. Without the Assistant row it follows the greeting and any recovery section.
 The button shows the [saved section](editing-session-save-v1.md#마지막으로-고친-절-2874) with its number when recorded and title, or offers to open from the beginning. Only the section label truncates. The action stays visible, and the accessible name includes the full label. Hover or focus shows the full label and path.
 After the usual open and recovery decision, the active editor reveals and focuses the unique matching heading as in Outline, expanding hidden ancestors. Missing or ambiguous matches start at the beginning. Switching away cancels the jump. An already detached document keeps its position when its window is focused.
 The card has the same Remove from list action. Removal promotes the next latest save, if any.
@@ -1074,6 +1081,10 @@ information is retained, including localized sample paths supplied alongside a D
 or the development fallback. HTTP offers allowed server folders, filters recent folders to
 those roots and has no sample fallback. The start writes nothing and changes no document
 semantics, so it has no CLI counterpart.
+
+Assistant on Start with synthetic data at [1440px](assets/start-assistant-2877/after-ko-1440-light.png),
+[1920px](assets/start-assistant-2877/after-ko-1920-light.png) and [640px in dark mode](assets/start-assistant-2877/after-ko-640-dark.png).
+[Recovery](assets/start-assistant-2877/recovery.png) · [Connect AI](assets/start-assistant-2877/no-ai.png) · [Typing](assets/start-assistant-2877/typing.png) · [Sent](assets/start-assistant-2877/sent.png) · [Rejected](assets/start-assistant-2877/failure.png) · [Sign-in required](assets/start-assistant-2877/setup.png)
 
 Continue writing with synthetic paths at [1440px](assets/continue-writing-2876/after-ko-1440-light.png),
 [1920px](assets/continue-writing-2876/after-ko-1920-light.png) and [640px in dark mode](assets/continue-writing-2876/after-ko-640-dark.png).

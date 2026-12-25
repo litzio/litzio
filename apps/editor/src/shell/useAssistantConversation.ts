@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type Dispatch, type SetStateAction } from "react";
+import { useEffect, useEffectEvent, useRef, useState, type Dispatch, type SetStateAction } from "react";
 import type { createAssistantRequest } from "../assistant-api.ts";
 import { ASSISTANT, providerEngine, type AiModels, type AiProvider, type AssistantConversation, type AssistantConversationInfo, type AssistantConversationItem, type AssistantDiagnostics, type AssistantFileReference, type AssistantSettings, type AssistantSubmission, type AssistantSubmissionResult, type AssistantUserInput, type AssistantUserInputAnswers } from "../../shared/assistant.ts";
 import { brand } from "../../../../brand.ts";
@@ -7,7 +7,12 @@ import type { MessageGroups } from "../timeseries/shown-groups.ts";
 import { providerIssue } from "./useAssistantProviderOptions.ts";
 
 type Request = ReturnType<typeof createAssistantRequest>;
-export type AssistantLocalSubmission = { waitingForResume?: boolean; posting?: boolean; provider: AssistantSettings["provider"]; conversationId?: string; receipt: AssistantSubmission; text: string; references: AssistantFileReference[] };
+export type AssistantLocalSubmission = { fromStart?: { scope: number; choices: Choices }; waitingForResume?: boolean; posting?: boolean; provider: AssistantSettings["provider"]; conversationId?: string; receipt: AssistantSubmission; text: string; references: AssistantFileReference[] };
+
+/** The same pending receipt owns both the Start lock and its Host observation. */
+export function pendingStartSubmission(submissions: AssistantLocalSubmission[]) {
+  return submissions.find(item => item.fromStart && item.receipt.status === "pending");
+}
 
 const conversationKey = `${brand.storagePrefix}.assistantConversation.v2`;
 function lastConversation() { try { return localStorage.getItem(conversationKey) || undefined; } catch { return undefined; } }
@@ -70,6 +75,7 @@ export function useAssistantConversation({ request, open, skipInitialResume, con
   const [model, setModel] = useState("");
   const [effort, setEffort] = useState("");
   const [mode, setMode] = useState("");
+  const [settingsLoaded, setSettingsLoaded] = useState(false);
   const [setup, setSetup] = useState("");
   const [resumeProblem, setResumeProblem] = useState<{ message: string; providerUnavailable?: boolean }>();
   const [ready, setReady] = useState(false);
@@ -88,6 +94,7 @@ export function useAssistantConversation({ request, open, skipInitialResume, con
   // Navigation hides other owners' rows without discarding their only local copy. A tab's rows are its conversation's
   // only, also while it resumes; rows without a conversation are the panel's first sends.
   const owner = target?.id ?? conversation?.id ?? conversationId;
+  const start = conversationId === undefined ? pendingStartSubmission(submissions) : undefined;
   const visibleSubmissions = submissions.filter(value => owner
     ? (value.conversationId ?? value.receipt.conversationId) === owner
     : value.provider === provider && value.conversationId === undefined);
@@ -116,7 +123,8 @@ export function useAssistantConversation({ request, open, skipInitialResume, con
         // Only an explicit check may move an uncertain receipt back to pending.
         const canBePending = status === "pending" || manualLookup && status === "unknown";
         const stale = status === "accepted" || result.submission.status === "pending" && !canBePending;
-        return { ...value, conversationId: value.conversationId ?? result.submission.conversationId ?? result.conversation?.id,
+        return { ...value, fromStart: result.submission.status === "pending" ? value.fromStart : undefined,
+          conversationId: value.conversationId ?? result.submission.conversationId ?? result.conversation?.id,
           receipt: stale ? value.receipt : result.submission };
       });
     });
@@ -125,6 +133,37 @@ export function useAssistantConversation({ request, open, skipInitialResume, con
   const enabled = !!settings;
   const active = conversation?.turns.some(turn => turn.status === "inProgress") ?? false;
   const unresolved = visibleSubmissions.filter(value => !conversation?.turns.some(turn => turn.items.some(item => item.submissionId === value.receipt.id)));
+  const lookup = (id: string, signal = AbortSignal.timeout(10_000)) =>
+    request<AssistantSubmissionResult>(`${ASSISTANT.conversationsRoute}?submissionId=${encodeURIComponent(id)}`, undefined, signal);
+  // Start belongs to the window. Changing providers, hiding the panel or resuming a different
+  // conversation can change where the result is shown, never which receipt we finish.
+  const finishStart = (value: AssistantLocalSubmission, answer: AssistantSubmissionResult) => {
+    const origin = value.fromStart;
+    if (!origin || answer.submission.status === "pending") return;
+    const selected = origin.scope === submissionScope.current && !current.current;
+    // Keep the submitted choices on the accepted conversation or its retry row, even after a settings save.
+    if (selected) apply(origin.choices);
+    applySubmission(answer, { updateConversation: selected, reportFailure: selected });
+  };
+  const receiveStart = useEffectEvent((id: string, result?: AssistantSubmissionResult) => {
+    if (!start || start.receipt.id !== id) return;
+    if (start.posting && (!result || result.submission.status === "unknown")) return;
+    finishStart(start, result ?? { submission: { ...start.receipt, status: "unknown", error: "Unable to confirm acceptance" } });
+  });
+  const startId = start?.receipt.id;
+  useEffect(() => {
+    if (!startId) return;
+    const controller = new AbortController();
+    const poll = async () => {
+      const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(10_000)]);
+      const result = await lookup(startId, signal).catch(() => undefined);
+      if (controller.signal.aborted) return;
+      receiveStart(startId, result);
+      timer = setTimeout(poll, 100);
+    };
+    let timer = setTimeout(poll, 100);
+    return () => { controller.abort(); clearTimeout(timer); };
+  }, [startId]);
   // Keep the same nonoverlapping observer for hidden work, then stop at rest.
   const observe = open || active || !!conversation?.userInput || unresolved.some(value => value.receipt.status === "pending");
   const observationReady = ready && !target;
@@ -161,7 +200,7 @@ export function useAssistantConversation({ request, open, skipInitialResume, con
     return promise;
   };
   useEffect(() => {
-    if (!open) return;
+    if (!open) { setSettingsLoaded(false); return; }
     const refreshingSettings = initializedSettings.current !== settingsRevision;
     let alive = true;
     const last = !settings && !skipInitialResume ? conversationId ?? lastConversation() : undefined;
@@ -169,6 +208,7 @@ export function useAssistantConversation({ request, open, skipInitialResume, con
     setSetup("");
     void request<AssistantSettings>(ASSISTANT.settingsRoute).then(value => {
       if (!alive) return;
+      setSettingsLoaded(true);
       initializedSettings.current = settingsRevision;
       setSettings(value);
       if (last && !openInTab.current?.(last) && !current.current && !restoring.current) {
@@ -183,7 +223,7 @@ export function useAssistantConversation({ request, open, skipInitialResume, con
         });
       }
       setReady(true);
-    }).catch(error => { if (alive) { setSetup(error.message); setReady(false); } });
+    }).catch(error => { if (alive) { setSettingsLoaded(true); setSetup(error.message); setReady(false); } });
     return () => { alive = false; };
   }, [open, settingsRevision]);
   const previousSnapshot = useRef<AssistantConversation>(undefined);
@@ -253,7 +293,7 @@ export function useAssistantConversation({ request, open, skipInitialResume, con
         receiptsPending.current = true;
         void (async () => {
           for (const value of submitted.current) {
-            if (value.waitingForResume || value.receipt.status !== "pending" || current.current?.turns.some(turn => turn.items.some(item => item.submissionId === value.receipt.id))) continue;
+            if (value.fromStart || value.waitingForResume || value.receipt.status !== "pending" || current.current?.turns.some(turn => turn.items.some(item => item.submissionId === value.receipt.id))) continue;
             try {
               const result = await request<AssistantSubmissionResult>(`${ASSISTANT.conversationsRoute}?submissionId=${encodeURIComponent(value.receipt.id)}`);
               if (valid() && !(value.posting && result.submission.status === "unknown")) {
@@ -288,7 +328,6 @@ export function useAssistantConversation({ request, open, skipInitialResume, con
     schedule();
     return () => { alive = false; clearTimeout(timer); };
   }, [observe, conversation?.id, observationReady, enabled, setup, settingsRevision]);
-  const lookup = (id: string) => request<AssistantSubmissionResult>(`${ASSISTANT.conversationsRoute}?submissionId=${encodeURIComponent(id)}`, undefined, AbortSignal.timeout(10_000));
   // Only an actual POST starts the transport deadline. A pending Host receipt means preparation is still underway.
   const deliver = async (value: AssistantLocalSubmission, isCurrent: () => boolean) => {
     const { receipt: { id: submissionId }, conversationId: id, text: message, references: files } = value;
@@ -323,17 +362,24 @@ export function useAssistantConversation({ request, open, skipInitialResume, con
     try {
       const result = await request<AssistantSubmissionResult>(ASSISTANT.conversationsRoute, body, signal)
         .catch(error => { if (signal.aborted) return lookup(submissionId); throw error; });
+      if (value.fromStart) { finishStart(value, result); return; }
       // Saving defaults invalidates controls, not the destination of a first send.
       applySubmission(result, { updateConversation: selected() && current.current === conversation, reportFailure: selected() && isCurrent() });
     } catch (error) {
+      if (value.fromStart) {
+        finishStart(value, { submission: { ...value.receipt, status: "unknown", error: errorText(error) } });
+        return;
+      }
       setSubmissions(previous => previous.map(item => item.receipt.id === submissionId && item.receipt.status === "pending"
         ? { ...item, receipt: { ...item.receipt, status: "unknown", error: (error as Error).message } } : item));
     } finally {
       setSubmissions(previous => previous.map(item => item.receipt.id === submissionId ? { ...item, posting: false } : item));
     }
   };
-  const send = (message: string, files: AssistantFileReference[], isCurrent: () => boolean) => {
-    const value: AssistantLocalSubmission = { provider, conversationId: owner, waitingForResume: !!target, posting: !target,
+  const send = (message: string, files: AssistantFileReference[], isCurrent: () => boolean, fromStart = false) => {
+    const value: AssistantLocalSubmission = { fromStart: fromStart ? {
+      scope: submissionScope.current, choices: { provider, model, effort, mode, permissionMode },
+    } : undefined, provider, conversationId: owner, waitingForResume: !!target, posting: !target,
       receipt: { id: newSubmissionId(), status: "pending", conversationId: owner }, text: message, references: files };
     setSubmissions(previous => [...previous, value]);
     return deliver(value, isCurrent);
@@ -384,7 +430,7 @@ export function useAssistantConversation({ request, open, skipInitialResume, con
     latest.current = { ...chosen, model: first };
     setModel(first); setEffort(firstEffort);
   };
-  return { settings, ready, setup, target, owner, resumeProblem, clearResumeProblem: () => { if (!target) setResumeProblem(undefined); }, conversation, setConversation, current,
+  return { settings, settingsLoaded, ready, setup, target, owner, resumeProblem, clearResumeProblem: () => { if (!target) setResumeProblem(undefined); }, conversation, setConversation, current,
     provider, permissionMode, model, effort, mode, setPermissionMode, setModel, setEffort, setMode,
     active, unresolved, visibleSubmissions, leaveSubmissionScope, leaveConversation, applyDefaults, switchProvider, catalogArrived,
     send, retry, discard, resume, answer };
