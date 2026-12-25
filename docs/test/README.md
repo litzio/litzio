@@ -337,7 +337,7 @@ pnpm --filter @litzio/desktop test
 pnpm --filter @litzio/desktop typecheck
 pnpm --filter @litzio/desktop test:update
 pnpm --filter @litzio/desktop package
-pnpm --filter @litzio/desktop exec tsx scripts/verify-release.ts --tag v0.0.6-beta.6
+pnpm --filter @litzio/desktop exec tsx scripts/verify-release.ts --tag v0.0.6-beta.7
 pnpm --filter @litzio/desktop test:packaged
 pnpm browser:test desktop-updates
 ```
@@ -368,7 +368,7 @@ finally { Remove-Item Env:LITZIO_TEST_UPDATE_CHANNEL }
 
 ## Real GitHub Beta update
 
-최신 공개 Beta는 [`0.0.6-beta.6`](../releases/v0.0.6-beta.6.md), 직전 Beta는 [`0.0.6-beta.5`](../releases/v0.0.6-beta.5.md), 최신 공개 Stable/Latest는 [`0.0.5`](../releases/v0.0.5.md)다. 현재 소스는 최신 공개 Beta와 같은 `0.0.6-beta.6`이다. 두 버전이 모두 공개되어 opt-in 검사로 Beta 채널에서 `0.0.6-beta.5 → 0.0.6-beta.6`을 검증할 수 있다. 실제 GitHub 설치·업데이트는 **미실행·미검증**이다. IeumDoc beta.4는 Litzio로 자동 업데이트되지 않으며 새 설치가 필요하고 데이터·설정·복구 기록은 이전되지 않는다.
+최신 공개 Beta는 [`0.0.6-beta.6`](../releases/v0.0.6-beta.6.md), 직전 Beta는 [`0.0.6-beta.5`](../releases/v0.0.6-beta.5.md), 최신 공개 Stable/Latest는 [`0.0.5`](../releases/v0.0.5.md)다. 현재 소스 `0.0.6-beta.7`은 [게시 대기](../releases/v0.0.6-beta.7.md) 중이다. 후보가 공개되면 opt-in 검사로 Beta 채널에서 `0.0.6-beta.6 → 0.0.6-beta.7`을 검증할 수 있다. 실제 GitHub 설치·업데이트는 **미실행·미검증**이다. IeumDoc beta.4는 Litzio로 자동 업데이트되지 않으며 새 설치가 필요하고 데이터·설정·복구 기록은 이전되지 않는다.
 
 CI local-feed의 같은 소스 fixture는 Stable `0.0.1 → 0.0.2`, Beta `0.1.0-beta.1 → 0.1.0-beta.2`이다. 릴리스 전 공개 설치본 회귀에서는 공개 `0.0.5` Stable을 설치하고 설정의 릴리스 채널에서 Beta를 선택한다. 선택이 반영되면 후보와 같은 소스로 빌드한 Beta fixture `0.1.0-beta.2`로 업데이트해 Beta daemon·`beta.yml`, NSIS 설치와 시작, 저장한 채널과 사용자 데이터 보존을 검증한다.
 
@@ -378,7 +378,7 @@ CI local-feed의 같은 소스 fixture는 Stable `0.0.1 → 0.0.2`, Beta `0.1.0-
 pnpm --filter @litzio/desktop test:update:github
 ```
 
-이 opt-in 경로는 두 버전이 공개됐는지 확인하고 두 버전의 `beta.yml`을 검증한다. 이어서 공식 `0.0.6-beta.5` 설치 파일을 HTTPS로 받아 GitHub SHA-256·메타데이터 SHA-512·크기를 대조한다. 설치본의 기본 채널이 Beta인지 확인한다. 이어 실제 GitHub Provider가 제공하는 버전이 `0.0.6-beta.6`인지, 사용자 요청에 따른 다운로드와 검증, 일반 종료 시 설치 보류, IPC 실패 시 재시작 거부, 미저장 문서의 저장 확인 창 취소를 검사한다. **Save all and update**로 저장한 뒤 설치·재실행하여 PE FileVersion, 실행 로그, 채널과 환경설정, 사용자 데이터와 Markdown 보존을 확인한다. 더 최신 버전이 제공되면 다른 버전을 설치하지 않고 실패한다. Release/tag/asset 변경 API는 호출하지 않는다.
+이 opt-in 경로는 두 버전이 공개됐는지 확인하고 두 버전의 `beta.yml`을 검증한다. 이어서 공식 `0.0.6-beta.6` 설치 파일을 HTTPS로 받아 GitHub SHA-256·메타데이터 SHA-512·크기를 대조한다. 설치본의 기본 채널이 Beta인지 확인한다. 이어 실제 GitHub Provider가 제공하는 버전이 `0.0.6-beta.7`인지, 자동 다운로드와 검증, 일반 종료 시 설치 보류, IPC 실패 시 재시작 거부, 미저장 문서의 저장 확인 창 취소를 검사한다. **Save all and update**로 저장한 뒤 설치·재실행하여 PE FileVersion, 실행 로그, 채널과 환경설정, 사용자 데이터와 Markdown 보존을 확인한다. 더 최신 버전이 제공되면 다른 버전을 설치하지 않고 실패한다. Release/tag/asset 변경 API는 호출하지 않는다.
 
 공개 버전 안내는 실제 게시 결과를 확인한 뒤 갱신한다. 서명 인증·SmartScreen reputation 검증은 이 unsigned 경로의 판정 범위가 아니다.
 
