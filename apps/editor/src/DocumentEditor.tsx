@@ -13,6 +13,7 @@ import type { EditorView } from "@tiptap/pm/view";
 import { ReadingPreview } from "./ReadingPreview.tsx";
 import { DocumentFind } from "./document-find.ts";
 import { X } from "lucide-react";
+import { trackEditedSection } from "./edited-section.ts";
 import { changeHeadingFolds, foldingKey, headingFolding, revealFoldedBlocks } from "./heading-folding.ts";
 import { highlightExtension, highlightRedraw, highlightWordAt } from "./highlight-decorations.ts";
 import { activeHighlightSet, HIGHLIGHT_COLOR_LABELS, HIGHLIGHT_COLORS, highlightSnapshot, highlightWordIn, observeHighlightPath, setHighlightWord, subscribeHighlightSets, type HighlightColor } from "./highlight-sets.ts";
@@ -108,6 +109,7 @@ export type DocumentEditorHandle = {
   openDocumentSettings(): void;
   toggleHeadingNumbering(): void;
   setReferenceStyle(style: ReferenceStyle): void;
+  captureSection(): (() => string | null) | undefined;
   beginSave(): TiptapJSON;
   finishSave(succeeded?: boolean): void;
   provisionalCheckpoint(): { savedDocument: TiptapJSON; reject(locations: readonly SaveErrorLocation[]): void };
@@ -230,6 +232,7 @@ export const DocumentEditor = forwardRef<DocumentEditorHandle, DocumentEditorPro
   onDraftChangeRef.current = onDraftChange;
   const activeDrafts = useRef(new Map<string, { kind: DraftKind; path: string }>());
   const draftEditor = useRef<Editor | null>(null);
+  const [section] = useState(() => trackEditedSection(initialSnapshot?.editedBlock));
   const onAppliedEditRef = useRef(onAppliedEdit);
   onAppliedEditRef.current = onAppliedEdit;
   const onDirtyChangeRef = useRef(onDirtyChange);
@@ -342,7 +345,8 @@ export const DocumentEditor = forwardRef<DocumentEditorHandle, DocumentEditorPro
       // (pasted-url.ts). The engine's paste rules would re-read the document text after a paste,
       // also inside code, literal text and links that already carry their own target.
       enablePasteRules: false,
-      onTransaction({ editor, transaction }) {
+      onTransaction({ editor, transaction, appendedTransactions }) {
+        if (!preview) section.observe(transaction, appendedTransactions);
         // The final state includes appended transactions even when the root changed no content.
         if (tableDeletionDocument.current && tableDeletionDocument.current !== editor.state.doc) {
           tableDeletionDocument.current = null;
@@ -742,6 +746,9 @@ export const DocumentEditor = forwardRef<DocumentEditorHandle, DocumentEditorPro
       },
       setReferenceStyle,
       toggleHeadingNumbering,
+      captureSection() {
+        return editor ? section.capture(editor.state.doc) : undefined;
+      },
       beginSave() {
         if (!editor) throw new Error("Editor is not ready");
         // Replacing text before Chromium's live composition range invalidates that
@@ -749,7 +756,7 @@ export const DocumentEditor = forwardRef<DocumentEditorHandle, DocumentEditorPro
         // but defer cleanup/history boundaries until a Save outside composition.
         if (!editor.view.composing) {
           const cleanup = normalizeSaveTails(editor.state);
-          if (cleanup.docChanged) editor.view.dispatch(cleanup);
+          if (cleanup.docChanged) editor.view.dispatch(cleanup.setMeta("saveCleanup", true));
           editor.view.dispatch(closeHistory(editor.state.tr));
         }
         updateSaveLocations([]);
@@ -818,7 +825,9 @@ export const DocumentEditor = forwardRef<DocumentEditorHandle, DocumentEditorPro
       openFind() { findBar.current?.open(); },
       getSnapshot(mode) {
         if (!editor || !saved.current) throw new Error("Editor is not ready");
-        const snapshot = { editorDocument: editorDocumentJSON(editor.state), savedDocument: saved.current };
+        const editedBlock = section.snapshot(editor.state.doc);
+        const snapshot = { editorDocument: editorDocumentJSON(editor.state), savedDocument: saved.current,
+          ...(editedBlock !== undefined ? { editedBlock } : {}) };
         return mode === "recovery" ? snapshot : structuredClone(snapshot);
       },
       getDocument() {

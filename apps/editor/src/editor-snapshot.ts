@@ -4,8 +4,8 @@ import type { Schema } from "@tiptap/pm/model";
 import { reserveBlockPaths } from "./block-locators.ts";
 import { DELETED_PATHS_ATTR, type TiptapJSON } from "./tiptap-document.ts";
 
-/** Applied engine content only; no history, selection, property drafts or pending requests. */
-export type EditorSnapshot = { editorDocument: TiptapJSON; savedDocument: TiptapJSON };
+/** Applied engine content and its last edited top-level block; no history, selection, property drafts or pending requests. */
+export type EditorSnapshot = { editorDocument: TiptapJSON; savedDocument: TiptapJSON; editedBlock?: number };
 
 // ProseMirror supplies defaults, but must not discard any supplied field, node or mark.
 function assertRetained(input: unknown, output: unknown): void {
@@ -89,7 +89,9 @@ export function prepareEditorSnapshot(schema: Schema, opening: TiptapJSON, snaps
   try {
     const result = { editorDocument: prepare(snapshot.editorDocument), savedDocument: prepare(snapshot.savedDocument) };
     reserveBlockPaths(result.editorDocument, result.savedDocument);
-    return result;
+    const block = snapshot.editedBlock;
+    return typeof block === "number" && Number.isInteger(block) && block >= 0 && block < (result.editorDocument.content?.length ?? 0)
+      ? { ...result, editedBlock: block } : result;
   } catch (cause) {
     throw new Error(`Incompatible editor snapshot: ${cause instanceof Error ? cause.message : String(cause)}`);
   }

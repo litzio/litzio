@@ -5,6 +5,7 @@ import { history, undo } from "@tiptap/pm/history";
 import type { EditorView } from "@tiptap/pm/view";
 import { AllSelection, EditorState, TextSelection } from "@tiptap/pm/state";
 import { changeHeadingFolds, foldingKey, headingFoldingPlugin } from "../src/heading-folding.ts";
+import { findEditedSection, trackEditedSection } from "../src/edited-section.ts";
 import { editorExtensions } from "../src/editor-schema.tsx";
 import { toTiptapDocument } from "../src/tiptap-document.ts";
 import { loadEditableDocument, nativeSource } from "./helpers/document.ts";
@@ -16,6 +17,46 @@ function documentState() {
   ))));
   return EditorState.create({ schema, doc, plugins: [headingFoldingPlugin(), history()] });
 }
+
+test("saved sections follow unique headings and acknowledge only the submitted edit", () => {
+  let state = documentState();
+  const tracker = trackEditedSection();
+  const paragraph = state.schema.nodes.paragraph!.create(null, state.schema.text("Intro"));
+  const external = state.tr.insert(0, paragraph).setMeta("addToHistory", false);
+  tracker.observe(external);
+  state = state.apply(external);
+  assert.equal(tracker.capture(state.doc), undefined);
+
+  const child = state.doc.child(3);
+  const edit = state.tr.insertText("private", state.doc.child(0).nodeSize + state.doc.child(1).nodeSize
+    + state.doc.child(2).nodeSize + child.nodeSize + 1);
+  tracker.observe(edit);
+  state = state.apply(edit);
+  const confirm = tracker.capture(state.doc)!;
+  assert.ok(tracker.capture(state.doc)); // no acknowledgement on failure
+  const later = state.tr.insertText("new", 1);
+  tracker.observe(later);
+  const key = confirm();
+  assert.equal(key, JSON.stringify([2, "Child"]));
+  assert.equal(tracker.capture(later.doc)!(), null);
+  assert.equal(tracker.capture(later.doc), undefined);
+  assert.equal(findEditedSection(state.doc, key), 3);
+  assert.equal(trackEditedSection(state.doc.childCount).capture(state.doc), undefined);
+  assert.equal(findEditedSection(state.tr.delete(0, paragraph.nodeSize).doc, key), 2);
+  assert.equal(findEditedSection(state.tr.insert(0, child).doc, key), null);
+  assert.equal(findEditedSection(state.doc, '[2,"Changed"]'), null);
+  assert.equal(findEditedSection(state.doc, '[1,"Child"]'), null);
+});
+
+test("a deletion at document end keeps the same section across snapshots", () => {
+  const state = documentState();
+  const end = state.doc.content.size;
+  const deletion = state.tr.delete(end - state.doc.lastChild!.nodeSize, end);
+  const tracker = trackEditedSection();
+  tracker.observe(deletion);
+  const restored = trackEditedSection(tracker.snapshot(deletion.doc));
+  assert.equal(restored.capture(deletion.doc)?.(), tracker.capture(deletion.doc)?.());
+});
 
 const hidden = (state: EditorState) => foldingKey.getState(state)!.decorations.find()
   .map(({ from }) => state.doc.nodeAt(from)!.textContent);

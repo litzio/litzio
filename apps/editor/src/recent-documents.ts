@@ -6,6 +6,16 @@ export interface RecentDocument {
   path: string;
   openedAt: number | null;
   savedAt: number | null;
+  section?: string; // Same serialized [level, text] key as heading folding.
+}
+
+function validSection(value: unknown): value is string {
+  if (typeof value !== "string") return false;
+  try {
+    const pair: unknown = JSON.parse(value);
+    return Array.isArray(pair) && pair.length === 2 && Number.isInteger(pair[0]) && pair[0] >= 1 && pair[0] <= 6
+      && typeof pair[1] === "string" && JSON.stringify(pair) === value;
+  } catch { return false; }
 }
 
 function timestamp(value: unknown): number | null {
@@ -22,7 +32,9 @@ export function readRecentDocuments(): RecentDocument[] {
       if (typeof path !== "string" || !path.trim() || entries.some(entry => entry.path === path)) continue;
       const openedAt = timestamp(item.openedAt);
       const savedAt = timestamp(item.savedAt);
-      if (openedAt !== null || savedAt !== null) entries.push({ path, openedAt, savedAt });
+      if (openedAt !== null || savedAt !== null) entries.push({
+        path, openedAt, savedAt, ...(savedAt !== null && validSection(item.section) ? { section: item.section } : {}),
+      });
       if (entries.length === limit) break;
     }
   } catch { /* Missing or malformed preference. */ }
@@ -58,11 +70,13 @@ async function update(change: (entries: RecentDocument[]) => RecentDocument[]): 
   } catch { /* Storage or locks unavailable. */ }
 }
 
-export function recordRecentDocument(path: string, action: "open" | "save" | "create"): Promise<void> {
+export function recordRecentDocument(path: string, action: "open" | "save" | "create", editedSection?: string | null): Promise<void> {
   const now = Date.now();
   return update(entries => {
     const previous = entries.find(entry => entry.path === path);
+    const section = action === "create" ? null : editedSection === undefined ? previous?.section : editedSection;
     const entry = {
+      ...(section ? { section } : {}),
       path,
       openedAt: action === "save" ? previous?.openedAt ?? null : now,
       savedAt: action === "open" ? previous?.savedAt ?? null : now,
