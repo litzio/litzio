@@ -1052,7 +1052,7 @@ section shows [unsaved work](editing-session-save-v1.md#switching-and-recovery) 
 A successful empty result leaves no section. The start uses up to ten [recent documents](editing-session-save-v1.md#최근-문서-2873) within the allowed roots.
 If any have a save time, the greeting says Continue writing (with the visible user name when available).
 A single card immediately below recovery, or directly below the greeting when there is no warning, shows the latest save by time, file name and folder.
-The button shows the [saved section](editing-session-save-v1.md#마지막으로-고친-절-2874) with its number when recorded and title, or offers to open from the beginning. Hover or focus shows the full label and path.
+The button shows the [saved section](editing-session-save-v1.md#마지막으로-고친-절-2874) with its number when recorded and title, or offers to open from the beginning. Only the section label truncates. The action stays visible, and the accessible name includes the full label. Hover or focus shows the full label and path.
 After the usual open and recovery decision, the active editor reveals and focuses the unique matching heading as in Outline, expanding hidden ancestors. Missing or ambiguous matches start at the beginning. Switching away cancels the jump. An already detached document keeps its position when its window is focused.
 The card has the same Remove from list action. Removal promotes the next latest save, if any.
 Other recent documents excludes the card and keeps history order in multiple columns when space allows (#2875). Without a saved document, the ordinary greeting and Recent documents list appear without a card.

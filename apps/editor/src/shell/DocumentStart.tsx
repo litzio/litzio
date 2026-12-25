@@ -1,5 +1,5 @@
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip.tsx";
-import { useTranslation } from "react-i18next";
+import { Trans, useTranslation } from "react-i18next";
 import { i18n } from "../i18n.ts";
 import { type MouseEvent, useState, useSyncExternalStore, type ReactNode } from "react";
 import { BookOpen, FileText, Folder, FolderOpen, X } from "lucide-react";
@@ -77,7 +77,18 @@ function describe({ path, savedAt, openedAt }: RecentDocument) {
 function continueLabel({ section, sectionNumber }: RecentDocument) {
   const title = section && JSON.parse(section)[1] as string;
   const label = [sectionNumber, title].filter(Boolean).join(" ");
-  return label ? i18n.t("Continue from {{section}}", { section: label }) : i18n.t("Open from the beginning");
+  if (!label) {
+    const text = i18n.t("Open from the beginning");
+    return { text, content: text };
+  }
+  return {
+    text: i18n.t("Continue from {{section}}", { section: label }),
+    // Keep the title as React text, outside the translation markup.
+    content: <span className="flex min-w-0 whitespace-pre">
+      <Trans i18nKey="Continue from {{section}}" values={{ section: "<target/>" }}
+        components={{ target: <span className="truncate">{label}</span> }} />
+    </span>,
+  };
 }
 
 /** The start sits on the canvas, separate from a document's paper (#298). */
@@ -121,7 +132,7 @@ export function DocumentStart({ user: store = NO_USER, settingsDisabled, onUserS
         </div>
       </div>
       {recovery}
-      {latest && card ? (
+      {latest && card && label ? (
         <section key={latest.path} className="document-start-section continue-document" aria-labelledby="continue-title">
           <FileText aria-hidden="true" />
           <div className="grid min-w-0 gap-1">
@@ -130,11 +141,11 @@ export function DocumentStart({ user: store = NO_USER, settingsDisabled, onUserS
             <span className="type-helper">{i18n.t("Edited {{time}}", { time: card.time })}</span>
           </div>
           <Tooltip>
-            <TooltipTrigger render={<Button className="recent-document-open min-w-0" disabled={busy}
+            <TooltipTrigger render={<Button className="recent-document-open min-w-0" aria-label={label.text} disabled={busy}
               onClick={() => onOpenDocument(latest.path, { section: latest.section })} />}>
-              <span className="truncate">{label}</span>
+              {label.content}
             </TooltipTrigger>
-            <TooltipContent className="break-all">{label}<br />{latest.path}</TooltipContent>
+            <TooltipContent className="break-all"><span>{label.text}<br />{latest.path}</span></TooltipContent>
           </Tooltip>
           {removeButton(latest.path, 0)}
         </section>
