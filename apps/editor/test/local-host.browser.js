@@ -139,7 +139,11 @@ async (page, { closeSettingsDialog, expect, clickAndWaitForPageClose, screenshot
   const withoutDocument=route=>route.request().method()==='GET'?route.fulfill({json:{start:true}}):route.continue();
   await page.route(/\/api\/document$/,withoutDocument);
   const recentPath=assistantFixture.document.replace(/[\\/][^\\/]+$/, '');
-  await page.evaluate(path=>localStorage.setItem('litzio.recentFolders.v2',JSON.stringify([path])),recentPath);
+  // The focus check below uses the start screen's recent-folder fallback.
+  await page.evaluate(path=>{
+    localStorage.removeItem('litzio.recentDocuments.v1');
+    localStorage.setItem('litzio.recentFolders.v2',JSON.stringify([path]));
+  },recentPath);
   await page.reload();
   await page.getByTestId('document-start').waitFor();
   await page.waitForFunction(()=>!!window.answerUser);
