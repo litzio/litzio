@@ -3,13 +3,13 @@ import { Input } from "@/components/ui/input.tsx";
 import { ASSISTANT, type AssistantSettings } from "../../shared/assistant.ts";
 import type { useAssistantWindow } from "./useAssistantWindow.ts";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip.tsx";
-import { useTranslation } from "react-i18next";
+import { Trans, useTranslation } from "react-i18next";
 import { i18n } from "../i18n.ts";
 import { useEffect, useRef, type MouseEvent, useState, useSyncExternalStore, type ReactNode } from "react";
 import { ArrowUp, BookOpen, FileText, Folder, FolderOpen, X } from "lucide-react";
 import { Button } from "@/components/ui/button.tsx";
 import { visibleRecentFolders } from "../preferences.ts";
-import { readRecentDocuments, removeRecentDocument, subscribeRecentDocuments } from "../recent-documents.ts";
+import { type RecentDocument, readRecentDocuments, removeRecentDocument, subscribeRecentDocuments } from "../recent-documents.ts";
 import { splitDocumentPath } from "./document-path.ts";
 import { NO_USER, type DesktopUserStore } from "./desktop-user.ts";
 import { useUserMark } from "./user-mark.ts";
@@ -25,7 +25,7 @@ type DocumentStartProps = {
   /** Folders opened in this browser, newest first. */
   recent: string[];
   allowedRoots?: string[];
-  onOpenDocument(path: string): void;
+  onOpenDocument(path: string, resumeAt?: { section?: string }): void;
   /** A writable sample the Host offers, opened only when the user asks. */
   sample?: string;
   busy: boolean;
@@ -70,13 +70,54 @@ async function removeFromStart(event: MouseEvent<HTMLButtonElement>, path: strin
   });
 }
 
+function describe({ path, savedAt, openedAt }: RecentDocument) {
+  const { name, directory } = splitDocumentPath(path);
+  const folder = splitDocumentPath(directory.replace(/[\\/]+$/, "")).name || directory;
+  const date = new Date(savedAt ?? openedAt ?? NaN);
+  const time = Number.isFinite(date.getTime())
+    ? date.toLocaleString(i18n.language, { dateStyle: "medium", timeStyle: "short" })
+    : i18n.t("Unknown recording time");
+  return { name, directory, folder, time };
+}
+
+function continueLabel({ section, sectionNumber }: RecentDocument) {
+  const title = section && JSON.parse(section)[1] as string;
+  const label = [sectionNumber, title].filter(Boolean).join(" ");
+  if (!label) {
+    const text = i18n.t("Open from the beginning");
+    return { text, content: text };
+  }
+  return {
+    text: i18n.t("Continue from {{section}}", { section: label }),
+    // Keep the title as React text, outside the translation markup.
+    content: <span className="flex min-w-0 whitespace-pre">
+      <Trans i18nKey="Continue from {{section}}" values={{ section: "<target/>" }}
+        components={{ target: <span className="truncate">{label}</span> }} />
+    </span>,
+  };
+}
+
 /** The start sits on the canvas, separate from a document's paper (#298). */
 export function DocumentStart({ user: store = NO_USER, settingsDisabled, onUserSettings, recovery, assistant, onConnectAI, recent, allowedRoots, onOpenDocument, sample, busy, onNewDocument, onOpenFolder, onOpenRecent, onOpenSample }: DocumentStartProps) {
   useTranslation();
   const { user } = useSyncExternalStore(store.subscribe, store.get, store.get);
   const [history] = useState(recentDocumentStore);
   const entries = useSyncExternalStore(history.subscribe, history.get, history.get);
-  const documents = entries.filter(({ path }) => visibleRecentFolders([path], allowedRoots).length > 0);
+  const visible = entries.filter(({ path }) => visibleRecentFolders([path], allowedRoots).length > 0);
+  const latest = visible.filter(entry => entry.savedAt !== null).sort((a, b) => b.savedAt! - a.savedAt!)[0];
+  const documents = visible.filter(entry => entry !== latest);
+  const card = latest && describe(latest);
+  const label = latest && continueLabel(latest);
+  const removeButton = (path: string, index: number) => (
+    <Tooltip>
+      <TooltipTrigger render={<Button variant="ghost" size="icon-sm" className="recent-document-remove"
+        aria-label={i18n.t("Remove from list")} aria-description={path} disabled={busy}
+        onClick={event => void removeFromStart(event, path, index)} />}>
+        <X aria-hidden="true" />
+      </TooltipTrigger>
+      <TooltipContent>{i18n.t("Remove from list")}</TooltipContent>
+    </Tooltip>
+  );
   const mark = useUserMark();
   const name = user?.name;
   return (
@@ -85,7 +126,9 @@ export function DocumentStart({ user: store = NO_USER, settingsDisabled, onUserS
         <div className="document-start-greeting">
           {name && mark !== "person" ? <UserButton user={user} letters={user.initials?.[mark]} settingsDisabled={settingsDisabled} onSettings={onUserSettings} /> : null}
           <h1 id="document-start-title" className="document-start-title">
-            {name && mark !== "person" ? i18n.t("Welcome, {{name}}", { name }) : i18n.t("Start a document")}
+            {name && mark !== "person"
+              ? i18n.t(latest ? "Continue writing, {{name}}" : "Welcome, {{name}}", { name })
+              : i18n.t(latest ? "Continue writing" : "Start a document")}
           </h1>
         </div>
         <div className="document-start-actions">
@@ -96,17 +139,30 @@ export function DocumentStart({ user: store = NO_USER, settingsDisabled, onUserS
       </div>
       {recovery}
       {assistant && <StartAssistant assistant={assistant} settingsDisabled={settingsDisabled} onConnectAI={onConnectAI} />}
+      {latest && card && label ? (
+        <section key={latest.path} className="document-start-section continue-document" aria-labelledby="continue-title">
+          <FileText aria-hidden="true" />
+          <div className="grid min-w-0 gap-1">
+            <h2 id="continue-title" className="type-item-name truncate">{card.name}</h2>
+            <span className="type-helper truncate">{card.folder}</span>
+            <span className="type-helper">{i18n.t("Edited {{time}}", { time: card.time })}</span>
+          </div>
+          <Tooltip>
+            <TooltipTrigger render={<Button className="recent-document-open min-w-0" aria-label={label.text} disabled={busy}
+              onClick={() => onOpenDocument(latest.path, { section: latest.section })} />}>
+              {label.content}
+            </TooltipTrigger>
+            <TooltipContent className="break-all"><span>{label.text}<br />{latest.path}</span></TooltipContent>
+          </Tooltip>
+          {removeButton(latest.path, 0)}
+        </section>
+      ) : null}
       {documents.length > 0 ? (
         <section className="document-start-section" aria-labelledby="recent-documents-title">
-          <h2 id="recent-documents-title" className="document-start-label">{i18n.t("Recent documents")}</h2>
+          <h2 id="recent-documents-title" className="document-start-label">{i18n.t(latest ? "Other recent documents" : "Recent documents")}</h2>
           <ul className="document-start-recent recent-documents">
             {documents.map(({ path, savedAt, openedAt }, index) => {
-              const { name, directory } = splitDocumentPath(path);
-              const folder = splitDocumentPath(directory.replace(/[\\/]+$/, "")).name || directory;
-              const date = new Date(savedAt ?? openedAt ?? NaN);
-              const time = Number.isFinite(date.getTime())
-                ? date.toLocaleString(i18n.language, { dateStyle: "medium", timeStyle: "short" })
-                : i18n.t("Unknown recording time");
+              const { name, directory, folder, time } = describe({ path, savedAt, openedAt });
               return (
                 <li key={path}>
                   <Tooltip>
@@ -123,20 +179,13 @@ export function DocumentStart({ user: store = NO_USER, settingsDisabled, onUserS
                     </TooltipTrigger>
                     <TooltipContent className="break-all">{path}</TooltipContent>
                   </Tooltip>
-                  <Tooltip>
-                    <TooltipTrigger render={<Button variant="ghost" size="icon-sm" className="recent-document-remove"
-                      aria-label={i18n.t("Remove from list")} aria-description={path} disabled={busy}
-                      onClick={event => void removeFromStart(event, path, index)} />}>
-                      <X aria-hidden="true" />
-                    </TooltipTrigger>
-                    <TooltipContent>{i18n.t("Remove from list")}</TooltipContent>
-                  </Tooltip>
+                  {removeButton(path, index + (latest ? 1 : 0))}
                 </li>
               );
             })}
           </ul>
         </section>
-      ) : recent.length > 0 ? (
+      ) : !latest && recent.length > 0 ? (
         <section className="document-start-section" aria-labelledby="document-start-recent">
           <h2 id="document-start-recent" className="document-start-label">{i18n.t("Recent folders")}</h2>
           <ul className="document-start-recent">

@@ -243,7 +243,8 @@ function EditorApp() {
   const [assistantSettingsProvider, setAssistantSettingsProvider] = useState<AiProvider>();
   const [browseOfficialPlugins, setBrowseOfficialPlugins] = useState(false);
   const shortcutsReturnFocus = useRef<HTMLElement | null>(null);
-  const [commandFileFocus, setCommandFileFocus] = useState<string | null>(null);
+  const [commandFileFocus, setCommandFileFocus] = useState<string | { id: string; section?: string; checking?: boolean } | null>(null);
+  const resume = typeof commandFileFocus === "string" ? null : commandFileFocus;
   const [folderFocus, setFolderFocus] = useState<string | null>(null);
   const pendingFolderFocus = useRef<string | null>(null);
   // Keep the handoff through finalFocus as well as onClosed: the dialog may call them in either
@@ -840,20 +841,35 @@ function EditorApp() {
 
   useEffect(() => {
     if (!commandFileFocus) return;
-    if (openRefusal || recoveryReview) { setCommandFileFocus(null); return; }
-    if (busy || session?.openedPath !== commandFileFocus) return;
+    if (resume) {
+      // Recovery may replace the admitted tab. A user switch cancels the jump.
+      if (resume.id !== activeId) { setCommandFileFocus(null); return; }
+      if (resume.checking || recoveryReview) return;
+    } else {
+      if (openRefusal || recoveryReview) { setCommandFileFocus(null); return; }
+      if (session?.openedPath !== commandFileFocus) return;
+    }
+    if (!session || busy) return;
+    if (resume && session.view !== "visual") { session.setView("visual"); return; }
     // Tiptap's EditorContent reattaches its DOM during Strict Mode's mount replay. Focus after
     // that commit, before the next input event; a later tab/modal change cancels this handoff.
     let cancelled = false;
     queueMicrotask(() => {
       if (cancelled) return;
       const target = session.editorRef.current?.getFocusTarget();
-      if (!target) return;
-      target.focus({ preventScroll: true });
+      if (!target?.isConnected) return;
+      if (resume && session.kind === "native") session.revealItem({ section: resume.section });
+      else {
+        if (resume && session.kind === "text" && session.input.current) {
+          session.input.current.setSelectionRange(0, 0);
+          session.input.current.scrollTop = 0;
+        }
+        target.focus({ preventScroll: true });
+      }
       setCommandFileFocus(null);
     });
     return () => { cancelled = true; };
-  }, [commandFileFocus, busy, session, openRefusal, recoveryReview]);
+  }, [commandFileFocus, resume, activeId, busy, session, openRefusal, recoveryReview]);
 
   function activateTab(id: string, explicit = true): void {
     const group = navigation.groups.find(group => group.tabs.includes(id));
@@ -1735,7 +1751,7 @@ function EditorApp() {
     openSettings("highlights", returnFocus);
   }
 
-  async function openFile(path: string, openedNotice = "", group = navigation.focused, client = getHostClient(), guard?: {signal: AbortSignal; check(resolved?: string): void}, reopening = false, position?: TabPosition, reportRefusal = false): Promise<string | null> {
+  async function openFile(path: string, openedNotice = "", group = navigation.focused, client = getHostClient(), guard?: {signal: AbortSignal; check(resolved?: string): void}, reopening = false, position?: TabPosition, reportRefusal = false, resumeAt?: { section?: string }): Promise<string | null> {
     guard?.check();
     client.assertCurrent();
     const requestedPath = unquotePath(path);
@@ -1782,6 +1798,7 @@ function EditorApp() {
       if (reopening) focusAfterClose.current = true;
       placeTab(existing.id, group, position);
       reopenDocument(existing);
+      if (resumeAt) setCommandFileFocus({ id: existing.id, section: resumeAt.section });
       setError("");
       setNotice(openedNotice);
       return "";
@@ -1816,9 +1833,12 @@ function EditorApp() {
       guard?.check();
       preservedPaths.current.delete(next.path);
       if (reopening) focusAfterClose.current = true;
-      const recentPath = acceptFile(next, client, group, position);
+      const { id, recentPath } = acceptFile(next, client, group, position);
       if (recentPath) void recordRecentDocument(recentPath, "open");
-      void offerRecovery(next, client);
+      if (resumeAt) setCommandFileFocus({ id, section: resumeAt.section, checking: true });
+      void offerRecovery(next, client).then(() => {
+        if (resumeAt) setCommandFileFocus(current => typeof current !== "string" && current?.id === id ? { ...current, checking: false } : current);
+      });
       setNotice(openedNotice);
       return "";
     } catch (cause) {
@@ -2053,8 +2073,8 @@ function EditorApp() {
     } finally { operationRef.current = false; setFileOperationPending(false); }
   };
 
-  async function openFolderDocument(path: string, group = navigation.focused, position?: TabPosition, linkClient?: HostClient): Promise<boolean> {
-    const message = await openFile(path, "", group, linkClient, undefined, false, position, !!linkClient);
+  async function openFolderDocument(path: string, group = navigation.focused, position?: TabPosition, linkClient?: HostClient, resumeAt?: { section?: string }): Promise<boolean> {
+    const message = await openFile(path, "", group, linkClient, undefined, false, position, !!linkClient, resumeAt);
     if (message) setError(message);
     return message === "";
   }
@@ -2834,7 +2854,7 @@ function EditorApp() {
               recovery={<RecoveryList records={recoveryRecords.filter(record => !tabs.some(tab => tab.recoveryId === record.id))} unavailable={Boolean(recoveryProblem)} onReview={reviewRecovery} />}
               recent={visibleRecent}
               allowedRoots={start ? allowedRoots : []}
-              onOpenDocument={path => void openFolderDocument(path)}
+              onOpenDocument={(path, resumeAt) => void openFolderDocument(path, navigation.focused, undefined, undefined, resumeAt)}
               sample={samplePath}
               busy={busy}
               onNewDocument={newDocument}
@@ -2991,7 +3011,11 @@ function EditorApp() {
           if (!recoveryReview) return;
           if (deletions.blocks(recoveryReview.record.path)) throw new Error(i18n.t("Wait for the current file operation to finish."));
           if (await focusDetachedDocument(getHostClient(), recoveryReview.record.path)) setRecoveryReview(null);
-          else await restoreRecovery(recoveryReview.record);
+          else await restoreRecovery(recoveryReview.record, id => {
+            if (resume && session?.openedPath === recoveryReview.record.path) {
+              setCommandFileFocus(current => typeof current !== "string" && current?.id === resume.id ? { id, section: current.section } : current);
+            }
+          });
         }} onDelete={async () => { if (recoveryReview) await deleteRecovery(recoveryReview.record); }}
         onClose={() => setRecoveryReview(null)} />
       <FolderDialog

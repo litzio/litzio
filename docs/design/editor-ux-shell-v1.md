@@ -1056,14 +1056,20 @@ The row reserves its height while loading settings. A failed read offers Assista
 While the panel prepares and submits the request, the prompt and Send are disabled and the row shows progress.
 The submitted request stays locked only while its own receipt is pending, even across provider changes.
 Like a panel draft, unconfirmed text does not survive closing or reloading the window.
-Next come up to ten [recent documents](editing-session-save-v1.md#최근-문서-2873) in history order, in multiple columns when space allows (#2875).
+The start uses up to ten [recent documents](editing-session-save-v1.md#최근-문서-2873) within the allowed roots.
+If any have a save time, the greeting says Continue writing (with the visible user name when available).
+A single card below the Assistant row shows the latest save by time, file name and folder. Without the Assistant row it follows the greeting and any recovery section.
+The button shows the [saved section](editing-session-save-v1.md#마지막으로-고친-절-2874) with its number when recorded and title, or offers to open from the beginning. Only the section label truncates. The action stays visible, and the accessible name includes the full label. Hover or focus shows the full label and path.
+After the usual open and recovery decision, the active editor reveals and focuses the unique matching heading as in Outline, expanding hidden ancestors. Missing or ambiguous matches start at the beginning. Switching away cancels the jump. An already detached document keeps its position when its window is focused.
+The card has the same Remove from list action. Removal promotes the next latest save, if any.
+Other recent documents excludes the card and keeps history order in multiple columns when space allows (#2875). Without a saved document, the ordinary greeting and Recent documents list appear without a card.
 Each entry shows its file name, folder name and abbreviated path, and last save time or, if never saved, last open time.
 Hover or keyboard focus reveals the full path and the Remove from list action. Removal affects only history. A removed document returns when opened or saved again, including when saved from another window where it was already open.
 After keyboard removal, focus moves to the next document, or the previous one if the last entry was removed.
 When the list empties, focus moves to the first recent folder, otherwise to the sample button or, if neither is available, New document.
 Opening uses the usual document checks and recovery prompt. A failed open reports the reason and leaves the start and entry in place.
 The list uses local history and the same allowed roots as recent folders, without checking files on startup.
-When no documents are visible, recent folders appear here if available (name, then full path).
+When no documents are visible, [recent folders](assets/recent-documents-2875/after-folders.png) appear here if available (name, then full path).
 The empty explorer and folder picker still offer recent folders. The sample follows when the Host offers one. Choosing a recent folder lists it in the sidebar like Open folder; the start stays until
 a document is chosen in the sidebar. Choosing a folder never discards current edits or drafts;
 choosing another file or New preserves existing sessions under the
@@ -1078,12 +1084,12 @@ semantics, so it has no CLI counterpart.
 
 Assistant on Start with synthetic data at [1440px](assets/start-assistant-2877/after-ko-1440-light.png),
 [1920px](assets/start-assistant-2877/after-ko-1920-light.png) and [640px in dark mode](assets/start-assistant-2877/after-ko-640-dark.png).
-[Connect AI](assets/start-assistant-2877/no-ai.png) · [Typing](assets/start-assistant-2877/typing.png) · [Sent](assets/start-assistant-2877/sent.png) · [Rejected](assets/start-assistant-2877/failure.png) · [Sign-in required](assets/start-assistant-2877/setup.png)
+[Recovery](assets/start-assistant-2877/recovery.png) · [Connect AI](assets/start-assistant-2877/no-ai.png) · [Typing](assets/start-assistant-2877/typing.png) · [Sent](assets/start-assistant-2877/sent.png) · [Rejected](assets/start-assistant-2877/failure.png) · [Sign-in required](assets/start-assistant-2877/setup.png)
 
-Recent documents with synthetic paths at [1440px](assets/recent-documents-2875/after-normal.png),
-[1920px](assets/recent-documents-2875/after-wide.png) and [640px in dark mode](assets/recent-documents-2875/after-small-dark.png).
-The [remove action](assets/recent-documents-2875/after-hover.png) occupies its own space beside the open action.
-[Hover](assets/recent-documents-2875/after-row-hover.png) and [keyboard focus](assets/recent-documents-2875/after-focus.png) use the same cues as recent folders.
+Continue writing with synthetic paths at [1440px](assets/continue-writing-2876/after-ko-1440-light.png),
+[1920px](assets/continue-writing-2876/after-ko-1920-light.png) and [640px in dark mode](assets/continue-writing-2876/after-ko-640-dark.png).
+[Recovery](assets/continue-writing-2876/extra-recovery.png) takes precedence. [Without a save](assets/continue-writing-2876/extra-none.png), all visible entries stay in the list.
+The remove action occupies its own space beside the open action. Hover and keyboard focus use the same cues as recent folders.
 
 ## Folder files and image preview (#217)
 

@@ -349,7 +349,7 @@ export function useDocumentSession(initial: DocumentFileResponse, restored?: Pic
     return null;
   }
   /** Navigation preserves Read; Source navigation returns to the rendered document. */
-  function revealItem(item: OutlineItem): void {
+  function revealItem(item: OutlineItem | { section?: string }): void {
     if (view !== "source") {
       editorRef.current?.revealItem(item);
       return;
