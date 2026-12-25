@@ -37,6 +37,8 @@ import { useAssistantProviderOptions } from "./useAssistantProviderOptions.ts";
 import { AssistantProviderSetup } from "./AssistantProviderSetup.tsx";
 import type { useAssistantConversationList, ViewedConversation, AssistantButtonStatus } from "./useAssistantConversationList.ts";
 
+export type FirstMessage = { text: string; control: HTMLElement | null; take(): void; done(accepted: boolean): void };
+
 type AssistantConversationViewState = ReturnType<typeof useAssistantConversationView>;
 
 /**
@@ -104,17 +106,30 @@ export function useAssistantConversationView({ client, request, list, open, conv
   const awaitingReceipt = unresolved.some(value => value.receipt.status === "pending");
   const pending = actionPending || uploadingImages || (!owner && awaitingReceipt);
   // Only the readiness reply for this opening may send the unchanged first draft.
-  const firstSend = useRef<{ text: string; place: number; defaults: AssistantSettings }>(undefined);
+  const firstSend = useRef<(FirstMessage & { place: number; defaults: AssistantSettings })>(undefined);
+  const finishFirst = (returnToStart = false) => {
+    const first = firstSend.current;
+    if (!first) return false;
+    firstSend.current = undefined;
+    const restore = returnToStart && !!first.control?.isConnected && message === first.text && !references.length;
+    if (restore) draft.clear();
+    first.done(!restore);
+    return restore;
+  };
   const sendFirst = useEffectEvent(() => {
     const first = firstSend.current;
-    firstSend.current = undefined;
-    if (!first || !open || owner || first.place !== draft.place.current || message !== first.text || references.length) return;
+    if (!first) return;
+    if (!open || owner || busy.current || pendingAttachments.current || !canSend || first.place !== draft.place.current || message !== first.text || references.length) {
+      finishFirst(!open);
+      return;
+    }
     const defaults = first.defaults;
     if (provider === defaults.provider && model === defaults.model && permissionMode === defaults.permissionMode && effort === defaults.reasoningEffort) void send();
+    else finishFirst();
   });
   const { models, setModels, providerProblem, modelProblem, clearProviderProblem, providerStatus, providerConfirmed } = useAssistantProviderOptions({
     request, open, ready: ready && !target && !navigating, provider, providerReadRevision, onModels: catalogArrived, onReady: ready => { offerFirstDefault(ready); sendFirst(); },
-    onUnavailable: () => { firstSend.current = undefined; } });
+    onUnavailable: () => finishFirst() });
   const [choicesOpen, setChoicesOpen] = useState<string | null>(null);
   if (!open && choicesOpen !== null) setChoicesOpen(null);
   const { transcript, transcriptContent, away, unread, jumpToBottom, readPosition, holdDisclosure, followLayout, releaseOnWheel } =
@@ -147,7 +162,7 @@ export function useAssistantConversationView({ client, request, list, open, conv
   useEffect(() => {
     const refreshingSettings = openedSettings.current !== settingsRevision;
     openedSettings.current = settingsRevision;
-    if (!open || refreshingSettings) firstSend.current = undefined;
+    if (!open || refreshingSettings) finishFirst(!open);
     if (!open) return;
     initialFocus.current = !refreshingSettings && !navigating;
     if (initialFocus.current && ready && !setup) {
@@ -227,6 +242,8 @@ export function useAssistantConversationView({ client, request, list, open, conv
     if (busy.current || pendingAttachments.current || !canSend || active && acp) return;
     const value = message.trim(); if (!value && !references.length) return;
     const files = references.filter(file => file.kind !== "skill" || provider === "codex" && hasSkillToken(value, file.name));
+    const fromStart = !!firstSend.current;
+    finishFirst();
     draft.clear(); closeHistory(); input.current?.focus();
     jumpToBottom();
     if (target) {
@@ -234,7 +251,7 @@ export function useAssistantConversationView({ client, request, list, open, conv
       setProblem(""); setProblemControl(sendControl.current); setHistoryAction(false);
       const version = providerVersion.current;
       await sendMessage(value, files, () => version === providerVersion.current);
-    } else await run(isCurrent => sendMessage(value, files, isCurrent));
+    } else await run(isCurrent => sendMessage(value, files, isCurrent, fromStart));
     void list.load().catch(() => undefined);
   };
   // "Add to chat", a dropped file or tab and the composer file picker attach the same explicit file chip.
@@ -313,22 +330,23 @@ export function useAssistantConversationView({ client, request, list, open, conv
   const showProblem = (control: HTMLElement | null, message: string, fromHistory?: boolean) => {
     setProblemControl(control); if (fromHistory !== undefined) setHistoryAction(fromHistory); setProblem(message);
   };
-  const startConversation = (movingToTab = false, text?: string) => {
+  const startConversation = (movingToTab = false, first?: FirstMessage) => {
     // Opening a tab leaves the unsent draft in the panel, just as for a fully opened conversation.
     chosen.current = undefined;
-    if (text && settings) {
-      draft.startDraft(owner, text);
+    if (first && settings) {
+      draft.startDraft(owner, first.text);
       clearProviderProblem();
-      firstSend.current = { defaults: settings, text, place: draft.place.current };
+      if (settings.provider) firstSend.current = { ...first, defaults: settings, place: draft.place.current };
+      else first.done(true);
     } else {
-      firstSend.current = undefined;
+      finishFirst();
       draft.switchDraft(owner, !!target?.promise && !movingToTab);
     }
     leaveConversation();
     applyDefaults(provider === settings?.provider ? models : undefined);
   };
-  const newConversation = (control: HTMLElement | null, text?: string) => run(async () => {
-    startConversation(false, text);
+  const newConversation = (control: HTMLElement | null, first?: FirstMessage) => run(async () => {
+    startConversation(false, first);
     closeHistory(); input.current?.focus();
   }, control);
   const releaseConversation = () => run(async () => startConversation(true));
@@ -353,7 +371,8 @@ export function useAssistantConversationView({ client, request, list, open, conv
     if (fromOutsidePanel) closeHistory();
     // An earlier conversation's provider is not a choice made here.
     chosen.current = undefined;
-    draft.switchDraft(owner, !!target?.promise, entry.id);
+    const returnedToStart = finishFirst(true);
+    draft.switchDraft(owner, !!target?.promise, entry.id, returnedToStart);
     if (!fromOutsidePanel || current.current?.id !== entry.id) resume(entry, settings, false, fromOutsidePanel ? undefined : closeHistory);
     input.current?.focus();
   };

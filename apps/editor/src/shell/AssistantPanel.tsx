@@ -20,7 +20,7 @@ import { AssistantContextLine } from "./AssistantContextLine.tsx";
 import { errorText, type AssistantLocalSubmission } from "./useAssistantConversation.ts";
 import type { MessageGroups } from "../timeseries/shown-groups.ts";
 import type { ReferenceRequest } from "../assistant-reference-handoff.ts";
-import { AssistantActionError, AssistantConversationView, useAssistantConversationView } from "./AssistantConversationView.tsx";
+import { type FirstMessage, AssistantActionError, AssistantConversationView, useAssistantConversationView } from "./AssistantConversationView.tsx";
 import { conversationState, type useAssistantConversationList, type ViewedConversation, type AssistantButtonStatus, type ShownConversation } from "./useAssistantConversationList.ts";
 
 const widthKey = `${brand.storagePrefix}.assistantWidth`;
@@ -51,7 +51,7 @@ type Props = {
   onOpen(path: string, client: HostClient): Promise<void>;
   referenceRequest?: ReferenceRequest;
   onReferenceConsumed(request: ReferenceRequest): void;
-  firstMessage?: { text: string; done(accepted: boolean): void };
+  firstMessage?: FirstMessage;
   conversationRequest?: { entry: Pick<AssistantConversationInfo, "id" | "provider">; control: HTMLElement | null };
   onConversationRequestConsumed(control: HTMLElement | null): void;
   /** The window's conversation tabs: a conversation open in a tab is chosen there, and opening one as a tab takes it from the panel. */
@@ -125,8 +125,8 @@ export function AssistantPanel({ client, request, list, onViewing, roster, onUnd
       if (!view.settingsLoaded) return;
       if (setup) return firstMessage.done(false);
       if (!ready || pending || busy.current || view.attaching || rosterNavigation) return;
-      void view.newConversation(null, firstMessage.text);
-      firstMessage.done(true);
+      firstMessage.take();
+      void view.newConversation(null, firstMessage);
       return;
     }
     if (!conversationRequest || pending || busy.current || rosterNavigation || open && !ready && !setup) return;

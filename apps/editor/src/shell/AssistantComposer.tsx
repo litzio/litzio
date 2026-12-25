@@ -105,13 +105,13 @@ export function useComposerDraft({ request, open, provider, initialMessage = "" 
     }
     setMessage(text); setReferences([]); closeMention();
   };
-  const switchDraft = (owner: string | undefined, opening: boolean, next?: string) => {
+  const switchDraft = (owner: string | undefined, opening: boolean, next?: string, returnedToStart = false) => {
     const restore = !next && !message && !references.length ? unnamed.current.pop() : undefined;
     if (owner === next && !restore) return;
     place.current++;
     const saved = restore ?? parked.current.get(next ?? "");
     if (opening || saved) {
-      if (message || references.length) parked.current.set(owner ?? "", { text: message, files: references });
+      if (!returnedToStart && (message || references.length)) parked.current.set(owner ?? "", { text: message, files: references });
       setMessage(saved?.text ?? "");
       setReferences(saved?.files ?? []);
       if (!restore) parked.current.delete(next ?? "");

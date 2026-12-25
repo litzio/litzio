@@ -107,19 +107,21 @@ export function useAssistantWindow({ available, windowId, open, setOpen, returnF
     providerReadRevision: providerRevision, onProviderRecheck: () => setProviderRevision(value => value + 1), windowId, documentPath, folders,
     documentDirty: Boolean(session?.documentDirty || session?.draftActive),
   };
-  const [firstMessage, setFirstMessage] = useState<PanelProps["firstMessage"]>();
+  const [firstMessage, setFirstMessage] = useState<PanelProps["firstMessage"] & { taken?: boolean }>();
   const start = {
-    request, settingsRevision, starting: !!firstMessage,
+    request, settingsRevision, starting: !!firstMessage || submissions.some(item => item.fromStart && item.receipt.status === "pending"),
     start(text: string, control: HTMLElement | null, transferred: () => void) {
       if (!open) { returnFocus.current = control; setOpen(true); }
-      setFirstMessage({ text, done(accepted) {
+      setFirstMessage({ text, control, take() {
+        setFirstMessage(current => current && { ...current, taken: true });
+      }, done(accepted) {
         if (accepted) transferred();
         setFirstMessage(undefined);
       } });
     },
   };
   const panel = {
-    firstMessage,
+    firstMessage: firstMessage?.taken ? undefined : firstMessage,
     ...shared, onViewing: setPanelViewing,
     conversationRequest, onConversationRequestConsumed: (control: HTMLElement | null) => {
       setConversationRequest(undefined);

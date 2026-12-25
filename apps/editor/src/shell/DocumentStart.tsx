@@ -1,3 +1,4 @@
+import { Status } from "@/components/ui/status.tsx";
 import { Input } from "@/components/ui/input.tsx";
 import { ASSISTANT, type AssistantSettings } from "../../shared/assistant.ts";
 import type { useAssistantWindow } from "./useAssistantWindow.ts";
@@ -173,29 +174,32 @@ function StartAssistant({ assistant, settingsDisabled, onConnectAI }: Pick<Docum
   assistant: NonNullable<DocumentStartProps["assistant"]>;
 }) {
   const { request, settingsRevision, starting, start } = assistant;
-  const [connected, setConnected] = useState<boolean>();
+  const [connected, setConnected] = useState<boolean | "error">();
   const [text, setText] = useState("");
   const input = useRef<HTMLInputElement>(null);
   useEffect(() => {
     let current = true;
     void request<AssistantSettings>(ASSISTANT.settingsRoute).then(settings => {
       if (current) setConnected(!!settings.provider);
-    }, () => { if (current) setConnected(false); });
+    }, () => { if (current) setConnected("error"); });
     return () => { current = false; };
   }, [request, settingsRevision]);
-  if (connected === undefined) return null;
+  if (connected === undefined) return <div className="flex min-h-[var(--size-control)] items-center" role="status">
+    <Status variant="plain" tone="progress" label={i18n.t("Loading…")} />
+  </div>;
   const send = () => {
     if (text.trim() && !starting) start(text, input.current, () => setText(""));
   };
   const label = i18n.t("Ask the Assistant…");
-  return <div className="flex w-full items-center gap-2">
-    {connected ? <>
-      <Input ref={input} aria-label={label} placeholder={label} value={text} readOnly={starting}
+  return <div className="flex min-h-[var(--size-control)] w-full items-center gap-2">
+    {connected === true ? <>
+      <Input ref={input} aria-label={label} placeholder={label} value={text} disabled={starting}
         onChange={event => setText(event.target.value)} onKeyDown={event => {
           if (event.nativeEvent.isComposing || event.key !== "Enter" || event.shiftKey) return;
           event.preventDefault();
           if (!event.repeat) send();
         }} />
+      {starting && <span role="status" className="shrink-0"><Status variant="plain" tone="progress" label={i18n.t("Sending…")} /></span>}
       <Tooltip>
         <TooltipTrigger render={<Button size="icon" aria-label={i18n.t("Send message")} disabled={starting || !text.trim()} onClick={send} />}>
           <ArrowUp />
@@ -203,8 +207,8 @@ function StartAssistant({ assistant, settingsDisabled, onConnectAI }: Pick<Docum
         <TooltipContent>{i18n.t("Send message")}</TooltipContent>
       </Tooltip>
     </> : <>
-      <span className="type-helper">{i18n.t("Connect AI to ask the Assistant here.")}</span>
-      <Button variant="outline" size="sm" disabled={settingsDisabled} onClick={event => onConnectAI?.(event.currentTarget)}>{i18n.t("Connect AI…")}</Button>
+      <span className="type-helper">{i18n.t(connected === "error" ? "Could not read Assistant settings." : "Connect AI to ask the Assistant here.")}</span>
+      <Button variant="outline" size="sm" disabled={settingsDisabled} onClick={event => onConnectAI?.(event.currentTarget)}>{i18n.t(connected === "error" ? "Open Assistant settings" : "Connect AI…")}</Button>
     </>}
   </div>;
 }

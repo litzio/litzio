@@ -1052,6 +1052,8 @@ section shows [unsaved work](editing-session-save-v1.md#switching-and-recovery) 
 A successful empty result leaves no section. Below the greeting and any recovery section, windows with the
 [Assistant panel](main-agent-v1.md#대화와-표시) offer a single-line prompt and Send. With no default provider,
 Connect AI… opens the first Assistant setup in its place. Saving the default reveals the prompt without reloading.
+The row reserves its height while loading settings. A failed read offers Assistant settings with an error.
+While the panel prepares and submits the request, the prompt and Send are disabled and the row shows progress.
 Next come up to ten [recent documents](editing-session-save-v1.md#최근-문서-2873) in history order, in multiple columns when space allows (#2875).
 Each entry shows its file name, folder name and abbreviated path, and last save time or, if never saved, last open time.
 Hover or keyboard focus reveals the full path and the Remove from list action. Removal affects only history. A removed document returns when opened or saved again, including when saved from another window where it was already open.

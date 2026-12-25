@@ -7,7 +7,7 @@ import type { MessageGroups } from "../timeseries/shown-groups.ts";
 import { providerIssue } from "./useAssistantProviderOptions.ts";
 
 type Request = ReturnType<typeof createAssistantRequest>;
-export type AssistantLocalSubmission = { waitingForResume?: boolean; posting?: boolean; provider: AssistantSettings["provider"]; conversationId?: string; receipt: AssistantSubmission; text: string; references: AssistantFileReference[] };
+export type AssistantLocalSubmission = { fromStart?: boolean; waitingForResume?: boolean; posting?: boolean; provider: AssistantSettings["provider"]; conversationId?: string; receipt: AssistantSubmission; text: string; references: AssistantFileReference[] };
 
 const conversationKey = `${brand.storagePrefix}.assistantConversation.v2`;
 function lastConversation() { try { return localStorage.getItem(conversationKey) || undefined; } catch { return undefined; } }
@@ -334,8 +334,8 @@ export function useAssistantConversation({ request, open, skipInitialResume, con
       setSubmissions(previous => previous.map(item => item.receipt.id === submissionId ? { ...item, posting: false } : item));
     }
   };
-  const send = (message: string, files: AssistantFileReference[], isCurrent: () => boolean) => {
-    const value: AssistantLocalSubmission = { provider, conversationId: owner, waitingForResume: !!target, posting: !target,
+  const send = (message: string, files: AssistantFileReference[], isCurrent: () => boolean, fromStart = false) => {
+    const value: AssistantLocalSubmission = { fromStart, provider, conversationId: owner, waitingForResume: !!target, posting: !target,
       receipt: { id: newSubmissionId(), status: "pending", conversationId: owner }, text: message, references: files };
     setSubmissions(previous => [...previous, value]);
     return deliver(value, isCurrent);
