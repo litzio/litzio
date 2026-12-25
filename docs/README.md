@@ -300,8 +300,8 @@ Implementation record: [UI language #256 plan and verification](design/ui-langua
 
 - [v0.0.6-beta.5 배포·검증 기록](releases/v0.0.6-beta.5.md) — Historical. 공개 당시 직전 Beta 0.0.6-beta.4, Stable/Latest 0.0.5. 작업 막대의 사용자 버튼과 옮겨진 연결 상태·Desktop 메뉴, 설정의 업데이트·정보 분리, 탐색기 아이콘 색과 열린 파일 강조, 좌우 패널의 움직임과 긴 문서의 반응, 공개 워크플로·자산 해시·한국어 Release 본문과 소유자 확인 항목. 실제 GitHub 설치·업데이트는 미실행·미검증.
 
-- [v0.0.6-beta.7 게시 준비·검증 기록](releases/v0.0.6-beta.7.md) — Draft. Windows x64 Beta 게시 대기. 시작 화면의 최근 문서와 이어 쓰기, 긴 문서 열기 측정값, 복구와 휴지통 안내, 소유자 확인 항목.
+- [v0.0.6-beta.7 배포·검증 기록](releases/v0.0.6-beta.7.md) — Historical. 최신 공개 Beta 0.0.6-beta.7, 직전 Beta 0.0.6-beta.6, 공개 당시 Stable/Latest 0.0.5. 시작 화면의 최근 문서와 이어 쓰기, 긴 문서 열기 측정값, 복구와 휴지통 안내, 공개 워크플로·자산 해시·한국어 Release 본문과 소유자 확인 항목. 실제 GitHub 설치·업데이트는 미실행·미검증.
 
-- [v0.0.6-beta.6 배포·검증 기록](releases/v0.0.6-beta.6.md) — Historical. 최신 공개 Beta 0.0.6-beta.6, 직전 Beta 0.0.6-beta.5, 공개 당시 Stable/Latest 0.0.5. 새 버전 미리 받기와 제목 줄의 [업데이트], 기다리지 않는 파일·폴더 삭제와 파일이 많은 폴더, 플러그인 새 소식 카드와 아이콘, Copilot·Codex CLI 설치, 공개 워크플로·자산 해시·한국어 Release 본문과 소유자 확인 항목. 실제 GitHub 설치·업데이트는 미실행·미검증.
+- [v0.0.6-beta.6 배포·검증 기록](releases/v0.0.6-beta.6.md) — Historical. 공개 당시 직전 Beta 0.0.6-beta.5, Stable/Latest 0.0.5. 새 버전 미리 받기와 제목 줄의 [업데이트], 기다리지 않는 파일·폴더 삭제와 파일이 많은 폴더, 플러그인 새 소식 카드와 아이콘, Copilot·Codex CLI 설치, 공개 워크플로·자산 해시·한국어 Release 본문과 소유자 확인 항목. 실제 GitHub 설치·업데이트는 미실행·미검증.
 
 - [v0.0.3 배포·검증 기록](releases/v0.0.3.md) — Historical. 2026-11-23 공개한 서명 없는 Stable, 0.0.2 이후 사용자 영향별 변경, 자산 해시, 수동 확인 안내와 게시한 한국어 Release 본문. Beta 없이 낸 beta.6 이후 변경과 실제 IME·GitHub 설치·업데이트는 미확인.
