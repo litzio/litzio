@@ -2,7 +2,7 @@
 // GitHub Releases, the per-user NSIS installer run silently, and its update: the check
 // downloads the new version by itself, the title strip offers it, and the user restarts from there or from
 // Settings, with the Editor asking before a restart with unsaved work, then saving it from there, installing
-// and starting the new version. The public old version in the GitHub case still downloads on request. Nothing is published; only the update host differs from a release.
+// and starting the new version. The public Beta in the GitHub case also downloads automatically. Nothing is published; only the update host differs from a release.
 //   pnpm --filter @litzio/desktop test:update
 //   LITZIO_TEST_UPDATE_CHANNEL=beta pnpm --filter @litzio/desktop test:update
 // It installs the configured product for the current user and uninstalls it afterwards.
@@ -44,7 +44,7 @@ process.env.LITZIO_DAEMON_DIR = LIVE ? path.join(work, "daemon") : path.join(sha
 process.env.LITZIO_DATA_DIR = LIVE ? path.join(work, "host-data") : sharedData;
 // LIVE starts from the latest public Beta and updates on the Beta channel.
 // PUBLISHED_BASE uses the same-source Beta fixture for its Beta daemon and beta.yml checks.
-const [OLD, NEW] = LIVE ? ["0.0.6-beta.5", "0.0.6-beta.6"]
+const [OLD, NEW] = LIVE ? ["0.0.6-beta.6", "0.0.6-beta.7"]
   : PUBLISHED_BASE ? ["0.0.5", "0.1.0-beta.2"]
   : BETA ? ["0.1.0-beta.1", "0.1.0-beta.2"] : ["0.0.1", "0.0.2"];
 // The public beta.3 predates native documents (#232) and edits leading frontmatter as a body block.
