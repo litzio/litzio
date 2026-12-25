@@ -135,7 +135,8 @@ const allowance: Record<string, number> = {
   // 창을 열린 폴더와 무관하게 Host의 열기 요청 수신자로 등록하는 주기 조회. 외부 Host와의 동기화라 렌더 중에 할 수 없다.
   "shell/open-requests.ts": 1,
   "shell/panel-width.ts": 1,
-  "shell/useAssistantConversation.ts": 6,
+  // A Start receipt must follow its Host submission ID even while no conversation view is observing it.
+  "shell/useAssistantConversation.ts": 7,
   "shell/useAssistantConversationList.ts": 5,
   "shell/useAssistantProviderOptions.ts": 1,
   "shell/useAssistantText.ts": 1,

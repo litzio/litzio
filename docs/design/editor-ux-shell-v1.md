@@ -1054,6 +1054,8 @@ A successful empty result leaves no section. Below the greeting and any recovery
 Connect AI… opens the first Assistant setup in its place. Saving the default reveals the prompt without reloading.
 The row reserves its height while loading settings. A failed read offers Assistant settings with an error.
 While the panel prepares and submits the request, the prompt and Send are disabled and the row shows progress.
+The submitted request stays locked only while its own receipt is pending, even across provider changes.
+Like a panel draft, unconfirmed text does not survive closing or reloading the window.
 Next come up to ten [recent documents](editing-session-save-v1.md#최근-문서-2873) in history order, in multiple columns when space allows (#2875).
 Each entry shows its file name, folder name and abbreviated path, and last save time or, if never saved, last open time.
 Hover or keyboard focus reveals the full path and the Remove from list action. Removal affects only history. A removed document returns when opened or saved again, including when saved from another window where it was already open.

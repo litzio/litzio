@@ -9,6 +9,7 @@ import type { EditorGroups } from "../document-tabs.ts";
 import type { AssistantPanel, AssistantLocalSubmission } from "./AssistantPanel.tsx";
 import type { AssistantConversationTab } from "./AssistantConversationTab.tsx";
 import { conversationsWorking, useAssistantConversationList, windowButtonStatus, type ShownConversation, type ViewedConversation } from "./useAssistantConversationList.ts";
+import { pendingStartSubmission } from "./useAssistantConversation.ts";
 import { assistantNotifications } from "./assistant-notifications.ts";
 import { useConversationTabs, type ConversationTab } from "./conversation-tabs.ts";
 
@@ -109,7 +110,7 @@ export function useAssistantWindow({ available, windowId, open, setOpen, returnF
   };
   const [firstMessage, setFirstMessage] = useState<PanelProps["firstMessage"] & { taken?: boolean }>();
   const start = {
-    request, settingsRevision, starting: !!firstMessage || submissions.some(item => item.fromStart && item.receipt.status === "pending"),
+    request, settingsRevision, starting: !!firstMessage || !!pendingStartSubmission(submissions),
     start(text: string, control: HTMLElement | null, transferred: () => void) {
       if (!open) { returnFocus.current = control; setOpen(true); }
       setFirstMessage({ text, control, take() {
