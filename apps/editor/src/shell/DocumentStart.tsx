@@ -1,9 +1,11 @@
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip.tsx";
 import { useTranslation } from "react-i18next";
 import { i18n } from "../i18n.ts";
-import { useSyncExternalStore, type ReactNode } from "react";
-import { BookOpen, Folder, FolderOpen } from "lucide-react";
+import { useState, useSyncExternalStore, type ReactNode } from "react";
+import { BookOpen, FileText, Folder, FolderOpen, X } from "lucide-react";
 import { Button } from "@/components/ui/button.tsx";
+import { visibleRecentFolders } from "../preferences.ts";
+import { readRecentDocuments, removeRecentDocument, subscribeRecentDocuments } from "../recent-documents.ts";
 import { splitDocumentPath } from "./document-path.ts";
 import { NO_USER, type DesktopUserStore } from "./desktop-user.ts";
 import { useUserMark } from "./user-mark.ts";
@@ -16,6 +18,8 @@ type DocumentStartProps = {
   recovery?: ReactNode;
   /** Folders opened in this browser, newest first. */
   recent: string[];
+  allowedRoots?: string[];
+  onOpenDocument(path: string): void;
   /** A writable sample the Host offers, opened only when the user asks. */
   sample?: string;
   busy: boolean;
@@ -25,10 +29,30 @@ type DocumentStartProps = {
   onOpenSample(sample: string): void;
 };
 
+// Keep one stable snapshot per mounted start screen between history notifications.
+function recentDocumentStore() {
+  let entries = readRecentDocuments();
+  return {
+    get: () => entries,
+    subscribe(notify: () => void) {
+      const unsubscribe = subscribeRecentDocuments(() => {
+        entries = readRecentDocuments();
+        notify();
+      });
+      // React checks the snapshot again after subscribing.
+      entries = readRecentDocuments();
+      return unsubscribe;
+    },
+  };
+}
+
 /** The start sits on the canvas, separate from a document's paper (#298). */
-export function DocumentStart({ user: store = NO_USER, settingsDisabled, onUserSettings, recovery, recent, sample, busy, onNewDocument, onOpenFolder, onOpenRecent, onOpenSample }: DocumentStartProps) {
+export function DocumentStart({ user: store = NO_USER, settingsDisabled, onUserSettings, recovery, recent, allowedRoots, onOpenDocument, sample, busy, onNewDocument, onOpenFolder, onOpenRecent, onOpenSample }: DocumentStartProps) {
   useTranslation();
   const { user } = useSyncExternalStore(store.subscribe, store.get, store.get);
+  const [history] = useState(recentDocumentStore);
+  const entries = useSyncExternalStore(history.subscribe, history.get, history.get);
+  const documents = entries.filter(({ path }) => visibleRecentFolders([path], allowedRoots).length > 0);
   const mark = useUserMark();
   const name = user?.name;
   return (
@@ -47,7 +71,47 @@ export function DocumentStart({ user: store = NO_USER, settingsDisabled, onUserS
         </div>
       </div>
       {recovery}
-      {recent.length > 0 ? (
+      {documents.length > 0 ? (
+        <section className="document-start-section" aria-labelledby="recent-documents-title">
+          <h2 id="recent-documents-title" className="document-start-label">{i18n.t("Recent documents")}</h2>
+          <ul className="document-start-recent recent-documents">
+            {documents.map(({ path, savedAt, openedAt }) => {
+              const { name, directory } = splitDocumentPath(path);
+              const folder = splitDocumentPath(directory.replace(/[\\/]+$/, "")).name || directory;
+              const date = new Date(savedAt ?? openedAt ?? NaN);
+              const time = Number.isFinite(date.getTime())
+                ? date.toLocaleString(i18n.language, { dateStyle: "medium", timeStyle: "short" })
+                : i18n.t("Unknown recording time");
+              return (
+                <li key={path}>
+                  <Tooltip>
+                    <TooltipTrigger render={<Button variant="ghost" className="recent-document-open" disabled={busy} onClick={() => onOpenDocument(path)} />}>
+                      <FileText aria-hidden="true" />
+                      <span className="grid min-w-0 grid-cols-1 gap-1 text-left">
+                        <span className="type-item-name truncate">{name}</span>
+                        <span className="type-helper flex gap-2">
+                          <span className="max-w-1/2 truncate">{folder}</span>
+                          <span className="truncate">{directory}</span>
+                        </span>
+                        <span className="type-helper">{i18n.t(savedAt !== null ? "Edited {{time}}" : "Opened {{time}}", { time })}</span>
+                      </span>
+                    </TooltipTrigger>
+                    <TooltipContent className="break-all">{path}</TooltipContent>
+                  </Tooltip>
+                  <Tooltip>
+                    <TooltipTrigger render={<Button variant="ghost" size="icon-sm" className="recent-document-remove"
+                      aria-label={i18n.t("Remove from list")} aria-description={path} disabled={busy}
+                      onClick={() => void removeRecentDocument(path)} />}>
+                      <X aria-hidden="true" />
+                    </TooltipTrigger>
+                    <TooltipContent>{i18n.t("Remove from list")}</TooltipContent>
+                  </Tooltip>
+                </li>
+              );
+            })}
+          </ul>
+        </section>
+      ) : recent.length > 0 ? (
         <section className="document-start-section" aria-labelledby="document-start-recent">
           <h2 id="document-start-recent" className="document-start-label">{i18n.t("Recent folders")}</h2>
           <ul className="document-start-recent">

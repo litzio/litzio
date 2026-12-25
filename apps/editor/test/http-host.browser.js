@@ -12,9 +12,39 @@ async (page, { openFolderPicker, openPath, waitForActivePath, reloadDocument, bi
   const join = (...parts) => parts.join(sep);
   const fileA = join(a, 'fixture', 'a.md'), fileB = join(b, 'fixture', 'b.md');
   const stale = a + '-outside';
-  await page.evaluate(({stale, valid}) => localStorage.setItem("litzio.recentFolders.v2", JSON.stringify([stale, valid])), {stale, valid:join(a, 'fixture')});
+  await page.evaluate(({stale, valid, paths}) => {
+    localStorage.setItem("litzio.recentFolders.v2", JSON.stringify([stale, valid]));
+    localStorage.setItem("litzio.recentDocuments.v1", JSON.stringify(paths.map(path => ({path, openedAt: Date.now(), savedAt: null}))));
+  }, {stale, valid:join(a, 'fixture'), paths:[join(stale, 'outside.md'), join(a, 'missing.md'), fileA]});
+  const reads = [];
+  const trackRead = request => { if (request.url().includes('/api/document?path=')) reads.push(request.url()); };
+  page.on('request', trackRead);
   await page.reload(); await ready();
   check(await page.getByText(stale, {exact:true}).filter({visible:true}).count() === 0, 'Stale outside Recent must be hidden');
+  const home = page.getByTestId('document-start');
+  const recent = home.getByRole('region', {name:'Recent documents'});
+  await expect(recent.getByRole('listitem')).toHaveCount(2);
+  await expect(home.getByText('Recent folders')).toHaveCount(0);
+  page.off('request', trackRead);
+  check(!reads.length, 'Recent documents must not fetch files at startup');
+  const missing = recent.getByRole('button', {name:/missing\.md/});
+  await missing.click();
+  await expect(page.getByTestId('error')).toBeVisible();
+  await expect(missing).toBeVisible();
+  await page.getByRole('button', {name:'Dismiss error', exact:true}).click();
+  await missing.focus();
+  await page.keyboard.press('Tab');
+  const remove = recent.getByRole('button', {name:'Remove from list'});
+  await expect(remove.first()).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(missing).toHaveCount(0);
+  await recent.getByRole('button', {name:/a\.md/}).press('Enter');
+  await waitForActivePath(page, fileA);
+  await page.getByRole('button', {name:'Close a.md', exact:true}).click();
+  await remove.click();
+  await expect(home.getByText('Recent folders')).toBeVisible();
+  await expect(recent).toHaveCount(0);
+  // Opening a.md again from the tree below also verifies removal left the file intact.
   const sidebar = page.getByTestId('sidebar');
   const picker = page.getByRole('dialog', {name:'Open folder', exact:true});
   const openPicker = async () => {

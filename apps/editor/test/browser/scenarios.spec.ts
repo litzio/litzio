@@ -171,6 +171,7 @@ const test = base.extend<{}, { session: BrowserContext; inputEvents: string }>({
           if (key.startsWith("litzio.signals.")) localStorage.removeItem(key);
         }
         localStorage.removeItem("litzio.openTabs.v2");
+        localStorage.removeItem(prefix + ".recentDocuments.v1");
         localStorage.removeItem("litzio.detachedScreenTargets");
         localStorage.removeItem("litzio.uiLanguage");
         localStorage.removeItem("litzio.accentColor");

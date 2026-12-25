@@ -2831,6 +2831,8 @@ function EditorApp() {
               onUserSettings={returnFocus => openSettings("about", returnFocus)}
               recovery={<RecoveryList records={recoveryRecords.filter(record => !tabs.some(tab => tab.recoveryId === record.id))} unavailable={Boolean(recoveryProblem)} onReview={reviewRecovery} />}
               recent={visibleRecent}
+              allowedRoots={start ? allowedRoots : []}
+              onOpenDocument={path => void openFolderDocument(path)}
               sample={samplePath}
               busy={busy}
               onNewDocument={newDocument}

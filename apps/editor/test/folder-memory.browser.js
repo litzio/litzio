@@ -151,6 +151,8 @@ async (page, { openFolderPicker, openPath, waitForActivePath }) => {
 
   // Explicit Opens share their starting render but must retain both successful completions.
   const startScreen = route => route.fulfill({json:{start:true}});
+  // Exercise the recent-folder fallback after opening documents earlier in this scenario.
+  await page.evaluate(() => localStorage.removeItem("litzio.recentDocuments.v1"));
   await page.route('**/api/document', startScreen);
   try {
     for (const [reverse, storageBlocked] of [[false, false], [true, false], [false, true], [true, true]]) {

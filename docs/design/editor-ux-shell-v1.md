@@ -1049,8 +1049,13 @@ Explicit paths, tab memory, recovery and the Vite fallback follow the
 It is the app's start, not a document (#298): it sits on the
 canvas without the document paper. It offers New document… (primary) and Open folder…. Directly below these actions, a warning
 section shows [unsaved work](editing-session-save-v1.md#switching-and-recovery) or a storage read failure.
-A successful empty result leaves no section. Next come the recent folders from the folder picker (name, then full path) and, when the Host offers one, the
-sample. Choosing a recent folder lists it in the sidebar like Open folder; the start stays until
+A successful empty result leaves no section. Next come up to ten [recent documents](editing-session-save-v1.md#최근-문서-2873) in history order, in multiple columns when space allows (#2875).
+Each entry shows its file name, folder name and abbreviated path, and last save time or, if never saved, last open time.
+Hover or keyboard focus reveals the full path and the Remove from list action. Removal affects only history.
+Opening uses the usual document checks and recovery prompt. A failed open reports the reason and leaves the start and entry in place.
+The list uses local history and the same allowed roots as recent folders, without checking files on startup.
+When no documents are visible, recent folders appear here if available (name, then full path).
+The empty explorer and folder picker still offer recent folders. The sample follows when the Host offers one. Choosing a recent folder lists it in the sidebar like Open folder; the start stays until
 a document is chosen in the sidebar. Choosing a folder never discards current edits or drafts;
 choosing another file or New preserves existing sessions under the
 [session protection contract](editing-session-save-v1.md#switching-and-recovery). Open sample document
@@ -1061,6 +1066,10 @@ information is retained, including localized sample paths supplied alongside a D
 or the development fallback. HTTP offers allowed server folders, filters recent folders to
 those roots and has no sample fallback. The start writes nothing and changes no document
 semantics, so it has no CLI counterpart.
+
+Recent documents with synthetic paths at [1440px](assets/recent-documents-2875/after-normal.png),
+[1920px](assets/recent-documents-2875/after-wide.png) and [640px in dark mode](assets/recent-documents-2875/after-small-dark.png).
+The [remove action](assets/recent-documents-2875/after-hover.png) occupies its own space beside the open action.
 
 ## Folder files and image preview (#217)
 
