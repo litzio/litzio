@@ -12,12 +12,17 @@ export function findEditedSection(doc: PmNode, section: string | undefined): num
   return null;
 }
 
-function sectionAt(doc: PmNode, pos: number): string | null {
+export type EditedSection = { section: string; sectionNumber?: string };
+
+function sectionAt(doc: PmNode, pos: number, numberAt?: (heading: number) => string | undefined): EditedSection | null {
   let heading = -1;
   doc.forEach((node, offset) => {
     if (offset <= pos && node.type.name === "heading") heading = offset;
   });
-  return headingKeys(doc).get(heading) ?? null;
+  const section = headingKeys(doc).get(heading);
+  if (!section) return null;
+  const sectionNumber = numberAt?.(heading);
+  return sectionNumber ? { section, sectionNumber } : { section };
 }
 
 // Carry only a block index with the exact engine snapshot, never a cursor.
@@ -55,11 +60,11 @@ export function trackEditedSection(initialBlock?: number) {
       }
       if (marker) for (const extra of appended) marker.pos = extra.mapping.map(marker.pos);
     },
-    capture(doc: PmNode) {
+    capture(doc: PmNode, numberAt?: (heading: number) => string | undefined) {
       resume(doc);
       if (!marker) return undefined;
       const submitted = marker;
-      const section = sectionAt(doc, submitted.pos);
+      const section = sectionAt(doc, submitted.pos, numberAt);
       // Consume only a confirmed submission. Later edits belong to the next save.
       return () => {
         if (marker === submitted) marker = undefined;

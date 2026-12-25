@@ -32,11 +32,15 @@ test("saved sections follow unique headings and acknowledge only the submitted e
     + state.doc.child(2).nodeSize + child.nodeSize + 1);
   tracker.observe(edit);
   state = state.apply(edit);
+  const numbered = tracker.capture(state.doc, pos => state.doc.nodeAt(pos) === child ? "3.2" : undefined)!;
   const confirm = tracker.capture(state.doc)!;
   assert.ok(tracker.capture(state.doc)); // no acknowledgement on failure
   const later = state.tr.insertText("new", 1);
   tracker.observe(later);
-  const key = confirm();
+  const saved = confirm()!;
+  const key = saved.section;
+  assert.deepEqual(saved, { section: key });
+  assert.deepEqual(numbered(), { section: key, sectionNumber: "3.2" });
   assert.equal(key, JSON.stringify([2, "Child"]));
   assert.equal(tracker.capture(later.doc)!(), null);
   assert.equal(tracker.capture(later.doc), undefined);
@@ -55,7 +59,7 @@ test("a deletion at document end keeps the same section across snapshots", () =>
   const tracker = trackEditedSection();
   tracker.observe(deletion);
   const restored = trackEditedSection(tracker.snapshot(deletion.doc));
-  assert.equal(restored.capture(deletion.doc)?.(), tracker.capture(deletion.doc)?.());
+  assert.deepEqual(restored.capture(deletion.doc)?.(), tracker.capture(deletion.doc)?.());
 });
 
 const hidden = (state: EditorState) => foldingKey.getState(state)!.decorations.find()

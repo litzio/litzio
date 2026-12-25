@@ -13,7 +13,7 @@ import type { EditorView } from "@tiptap/pm/view";
 import { ReadingPreview } from "./ReadingPreview.tsx";
 import { DocumentFind } from "./document-find.ts";
 import { X } from "lucide-react";
-import { trackEditedSection } from "./edited-section.ts";
+import { type EditedSection, findEditedSection, trackEditedSection } from "./edited-section.ts";
 import { changeHeadingFolds, foldingKey, headingFolding, revealFoldedBlocks } from "./heading-folding.ts";
 import { highlightExtension, highlightRedraw, highlightWordAt } from "./highlight-decorations.ts";
 import { activeHighlightSet, HIGHLIGHT_COLOR_LABELS, HIGHLIGHT_COLORS, highlightSnapshot, highlightWordIn, observeHighlightPath, setHighlightWord, subscribeHighlightSets, type HighlightColor } from "./highlight-sets.ts";
@@ -70,6 +70,7 @@ import { labelKey } from "@litzio/core/label";
 import { LIST_STYLES, isAdmonitionVariant, type EditableDocument, type ListStyle, type ListDelimiter } from "@litzio/core";
 import {
   DocumentPathContext,
+  headingNumberAt,
   createEditorExtensions,
   type FigureValidator,
   type ImageChooser,
@@ -109,7 +110,7 @@ export type DocumentEditorHandle = {
   openDocumentSettings(): void;
   toggleHeadingNumbering(): void;
   setReferenceStyle(style: ReferenceStyle): void;
-  captureSection(): (() => string | null) | undefined;
+  captureSection(): (() => EditedSection | null) | undefined;
   beginSave(): TiptapJSON;
   finishSave(succeeded?: boolean): void;
   provisionalCheckpoint(): { savedDocument: TiptapJSON; reject(locations: readonly SaveErrorLocation[]): void };
@@ -128,7 +129,7 @@ export type DocumentEditorHandle = {
   /** Plugin document view (#1995): this read model of the written file becomes the opening and acknowledged snapshot. */
   rebaseView(document: EditableDocument): void;
   /** Reveal a heading, table or figure in the Visual document view. */
-  revealItem(item: OutlineItem): void;
+  revealItem(item: OutlineItem | { section?: string }): void;
   foldHeadings(all: boolean): void;
   /** A click below the document places the caret at its end; returns whether it did. */
   focusEnd(clientY: number): boolean;
@@ -747,7 +748,7 @@ export const DocumentEditor = forwardRef<DocumentEditorHandle, DocumentEditorPro
       setReferenceStyle,
       toggleHeadingNumbering,
       captureSection() {
-        return editor ? section.capture(editor.state.doc) : undefined;
+        return editor ? section.capture(editor.state.doc, pos => headingNumberAt(editor.state, pos)) : undefined;
       },
       beginSave() {
         if (!editor) throw new Error("Editor is not ready");
@@ -819,7 +820,13 @@ export const DocumentEditor = forwardRef<DocumentEditorHandle, DocumentEditorPro
         if (tr) editor.view.dispatch(tr);
       },
       revealItem(item) {
-        revealBlock(item.index, item.kind ?? "heading");
+        if ("index" in item) return revealBlock(item.index, item.kind ?? "heading");
+        if (!editor) return;
+        const index = findEditedSection(editor.state.doc, item.section);
+        if (index !== null) return revealBlock(index, "heading");
+        editor.view.dispatch(editor.state.tr.setSelection(Selection.atStart(editor.state.doc)));
+        editor.view.focus();
+        documentScrollContainer(editor.view.dom)?.scrollTo(0, 0);
       },
       focusEnd,
       openFind() { findBar.current?.open(); },

@@ -1,3 +1,4 @@
+import type { EditedSection } from "./edited-section.ts";
 import { brand } from "../../../brand.ts";
 
 const key = `${brand.storagePrefix}.recentDocuments.v1`;
@@ -6,6 +7,7 @@ export interface RecentDocument {
   path: string;
   openedAt: number | null;
   savedAt: number | null;
+  sectionNumber?: string;
   section?: string; // Same serialized [level, text] key as heading folding.
 }
 
@@ -32,8 +34,11 @@ export function readRecentDocuments(): RecentDocument[] {
       if (typeof path !== "string" || !path.trim() || entries.some(entry => entry.path === path)) continue;
       const openedAt = timestamp(item.openedAt);
       const savedAt = timestamp(item.savedAt);
+      const section = savedAt !== null && validSection(item.section) ? item.section : undefined;
+      const number = item.sectionNumber;
       if (openedAt !== null || savedAt !== null) entries.push({
-        path, openedAt, savedAt, ...(savedAt !== null && validSection(item.section) ? { section: item.section } : {}),
+        path, openedAt, savedAt, ...(section ? { section } : {}),
+        ...(section && typeof number === "string" && /^\d+(\.\d+){0,5}$/.test(number) ? { sectionNumber: number } : {}),
       });
       if (entries.length === limit) break;
     }
@@ -70,13 +75,14 @@ async function update(change: (entries: RecentDocument[]) => RecentDocument[]): 
   } catch { /* Storage or locks unavailable. */ }
 }
 
-export function recordRecentDocument(path: string, action: "open" | "save" | "create", editedSection?: string | null): Promise<void> {
+export function recordRecentDocument(path: string, action: "open" | "save" | "create", editedSection?: EditedSection | null): Promise<void> {
   const now = Date.now();
   return update(entries => {
     const previous = entries.find(entry => entry.path === path);
-    const section = action === "create" ? null : editedSection === undefined ? previous?.section : editedSection;
+    const section = action === "create" ? null : editedSection === undefined ? previous : editedSection;
     const entry = {
-      ...(section ? { section } : {}),
+      ...(section?.section ? { section: section.section } : {}),
+      ...(section?.sectionNumber ? { sectionNumber: section.sectionNumber } : {}),
       path,
       openedAt: action === "save" ? previous?.openedAt ?? null : now,
       savedAt: action === "open" ? previous?.savedAt ?? null : now,

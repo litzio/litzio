@@ -1485,7 +1485,21 @@ body:has(.ui-portal [role="menu"]) :is(.app-titlebar, .top-bar) {
   margin-top: calc((var(--line-height-label) - var(--size-icon-slot)) / 2);
 }
 
-.recent-documents li:not(:hover, :focus-within) .recent-document-remove {
+.document-start-section.continue-document {
+  grid-template-columns: auto minmax(0, 1fr) fit-content(50%) auto;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+.continue-document > svg {
+  color: var(--id-color-text-muted);
+}
+
+.continue-document .recent-document-open {
+  max-width: 100%;
+}
+
+:is(.recent-documents li, .continue-document):not(:hover, :focus-within) .recent-document-remove {
   opacity: 0;
 }
 
@@ -1598,12 +1612,12 @@ body:has(.ui-portal [role="menu"]) :is(.app-titlebar, .top-bar) {
   line-height: var(--line-height-meta);
 }
 
-.recent-document-open:hover,
+.recent-documents .recent-document-open:hover,
 .document-start-folder:hover {
   background: var(--id-color-surface-hover);
 }
 
-.recent-document-open:focus-visible,
+.recent-documents .recent-document-open:focus-visible,
 .document-start-folder:focus-visible {
   outline: none;
   box-shadow: var(--focus-ring-inset);

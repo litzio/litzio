@@ -50,7 +50,7 @@ export function createTabAdmission({ tabs, latestTabs, nextId, startupOverrides,
     void recordReopenedDocument(tab.client, tab.file, path => rememberIdentity(tab, path));
   }
   // A resolved path can match an existing tab even when the requested spelling did not.
-  function acceptFile(file: EditorFileResponse, client: HostClient, group = focused, position?: TabPosition): string | undefined {
+  function acceptFile(file: EditorFileResponse, client: HostClient, group = focused, position?: TabPosition) {
     client.assertCurrent();
     startupOverrides.current.add(file.path);
     const existing = openedTab(latestTabs.current, file.path);
@@ -59,16 +59,16 @@ export function createTabAdmission({ tabs, latestTabs, nextId, startupOverrides,
     if (existing) {
       if (file.canonicalPath && !existing.file.canonicalPath) rememberIdentity(existing, file.canonicalPath);
       placeTab(existing.id, target, placement);
-      return file.canonicalPath ?? existing.file.canonicalPath;
+      return { id: existing.id, recentPath: file.canonicalPath ?? existing.file.canonicalPath };
     } else {
       const id = `document-${++nextId.current}`;
       const recoveryId = newRecoveryId();
       setTabs(previous => [...previous, { client, id, path: file.path, file, recoveryId }]);
       placeTab(id, target, placement);
-      return file.canonicalPath ?? file.path;
+      return { id, recentPath: file.canonicalPath ?? file.path };
     }
   }
-  async function restoreRecovery(record: RecoveryRecord): Promise<void> {
+  async function restoreRecovery(record: RecoveryRecord, onRestored?: (id: string) => void): Promise<void> {
     const client = getHostClient();
     client.assertCurrent();
     const restored = prepareRecovery(record);
@@ -93,6 +93,7 @@ export function createTabAdmission({ tabs, latestTabs, nextId, startupOverrides,
     if (existing) navigate({ type: "close", id: existing.id });
     navigate({ type: "open", id });
     rememberTabs();
+    onRestored?.(id);
     setRecoveryReview(null);
     await refreshRecovery();
   }

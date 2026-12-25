@@ -117,6 +117,26 @@ async (page, { closeSettingsDialog, openPath, expect, screenshots }) => {
   };
   await run('Expand all sections');
   await expect(nested).toBeVisible();
+  // Reopen through the start card with the saved heading inside a folded parent.
+  await nested.click();
+  await page.keyboard.press('End');
+  await page.keyboard.insertText(' Saved.');
+  await page.getByTestId('save').click();
+  await expect.poll(() => page.evaluate(() => JSON.parse(localStorage.getItem('litzio.recentDocuments.v1'))[0].section))
+    .toBe(JSON.stringify([2, 'Current limit']));
+  await heading.click();
+  await fold.click();
+  await expect(nested).toBeHidden();
+  await tab.press('Delete');
+  await page.getByRole('tab', { name: 'technical-document.md', exact: true }).press('Delete');
+  const start = page.getByTestId('document-start');
+  await expect(start.getByText('sections.md', { exact: true })).toHaveCount(1);
+  await start.getByRole('button', { name: 'Continue from Current limit' }).press('Enter');
+  await expect(editor).toBeFocused();
+  await expect(tab).toBeVisible();
+  await expect(nested).toBeVisible();
+  expect(await editor.evaluate(el => [el.editor.state.selection.$head.parent.textContent, el.editor.can().undo()]))
+    .toEqual(['Current limit', false]);
   await run('Fold all sections');
   await expect(nested).toBeHidden();
   await expect(editor.getByText('Confirm the output voltage.')).toBeHidden();

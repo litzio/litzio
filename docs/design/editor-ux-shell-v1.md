@@ -1049,14 +1049,20 @@ Explicit paths, tab memory, recovery and the Vite fallback follow the
 It is the app's start, not a document (#298): it sits on the
 canvas without the document paper. It offers New document… (primary) and Open folder…. Directly below these actions, a warning
 section shows [unsaved work](editing-session-save-v1.md#switching-and-recovery) or a storage read failure.
-A successful empty result leaves no section. Next come up to ten [recent documents](editing-session-save-v1.md#최근-문서-2873) in history order, in multiple columns when space allows (#2875).
+A successful empty result leaves no section. The start uses up to ten [recent documents](editing-session-save-v1.md#최근-문서-2873) within the allowed roots.
+If any have a save time, the greeting says Continue writing (with the visible user name when available).
+A single card immediately below recovery, or directly below the greeting when there is no warning, shows the latest save by time, file name and folder.
+The button shows the [saved section](editing-session-save-v1.md#마지막으로-고친-절-2874) with its number when recorded and title, or offers to open from the beginning. Hover or focus shows the full label and path.
+After the usual open and recovery decision, the active editor reveals and focuses the unique matching heading as in Outline, expanding hidden ancestors. Missing or ambiguous matches start at the beginning. Switching away cancels the jump. An already detached document keeps its position when its window is focused.
+The card has the same Remove from list action. Removal promotes the next latest save, if any.
+Other recent documents excludes the card and keeps history order in multiple columns when space allows (#2875). Without a saved document, the ordinary greeting and Recent documents list appear without a card.
 Each entry shows its file name, folder name and abbreviated path, and last save time or, if never saved, last open time.
 Hover or keyboard focus reveals the full path and the Remove from list action. Removal affects only history. A removed document returns when opened or saved again, including when saved from another window where it was already open.
 After keyboard removal, focus moves to the next document, or the previous one if the last entry was removed.
 When the list empties, focus moves to the first recent folder, otherwise to the sample button or, if neither is available, New document.
 Opening uses the usual document checks and recovery prompt. A failed open reports the reason and leaves the start and entry in place.
 The list uses local history and the same allowed roots as recent folders, without checking files on startup.
-When no documents are visible, recent folders appear here if available (name, then full path).
+When no documents are visible, [recent folders](assets/recent-documents-2875/after-folders.png) appear here if available (name, then full path).
 The empty explorer and folder picker still offer recent folders. The sample follows when the Host offers one. Choosing a recent folder lists it in the sidebar like Open folder; the start stays until
 a document is chosen in the sidebar. Choosing a folder never discards current edits or drafts;
 choosing another file or New preserves existing sessions under the
@@ -1069,10 +1075,10 @@ or the development fallback. HTTP offers allowed server folders, filters recent 
 those roots and has no sample fallback. The start writes nothing and changes no document
 semantics, so it has no CLI counterpart.
 
-Recent documents with synthetic paths at [1440px](assets/recent-documents-2875/after-normal.png),
-[1920px](assets/recent-documents-2875/after-wide.png) and [640px in dark mode](assets/recent-documents-2875/after-small-dark.png).
-The [remove action](assets/recent-documents-2875/after-hover.png) occupies its own space beside the open action.
-[Hover](assets/recent-documents-2875/after-row-hover.png) and [keyboard focus](assets/recent-documents-2875/after-focus.png) use the same cues as recent folders.
+Continue writing with synthetic paths at [1440px](assets/continue-writing-2876/after-ko-1440-light.png),
+[1920px](assets/continue-writing-2876/after-ko-1920-light.png) and [640px in dark mode](assets/continue-writing-2876/after-ko-640-dark.png).
+[Recovery](assets/continue-writing-2876/extra-recovery.png) takes precedence. [Without a save](assets/continue-writing-2876/extra-none.png), all visible entries stay in the list.
+The remove action occupies its own space beside the open action. Hover and keyboard focus use the same cues as recent folders.
 
 ## Folder files and image preview (#217)
 
