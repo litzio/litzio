@@ -26,9 +26,11 @@ async (page, { expect, brand, closeSettingsDialog }) => {
     ? { provider: 'copilot', connected: false, account: null, error: 'Authentication required.' }
     : { provider: 'codex', connected: true, account: {} } }));
   await page.route('**/api/assistant/models*', async route => {
+    // Start can still have a cached catalog after sign-out.
+    if (isSignedOut(route) && settings.provider === 'copilot') return route.fulfill({ json: { provider: 'copilot', models: [] } });
     if (isSignedOut(route)) return route.fulfill({ status: 503, json: { error: 'Authentication required.' } });
     await catalogGate;
-    return route.fulfill({ json: { provider: 'codex', models: [{ ...defaults, displayName: 'Luna', supportedReasoningEfforts: [] }] } });
+    return route.fulfill({ json: { provider: 'codex', models: [{ ...defaults, displayName: 'Luna', defaultReasoningEffort: defaults.reasoningEffort, supportedReasoningEfforts: [] }] } });
   });
   await page.route('**/api/assistant/conversations*', async route => {
     const request = route.request();
@@ -62,7 +64,7 @@ async (page, { expect, brand, closeSettingsDialog }) => {
     if (!body.id) {
       receipts.set(id, { submission: { id, status: 'pending' } });
       await newGate;
-      conversation = thread('new', body.message);
+      conversation = thread(entries.some(entry => entry.id === 'new') ? id : 'new', body.message);
       entries.push(conversation);
     }
     if (body.message === '접수 상태 조회') {
@@ -227,4 +229,61 @@ async (page, { expect, brand, closeSettingsDialog }) => {
   await expect(panel.getByRole('alert')).toHaveCount(0);
   await expect(panel).not.toContainText('Authentication required.');
   await page.evaluate(prefix => localStorage.removeItem(prefix + '.assistantConversation.v2'), brand.storagePrefix);
+  // Start reads only settings. Connecting the first provider updates the same start screen.
+  settings = { ...defaults, provider: '', model: '', reasoningEffort: '' };
+  signedOut = false;
+  await page.route('**/api/document', route => route.fulfill({ json: { start: true } }));
+  await page.evaluate(() => localStorage.removeItem('litzio.openTabs.v2'));
+  let probes = 0;
+  page.on('request', request => { if (/\/api\/assistant\/(models|diagnostics)/.test(request.url())) probes++; });
+  await page.goto(page.url().split('/').slice(0, 3).join('/'));
+  const start = page.getByTestId('document-start');
+  const connect = start.getByRole('button', { name: 'AI 연결…' });
+  await expect(connect).toBeVisible();
+  expect(probes).toBe(0);
+  await connect.click();
+  await dialog.getByRole('button', { name: 'Codex 선택' }).click();
+  await expect.poll(() => settings.provider).toBe('codex');
+  await closeSettingsDialog(page);
+  const prompt = start.getByRole('textbox', { name: '비서에게 시키기…' });
+  const sendStart = start.getByRole('button', { name: '메시지 보내기' });
+  await expect(prompt).toBeVisible();
+  probes = 0;
+  await page.reload();
+  await expect(prompt).toBeVisible();
+  expect(probes).toBe(0);
+  await prompt.fill('  ');
+  await expect(sendStart).toBeDisabled();
+  await prompt.press('Enter');
+  await prompt.fill('첫 요청');
+  await prompt.dispatchEvent('keydown', { key: 'Enter', isComposing: true });
+  await expect(panel).toBeHidden();
+  const previousCount = sent.length;
+  await prompt.evaluate(field => {
+    field.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
+    field.parentElement.querySelector('button').click();
+  });
+  await expect(panel.locator('.assistant-turn')).toContainText('첫 요청');
+  expect(sent.slice(previousCount)).toEqual([expect.objectContaining({ ...defaults, message: '첫 요청' })]);
+  expect(sent.at(-1).id).toBeUndefined();
+  await expect(prompt).toHaveValue('');
+  // A new request must not steer the responding conversation or take its draft.
+  second.turns.push({ id: 'running', status: 'inProgress', items: [] });
+  await select(second.title);
+  await expect(panel.getByRole('button', { name: '응답 중단' })).toBeVisible();
+  await input.fill('응답 중 초안');
+  await prompt.fill('별도 요청');
+  await sendStart.click();
+  await expect(panel.locator('.assistant-turn')).toContainText('별도 요청');
+  expect(sent.at(-1).id).toBeUndefined();
+  await select(second.title);
+  await expect(input).toHaveValue('응답 중 초안');
+  signedOut = true;
+  settings = { ...defaults, provider: 'copilot', model: 'auto' };
+  await panel.getByRole('button', { name: '비서 닫기' }).click();
+  await prompt.fill('연결 후 보낼 글');
+  await prompt.press('Enter');
+  await expect(setupLine).toContainText('로그인 필요');
+  await expect(input).toHaveValue('연결 후 보낼 글');
+  expect(sent).toHaveLength(previousCount + 2);
 }

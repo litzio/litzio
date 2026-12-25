@@ -107,7 +107,19 @@ export function useAssistantWindow({ available, windowId, open, setOpen, returnF
     providerReadRevision: providerRevision, onProviderRecheck: () => setProviderRevision(value => value + 1), windowId, documentPath, folders,
     documentDirty: Boolean(session?.documentDirty || session?.draftActive),
   };
+  const [firstMessage, setFirstMessage] = useState<PanelProps["firstMessage"]>();
+  const start = {
+    request, settingsRevision, starting: !!firstMessage,
+    start(text: string, control: HTMLElement | null, transferred: () => void) {
+      if (!open) { returnFocus.current = control; setOpen(true); }
+      setFirstMessage({ text, done(accepted) {
+        if (accepted) transferred();
+        setFirstMessage(undefined);
+      } });
+    },
+  };
   const panel = {
+    firstMessage,
     ...shared, onViewing: setPanelViewing,
     conversationRequest, onConversationRequestConsumed: (control: HTMLElement | null) => {
       setConversationRequest(undefined);
@@ -149,7 +161,7 @@ export function useAssistantWindow({ available, windowId, open, setOpen, returnF
   }) satisfies Partial<TabProps>;
   const notifications = available ? assistantNotifications(list.entries ?? [], list.seen, viewing,
     entry => openConversation(entry, notificationButton())) : [];
-  return { list, status, working, readWorking, panel, notifications, openConversation, addToChat, dropToChat, setRosterSlot,
+  return { start, list, status, working, readWorking, panel, notifications, openConversation, addToChat, dropToChat, setRosterSlot,
     tabs: conversationTabs, tabProps,
     providerRevision, settingsSaved: () => setSettingsRevision(value => value + 1),
     /** Each view checks its own provider again, as after Assistant settings closed. */

@@ -70,6 +70,7 @@ export function useAssistantConversation({ request, open, skipInitialResume, con
   const [model, setModel] = useState("");
   const [effort, setEffort] = useState("");
   const [mode, setMode] = useState("");
+  const [settingsLoaded, setSettingsLoaded] = useState(false);
   const [setup, setSetup] = useState("");
   const [resumeProblem, setResumeProblem] = useState<{ message: string; providerUnavailable?: boolean }>();
   const [ready, setReady] = useState(false);
@@ -161,7 +162,7 @@ export function useAssistantConversation({ request, open, skipInitialResume, con
     return promise;
   };
   useEffect(() => {
-    if (!open) return;
+    if (!open) { setSettingsLoaded(false); return; }
     const refreshingSettings = initializedSettings.current !== settingsRevision;
     let alive = true;
     const last = !settings && !skipInitialResume ? conversationId ?? lastConversation() : undefined;
@@ -169,6 +170,7 @@ export function useAssistantConversation({ request, open, skipInitialResume, con
     setSetup("");
     void request<AssistantSettings>(ASSISTANT.settingsRoute).then(value => {
       if (!alive) return;
+      setSettingsLoaded(true);
       initializedSettings.current = settingsRevision;
       setSettings(value);
       if (last && !openInTab.current?.(last) && !current.current && !restoring.current) {
@@ -183,7 +185,7 @@ export function useAssistantConversation({ request, open, skipInitialResume, con
         });
       }
       setReady(true);
-    }).catch(error => { if (alive) { setSetup(error.message); setReady(false); } });
+    }).catch(error => { if (alive) { setSettingsLoaded(true); setSetup(error.message); setReady(false); } });
     return () => { alive = false; };
   }, [open, settingsRevision]);
   const previousSnapshot = useRef<AssistantConversation>(undefined);
@@ -384,7 +386,7 @@ export function useAssistantConversation({ request, open, skipInitialResume, con
     latest.current = { ...chosen, model: first };
     setModel(first); setEffort(firstEffort);
   };
-  return { settings, ready, setup, target, owner, resumeProblem, clearResumeProblem: () => { if (!target) setResumeProblem(undefined); }, conversation, setConversation, current,
+  return { settings, settingsLoaded, ready, setup, target, owner, resumeProblem, clearResumeProblem: () => { if (!target) setResumeProblem(undefined); }, conversation, setConversation, current,
     provider, permissionMode, model, effort, mode, setPermissionMode, setModel, setEffort, setMode,
     active, unresolved, visibleSubmissions, leaveSubmissionScope, leaveConversation, applyDefaults, switchProvider, catalogArrived,
     send, retry, discard, resume, answer };

@@ -51,6 +51,7 @@ type Props = {
   onOpen(path: string, client: HostClient): Promise<void>;
   referenceRequest?: ReferenceRequest;
   onReferenceConsumed(request: ReferenceRequest): void;
+  firstMessage?: { text: string; done(accepted: boolean): void };
   conversationRequest?: { entry: Pick<AssistantConversationInfo, "id" | "provider">; control: HTMLElement | null };
   onConversationRequestConsumed(control: HTMLElement | null): void;
   /** The window's conversation tabs: a conversation open in a tab is chosen there, and opening one as a tab takes it from the panel. */
@@ -73,7 +74,7 @@ type Props = {
  * A concrete shell surface; it does not introduce a plugin contribution API. The panel owns its frame (header, width,
  * context line), the conversation history list and the roster, and which conversation its one view shows.
  */
-export function AssistantPanel({ client, request, list, onViewing, roster, onUndoChange, submissions, setSubmissions, onShown, settingsRevision, onSettingsSaved, providerReadRevision, onProviderRecheck, onTurnFinished, open, overlay, width, onWidth, onClose, onSettings, settingsDisabled, windowId, documentPath, messageGroups, folders, documentDirty, onOpen, referenceRequest, onReferenceConsumed, conversationRequest, onConversationRequestConsumed, tabs }: Props) {
+export function AssistantPanel({ client, request, list, onViewing, roster, onUndoChange, submissions, setSubmissions, onShown, settingsRevision, onSettingsSaved, providerReadRevision, onProviderRecheck, onTurnFinished, open, overlay, width, onWidth, onClose, onSettings, settingsDisabled, windowId, documentPath, messageGroups, folders, documentDirty, onOpen, referenceRequest, onReferenceConsumed, firstMessage, conversationRequest, onConversationRequestConsumed, tabs }: Props) {
   useTranslation();
 
   const [historyOpen, setHistoryOpen] = useState(false);
@@ -87,7 +88,7 @@ export function AssistantPanel({ client, request, list, onViewing, roster, onUnd
   const historyControl = useRef<HTMLButtonElement>(null);
   const moreControl = useRef<HTMLButtonElement>(null);
   const panel = useRef<HTMLElement>(null);
-  const view = useAssistantConversationView({ client, request, list, open, inTab: tabs.has, historyOpen, closeHistory: () => setHistoryOpen(false), navigating: !!rosterNavigation, onViewing,
+  const view = useAssistantConversationView({ client, request, list, open, inTab: tabs.has, historyOpen, closeHistory: () => setHistoryOpen(false), navigating: !!rosterNavigation || !!firstMessage, onViewing,
     submissions, setSubmissions, settingsRevision, onSettingsSaved, providerReadRevision, onProviderRecheck, onTurnFinished, onUndoChange, onOpen, referenceRequest, onReferenceConsumed,
     onSettings, settingsDisabled, windowId, documentPath, messageGroups, folders, container: panel, historyControl });
   const { ready, setup, pending, busy, conversation, run, setProblem } = view;
@@ -119,11 +120,20 @@ export function AssistantPanel({ client, request, list, onViewing, roster, onUnd
     else setRosterNavigation({ entry, control });
   };
   useEffect(() => {
+    if (firstMessage) {
+      if (!open) return firstMessage.done(false);
+      if (!view.settingsLoaded) return;
+      if (setup) return firstMessage.done(false);
+      if (!ready || pending || busy.current || view.attaching || rosterNavigation) return;
+      void view.newConversation(null, firstMessage.text);
+      firstMessage.done(true);
+      return;
+    }
     if (!conversationRequest || pending || busy.current || rosterNavigation || open && !ready && !setup) return;
     onConversationRequestConsumed(conversationRequest.control);
     if (open && !ready) return;
     navigateToConversation(conversationRequest.control, conversationRequest.entry);
-  }, [conversationRequest, open, ready, setup, pending, rosterNavigation]);
+  }, [firstMessage, view.settingsLoaded, view.attaching, conversationRequest, open, ready, setup, pending, rosterNavigation]);
   useEffect(() => {
     if (!rosterNavigation) return;
     if (!open || setup) {

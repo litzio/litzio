@@ -5,7 +5,7 @@ import { saveFirstDefault, type createAssistantRequest } from "../assistant-api.
 import { tabNames } from "../document-tabs.ts";
 import { AssistantQuestion } from "./AssistantQuestion.tsx";
 import { AssistantUsageTooltip } from "./AssistantUsageTooltip.tsx";
-import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type Dispatch, type ReactNode, type RefObject, type SetStateAction } from "react";
+import { useCallback, useEffect, useEffectEvent, useId, useLayoutEffect, useRef, useState, type Dispatch, type ReactNode, type RefObject, type SetStateAction } from "react";
 import { useTranslation } from "react-i18next";
 import { Paperclip, TextCursorInput, ArrowUp, ArrowDown, Square, Check, Brain, ChevronRight, Terminal, FilePen, Wrench, ListChecks } from "lucide-react";
 import { ASSISTANT, providerEngine, type AiProvider, type AssistantUserInput, type AssistantUserInputAnswers, type AssistantSettings, type AssistantConversation, type AssistantConversationItem, type AssistantConversationInfo, type AssistantConversationListEntry, type AiModels, type AssistantFileReference } from "../../shared/assistant.ts";
@@ -97,14 +97,24 @@ export function useAssistantConversationView({ client, request, list, open, conv
   const pendingAttachments = useRef(0);
   const busy = useRef(false);
   // `models`, `clearProviderProblem` and `draft` come from the hooks below; these callbacks run only after this render.
-  const { settings, ready, setup, target, owner, resumeProblem, clearResumeProblem, conversation, setConversation, current, provider, permissionMode, model, effort, mode,
+  const { settings, settingsLoaded, ready, setup, target, owner, resumeProblem, clearResumeProblem, conversation, setConversation, current, provider, permissionMode, model, effort, mode,
     setPermissionMode, setModel, setEffort, setMode, active, unresolved, visibleSubmissions, leaveSubmissionScope, leaveConversation, applyDefaults, switchProvider,
     catalogArrived, send: sendMessage, retry, discard, resume, answer } = useAssistantConversation({ request, open, skipInitialResume: navigating, conversationId, inTab, settingsRevision, submissions, setSubmissions, onProviderRecheck, onTurnFinished, setProblem,
     folders, windowId, documentPath, messageGroups, catalog: () => models, onChooseProvider: (selected, changed) => { if (changed) clearProviderProblem(); if (selected !== "codex") draft.dropSkills(); } });
   const awaitingReceipt = unresolved.some(value => value.receipt.status === "pending");
   const pending = actionPending || uploadingImages || (!owner && awaitingReceipt);
+  // Only the readiness reply for this opening may send the unchanged first draft.
+  const firstSend = useRef<{ text: string; place: number; defaults: AssistantSettings }>(undefined);
+  const sendFirst = useEffectEvent(() => {
+    const first = firstSend.current;
+    firstSend.current = undefined;
+    if (!first || !open || owner || first.place !== draft.place.current || message !== first.text || references.length) return;
+    const defaults = first.defaults;
+    if (provider === defaults.provider && model === defaults.model && permissionMode === defaults.permissionMode && effort === defaults.reasoningEffort) void send();
+  });
   const { models, setModels, providerProblem, modelProblem, clearProviderProblem, providerStatus, providerConfirmed } = useAssistantProviderOptions({
-    request, open, ready: ready && !target && !navigating, provider, providerReadRevision, onModels: catalogArrived, onReady: ready => offerFirstDefault(ready) });
+    request, open, ready: ready && !target && !navigating, provider, providerReadRevision, onModels: catalogArrived, onReady: ready => { offerFirstDefault(ready); sendFirst(); },
+    onUnavailable: () => { firstSend.current = undefined; } });
   const [choicesOpen, setChoicesOpen] = useState<string | null>(null);
   if (!open && choicesOpen !== null) setChoicesOpen(null);
   const { transcript, transcriptContent, away, unread, jumpToBottom, readPosition, holdDisclosure, followLayout, releaseOnWheel } =
@@ -137,6 +147,7 @@ export function useAssistantConversationView({ client, request, list, open, conv
   useEffect(() => {
     const refreshingSettings = openedSettings.current !== settingsRevision;
     openedSettings.current = settingsRevision;
+    if (!open || refreshingSettings) firstSend.current = undefined;
     if (!open) return;
     initialFocus.current = !refreshingSettings && !navigating;
     if (initialFocus.current && ready && !setup) {
@@ -302,15 +313,22 @@ export function useAssistantConversationView({ client, request, list, open, conv
   const showProblem = (control: HTMLElement | null, message: string, fromHistory?: boolean) => {
     setProblemControl(control); if (fromHistory !== undefined) setHistoryAction(fromHistory); setProblem(message);
   };
-  const startConversation = (movingToTab = false) => {
+  const startConversation = (movingToTab = false, text?: string) => {
     // Opening a tab leaves the unsent draft in the panel, just as for a fully opened conversation.
     chosen.current = undefined;
-    draft.switchDraft(owner, !!target?.promise && !movingToTab);
+    if (text && settings) {
+      draft.startDraft(owner, text);
+      clearProviderProblem();
+      firstSend.current = { defaults: settings, text, place: draft.place.current };
+    } else {
+      firstSend.current = undefined;
+      draft.switchDraft(owner, !!target?.promise && !movingToTab);
+    }
     leaveConversation();
     applyDefaults(provider === settings?.provider ? models : undefined);
   };
-  const newConversation = (control: HTMLElement | null) => run(async () => {
-    startConversation();
+  const newConversation = (control: HTMLElement | null, text?: string) => run(async () => {
+    startConversation(false, text);
     closeHistory(); input.current?.focus();
   }, control);
   const releaseConversation = () => run(async () => startConversation(true));
@@ -374,7 +392,7 @@ export function useAssistantConversationView({ client, request, list, open, conv
   const retrySubmission = (value: AssistantLocalSubmission, control: HTMLElement, sendAsNew = false) => run(isCurrent => retry(value, sendAsNew, isCurrent), control);
   return {
     // For the place: what it shows and the actions it starts through this view.
-    ready, setup, target, owner, canSend, modelProblem, awaitingReceipt, pending, busy, conversation, status, run, setProblem, showProblem, answer, problemId, problemControl, errorNotice, errorAnchor, resumeProblem, providerNotice,
+    settingsLoaded, ready, setup, target, owner, canSend, modelProblem, awaitingReceipt, pending, busy, conversation, status, run, setProblem, showProblem, answer, problemId, problemControl, errorNotice, errorAnchor, resumeProblem, providerNotice,
     providerStatus, providerProblem, onProviderRecheck,
     newConversation, releaseConversation, resumeHistory, renameHistory, archiveHistory, archiveUnavailable,
     comparing: !!changeComparison, choicesOpen, setChoicesOpen, onSettings, settingsDisabled, chooseProvider,

@@ -114,6 +114,8 @@ const allowance: Record<string, number> = {
   "shell/AssistantRoster.tsx": 1,
   "shell/AssistantUsageTooltip.tsx": 1,
   "shell/DesktopDaemon.tsx": 4,
+  // Read the Host's saved default on Start and after settings saves, without starting a provider.
+  "shell/DocumentStart.tsx": 1,
   "shell/DocumentPanel.tsx": 1,
   "shell/FileActionDialog.tsx": 1,
   // 수정 날짜 정렬 중 목록이 교체되면 이전 Host 조회를 취소하고 새 목록의 날짜를 동기화한다.

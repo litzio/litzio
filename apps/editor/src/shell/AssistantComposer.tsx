@@ -94,19 +94,31 @@ export function useComposerDraft({ request, open, provider, initialMessage = "" 
   /** Changes when the composer moves to another conversation. */
   const place = useRef(0);
   const parked = useRef(new Map<string, { text: string; files: AssistantFileReference[] }>());
-  const switchDraft = (owner: string | undefined, opening: boolean, next?: string) => {
-    if (owner === next) return;
+  // Start can interrupt even an unnamed draft. New conversation brings that draft back.
+  const unnamed = useRef<{ text: string; files: AssistantFileReference[] }[]>([]);
+  const startDraft = (owner: string | undefined, text: string) => {
     place.current++;
-    const saved = parked.current.get(next ?? "");
+    if (message || references.length) {
+      const previous = { text: message, files: references };
+      if (owner) parked.current.set(owner, previous);
+      else unnamed.current.push(previous);
+    }
+    setMessage(text); setReferences([]); closeMention();
+  };
+  const switchDraft = (owner: string | undefined, opening: boolean, next?: string) => {
+    const restore = !next && !message && !references.length ? unnamed.current.pop() : undefined;
+    if (owner === next && !restore) return;
+    place.current++;
+    const saved = restore ?? parked.current.get(next ?? "");
     if (opening || saved) {
       if (message || references.length) parked.current.set(owner ?? "", { text: message, files: references });
       setMessage(saved?.text ?? "");
       setReferences(saved?.files ?? []);
-      parked.current.delete(next ?? "");
+      if (!restore) parked.current.delete(next ?? "");
     }
     closeMention();
   };
-  return { switchDraft, place, input, message, references, mention, matches, skillCatalog, skillProblem, candidateIndex, setCandidateIndex,
+  return { startDraft, switchDraft, place, input, message, references, mention, matches, skillCatalog, skillProblem, candidateIndex, setCandidateIndex,
     addReference, reuse, chooseReference, removeReference, change, dropSkills, closeMention, clear };
 }
 

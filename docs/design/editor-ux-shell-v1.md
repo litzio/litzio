@@ -1049,7 +1049,10 @@ Explicit paths, tab memory, recovery and the Vite fallback follow the
 It is the app's start, not a document (#298): it sits on the
 canvas without the document paper. It offers New document… (primary) and Open folder…. Directly below these actions, a warning
 section shows [unsaved work](editing-session-save-v1.md#switching-and-recovery) or a storage read failure.
-A successful empty result leaves no section. Next come up to ten [recent documents](editing-session-save-v1.md#최근-문서-2873) in history order, in multiple columns when space allows (#2875).
+A successful empty result leaves no section. Below the greeting and any recovery section, windows with the
+[Assistant panel](main-agent-v1.md#대화와-표시) offer a single-line prompt and Send. With no default provider,
+Connect AI… opens the first Assistant setup in its place. Saving the default reveals the prompt without reloading.
+Next come up to ten [recent documents](editing-session-save-v1.md#최근-문서-2873) in history order, in multiple columns when space allows (#2875).
 Each entry shows its file name, folder name and abbreviated path, and last save time or, if never saved, last open time.
 Hover or keyboard focus reveals the full path and the Remove from list action. Removal affects only history. A removed document returns when opened or saved again, including when saved from another window where it was already open.
 After keyboard removal, focus moves to the next document, or the previous one if the last entry was removed.
@@ -1068,6 +1071,10 @@ information is retained, including localized sample paths supplied alongside a D
 or the development fallback. HTTP offers allowed server folders, filters recent folders to
 those roots and has no sample fallback. The start writes nothing and changes no document
 semantics, so it has no CLI counterpart.
+
+Assistant on Start with synthetic data at [1440px](assets/start-assistant-2877/after-ko-1440-light.png),
+[1920px](assets/start-assistant-2877/after-ko-1920-light.png) and [640px in dark mode](assets/start-assistant-2877/after-ko-640-dark.png).
+[Connect AI](assets/start-assistant-2877/no-ai.png) · [Typing](assets/start-assistant-2877/typing.png) · [Sent](assets/start-assistant-2877/sent.png) · [Rejected](assets/start-assistant-2877/failure.png) · [Sign-in required](assets/start-assistant-2877/setup.png)
 
 Recent documents with synthetic paths at [1440px](assets/recent-documents-2875/after-normal.png),
 [1920px](assets/recent-documents-2875/after-wide.png) and [640px in dark mode](assets/recent-documents-2875/after-small-dark.png).

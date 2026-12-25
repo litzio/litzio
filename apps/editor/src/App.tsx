@@ -2827,6 +2827,8 @@ function EditorApp() {
         }}>
           {showStart ? (
             <DocumentScroll data-active="true"><div className="document-column"><DocumentStart
+              assistant={assistantAvailable ? assistant.start : undefined}
+              onConnectAI={control => openSettings("assistant", control)}
               user={desktopUser} settingsDisabled={settingsDisabled}
               onUserSettings={returnFocus => openSettings("about", returnFocus)}
               recovery={<RecoveryList records={recoveryRecords.filter(record => !tabs.some(tab => tab.recoveryId === record.id))} unavailable={Boolean(recoveryProblem)} onReview={reviewRecovery} />}
