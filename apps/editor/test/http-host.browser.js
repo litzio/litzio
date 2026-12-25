@@ -15,7 +15,7 @@ async (page, { openFolderPicker, openPath, waitForActivePath, reloadDocument, bi
   await page.evaluate(({stale, valid, paths}) => {
     localStorage.setItem("litzio.recentFolders.v2", JSON.stringify([stale, valid]));
     localStorage.setItem("litzio.recentDocuments.v1", JSON.stringify(paths.map(path => ({path, openedAt: Date.now(), savedAt: null}))));
-  }, {stale, valid:join(a, 'fixture'), paths:[join(stale, 'outside.md'), join(a, 'missing.md'), fileA]});
+  }, {stale, valid:join(a, 'fixture'), paths:[join(stale, 'outside.md'), fileB, join(a, 'missing.md'), fileA]});
   const reads = [];
   const trackRead = request => { if (request.url().includes('/api/document?path=')) reads.push(request.url()); };
   page.on('request', trackRead);
@@ -23,7 +23,7 @@ async (page, { openFolderPicker, openPath, waitForActivePath, reloadDocument, bi
   check(await page.getByText(stale, {exact:true}).filter({visible:true}).count() === 0, 'Stale outside Recent must be hidden');
   const home = page.getByTestId('document-start');
   const recent = home.getByRole('region', {name:'Recent documents'});
-  await expect(recent.getByRole('listitem')).toHaveCount(2);
+  await expect(recent.getByRole('listitem')).toHaveCount(3);
   await expect(home.getByText('Recent folders')).toHaveCount(0);
   page.off('request', trackRead);
   check(!reads.length, 'Recent documents must not fetch files at startup');
@@ -35,13 +35,23 @@ async (page, { openFolderPicker, openPath, waitForActivePath, reloadDocument, bi
   await missing.focus();
   await page.keyboard.press('Tab');
   const remove = recent.getByRole('button', {name:'Remove from list'});
-  await expect(remove.first()).toBeFocused();
+  await expect(remove.nth(1)).toBeFocused();
   await page.keyboard.press('Enter');
   await expect(missing).toHaveCount(0);
-  await recent.getByRole('button', {name:/a\.md/}).press('Enter');
+  const openA = recent.getByRole('button', {name:/a\.md/});
+  await expect(openA).toBeFocused();
+  await page.keyboard.press('Enter');
   await waitForActivePath(page, fileA);
   await page.getByRole('button', {name:'Close a.md', exact:true}).click();
-  await remove.click();
+  // Reopening moves A to the front. Removing the last entry falls back to A.
+  await expect(recent.getByRole('listitem').last()).toContainText('b.md');
+  await remove.last().press('Enter');
+  await expect(remove).toHaveCount(1);
+  await expect(openA).toBeFocused();
+  await page.keyboard.press('Tab');
+  await expect(remove).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(home.getByRole('region', {name:'Recent folders'}).getByRole('button').first()).toBeFocused();
   await expect(home.getByText('Recent folders')).toBeVisible();
   await expect(recent).toHaveCount(0);
   // Opening a.md again from the tree below also verifies removal left the file intact.
@@ -126,6 +136,12 @@ async (page, { openFolderPicker, openPath, waitForActivePath, reloadDocument, bi
   await page.getByRole('dialog', {name:'Move file to Trash?',exact:true}).waitFor();
   check(await page.getByRole('button', {name:'Move to Trash',exact:true}).isVisible(), 'HTTP deletion confirmation contradicts the trash capability');
   await page.getByRole('button', {name:'Cancel',exact:true}).click();
+  // Start a second window while tab memory is empty. It must follow the other window's save.
+  const observer = await page.context().newPage();
+  await observer.goto(origin);
+  const observerHome = observer.getByTestId('document-start');
+  await expect(observerHome.getByText('Recent folders')).toBeVisible();
+  await page.bringToFront();
   await sidebar.getByRole('treeitem', {name:'a.md', exact:true}).click(); await ready();
   await waitForActivePath(page, fileA); await ready();
   const editor = page.locator('[data-document-tab][data-active=true] .document-editor');
@@ -156,8 +172,18 @@ async (page, { openFolderPicker, openPath, waitForActivePath, reloadDocument, bi
   check(await page.getByTestId('current-file').getAttribute('title') === fileB, 'Close Save did not select the neighbour');
   await openPath(page, fileA);
   check((await editor.innerText()).includes('HTTP saved.'), 'Close Save did not persist through the real Host');
+  const observedA = observerHome.getByRole('region', {name:'Recent documents'}).getByRole('listitem').filter({hasText:'a.md'});
+  await observer.bringToFront();
+  await observedA.getByRole('button', {name:'Remove from list'}).click();
+  await expect(observedA).toHaveCount(0);
+  await page.bringToFront();
   await editor.locator('p').filter({hasText:'Alpha.'}).click(); await page.keyboard.press('End');
-  await page.keyboard.insertText(' 한글 😀 �'); await save();
+  await page.keyboard.insertText(' 한글 😀 �');
+  await expect(observedA).toHaveCount(0);
+  await save();
+  await expect(observedA).toContainText('Edited');
+  await observer.close();
+  await page.bringToFront();
   await page.getByRole('button', {name:'File actions', exact:true}).click();
   await page.getByRole('menuitem', {name:'Reload', exact:true}).click(); await ready();
   check((await editor.innerText()).includes('HTTP saved.'), 'Root A Save survives Reload');

@@ -1,7 +1,7 @@
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip.tsx";
 import { useTranslation } from "react-i18next";
 import { i18n } from "../i18n.ts";
-import { useState, useSyncExternalStore, type ReactNode } from "react";
+import { type MouseEvent, useState, useSyncExternalStore, type ReactNode } from "react";
 import { BookOpen, FileText, Folder, FolderOpen, X } from "lucide-react";
 import { Button } from "@/components/ui/button.tsx";
 import { visibleRecentFolders } from "../preferences.ts";
@@ -46,6 +46,24 @@ function recentDocumentStore() {
   };
 }
 
+async function removeFromStart(event: MouseEvent<HTMLButtonElement>, path: string, index: number) {
+  const button = event.currentTarget;
+  const start = button.closest(".document-start");
+  const keyboard = event.detail === 0;
+  await removeRecentDocument(path);
+  if (!keyboard || !start) return;
+
+  // Wait for the subscribed list to render. Don't steal focus after a delayed storage write.
+  requestAnimationFrame(() => {
+    if (button.isConnected || !start.isConnected || document.activeElement !== document.body) return;
+    const remaining = start.querySelectorAll<HTMLButtonElement>(".recent-document-open");
+    const target = remaining[index] ?? remaining[index - 1]
+      ?? start.querySelector<HTMLButtonElement>('.document-start-folder, [aria-labelledby="document-start-sample"] button')
+      ?? start.querySelector<HTMLButtonElement>(".document-start-actions button");
+    target?.focus();
+  });
+}
+
 /** The start sits on the canvas, separate from a document's paper (#298). */
 export function DocumentStart({ user: store = NO_USER, settingsDisabled, onUserSettings, recovery, recent, allowedRoots, onOpenDocument, sample, busy, onNewDocument, onOpenFolder, onOpenRecent, onOpenSample }: DocumentStartProps) {
   useTranslation();
@@ -75,7 +93,7 @@ export function DocumentStart({ user: store = NO_USER, settingsDisabled, onUserS
         <section className="document-start-section" aria-labelledby="recent-documents-title">
           <h2 id="recent-documents-title" className="document-start-label">{i18n.t("Recent documents")}</h2>
           <ul className="document-start-recent recent-documents">
-            {documents.map(({ path, savedAt, openedAt }) => {
+            {documents.map(({ path, savedAt, openedAt }, index) => {
               const { name, directory } = splitDocumentPath(path);
               const folder = splitDocumentPath(directory.replace(/[\\/]+$/, "")).name || directory;
               const date = new Date(savedAt ?? openedAt ?? NaN);
@@ -90,7 +108,7 @@ export function DocumentStart({ user: store = NO_USER, settingsDisabled, onUserS
                       <span className="grid min-w-0 grid-cols-1 gap-1 text-left">
                         <span className="type-item-name truncate">{name}</span>
                         <span className="type-helper flex gap-2">
-                          <span className="max-w-1/2 truncate">{folder}</span>
+                          <span className="max-w-1/2 shrink-0 truncate">{folder}</span>
                           <span className="truncate">{directory}</span>
                         </span>
                         <span className="type-helper">{i18n.t(savedAt !== null ? "Edited {{time}}" : "Opened {{time}}", { time })}</span>
@@ -101,7 +119,7 @@ export function DocumentStart({ user: store = NO_USER, settingsDisabled, onUserS
                   <Tooltip>
                     <TooltipTrigger render={<Button variant="ghost" size="icon-sm" className="recent-document-remove"
                       aria-label={i18n.t("Remove from list")} aria-description={path} disabled={busy}
-                      onClick={() => void removeRecentDocument(path)} />}>
+                      onClick={event => void removeFromStart(event, path, index)} />}>
                       <X aria-hidden="true" />
                     </TooltipTrigger>
                     <TooltipContent>{i18n.t("Remove from list")}</TooltipContent>

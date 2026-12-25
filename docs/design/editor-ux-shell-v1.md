@@ -1051,7 +1051,9 @@ canvas without the document paper. It offers New document… (primary) and Open 
 section shows [unsaved work](editing-session-save-v1.md#switching-and-recovery) or a storage read failure.
 A successful empty result leaves no section. Next come up to ten [recent documents](editing-session-save-v1.md#최근-문서-2873) in history order, in multiple columns when space allows (#2875).
 Each entry shows its file name, folder name and abbreviated path, and last save time or, if never saved, last open time.
-Hover or keyboard focus reveals the full path and the Remove from list action. Removal affects only history.
+Hover or keyboard focus reveals the full path and the Remove from list action. Removal affects only history. A removed document returns when opened or saved again, including when saved from another window where it was already open.
+After keyboard removal, focus moves to the next document, or the previous one if the last entry was removed.
+When the list empties, focus moves to the first recent folder, otherwise to the sample button or, if neither is available, New document.
 Opening uses the usual document checks and recovery prompt. A failed open reports the reason and leaves the start and entry in place.
 The list uses local history and the same allowed roots as recent folders, without checking files on startup.
 When no documents are visible, recent folders appear here if available (name, then full path).
@@ -1070,6 +1072,7 @@ semantics, so it has no CLI counterpart.
 Recent documents with synthetic paths at [1440px](assets/recent-documents-2875/after-normal.png),
 [1920px](assets/recent-documents-2875/after-wide.png) and [640px in dark mode](assets/recent-documents-2875/after-small-dark.png).
 The [remove action](assets/recent-documents-2875/after-hover.png) occupies its own space beside the open action.
+[Hover](assets/recent-documents-2875/after-row-hover.png) and [keyboard focus](assets/recent-documents-2875/after-focus.png) use the same cues as recent folders.
 
 ## Folder files and image preview (#217)
 

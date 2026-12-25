@@ -1477,6 +1477,12 @@ body:has(.ui-portal [role="menu"]) :is(.app-titlebar, .top-bar) {
   height: auto;
   justify-content: flex-start;
   padding: var(--space-3) var(--space-2);
+  cursor: pointer;
+}
+
+.recent-document-open svg {
+  align-self: flex-start;
+  margin-top: calc((var(--line-height-label) - var(--size-icon-slot)) / 2);
 }
 
 .recent-documents li:not(:hover, :focus-within) .recent-document-remove {
@@ -1575,6 +1581,7 @@ body:has(.ui-portal [role="menu"]) :is(.app-titlebar, .top-bar) {
   cursor: pointer;
 }
 
+.recent-document-open svg,
 .document-start-folder svg {
   width: var(--size-icon-slot);
   height: var(--size-icon-slot);
@@ -1591,10 +1598,12 @@ body:has(.ui-portal [role="menu"]) :is(.app-titlebar, .top-bar) {
   line-height: var(--line-height-meta);
 }
 
+.recent-document-open:hover,
 .document-start-folder:hover {
   background: var(--id-color-surface-hover);
 }
 
+.recent-document-open:focus-visible,
 .document-start-folder:focus-visible {
   outline: none;
   box-shadow: var(--focus-ring-inset);
