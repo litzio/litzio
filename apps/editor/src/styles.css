@@ -1454,6 +1454,41 @@ body:has(.ui-portal [role="menu"]) :is(.app-titlebar, .top-bar) {
   padding: var(--space-12) var(--space-4) var(--space-8);
 }
 
+.document-start:has(.recent-documents li:nth-child(2)) {
+  max-width: var(--layout-content-width);
+}
+
+.recent-documents {
+  min-width: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 21rem), 1fr));
+  gap: var(--space-2) var(--space-4);
+}
+
+.recent-documents li {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+}
+
+.recent-documents .recent-document-open {
+  flex: 1;
+  min-width: 0;
+  height: auto;
+  justify-content: flex-start;
+  padding: var(--space-3) var(--space-2);
+  cursor: pointer;
+}
+
+.recent-document-open svg {
+  align-self: flex-start;
+  margin-top: calc((var(--line-height-label) - var(--size-icon-slot)) / 2);
+}
+
+.recent-documents li:not(:hover, :focus-within) .recent-document-remove {
+  opacity: 0;
+}
+
 .document-start-head {
   display: flex;
   flex-wrap: wrap;
@@ -1546,6 +1581,7 @@ body:has(.ui-portal [role="menu"]) :is(.app-titlebar, .top-bar) {
   cursor: pointer;
 }
 
+.recent-document-open svg,
 .document-start-folder svg {
   width: var(--size-icon-slot);
   height: var(--size-icon-slot);
@@ -1562,10 +1598,12 @@ body:has(.ui-portal [role="menu"]) :is(.app-titlebar, .top-bar) {
   line-height: var(--line-height-meta);
 }
 
+.recent-document-open:hover,
 .document-start-folder:hover {
   background: var(--id-color-surface-hover);
 }
 
+.recent-document-open:focus-visible,
 .document-start-folder:focus-visible {
   outline: none;
   box-shadow: var(--focus-ring-inset);

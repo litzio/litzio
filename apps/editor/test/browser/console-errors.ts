@@ -123,6 +123,7 @@ const EXPECTED_CONSOLE_ERRORS: Record<string, ExpectedConsoleErrorRule[]> = {
     {status: 403, pathname: "/api/document", minimum: 1, description: "non-native Open permission failure"},
   ],
   "http-host": [
+    { status: 400, pathname: "/api/document", queryPath: path.join(REPOSITORY_ROOT, "tmp", "http-host-a", "missing.md"), minimum: 1, maximum: 1, description: "opening the missing recent document reports the failure and preserves its entry" },
     { status: 409, pathname: "/api/document", minimum: 1, description: "HTTP Save preserves local input after another writer commits" },
   ],
   "image-assets": [
