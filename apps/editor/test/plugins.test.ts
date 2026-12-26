@@ -639,6 +639,10 @@ test("GitHub folders resolve once by address or plugin ID, then stay pinned to t
     await installed({ directory: last });
     assert.deepEqual(await check("acme.c50"), { ...unchanged, id: "acme.c50", currentVersion: "1.0.0", sourceVersion: "1.0.0" });
     assert.equal(github.requests.length, requests);
+
+    const limited = await host.invoke("install", { source: "https://github.com/acme/catalog" }) as any;
+    assert.equal(limited.receipt.outcome, "failure");
+    assert.match(limited.errors[0].message, /too many plugins to choose from/);
   } finally { await host.close(); await github.close(); rmSync(root, { recursive: true, force: true }); }
 });
 
