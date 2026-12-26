@@ -263,7 +263,6 @@ function sourceLabel(plugin: Plugin) {
   const source = plugin.source;
   if (source?.kind === "catalog") return i18n.t("Plugin sources");
   if (source?.kind !== "github") return source ? i18n.t("Local folder") : undefined;
-  if (plugin.artifactChanged && source.local) return i18n.t("Local folder");
   const parsed = parseGitHubSource(source.url);
   const folder = source.path ?? parsed?.tree.slice(1).join("/");
   const track = source.track ?? plugin.update?.track;
