@@ -151,26 +151,9 @@ type UpdateCheck = { currentVersion: string | null; sourceVersion: string | null
 /** What the record names as its source; local paths stay inside the Host. */
 const sourceSummary = (record: InstalledPlugin) => record.catalog
   ? { kind: "catalog" as const, sourceId: record.catalog.sourceId }
-  : record.github
-  ? { kind: "github" as const, url: record.github.url, ...(record.github.path !== undefined ? { path: record.github.path } : {}), ...(record.github.track ? { track: record.github.track } : {}), local: !!record.sourceDirectory }
+  : record.github && !record.sourceDirectory
+  ? { kind: "github" as const, url: record.github.url, ...(record.github.path !== undefined ? { path: record.github.path } : {}), ...(record.github.track ? { track: record.github.track } : {}), local: false }
   : { kind: "local" as const };
-/** Same GitHub source: owner and repository ignore case like GitHub; ref and folder do not. */
-const sourceKey = (url: string) => { const { owner, repo, tree } = parseGitHubSource(url)!; return [owner.toLowerCase(), repo.toLowerCase(), ...tree].join("/"); };
-/**
- * A local folder whose manifest names a GitHub repository is checked and updated from
- * GitHub. A kept registration keeps its pinned GitHub source; if the folder now names
- * another one, GitHub updates stop until the plugin is added again and trusted.
- * The applied tree stays known only while the folder holds that same content.
- */
-function localOrigin(sourceDirectory: string, manifest: PluginManifest, kept: InstalledPlugin | undefined, sourceDigest: string): Pick<InstalledPlugin, "sourceDirectory" | "github"> {
-  const pinned = kept?.github;
-  // A trusted remote source stays recorded until the plugin is added again, even while the folder names none.
-  if (!manifest.repository && !pinned) return { sourceDirectory };
-  if (!pinned) { const url = manifest.repository!, { owner, repo } = parseGitHubSource(url)!; return { sourceDirectory, github: { url, owner, repo } }; }
-  const { moved: _moved, commit, tree, ...source } = pinned;
-  return { sourceDirectory, github: { ...source, ...(commit && tree && kept.sourceDigest === sourceDigest ? { commit, tree } : {}),
-    ...(manifest.repository ? sourceKey(manifest.repository) !== sourceKey(pinned.url) ? { moved: manifest.repository } : {} : pinned.moved ? { moved: pinned.moved } : {}) } };
-}
 type Loaded = { screenSchema: Record<string, unknown>; appends: Map<string, (batch: unknown) => Promise<void>>; presets: Artifact["presets"]; manifest: PluginManifest; instance: PluginInstance; pending: Set<Promise<unknown>>; screens: Record<string, string>; readonly badge: PluginBadge | undefined; notifications: Map<string, ActiveNotification>; screenSignals: ReturnType<typeof createPluginScreenSignals> };
 type Activation = { controller: AbortController; state: PluginActivation; manifest?: PluginManifest; done: Promise<void>;
   /** Settles once the manifest is known or activation has ended without one. */
@@ -496,7 +479,7 @@ export class PluginHost {
         return { id, registrationId: r.registrationId, name: m.name, description: m.description, version: m.version ?? null, installed: true, trusted: !!r.trusted, enabled: r.enabled, running: !!current,
           operations: m.contributes.operations.map(op => publicOperation(id, op)),
           iconDigest: m.icon && !!r.trusted ? digest : undefined, iconName: m.iconName, healthCheck: m.contributes.healthCheck, secrets, settings: r.settings, settingsSchema: m.settingsSchema, status: current ? observed : null,
-          activation, error: failure?.error, activationFailure: failure?.activationFailure, activationFailedAtStartup: failure?.activationFailedAtStartup, digest, update, source: sourceSummary(r), catalogSha256: r.catalog?.entry.sha256, installationId: r.installationId };
+          activation, error: failure?.error, activationFailure: failure?.activationFailure, activationFailedAtStartup: failure?.activationFailedAtStartup, digest, update, source: sourceSummary(r), hasRepository: r.sourceDirectory && m.repository ? true : undefined, catalogSha256: r.catalog?.entry.sha256, installationId: r.installationId };
       } catch (e) {
         const failure = this.errors.get(id);
         const missing = (e as NodeJS.ErrnoException).code === "ENOENT";
@@ -863,7 +846,7 @@ export class PluginHost {
    * the same apply path as a local folder. Staging is removed whether or not it applies.
    */
   private async applyGitHub(source: GitHubSource, action: "register" | "install" | "reload" | "update", url: string, { location, target }: { location: GitHubLocation; target: Pick<GitHubTarget, "commit" | "tree" | "track"> },
-    expectedId?: string, options: { sourceDirectory?: string; inspecting?: (file: string) => void; attempt?: ManagementAttempt; progress?: PluginApplyProgress } = {}) {
+    expectedId?: string, options: { inspecting?: (file: string) => void; attempt?: ManagementAttempt; progress?: PluginApplyProgress } = {}) {
     const staging = this.staging();
     const { progress } = options;
     try {
@@ -879,14 +862,13 @@ export class PluginHost {
       await this.prepareDependencies(staging, progress);
       if (options.attempt) options.attempt.stage = "artifact";
       const origin = {
-        ...(options.sourceDirectory ? { sourceDirectory: options.sourceDirectory } : {}),
         // The resolved repository, folder and track are pinned; checks and updates never re-resolve the address.
         github: { url, owner: location.owner, repo: location.repo, ...(location.ref !== undefined ? { ref: location.ref } : {}), path: location.path, track: target.track, commit: target.commit, tree: target.tree },
       };
       return await this.applySource(action, staging, { expectedId, ...options, origin });
     } finally { await rm(staging, { recursive: true, force: true }); }
   }
-  /** The pinned folder, or for a local manifest not yet applied from GitHub, its repository resolved by this plugin ID. */
+  /** Resolve an unpinned GitHub address by plugin ID. */
   private async githubTarget(source: GitHubSource, id: string, github: GitHubRegistration) {
     if (github.moved) throw GitHubSourceError.fromHost(PLUGIN_SOURCE_MOVED);
     if (github.path === undefined) {
@@ -959,7 +941,7 @@ export class PluginHost {
         for (const [id, record] of Object.entries(this.installed)) {
           if (signal.aborted) return;
           const current = this.installed[id];
-          if (!("installationId" in record) || !(record.catalog || record.github) ||
+          if (!("installationId" in record) || record.sourceDirectory || !(record.catalog || record.github) ||
               !current || !("installationId" in current) || current.installationId !== record.installationId ||
               previous.get(id) !== this.updates.get(id)) continue;
           const check = await this.checkUpdate(id, github, entryFor, signal);
@@ -1020,8 +1002,7 @@ export class PluginHost {
       }
       return save(check, check.sourceSha256);
     }
-    if (record.github) {
-      // Even a local installation follows its manifest repository for updates.
+    if (record.github && !record.sourceDirectory) {
       try {
         const { target } = await this.githubTarget(source, id, record.github);
         check = { currentVersion, sourceVersion: target.version, available: target.tree !== record.github.tree, track: target.track };
@@ -1150,7 +1131,7 @@ export class PluginHost {
       const active = action === "replace" ? !!previous?.enabled : kept ? kept.enabled && trusted : trusted;
       const registrationId = action !== "replace" && trusted && previous && "installationId" in previous ? previous.registrationId : randomUUID();
       const record: InstalledPlugin = { registrationId,
-        installationId: copy.installationId, ...(origin ?? localOrigin(sourceDirectory, manifest, (action === "reload" || action === "update") && previous && "installationId" in previous ? previous : undefined, copy.sourceDigest)), sourceDigest: copy.sourceDigest,
+        installationId: copy.installationId, ...(origin ?? { sourceDirectory }), sourceDigest: copy.sourceDigest,
         digest: artifact.digest, trusted, enabled: active, settings: previous?.settings ?? {}, operationNames,
         ...(previous && "publications" in previous ? { publications: previous.publications } : {}) };
       const retainedDataDirectory = !previous && (action === "register" || action === "install") ? await this.removeDataDirectory(id) : undefined;
@@ -1603,7 +1584,7 @@ export class PluginHost {
         return { ...result, plugins: await this.list(), receipt: receipt("success") };
       } else {
         const r = this.record(id);
-        if (attempt && "installationId" in r) source = r.catalog ? "catalog" : r.github && (action === "update" || !r.sourceDirectory) ? "github" : "local";
+        if (attempt && "installationId" in r) source = r.catalog ? "catalog" : r.github && !r.sourceDirectory ? "github" : "local";
         if (action === "trust" || action === "enable" && (args.trust || args.registrationId !== undefined)) {
           if (!args.registrationId || args.registrationId !== r.registrationId) throw new Error(PLUGIN_REGISTRATION_CHANGED);
         }
@@ -1664,8 +1645,8 @@ export class PluginHost {
             } catch (error) { return { id, ...catalogFailure(error, "Could not apply the plugin bundle. Check the plugin files and settings.") }; }
           }
           // The pinned source may disappear or become invalid without affecting the running copy.
-          // Reload rereads the folder it was added from; update follows GitHub whenever the record names it.
-          if (r.sourceDirectory && (action === "reload" || !r.github)) await this.applySource(action, this.sourceDirectory({ ...r, sourceDirectory: r.sourceDirectory }, creationScope), { expectedId: id, attempt });
+          // A folder registration always follows its original folder, even with a saved GitHub pin.
+          if (r.sourceDirectory) await this.applySource(action, this.sourceDirectory({ ...r, sourceDirectory: r.sourceDirectory }, creationScope), { expectedId: id, attempt });
           else if (r.github) {
             if (action === "update") beginProgress("update", id, r.enabled && !!r.trusted);
             const { commit, tree, track, path: folder } = r.github;
@@ -1673,7 +1654,7 @@ export class PluginHost {
             const resolved = action === "reload" && commit && tree && track && folder !== undefined
               ? { location: { owner: r.github.owner, repo: r.github.repo, ...(r.github.ref !== undefined ? { ref: r.github.ref } : {}), path: folder }, target: { commit, tree, track } }
               : await this.githubTarget(github, id, r.github);
-            await this.applyGitHub(github, action, r.github.url, resolved, id, { sourceDirectory: r.sourceDirectory, attempt, progress });
+            await this.applyGitHub(github, action, r.github.url, resolved, id, { attempt, progress });
           } else throw new Error(PLUGIN_SOURCE_UNAVAILABLE);
           return { id, plugins: await this.list(), receipt: receipt("success") };
         }
