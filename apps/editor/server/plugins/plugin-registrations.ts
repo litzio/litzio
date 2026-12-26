@@ -17,8 +17,7 @@ const fields = {
   operationNames: z.array(z.string()),
 };
 /**
- * Where update checks and updates read. `commit` and `tree` describe the applied GitHub
- * content and are absent while the installed copy came from a local folder instead.
+ * GitHub pins govern updates only when the registration has no sourceDirectory.
  */
 const github = z.strictObject({
   url: z.string().refine(value => !!parseGitHubSource(value)),
@@ -30,7 +29,7 @@ const github = z.strictObject({
   track: z.enum(GITHUB_TRACKS).optional(),
   commit: gitSha.optional(),
   tree: gitSha.optional(),
-  /** A reloaded local manifest that names another GitHub source; updates wait for a new trusted registration. */
+  /** Recorded source mismatch. Ignored for folder updates. */
   moved: z.string().optional(),
 });
 const installed = z.strictObject({

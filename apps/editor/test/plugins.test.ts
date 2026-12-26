@@ -263,6 +263,56 @@ test("local source update check compares applied source content and update keeps
   } finally { await host.close(); rmSync(root, { recursive: true, force: true }); }
 });
 
+test("folder updates preserve release files even with a pinned GitHub source", async () => {
+  const root = mkdtempSync(path.join(os.tmpdir(), "litzio-folder-update-"));
+  const state = path.join(root, "state.json"), id = "acme.bundle";
+  const github = new FakeGitHub(), url = "https://github.com/acme/bundle";
+  const logs: string[] = [];
+  const options = { github: new GitHubSource(await github.start()), log: (line: string) => logs.push(line) };
+  let host = new PluginHost(state, options);
+  try {
+    const directory = lifecycleFixture(root, id);
+    const file = path.join(directory, "litzio-plugin.json");
+    writeFileSync(file, JSON.stringify({ ...JSON.parse(readFileSync(file, "utf8")), version: "1.0.0", repository: url }));
+    const commit = github.repository("acme", "bundle").push("main", Object.fromEntries(
+      ["litzio-plugin.json", "host.js", "screen.jsx", "package.json"].map(name => [name, readFileSync(path.join(directory, name), "utf8")])
+    ));
+    const files = ["bin/app.exe", "examples/demo.txt"];
+    for (const name of files) {
+      mkdirSync(path.dirname(path.join(directory, name)));
+      writeFileSync(path.join(directory, name), name);
+    }
+    const check = async () => ((await host.invoke("check-updates", { id })) as any).updates[0];
+    const installed = (name: string) => path.join(registeredCopy(state, id), name);
+    await host.start();
+    assert.equal((await host.invoke("install", { directory }) as any).receipt.outcome, "success");
+    const update = await check();
+    await host.invoke("update", { id });
+    assert.deepEqual({ update, present: files.map(name => existsSync(installed(name))) }, {
+      update: { id, currentVersion: "1.0.0", sourceVersion: "1.0.0", available: false }, present: [true, true],
+    });
+    await host.close();
+    const records = JSON.parse(readFileSync(state, "utf8"));
+    records[id].github = { url, owner: "acme", repo: "bundle", path: "", track: "branch", commit, tree: "a".repeat(40) };
+    writeFileSync(state, JSON.stringify(records));
+    host = new PluginHost(state, options);
+    await host.start();
+    assert.deepEqual((await host.list())[0].source, { kind: "local" });
+    assert.deepEqual(await check(), update);
+    writeFileSync(path.join(directory, "extra.txt"), "local");
+    assert.deepEqual(await check(), { ...update, available: true });
+    await host.invoke("update", { id });
+    assert.equal(readFileSync(installed("extra.txt"), "utf8"), "local");
+    assert.deepEqual(await check(), update);
+    assert.match(logs.at(-1)!, /plugin update ok plugin=acme.bundle source=local/);
+    rmSync(directory, { recursive: true });
+    assert.ok((await check()).error);
+    await assert.rejects(host.invoke("update", { id }));
+    assert.equal(readFileSync(installed("extra.txt"), "utf8"), "local");
+    assert.deepEqual(github.requests, []);
+  } finally { await host.close(); await github.close(); rmSync(root, { recursive: true, force: true }); }
+});
+
 test("GitHub sources list plugins, follow release or branch by folder tree and keep the installed copy on failure", async () => {
   const root = mkdtempSync(path.join(os.tmpdir(), "litzio-plugin-github-"));
   const state = path.join(root, "state.json"), staging = `${state}.staging`;
@@ -434,21 +484,21 @@ test("GitHub sources list plugins, follow release or branch by folder tree and k
       assert.deepEqual(archive.authorization, [undefined]);
     } finally { github.failures.clear(); await archive.close(); }
 
-    // A local folder whose manifest names a repository checks and updates from GitHub; reload rereads the folder.
+    // A GitHub subfolder in the manifest does not redirect folder updates.
     const local = lifecycleFixture(root, "acme.gamma", `export function activate() { return { operations: { read: () => "local" }, status: () => ({ available: true, message: "Ready" }), dispose() {} }; }`);
     const manifest = JSON.parse(readFileSync(path.join(local, "litzio-plugin.json"), "utf8"));
     writeFileSync(path.join(local, "litzio-plugin.json"), JSON.stringify({ ...manifest, version: "0.0.1", operations: [{ id: "read" }], repository: "https://github.com/acme/tools/tree/main/plugins/gamma" }));
     repo.push("main", { ...base, ...plugin("alpha", "alpha-2", "0.2.0"), ...plugin("beta", "beta-4", "4.0.0"), ...plugin("gamma", "remote", "1.0.0") });
     assert.equal(((await host.invoke("install", { directory: local })) as any).receipt.outcome, "success");
-    assert.deepEqual((await check())["acme.gamma"], { id: "acme.gamma", currentVersion: "0.0.1", sourceVersion: "1.0.0", available: true, track: "branch" });
+    assert.deepEqual((await check())["acme.gamma"], { id: "acme.gamma", currentVersion: "0.0.1", sourceVersion: "0.0.1", available: false });
     await host.invoke("update", { id: "acme.gamma" });
-    assert.equal(await read("acme.gamma"), "remote");
+    assert.equal(await read("acme.gamma"), "local");
     assert.equal((await check())["acme.gamma"].available, false);
     const gamma = JSON.parse(readFileSync(state, "utf8"))["acme.gamma"];
-    assert.equal(gamma.sourceDirectory, canonicalFilePath(local)); assert.equal(gamma.github.track, "branch");
+    assert.equal(gamma.sourceDirectory, canonicalFilePath(local)); assert.equal(gamma.github, undefined);
     await host.invoke("reload", { id: "acme.gamma" });
     assert.equal(await read("acme.gamma"), "local");
-    assert.equal((await check())["acme.gamma"].available, true, "the local copy is not the applied GitHub tree");
+    assert.equal((await check())["acme.gamma"].available, false);
     assert.deepEqual(leftovers(), []);
   } finally { await host.close(); await github.close(); rmSync(root, { recursive: true, force: true }); }
 });
@@ -544,7 +594,7 @@ test("GitHub folders resolve once by address or plugin ID, then stay pinned to t
     assert.deepEqual(changeLines(), [change, secondChange, secondChange], "reload forgets the last observed digest");
     assert.doesNotMatch(logs.join("\n"), /https?:\/\/|plugins\/solo/);
 
-    // A local manifest naming the repository root finds the folder with its plugin ID for check and update.
+    // A repository root is descriptive even when a matching remote plugin exists.
     const shared = github.repository("acme", "shared");
     shared.push("main", { ...plugin("plugins/gamma", "acme.gamma", "remote"), ...plugin("plugins/delta", "acme.delta", "delta") });
     const local = path.join(root, "gamma"); mkdirSync(local);
@@ -552,30 +602,25 @@ test("GitHub folders resolve once by address or plugin ID, then stay pinned to t
     const manifestFile = path.join(local, "litzio-plugin.json"), manifest = JSON.parse(readFileSync(manifestFile, "utf8"));
     writeFileSync(manifestFile, JSON.stringify({ ...manifest, repository: "https://github.com/acme/shared" }));
     await installed({ directory: local });
-    assert.deepEqual(await check("acme.gamma"), { id: "acme.gamma", currentVersion: "0.1.0", sourceVersion: "1.0.0", available: true, track: "branch" });
+    const unchanged = { id: "acme.gamma", currentVersion: "0.1.0", sourceVersion: "0.1.0", available: false };
+    const requests = github.requests.length;
+    assert.deepEqual(await check("acme.gamma"), unchanged);
     await host.invoke("update", { id: "acme.gamma" });
-    assert.equal(await read("acme.gamma"), "remote");
-    assert.equal(JSON.parse(readFileSync(state, "utf8"))["acme.gamma"].github.path, "plugins/gamma");
+    assert.equal(await read("acme.gamma"), "local");
 
-    // A reload whose manifest names another source keeps running but stops GitHub updates until it is added again.
-    writeFileSync(manifestFile, JSON.stringify({ ...manifest, repository: "https://github.com/acme/tools/tree/main/plugins/alpha" }));
-    await host.invoke("reload", { id: "acme.gamma" });
-    assert.equal(await read("acme.gamma"), "local");
-    assert.equal((await check("acme.gamma")).error, "This plugin now names another GitHub source. Add it again to confirm trust.");
-    await assert.rejects(host.invoke("update", { id: "acme.gamma" }), /names another GitHub source/);
-    assert.equal(await read("acme.gamma"), "local");
-    // Owner and repository compare without case, as GitHub does.
-    writeFileSync(manifestFile, JSON.stringify({ ...manifest, repository: "https://github.com/Acme/Shared" }));
-    await host.invoke("reload", { id: "acme.gamma" });
-    assert.equal((await check("acme.gamma")).available, true);
-    // A folder that stops naming a repository keeps the trusted remote record; a new source is still refused.
-    writeFileSync(manifestFile, JSON.stringify(manifest));
-    await host.invoke("reload", { id: "acme.gamma" });
-    assert.equal(await read("acme.gamma"), "local");
-    assert.equal((await check("acme.gamma")).available, true);
-    writeFileSync(manifestFile, JSON.stringify({ ...manifest, repository: "https://github.com/acme/tools/tree/main/plugins/alpha" }));
-    await host.invoke("reload", { id: "acme.gamma" });
-    assert.match((await check("acme.gamma")).error, /names another GitHub source/);
+    // Changing, recasing, removing or restoring the address cannot switch the registered source.
+    const otherSource = "https://github.com/acme/tools/tree/main/plugins/alpha";
+    for (const repository of [otherSource, "https://github.com/Acme/Shared", undefined, otherSource]) {
+      writeFileSync(manifestFile, JSON.stringify({ ...manifest, repository }));
+      assert.deepEqual(await check("acme.gamma"), { ...unchanged, available: true });
+      await host.invoke("reload", { id: "acme.gamma" });
+      assert.deepEqual(await check("acme.gamma"), unchanged);
+      await host.invoke("update", { id: "acme.gamma" });
+      assert.equal(await read("acme.gamma"), "local");
+      const gamma = JSON.parse(readFileSync(state, "utf8"))["acme.gamma"];
+      assert.equal(gamma.sourceDirectory, canonicalFilePath(local));
+      assert.equal(gamma.github, undefined);
+    }
 
     const twice = github.repository("acme", "twice");
     twice.push("main", { ...plugin("a", "acme.twice", "a"), ...plugin("b", "acme.twice", "b") });
@@ -583,16 +628,17 @@ test("GitHub folders resolve once by address or plugin ID, then stay pinned to t
     for (const [file, content] of Object.entries(plugin("", "acme.twice", "local"))) writeFileSync(path.join(other, file.slice(1)), content);
     writeFileSync(path.join(other, "litzio-plugin.json"), JSON.stringify({ ...JSON.parse(readFileSync(path.join(other, "litzio-plugin.json"), "utf8")), repository: "https://github.com/acme/twice" }));
     await installed({ directory: other });
-    assert.match((await check("acme.twice")).error, /Several folders .* exact folder address/);
+    assert.deepEqual(await check("acme.twice"), { ...unchanged, id: "acme.twice", currentVersion: "1.0.0", sourceVersion: "1.0.0" });
 
-    // Beyond the listing limit the only matching ID cannot be proven; ask for the exact folder.
+    // Remote duplicate IDs and listing limits do not affect folder checks.
     const catalog = github.repository("acme", "catalog");
     catalog.push("main", Object.assign({}, ...Array.from({ length: 51 }, (_, i) => plugin(`p${String(i).padStart(2, "0")}`, `acme.c${i}`, `c${i}`))));
     const last = path.join(root, "last"); mkdirSync(last);
     for (const [file, content] of Object.entries(plugin("", "acme.c50", "local"))) writeFileSync(path.join(last, file.slice(1)), content);
     writeFileSync(path.join(last, "litzio-plugin.json"), JSON.stringify({ ...JSON.parse(readFileSync(path.join(last, "litzio-plugin.json"), "utf8")), repository: "https://github.com/acme/catalog" }));
     await installed({ directory: last });
-    assert.match((await check("acme.c50")).error, /too many plugins .* exact plugin folder address/);
+    assert.deepEqual(await check("acme.c50"), { ...unchanged, id: "acme.c50", currentVersion: "1.0.0", sourceVersion: "1.0.0" });
+    assert.equal(github.requests.length, requests);
   } finally { await host.close(); await github.close(); rmSync(root, { recursive: true, force: true }); }
 });
 

@@ -297,6 +297,7 @@ async (page, { closeSettingsDialog, expect, pluginFixture, screenshots, openFold
   await expect(toggle).toBeEnabled();
   await expect(external.getByRole("switch")).toBeChecked();
   await expect(external.getByText(/^Version 0\.1\.0 · Local folder/)).toBeVisible();
+  await expect(external.getByText("Updates come from the original folder. To follow GitHub, add the plugin from GitHub.")).toBeVisible();
   const openGitHub = async () => {
     await page.getByRole("tab", { name: "Other sources", exact: true }).click();
     await page.getByRole("button", { name: "More ways to add", exact: true }).click();
