@@ -354,14 +354,27 @@ async function resetApp(removeFolders: unknown, revision: unknown): Promise<Rest
   target.setEnabled(false);
   let temporary: string | undefined;
   let child: ChildProcessWithoutNullStreams | undefined;
-  const cancelHelper = async () => {
-    if (!child) return;
+  const cancelHelper = async (child: ChildProcessWithoutNullStreams) => {
     // Persist revocation before returning control: a synchronous OS identity query in
     // the helper must not overtake an IPC cancellation when the parent later exits.
-    if (temporary) writeFileSync(path.join(temporary, "result.json.cancel"), "");
-    if (child.connected) child.send({ cancel: true });
-    await stopAgentProcess(child);
-    if (temporary) rmSync(temporary, { recursive: true, force: true });
+    try { if (temporary) writeFileSync(path.join(temporary, "result.json.cancel"), ""); }
+    catch { log("reset cancellation record failed"); }
+    try {
+      if (child.connected) child.send({ cancel: true }, error => { if (error) log("reset cancellation IPC failed"); });
+    } catch { log("reset cancellation IPC failed"); }
+    try { await stopAgentProcess(child); }
+    catch {
+      log("reset helper stop not confirmed");
+      if (child.exitCode === null && child.signalCode === null) {
+        const exited = new Promise<void>(resolve => child.once("exit", () => resolve()));
+        try {
+          const ko = app.getLocale().startsWith("ko");
+          dialog.showErrorBox(ko ? brand.name.ko : brand.name.en, ko
+            ? "초기화 도우미가 종료됐는지 확인할 수 없어 편집을 잠시 막았습니다. 창을 닫지 말고 편집할 수 있을 때까지 기다린 뒤 작업을 저장하세요."
+            : "Editing is paused because the reset helper may still be running. Keep this window open, wait for editing to resume, then save your work.");
+        } finally { await exited; }
+      }
+    }
   };
   try {
     const plan = await resetPlan();
@@ -388,27 +401,30 @@ async function resetApp(removeFolders: unknown, revision: unknown): Promise<Rest
         args: [...(app.isPackaged ? [] : [appRoot]), `--user-data-dir=${app.getPath("userData")}`] });
     });
     child.unref();
-    return await new Promise<RestartCheck>(resolve => {
+    await new Promise<void>((resolve, reject) => {
       const contents = target.webContents;
-      const finish = async (result: RestartCheck) => {
+      const finish = (error?: Error) => {
         clearTimeout(timer); target.removeListener("closed", closed); contents.removeListener("will-prevent-unload", prevented);
-        if (!result.ok) {
-          try { await cancelHelper(); }
-          catch { return resolve({ ok: false, reason: "Reset cancellation could not be confirmed. Inspect its helper before closing." }); }
-        }
-        resolve(result);
+        if (error) reject(error);
+        else resolve();
       };
-      const closed = () => { void finish({ ok: true }); };
-      const prevented = () => { void finish({ ok: false, reason: "Work appeared before closing. Save it and review reset again." }); };
-      const timer = setTimeout(() => { void finish({ ok: false, reason: "Desktop close was not confirmed; no data was deleted." }); }, 10_000);
+      const closed = () => finish();
+      const prevented = () => finish(new Error("Work appeared before closing. Save it and review reset again."));
+      const timer = setTimeout(() => finish(new Error("Desktop close was not confirmed; no data was deleted.")), 10_000);
       target.once("closed", closed);
       contents.once("will-prevent-unload", prevented);
       target.close();
     });
+    await new Promise<void>((resolve, reject) => {
+      helperChild.send({ approve: true }, error => error ? reject(error) : resolve());
+    });
+    return { ok: true };
   } catch (error) {
-    try { await cancelHelper(); }
-    catch { return { ok: false, reason: "Reset cancellation could not be confirmed. Inspect its helper before closing." }; }
-    if (temporary && !child) rmSync(temporary, { recursive: true, force: true });
+    if (child) await cancelHelper(child);
+    if (temporary) {
+      try { rmSync(temporary, { recursive: true, force: true }); }
+      catch { log("reset cancellation cleanup failed"); }
+    }
     return { ok: false, reason: (error as Error).message };
   } finally { if (!target.isDestroyed()) { resetting = false; target.setEnabled(true); } }
 }

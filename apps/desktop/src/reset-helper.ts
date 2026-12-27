@@ -8,15 +8,27 @@ import { removeResetReceipt } from "./reset-receipt.ts";
 
 type Request = { parentPid: number; parentStarted: string; profile: string; updaterCache: string; revision: string;
   removeFolders: boolean; receipt: string; executable: string; args: string[] };
-let cancelled = false;
-process.on("message", message => { if ((message as { cancel?: boolean })?.cancel) cancelled = true; });
 process.once("message", async message => {
   const request = message as Request;
   if (!Number.isSafeInteger(request.parentPid) || !request.parentStarted || !path.isAbsolute(request.profile) || !path.isAbsolute(request.receipt) || !path.isAbsolute(request.executable)) process.exit(1);
+  // Losing the parent is never permission to delete. Only a later, confirmed close can approve.
+  let approved = false, cancelled = false;
+  process.on("message", message => {
+    const decision = message as { approve?: boolean; cancel?: boolean };
+    if (decision?.cancel === true) cancelled = true;
+    if (decision?.approve === true) approved = true;
+  });
   process.send?.({ waiting: true });
   const deadline = Date.now() + 30_000;
-  while (!cancelled && processStart(request.parentPid) === request.parentStarted && Date.now() < deadline) await new Promise(resolve => setTimeout(resolve, 100));
-  if (cancelled || fs.existsSync(request.receipt + ".cancel")) process.exit(0);
+  while (!cancelled && Date.now() < deadline && (approved ? processStart(request.parentPid) === request.parentStarted : process.connected)) {
+    await new Promise(resolve => setTimeout(resolve, 100));
+  }
+  if (cancelled) process.exit(0);
+  if (!approved) process.exit(1);
+  let marker;
+  try { marker = fs.lstatSync(request.receipt + ".cancel", { throwIfNoEntry: false }); }
+  catch { process.exit(1); }
+  if (marker) process.exit(0);
   let result: unknown;
   try {
     result = processStart(request.parentPid) === request.parentStarted
