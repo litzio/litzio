@@ -4,6 +4,7 @@ import { DOCUMENT_AUTHORING_LIMITS } from "../document-authoring-input.ts";
 import { DocumentWriteError, writeIssueOf } from "../write-error.ts";
 import { createListNode, supportedListContent } from "./list.ts";
 import type { TableCellBlock } from "../table.ts";
+import type { NodePath } from "../document.ts";
 import type { MystNode } from "./tree.ts";
 
 export function tableGridError(reason: string, path: number[], line?: number): never {
@@ -52,6 +53,14 @@ export function tableList(node: MystNode, path: number[]): ListContent {
 /** A table grid in its complex form: it records its header rows and each cell's start column and spans. */
 export function isComplexGrid(table: MystNode | undefined): boolean {
   return table?.type === "table" && table.headerRows !== undefined;
+}
+
+/** A public cell path addresses a start column in the grid, excluding the directive wrapper. */
+export function gridCellAt(table: MystNode, path: NodePath): MystNode | undefined {
+  const [, row, column] = path;
+  if (path.length !== 3 || !Number.isInteger(row) || !Number.isInteger(column)) return undefined;
+  const cells = table.children?.[row]?.children;
+  return isComplexGrid(table) ? cells?.find(cell => cell.column === column) : cells?.[column];
 }
 
 /** The blocks of a table cell: its paragraphs and lists, or a pipe cell's inline content as one paragraph. */

@@ -7,7 +7,7 @@ import { parse, sourcePosition } from "./parse.ts";
 import { plainRoundTrip } from "./serialize.ts";
 import { IMPLICIT_FRONT_MATTER } from "./constants.ts";
 import { tableOf } from "./table.ts";
-import { isComplexGrid } from "./table-grid.ts";
+import { gridCellAt, isComplexGrid } from "./table-grid.ts";
 import { htmlCommentSource } from "./html-comment.ts";
 import type { MystDocument, MystNode } from "./tree.ts";
 
@@ -53,8 +53,8 @@ function singleLineInline(node: MystNode, prose: boolean): boolean {
 
 function inlineBlock(node: MystNode, edit: LocalWriteEdit): MystNode | undefined {
   if (edit.kind === "paragraph") return node.type === "paragraph" && edit.path.length === 1 ? node : undefined;
-  const [, row, column] = edit.path;
-  const cell = edit.path.length === 3 ? tableOf(node)?.children?.[row]?.children?.[column] : undefined;
+  const table = tableOf(node);
+  const cell = table && gridCellAt(table, edit.path);
   return cell?.children?.length === 1 && cell.children[0].type === "paragraph" ? cell.children[0] : cell;
 }
 
