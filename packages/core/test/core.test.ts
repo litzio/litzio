@@ -2,7 +2,10 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
 import { toText } from "myst-common";
-import { parse as parseNative, replaceAllText, serialize as serializeNative } from "../src/index.ts";
+import {
+  getEditableDocument as readNative, machineNodes, parse as parseNative, replaceAllText, replaceText as replaceNative,
+  serialize as serializeNative, updateNodeTextAtPath, writeIssueOf,
+} from "../src/index.ts";
 import {
   insertParagraph,
   insertHeading,
@@ -25,6 +28,52 @@ const INSERTED_TEXT = "Inserted block.";
 
 const source = readFileSync(new URL("./fixtures/document.md", import.meta.url), "utf8");
 const technicalSource = readFileSync(new URL("./fixtures/technical-document.md", import.meta.url), "utf8");
+
+for (const [name, change] of [
+  ["replaceText", replaceNative],
+  ["updateNodeTextAtPath", (doc: ReturnType<typeof parseNative>, from: string, to: string) =>
+    updateNodeTextAtPath(doc, [1], from, to)],
+] as const) {
+  test(`${name} preserves literal text and each inline structure on readback`, () => {
+    const original = parseNative('old old [old](https://example.org "site") **old** *old* `old`\n\nold\n');
+    const text = "$$ $& $1";
+    const saved = serializeNative(change(original, "old", text));
+    const [first, second] = machineNodes(readNative(parseNative(saved)));
+    const leaf = { kind: "text", text };
+    const space = { kind: "text", text: " " };
+    assert.deepEqual(first.content, [
+      { kind: "text", text: `${text} ${text} ` },
+      { kind: "link", url: "https://example.org", title: "site", children: [leaf] }, space,
+      { kind: "strong", children: [leaf] }, space, { kind: "emphasis", children: [leaf] }, space,
+      { kind: "code", value: text },
+    ]);
+    assert.equal(second.text, "old");
+  });
+
+  test(`${name} preserves a paragraph consisting of inline code`, () => {
+    const saved = serializeNative(change(parseNative("`old`\n"), "old", "new"));
+    assert.deepEqual(machineNodes(readNative(parseNative(saved)))[0].content, [{ kind: "code", value: "new" }]);
+  });
+
+  test(`${name} refuses the whole target when a match crosses inline boundaries`, () => {
+    for (const source of ["[ab](https://example.org)**cd**\n", "abcd a**bcd**.\n", "ab`cd` and abcd\n"]) {
+      const original = parseNative(source);
+      assert.throws(() => change(original, "abcd", "new"), error => {
+        const issue = writeIssueOf(error);
+        assert.equal(issue.code, "invalid-operation");
+        assert.deepEqual(issue.path, [1]);
+        return true;
+      });
+      assert.equal(serializeNative(original), source);
+    }
+  });
+}
+
+test("updateNodeTextAtPath treats dollars literally on a directly addressed value", () => {
+  const changed = updateNodeTextAtPath(parseNative("`old`\n"), [1, 0], "old", "$$ $& $1");
+  const [block] = machineNodes(readNative(parseNative(serializeNative(changed))));
+  assert.deepEqual(block.content, [{ kind: "code", value: "$$ $& $1" }]);
+});
 
 test("replaceAllText counts leftmost literal changes and preserves marks common to the match", () => {
   const original = parseNative("---\nlitzio: 1\n---\n\n**MOTor** mo*to*r and motor$x$motor. aaaa.\n");

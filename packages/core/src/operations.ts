@@ -66,20 +66,14 @@ export function replaceText(document: MystDocument, from: string, to: string, { 
     throw new DocumentDiagnosticError("invalid-operation", "replaceText requires a non-empty search string");
   }
   const next = cloneDocument(document);
-  const pattern = caseSensitive ? undefined : new RegExp(literalSearchPattern(from), "iu");
-  const contains = (text: string) => pattern?.test(text) ?? text.includes(from);
-  const block = findTextBlock(next, contains);
-  if (!block) {
-    throw new DocumentDiagnosticError("invalid-operation", `replaceText could not find paragraph or heading text: ${from}`);
+  const pattern = new RegExp(literalSearchPattern(from), caseSensitive ? "g" : "giu");
+  for (const [index, node] of next.children.entries()) {
+    const block = findTextBlock(node, text => text.search(pattern) !== -1);
+    if (!block) continue;
+    replaceInTextNodes(block, [index], pattern, to);
+    return finishTextEdit(document, next, block);
   }
-  const replace = (text: string) => pattern
-    ? text.replaceAll(new RegExp(pattern.source, "giu"), () => to)
-    : text.replaceAll(from, to);
-  const blockText = toText(block);
-  if (!replaceInTextNodes(block, contains, replace) && (pattern ? pattern.exec(blockText)?.[0] === blockText : blockText === from)) {
-    block.children = [{ type: "text", value: to }];
-  }
-  return finishTextEdit(document, next, block);
+  throw new DocumentDiagnosticError("invalid-operation", `replaceText could not find paragraph or heading text: ${from}`);
 }
 
 /** Move one top-level body block, independently of document metadata. */
@@ -1526,18 +1520,8 @@ export function updateNodeTextAtPath(
   const next = cloneDocument(document);
   // Table paths use grid coordinates. tableCellAt throws for invalid positions and returns undefined for non-tables.
   const node = tableCellAt(next, path) ?? getNode(next, path);
-  if (replaceInTextNodes(node, text => text.includes(from), text => text.replaceAll(from, to))) {
-    return finishTextEdit(document, next, node);
-  }
-  if (typeof node.value === "string" && node.value.includes(from)) {
-    node.value = node.value.replaceAll(from, to);
-    return finishTextEdit(document, next, node);
-  }
-  if (toText(node) === from) {
-    node.children = [{ type: "text", value: to }];
-    return finishTextEdit(document, next, node);
-  }
-  throw new DocumentDiagnosticError("invalid-operation", `updateNodeTextAtPath could not replace text at [${path.join(",")}]`);
+  replaceInTextNodes(node, path, new RegExp(literalSearchPattern(from), "g"), to);
+  return finishTextEdit(document, next, node);
 }
 
 const HEADING_LEVEL_FAILURE = "heading level change cannot round-trip losslessly through canonical Markdown";
@@ -1785,16 +1769,41 @@ function findTextBlock(node: MystNode, contains: (text: string) => boolean): Mys
   return undefined;
 }
 
-function replaceInTextNodes(node: MystNode, contains: (text: string) => boolean, replace: (text: string) => string): boolean {
-  if (node.type === "text" && typeof node.value === "string" && contains(node.value)) {
-    node.value = replace(node.value);
-    return true;
+/** Match once on the original rendered text. A leaf-only search would miss
+ * boundary crossings when another occurrence fits inside a single leaf. */
+function replaceInTextNodes(node: MystNode, path: NodePath, pattern: RegExp, to: string): void {
+  const matches = toText(node).matchAll(pattern);
+  let match = matches.next();
+  if (match.done) {
+    throw new DocumentDiagnosticError("invalid-operation", `updateNodeTextAtPath could not replace text at [${path.join(",")}]`);
   }
-  let replaced = false;
-  for (const child of node.children ?? []) {
-    if (replaceInTextNodes(child, contains, replace)) replaced = true;
+  let offset = 0;
+  function visit(current: MystNode): void {
+    if (match.done) return;
+    if (typeof current.value !== "string") {
+      for (const child of current.children ?? []) visit(child);
+      return;
+    }
+    const value = current.value;
+    const end = offset + value.length;
+    let start = 0;
+    let result = "";
+    while (!match.done && match.value.index < end) {
+      const index = match.value.index - offset;
+      if (index + match.value[0].length > value.length ||
+          (current !== node && current.type !== "text" && current.type !== "inlineCode")) {
+        throw new DocumentWriteError(`Text match at [${path.join(",")}] must stay within one text or inline code node`, {
+          code: "invalid-operation", path, action: "Choose text within one node or use a structured edit.",
+        });
+      }
+      result += value.slice(start, index) + to;
+      start = index + match.value[0].length;
+      match = matches.next();
+    }
+    if (start) current.value = result + value.slice(start);
+    offset = end;
   }
-  return replaced;
+  visit(node);
 }
 
 /** Generic text edits may address a body, paragraph or text leaf. Normalize its owning
