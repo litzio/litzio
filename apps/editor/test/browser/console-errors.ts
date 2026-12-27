@@ -9,8 +9,8 @@ type ExpectedConsoleErrorRule = {
   minimum: number;
   /** Defaults to the minimum. Reserve Infinity for variable counts explained at the rule. */
   maximum?: number;
-  /** Exact URL search, including "" for a write route without a query. */
-  search?: string;
+  /** Exact URL search. Only runtime-generated IDs need a pattern. */
+  search?: string | RegExp;
   queryPath?: string;
   /** The request's JSON `paths` query lists this path, as a batched Host check does. */
   pathsInclude?: string;
@@ -18,6 +18,10 @@ type ExpectedConsoleErrorRule = {
 };
 
 const screenshots = process.env.LITZIO_BROWSER_SCREENSHOTS === "true";
+const missingFolderSearch = "?" + new URLSearchParams({
+  root: path.join(REPOSITORY_ROOT, "tmp", "folder-navigation", "missing-folder"), metadata: "0",
+});
+const pluginFolder = path.join(REPOSITORY_ROOT, "tmp", "http-host-a", "fixture");
 const EXPECTED_CONSOLE_ERRORS: Record<string, ExpectedConsoleErrorRule[]> = {
   "timeseries-presets": [{ status: 400, pathname: "/api/timeseries", minimum: 3, maximum: 3, description: "two ambiguous opens and one explicit reading preview return settings" }],
   "timeseries": [{ status: 400, pathname: "/api/timeseries", minimum: 2, maximum: 2, description: "text CSV falls back to file information and a partial interval cannot be measured" }],
@@ -28,7 +32,7 @@ const EXPECTED_CONSOLE_ERRORS: Record<string, ExpectedConsoleErrorRule[]> = {
     { text: "has been blocked by CORS policy: No 'Access-Control-Allow-Origin' header is present on the requested resource. @", pathname: "", minimum: 0, maximum: 2, description: "other preview and Host origins do not allow access" },
     { networkError: "net::ERR_FAILED", pathname: "/wiring.html", minimum: 0, maximum: 1, description: "foreign preview fetch is blocked" },
     { networkError: "net::ERR_FAILED", pathname: "/api/host-capabilities", minimum: 0, maximum: 1, description: "cross-origin Host refusal is blocked by CORS" },
-    { status: 404, pathname: "/api/html-preview", minimum: 1, maximum: 1, description: "renewal finds the expired scope and opens a new one" },
+    { status: 404, pathname: "/api/html-preview", search: /^\?id=[0-9a-f]{32}$/, minimum: 1, maximum: 1, description: "renewal finds the expired scope and opens a new one" },
     { status: 404, pathname: "/converter-report.html", minimum: 0, maximum: 1, description: "a closed tab's preview address is released" },
   ],
   // Each of the two outages lasts until the UI notices it. Polls can repeat before recovery.
@@ -37,9 +41,12 @@ const EXPECTED_CONSOLE_ERRORS: Record<string, ExpectedConsoleErrorRule[]> = {
     { status: 503, pathname: "/api/plugins", minimum: 1, maximum: 1, description: "Update fails before a progress record and describes its own button" },
     { status: 400, pathname: "/api/folder-browse", minimum: 1,
       queryPath: path.join(REPOSITORY_ROOT, "tmp", "http-host-a", "plugin-artifact-missing") + path.sep, description: "A missing folder is rejected during explicit address navigation" },
-    { status: 400, pathname: "/api/plugins", minimum: 1, maximum: screenshots ? 8 : 7,
-      description: "local registration, GitHub rate limit (also legacy in captures), broken install, failed update and three invalid settings saves" },
+    { status: 400, pathname: "/api/plugins", minimum: 1, maximum: screenshots ? 7 : 6,
+      description: "local registration, GitHub rate limit (also legacy in captures), failed update and three invalid settings saves" },
+    { status: 400, pathname: "/api/plugins", search: /^\?observationId=[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/, minimum: 1,
+      description: "GitHub registration fails for the broken plugin" },
     ...(process.platform === "win32" ? [{ status: 400, pathname: "/api/file-target", minimum: 1, maximum: 1,
+      search: "?" + new URLSearchParams({ directory: path.join(pluginFolder, "circuits"), name: "회로?.litzsim" }),
       description: "An invalid Windows file name keeps the new-file form open" }] : []),
   ],
   "new-document": [{ status: 400, pathname: "/api/folder-browse", minimum: 1, maximum: 1,
@@ -58,25 +65,27 @@ const EXPECTED_CONSOLE_ERRORS: Record<string, ExpectedConsoleErrorRule[]> = {
     { status: 503, pathname: "/api/assistant/models", search: "?provider=copilot&cache=prefer", minimum: 3, maximum: 13,
       description: "Copilot failures during provider selection, installation, sign-in, retry and terminal checks" },
     { status: 503, pathname: "/api/assistant/models", search: "?provider=copilot&cache=healthy", minimum: 0, maximum: 1, description: "settings opens the unavailable Copilot model list" },
-    { status: 503, pathname: "/api/assistant/provider-login", minimum: 1, maximum: 1, description: "one failed read of a running sign-in does not end the follow (#2763)" }],
+    { status: 503, pathname: "/api/assistant/provider-login", search: "?provider=copilot", minimum: 1, maximum: 1, description: "one failed read of a running sign-in does not end the follow (#2763)" }],
   "assistant-question": [{ status: 400, pathname: "/api/assistant/conversations", minimum: 1, maximum: 1, description: "a roster answer the Host refuses shows its reason at the row" }],
   "assistant": [
-    { status: 503, pathname: "/api/assistant/diagnostics", minimum: 1, description: "usage tooltip failure remains local and does not block chat" },
+    { status: 503, pathname: "/api/assistant/diagnostics", search: "?provider=codex&summary=account-usage", minimum: 1, description: "usage tooltip failure remains local and does not block chat" },
     { status: 503, pathname: "/api/assistant/conversations", search: "", minimum: 1, maximum: 3, description: "lost rejection and two lost submissions with and without a surviving receipt" },
-    { status: 503, pathname: "/api/assistant/skills", minimum: 1, description: "skill catalog failure is shown in the candidate list" },
-    { status: 503, pathname: "/api/assistant/models", minimum: 1, description: "an unavailable provider rejects the model list with the diagnostic reason, shown once" },
+    { status: 503, pathname: "/api/assistant/skills", search: "?provider=codex", minimum: 1, description: "skill catalog failure is shown in the candidate list" },
+    { status: 503, pathname: "/api/assistant/models", search: "?provider=codex&cache=prefer", minimum: 1, description: "an unavailable provider rejects the model list with the diagnostic reason, shown once" },
   ],
   "assistant-settings": [{ status: 503, pathname: "/api/assistant/settings", search: "", minimum: 1, maximum: 4, description: "queued snapshot, permission, question and first provider saves fail" },
-    { status: 503, pathname: "/api/assistant/models", minimum: 1, maximum: 3, description: "an uninstalled provider opens its diagnostics in settings and its setup line in the panel" }],
+    { status: 503, pathname: "/api/assistant/models", search: "?provider=copilot", minimum: 1, description: "settings cannot load the uninstalled Copilot provider" },
+    { status: 503, pathname: "/api/assistant/models", search: "?provider=copilot&cache=prefer", minimum: 2, description: "the panel checks the uninstalled Copilot provider twice" }],
   "assistant-ready": [
     { status: 404, pathname: "/api/assistant/conversations", minimum: 3, maximum: 3, description: "failed restores retain a queued send or an editable draft" },
-    { status: 400, pathname: "/api/assistant/conversations", minimum: 3, maximum: 3, description: "the Host closes and requires the panel and tab to resume after restart" },
-    { status: 503, pathname: "/api/assistant/models", minimum: 1, maximum: 1, description: "a sign-in failure reports the readiness guidance once" },
+    { status: 400, pathname: "/api/assistant/conversations", search: "?id=new", minimum: 1, description: "the panel must resume the new conversation" },
+    { status: 400, pathname: "/api/assistant/conversations", search: "?id=c", minimum: 2, description: "the Host closes and the tab must resume after restart" },
+    { status: 503, pathname: "/api/assistant/models", search: "?provider=copilot&cache=prefer", minimum: 1, maximum: 1, description: "a sign-in failure reports the readiness guidance once" },
   ],
   "assistant-history": [
     { status: 404, pathname: "/api/assistant/conversations", minimum: 1, description: "a deliberately unavailable last conversation keeps its target for retry" },
     { status: 503, pathname: "/api/assistant/conversations", minimum: 1, description: "the selected provider is unavailable when resuming a conversation" },
-    { status: 503, pathname: "/api/assistant/models", minimum: 1, description: "the default provider model list is unavailable after archiving" },
+    { status: 503, pathname: "/api/assistant/models", search: "?provider=codex&cache=prefer", minimum: 1, description: "the default provider model list is unavailable after archiving" },
   ],
   "clipboard-label-paste": [{ status: 400, pathname: "/api/document", minimum: 1, maximum: 1, description: "the one places.md Save of a pasted Table label equal to a heading ID, which Save refuses as on master" }],
   "assistant-result": [{ status: 403, pathname: "/api/document", minimum: 1, maximum: 1,
@@ -108,10 +117,16 @@ const EXPECTED_CONSOLE_ERRORS: Record<string, ExpectedConsoleErrorRule[]> = {
     {pathname:"",text:"Fixture screen failure after install",minimum:1,description:"the screen check reports a render error caught by its boundary"},
   ],
   "plugin-screen-code": [
-    {status:403,pathname:"/api/document",minimum:2,maximum:2,description:"opening refusal remains separate from a successful document creation, and a document view path outside the Host roots shows the Host refusal"},
-    {status:403,pathname:"/api/folder-browse",minimum:1,maximum:1,description:"the Host refuses an initial folder outside its roots; a typed one is not requested"},
-    {status:400,pathname:"/api/folder-browse",minimum:1,maximum:1,description:"a stale file-picker listing fails after a newer listing succeeds"},
-    {status:503,pathname:"/api/folder-browse",minimum:1,description:"the active picker listing shows the read failure in the dialog"},
+    {status:403,pathname:"/api/document",minimum:1,queryPath:path.join(pluginFolder, "output", "new", "nested", "screen-child.md"),
+      description:"opening refusal remains separate from a successful document creation"},
+    {status:403,pathname:"/api/document",minimum:1,queryPath:"/outside/not-open.md",
+      description:"a document view path outside the Host roots shows the Host refusal"},
+    {status:403,pathname:"/api/folder-browse",minimum:1,maximum:1,queryPath:path.join(REPOSITORY_ROOT, "tmp") + path.sep,
+      description:"the Host refuses an initial folder outside its roots; a typed one is not requested"},
+    {status:400,pathname:"/api/folder-browse",minimum:1,maximum:1,queryPath:path.join(pluginFolder, "missing-picker-folder") + "/",
+      description:"a stale file-picker listing fails after a newer listing succeeds"},
+    {status:503,pathname:"/api/folder-browse",minimum:1,queryPath:pluginFolder + path.sep,
+      description:"the active picker listing shows the read failure in the dialog"},
     {status:400,pathname:"/api/document",search:"",minimum:1,description:"a duplicate screen document name is rejected without replacing tabs"},
     {status:400,pathname:"/api/document",minimum:1,
       queryPath: path.join(REPOSITORY_ROOT, "tmp", "http-host-a", "fixture", "screen-result-preview.md.missing.md"),
@@ -159,7 +174,9 @@ const EXPECTED_CONSOLE_ERRORS: Record<string, ExpectedConsoleErrorRule[]> = {
   "image-assets": [
     { status: 400, pathname: "/api/file", search: "", minimum: 1, description: "mocked Figure rename rejection preserves all form fields" },
     { status: 404, pathname: "/document/assets/missing.png", queryPath: path.join(REPOSITORY_ROOT, "tmp", "image-assets", "paths.md"), minimum: 1, maximum: 2, description: "a missing Figure image fails on Open and Reload" },
-    { status: 400, pathname: "/api/asset", queryPath: path.join(REPOSITORY_ROOT, "tmp", "image-assets", "fresh", "images.md"), minimum: 1, description: "mocked Host write rejection keeps the document unchanged" },
+    { status: 400, pathname: "/api/asset", minimum: 1,
+      search: `?path=${encodeURIComponent(path.join(REPOSITORY_ROOT, "tmp", "image-assets", "fresh", "images.md"))}&name=${encodeURIComponent("../../filename-injection.svg")}&source=paste`,
+      description: "mocked Host write rejection keeps the document unchanged" },
     { status: 403, pathname: "/api/asset", search: "", minimum: 1, description: "mocked rollback failure exposes the remaining asset path" },
   ],
   "save-session": [
@@ -218,12 +235,16 @@ const EXPECTED_CONSOLE_ERRORS: Record<string, ExpectedConsoleErrorRule[]> = {
       description: "a file cannot be browsed as a folder"},
   ],
   "folder-memory": [
-    {status: 400, pathname: "/api/folder", minimum: 1, description: "a remembered missing folder is quietly skipped during restoration"},
+    {status: 400, pathname: "/api/folder", search: missingFolderSearch, minimum: 1, description: "a remembered missing folder is quietly skipped during restoration"},
   ],
   "folder-memory-restoration": [
-    {status: 400, pathname: "/api/folder", minimum: 1, description: "a remembered missing folder is quietly skipped during restoration"},
+    {status: 400, pathname: "/api/folder", search: missingFolderSearch, minimum: 1, description: "a remembered missing folder is quietly skipped during restoration"},
   ],
   "document-tab-startup": [
+    // The remembered duplicate uses the other platform's separators. Only Windows resolves both spellings.
+    ...(process.platform !== "win32" ? [{status: 400, pathname: "/api/document", minimum: 1, maximum: 1,
+      queryPath: path.join(REPOSITORY_ROOT, "tmp", "document-tabs", "technical-1.md").replaceAll("/", "\\"),
+      description: "the backslash spelling of the remembered document cannot be opened"}] : []),
     {status: 400, pathname: "/api/document", search: "", minimum: 1, maximum: 3, description: "default reads fail on remembered, explicit and fallback startup"},
     {status: 400, pathname: "/api/document", queryPath: path.join(REPOSITORY_ROOT, "tmp", "document-tabs", "missing.md"), minimum: 1, description: "a remembered document is missing"},
     {status: 403, pathname: "/api/document", queryPath: path.join(REPOSITORY_ROOT, "tmp", "document-tabs", "denied.md"), minimum: 1, description: "a remembered path denied by the Host is quietly excluded"},
@@ -245,7 +266,7 @@ export function classifyConsoleErrors(scenario: string, messages: string[]) {
       // A malformed or non-HTTP console location cannot match an expected response.
     }
     const ruleIndex = rules.findIndex((rule) => rule.text ? !message.startsWith("Uncaught page error:") && message.includes(rule.text) : (rule.networkError ? message.includes(rule.networkError) : status === rule.status) && url?.pathname === rule.pathname &&
-      (rule.search === undefined || rule.search === url.search) && (!rule.queryPath || rule.queryPath === url.searchParams.get("path")) && (!rule.pathsInclude || queryPaths(url).includes(rule.pathsInclude)));
+      matchesQuery(rule, url));
     if (ruleIndex < 0 || matched[ruleIndex] >= (rules[ruleIndex].maximum ?? rules[ruleIndex].minimum)) {
       unexpected.push(message);
     } else {
@@ -258,6 +279,18 @@ export function classifyConsoleErrors(scenario: string, messages: string[]) {
   const expected = rules.flatMap((rule, index) =>
     matched[index] > 0 ? [`${rule.status ?? rule.networkError} ${rule.pathname} × ${matched[index]} (${rule.description})`] : []);
   return {expected, unexpected, missing};
+}
+
+function matchesQuery(rule: ExpectedConsoleErrorRule, url: URL): boolean {
+  if (rule.queryPath !== undefined) {
+    const paths = url.searchParams.getAll("path");
+    return paths.length === 1 && paths[0] === rule.queryPath;
+  }
+  if (rule.pathsInclude !== undefined) {
+    return url.searchParams.getAll("paths").length === 1 && queryPaths(url).includes(rule.pathsInclude);
+  }
+  // A bare endpoint must not consume errors from requests for other targets.
+  return rule.search instanceof RegExp ? rule.search.test(url.search) : url.search === (rule.search ?? "");
 }
 
 function queryPaths(url: URL): unknown[] {

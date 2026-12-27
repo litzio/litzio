@@ -67,16 +67,20 @@ test("browser cleanup refuses a replaced directory even at its original temporar
 test("fault injection permits only its expected network failures", () => {
   const missingThread = "Failed to load resource: the server responded with a status of 404 (Not Found) @ http://127.0.0.1:5173/api/assistant/conversations";
   const unloaded = missingThread.replace("404 (Not Found)", "400 (Bad Request)");
-  const missingSkills = "Failed to load resource: the server responded with a status of 503 (Service Unavailable) @ http://127.0.0.1:5173/api/assistant/skills";
+  const missingSkills = "Failed to load resource: the server responded with a status of 503 (Service Unavailable) @ http://127.0.0.1:5173/api/assistant/skills?provider=codex";
   const lostResponse = missingThread.replace("404 (Not Found)", "503 (Service Unavailable)");
   const failedSettings = "Failed to load resource: the server responded with a status of 503 (Service Unavailable) @ http://127.0.0.1:5173/api/assistant/settings";
-  const failedUsage = failedSettings.replace("/settings", "/diagnostics");
+  const failedUsage = failedSettings.replace("/settings", "/diagnostics?provider=codex&summary=account-usage");
   const unavailableModels = failedSettings.replace("/settings", "/models");
+  const copilot = unavailableModels + "?provider=copilot";
+  const preferredCopilot = copilot + "&cache=prefer";
+  const preferredCodex = unavailableModels + "?provider=codex&cache=prefer";
+  const settingsFailures = [failedSettings, failedSettings, failedSettings, failedSettings, copilot, preferredCopilot, preferredCopilot];
   const expectedByScenario = {
-    assistant: [missingSkills, lostResponse, failedUsage, unavailableModels],
-    "assistant-settings": [failedSettings, unavailableModels],
-    "assistant-ready": [missingThread, missingThread, missingThread, unloaded, unloaded, unloaded, unavailableModels],
-    "assistant-history": [missingThread, lostResponse, unavailableModels],
+    assistant: [missingSkills, lostResponse, failedUsage, preferredCodex],
+    "assistant-settings": settingsFailures,
+    "assistant-ready": [missingThread, missingThread, missingThread, unloaded + "?id=new", unloaded + "?id=c", unloaded + "?id=c", preferredCopilot],
+    "assistant-history": [missingThread, lostResponse, preferredCodex],
   };
   for (const [scenario, expected] of Object.entries(expectedByScenario)) {
     assert.deepEqual(classifyConsoleErrors(scenario, expected).unexpected, []);
@@ -92,9 +96,38 @@ test("fault injection permits only its expected network failures", () => {
   assert.deepEqual(classifyConsoleErrors("clipboard-label-paste", [refusedSave]).unexpected, []);
   assert.deepEqual(classifyConsoleErrors("clipboard-label-paste", [refusedSave, refusedSave]).unexpected, [refusedSave]);
 
-  const settingsFailures = [failedSettings, failedSettings, failedSettings, failedSettings, unavailableModels];
   assert.deepEqual(classifyConsoleErrors("assistant-settings", settingsFailures).unexpected, []);
   assert.deepEqual(classifyConsoleErrors("assistant-settings", [...settingsFailures, failedSettings]).unexpected, [failedSettings]);
+  for (const wrong of [copilot, unavailableModels, unavailableModels + "?provider=ollama"]) {
+    const result = classifyConsoleErrors("assistant-settings", [...settingsFailures.slice(0, -1), wrong]);
+    assert.deepEqual(result.unexpected, [wrong]);
+    assert.equal(result.missing.length, 1);
+  }
+  const wrongThread = unloaded + "?id=other";
+  assert.deepEqual(classifyConsoleErrors("assistant-ready", [wrongThread]).unexpected, [wrongThread]);
+});
+
+test("folder restoration permits only the remembered missing root", () => {
+  const failure = "Failed to load resource: the server responded with a status of 400 (Bad Request) @ http://127.0.0.1:5173/api/folder?";
+  const root = path.join(REPOSITORY_ROOT, "tmp", "folder-navigation", "missing-folder");
+  const missing = failure + new URLSearchParams({ root, metadata: "0" });
+  const other = failure + "root=other&metadata=0";
+  for (const scenario of ["folder-memory", "folder-memory-restoration"]) {
+    assert.deepEqual(classifyConsoleErrors(scenario, [missing]).unexpected, []);
+    assert.deepEqual(classifyConsoleErrors(scenario, [missing]).missing, []);
+    const result = classifyConsoleErrors(scenario, [other]);
+    assert.deepEqual(result.unexpected, [other]);
+    assert.equal(result.missing.length, 1);
+  }
+});
+
+test("only non-Windows tab restoration may reject the alternate separators once", () => {
+  const request = "Failed to load resource: the server responded with a status of 400 (Bad Request) @ http://127.0.0.1:5173/api/document?path=";
+  const file = path.join(REPOSITORY_ROOT, "tmp", "document-tabs", "technical-1.md");
+  const original = request + encodeURIComponent(file);
+  const alternate = request + encodeURIComponent(file.replaceAll(path.sep, path.sep === "/" ? "\\" : "/"));
+  const result = classifyConsoleErrors("document-tab-startup", [original, alternate, alternate]);
+  assert.deepEqual(result.unexpected, process.platform === "win32" ? [original, alternate, alternate] : [original, alternate]);
 });
 
 const failedSave = "Failed to load resource: the server responded with a status of 500 (Internal Server Error) @ http://127.0.0.1:5173/api/document";
