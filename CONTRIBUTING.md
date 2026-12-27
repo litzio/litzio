@@ -29,6 +29,20 @@ pnpm --filter @litzio/editor build
 
 [AGENTS.md](AGENTS.md), [문서 색인](docs/README.md), 관련 Accepted ADR과 Implemented design contract를 먼저 읽는다. 상태와 충돌 판정은 [문서 거버넌스](docs/contributing/documentation-governance.md)를 따른다.
 
+### 작업별 본보기
+
+| 작업 | 따라 할 코드 |
+| --- | --- |
+| 문서 교체 직전까지 원문의 revision을 확인하고 Core가 다시 읽은 문서를 반환할 때 | [`writeDocument`](packages/plugin-sdk/src/node.ts) |
+| 같은 트랜잭션에서 복구 기록과 작성자 세대를 캡처 당시와 대조해 최신 기록을 보존할 때 | [`recoveryStorage.discardFolderSnapshot`](apps/editor/src/recovery-storage.ts) |
+| 늦은 응답을 적용하기 전에 요청 당시의 연결과 구독자가 그대로인지 확인할 때 | [`screenSignalPoll`의 `accept`](apps/editor/src/views/screen-channel.ts) |
+| 여러 경로를 한꺼번에 예약하고 실패를 호출자에게 알리면서 다음 작업을 진행할 때 | [`DocumentThread.inSaveOrder`](apps/editor/server/document-thread.ts) |
+| 핸들을 유지한 채 생성 시각·실행 파일·잠금을 대조해 소유권이 확인된 daemon만 종료할 때 | [`verifyDaemonOwner`와 `terminateDaemon`](apps/desktop/src/daemon-termination.ts) |
+| 쓰기·동기화·게시 실패를 따로 주입해 원본 내용과 남은 파일을 확인할 때 | [`partial write, flush and publication failures leave no reserved file`](packages/file-commit/test/file-commit.test.ts) 중 실패 주입과 파일 검사만 |
+| 시험에서 대기 조건에 이름과 기한을 두고 임시 폴더 생성 즉시 정리를 등록할 때 | [`until`](apps/editor/test/provider-connections.test.ts), [`testDirectory`](test/helpers/test-directory.ts) |
+| 활성 문서 경로와 준비 상태를 확인하고 입력 후 포커스 보정 없이 화면과 엔진의 선택을 대조할 때 | [`openPath`](apps/editor/test/browser/navigation.ts), [`settledSelection`](apps/editor/test/image-link-preview.browser.js) |
+| 실제 CI 집계 명령에 실패·취소·결과 누락을 넣어 종료 상태를 확인할 때 | [`aggregate accepts unselected skips but rejects failed, cancelled or skipped selected jobs`](scripts/ci-execution-policy.test.mjs) |
+
 ## Architecture boundaries
 
 `pnpm boundaries:check`는 공유 daemon의 다른 요청까지 멈추는 `apps/editor/server` 제품 코드의 동기 읽기(`readFileSync`, 파일의 `readSync`)와 프로세스 대기(`execFileSync`, `execSync`, `spawnSync`)를 검사한다. 비동기 API나 스트림을 우선한다. 동기가 꼭 필요하면 호출 시점·횟수와 입력 크기 또는 대기 한도를 확인하고 한도가 없으면 그 위험도 밝힌다. [검사 목록](scripts/daemon-blocking-boundary.ts)의 해당 파일에 호출식 원문을 한 자리당 하나씩 넣고 동기가 필요한 이유를 주석으로 남긴다. 호출을 없애면 예외도 지운다.
