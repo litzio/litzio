@@ -351,16 +351,15 @@ export class PluginHost {
     this.copies.assertOutside(canonical);
     return accessPath(canonical, creationScope);
   }
-  private save(records = this.installed) {
+  private save(records: Record<string, PluginRegistration>) {
     mkdirSync(path.dirname(this.file), { recursive: true });
     const temporary = `${this.file}.${randomUUID()}.tmp`;
     try { writeFileSync(temporary, JSON.stringify(records, null, 2) + "\n", { flag: "wx" }); replaceFile(temporary, this.file); }
     finally { if (existsSync(temporary)) unlinkSync(temporary); }
+    this.installed = records;
   }
-  private setRecord(id: string, record: InstalledPlugin) {
-    const next = { ...this.installed, [id]: record };
-    this.save(next);
-    this.installed = next;
+  private setRecord(id: string, record: PluginRegistration) {
+    this.save({ ...this.installed, [id]: record });
   }
   private installedDirectory(record: PluginRegistration | Pick<InstalledPlugin, "installationId">) {
     if (!("installationId" in record)) throw new Error(PLUGIN_SOURCE_READD_REQUIRED);
@@ -473,6 +472,9 @@ export class PluginHost {
         }
         const observed = live ? await this.status(live) : null;
         const secrets = await this.secretStatus(id, m);
+        // A management request may have saved a new record while status was pending.
+        const saved = this.installed[id];
+        if (saved && "installationId" in saved && saved.installationId === r.installationId) r = saved;
         const current = live && this.loaded.get(id) === live;
         const activation = current ? undefined : this.activation(id)?.state;
         const failure = activation ? undefined : this.errors.get(id);
@@ -1056,10 +1058,8 @@ export class PluginHost {
         await activation.done.catch(() => {});
       }
       await change();
-      this.save();
       if (restart) {
-        record.enabled = false;
-        this.save();
+        this.setRecord(id, { ...this.record(id), enabled: false });
         await this.disable(id);
         await this.enable(id);
       }
@@ -1589,7 +1589,8 @@ export class PluginHost {
           if (!args.registrationId || args.registrationId !== r.registrationId) throw new Error(PLUGIN_REGISTRATION_CHANGED);
         }
         if (action === "unregister") {
-          r.enabled = false; this.save(); await this.disable(id, attempt);
+          this.setRecord(id, { ...r, enabled: false });
+          await this.disable(id, attempt);
           if (attempt) attempt.stage = "secrets";
           if (this.secrets.supported) await this.secrets.delete(id);
           if (attempt) attempt.stage = "artifact";
@@ -1597,7 +1598,6 @@ export class PluginHost {
           const next = { ...this.installed };
           delete next[id];
           this.save(next);
-          this.installed = next;
           this.updates.delete(id);
           for (const [requestId, attempt] of this.applyAttempts) {
             if ((attempt.action === "update" || attempt.action === "reload") && attempt.target === id) this.applyAttempts.delete(requestId);
@@ -1618,13 +1618,12 @@ export class PluginHost {
         } else if (action === "trust") {
           const a = await this.installedArtifact(id, r);
           if (a.manifest.id !== id || a.digest !== r.digest || args.digest !== undefined && args.digest !== a.digest) throw new Error("Artifact digest does not match");
-          r.trusted = true;
+          if (!r.trusted) this.setRecord(id, { ...r, trusted: true });
         } else if (action === "enable") {
           if (args.trust) {
             if ((await this.installedArtifact(id, r)).manifest.id !== id) throw new Error("Artifact ID changed");
-            r.trusted = true;
+            if (!r.trusted) this.setRecord(id, { ...r, trusted: true });
           }
-          this.save();
           // Publish the enable receipt when activation settles without holding the management queue.
           const enabled = this.enable(id, false, attempt);
           void enabled.catch(() => {});
@@ -1658,7 +1657,10 @@ export class PluginHost {
           } else throw new Error(PLUGIN_SOURCE_UNAVAILABLE);
           return { id, plugins: await this.list(), receipt: receipt("success") };
         }
-        else if (action === "disable") { r.enabled = false; this.save(); await this.disable(id, attempt); }
+        else if (action === "disable") {
+          this.setRecord(id, { ...r, enabled: false });
+          await this.disable(id, attempt);
+        }
         else if (action === "settings") {
           if (args.settings === undefined) return { id, secrets: await this.secretStatus(id, (await this.installedArtifact(id, r)).manifest), settings: r.settings, settingsSchema: (await this.installedArtifact(id, r)).manifest.settingsSchema };
           const m = (await this.installedArtifact(id, r)).manifest;
@@ -1675,10 +1677,11 @@ export class PluginHost {
               path: error.keyword === "required" ? `${error.instancePath}/${String(error.params.missingProperty).replaceAll("~", "~0").replaceAll("/", "~1")}` : error.instancePath,
             })));
           }
-          await this.changeConfiguration(id, () => { r.settings = structuredClone(args.settings!); });
+          await this.changeConfiguration(id, () => {
+            this.setRecord(id, { ...this.record(id), settings: structuredClone(args.settings!) });
+          });
         } else throw new Error("Unknown plugin management action");
       }
-      this.save();
       return { id, plugins: await this.list(), receipt: receipt("success") };
     });
     if (!readingSource) this.serial = run.catch(() => {});

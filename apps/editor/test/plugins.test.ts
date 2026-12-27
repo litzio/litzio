@@ -773,6 +773,95 @@ test("bundled job lookup example is a valid public operation and distinguishes a
 
 
 
+test("plugin management exposes only saved registration changes", async t => {
+  const id = "fixture.registry";
+  const source = testDirectory(t, "litzio-registry-source-");
+  writeCodePluginManifest(source, {
+    id, name: id, entry: "host.js",
+    settingsSchema: { type: "object", properties: { label: { type: "string" } } },
+    secrets: [{ id: "key", title: "Key", scope: "connection" }],
+    operations: [{ id: "read", effect: "read", scope: "host", inputSchema: {}, outputSchema: {} }],
+  });
+  writeFileSync(path.join(source, "package.json"), JSON.stringify({ type: "module", version: "0.1.0" }));
+  writeFileSync(path.join(source, "host.js"), `export function activate(c) {
+    return { operations: { read: () => [c.settings.label ?? "old", !!c.secrets.key] },
+      status: () => ({ available: true, message: "Fixture" }), dispose() {} };
+  }`);
+
+  for (const action of ["trust", "enable+trust", "enable", "disable", "unregister", "settings", "secret-set", "secret-delete"]) {
+    for (const failAt of action === "settings" ? [0, 1, 2] : [0, 1]) {
+      await t.test(`${action} ${failAt ? "EIO on save " + failAt : "success"}`, async t => {
+        const file = path.join(testDirectory(t, "litzio-registry-"), "plugins.json");
+        const hadSecret = action === "secret-delete" || action === "unregister";
+        let secret = hadSecret ? "fixture-secret" : undefined;
+        const host = new PluginHost(file, { secrets: {
+          supported: true, async read() { return secret; }, async status() { return !!secret; },
+          async set(_id, _key, value) { secret = value; }, async delete() { secret = undefined; },
+        } });
+        try {
+          await host.invoke("register", { directory: source });
+          const registrationId = (await host.list())[0]!.registrationId;
+          const needsTrust = action === "trust" || action === "enable+trust";
+          const running = !needsTrust && action !== "enable";
+          if (running) await host.invoke("enable", { id, registrationId, trust: true });
+          else if (!needsTrust) await host.invoke("trust", { id, registrationId });
+          const read = async () => (await host.invokeOperation(`${id}.read`, {})).result;
+          const check = async (trusted: boolean, enabled: boolean, settings: object) => {
+            const plugin = (await host.list())[0]!;
+            const saved = JSON.parse(readFileSync(file, "utf8"))[id];
+            assert.deepEqual([saved.trusted, saved.enabled, saved.settings], [trusted, enabled, settings]);
+            assert.deepEqual([plugin.trusted, plugin.enabled, plugin.settings, plugin.running], [trusted, enabled, settings, enabled]);
+          };
+          await check(!needsTrust, running, {});
+          if (running) assert.deepEqual(await read(), ["old", hadSecret]);
+          const request = () => {
+            switch (action) {
+              case "trust": return host.invoke("trust", { id, registrationId });
+              case "enable+trust": return host.invoke("enable", { id, registrationId, trust: true });
+              case "settings": return host.invoke("settings", { id, settings: { label: "new" } });
+              case "secret-set": return host.setSecret(id, "key", "fixture-secret");
+              case "secret-delete": return host.invoke("secret-delete", { id, name: "key" });
+              default: return host.invoke(action, { id });
+            }
+          };
+          if (failAt) {
+            let writes = 0;
+            const write = fs.writeFileSync;
+            const fault = t.mock.method(fs, "writeFileSync", ((...args: Parameters<typeof write>) => {
+              const target = args[0];
+              if (typeof target === "string" && target.startsWith(file + ".") &&
+                  /^\.[\da-f-]{36}\.tmp$/.test(target.slice(file.length)) && ++writes === failAt) {
+                throw Object.assign(new Error("Registration write failed"), { code: "EIO" });
+              }
+              return write(...args);
+            }));
+            syncBuiltinESMExports();
+            try { await assert.rejects(request(), { code: "EIO" }); }
+            finally { fault.mock.restore(); syncBuiltinESMExports(); }
+            assert.equal(writes, failAt);
+            await check(!needsTrust, running, failAt === 2 ? { label: "new" } : {});
+            if (needsTrust) await assert.rejects(host.invoke("enable", { id }), /trust/);
+            // Earlier settings saves and separate secret writes still survive a later failure.
+            assert.equal(!!secret, action === "secret-set" || action === "unregister");
+            if (running) assert.deepEqual(await read(), ["old", hadSecret]);
+            else await assert.rejects(read(), /disabled/);
+          } else {
+            await request();
+            const enabled = !["trust", "disable", "unregister"].includes(action);
+            if (action === "unregister") {
+              assert.deepEqual(await host.list(), []);
+              assert.deepEqual(JSON.parse(readFileSync(file, "utf8")), {});
+            } else await check(true, enabled, action === "settings" ? { label: "new" } : {});
+            assert.equal(!!secret, action === "secret-set");
+            if (enabled) assert.deepEqual(await read(), [action === "settings" ? "new" : "old", !!secret]);
+            else await assert.rejects(read(), /disabled/);
+          }
+        } finally { await host.close(); }
+      });
+    }
+  }
+});
+
 test("local artifact trust, activation, admission, drain, settings persistence and assistant activity", async () => {
   const root = mkdtempSync(path.join(os.tmpdir(), "litzio-plugins-"));
   const directory = path.join(root, "artifact"); mkdirSync(directory);
