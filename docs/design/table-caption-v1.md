@@ -2,7 +2,7 @@
 
 
 - Status: Implemented
-- Last verified: 2026-12-27 — #2898 Core 시험에서 캡션 유무와 병합 셀에 따른 칸 경로로 글자를 바꾸고 다시 읽어 확인했다. 병합으로 덮인 좌표의 거부도 확인했다.
+- Last verified: 2026-12-27 — #2898 Core 시험에서 캡션 유무와 병합 셀에 따른 글자 치환, 단일·일괄 문단 편집, 줄바꿈의 저장 결과를 다시 읽었다. 병합으로 덮인 좌표와 여러 문단이 든 칸의 인라인 편집 거부도 확인했다.
 - Scope: Core table format, captions, notes, labels and their Editor/CLI interfaces. See [Table interaction](table-interaction-v1.md).
 
 Ctrl/Cmd+A in the inline caption first selects only its content, excluding the
@@ -27,6 +27,10 @@ the plain top-level table and its empty directive wrapper as equivalent; grid co
 rows/columns, alignment, caption, notes, Label and other fields remain checked. Cell paths remain
 logical `[block,row,column]` regardless of the directive wrapper. Given a cell path from
 `inspect`, `update-node-text` searches only that cell. A caption does not shift row indices.
+For a cell containing one paragraph, Core's `updateParagraphInlineContent`,
+`updateParagraphsInlineContent` and `insertHardBreak` (CLI `insert-hard-break`) use the same
+cell path and cell content rules as `updateTableCell`. A list or multiple paragraphs require
+an explicit block edit. A failed edit in a batch leaves the original document intact.
 
 Editor uses the existing single document state. Captions are edited directly below the
 table, including formatting, links, inline math, cross-references and citations, with the

@@ -1,7 +1,7 @@
 import { assertFigureRoundTrip } from "./myst/figure-round-trip.ts";
 import { assertPersistentParagraph } from "./myst/paragraph.ts";
 import { type NodePath } from "./document.ts";
-import { getEditableDocument, tableCellAtPath } from "./editable.ts";
+import { getEditableDocument } from "./editable.ts";
 import { sectionBoundaries, sectionMarker, sectionRange } from "./section.ts";
 import {
   assertInlineContent,
@@ -52,10 +52,10 @@ import { repeatRoundTrip, roundTripFor, serialize, serializeFor } from "./myst/s
 import { DocumentDiagnosticError, DocumentWriteError } from "./write-error.ts";
 import {
   createTableNode, insertTableColumnNode, insertTableRowNode, moveTableColumnNode, moveTableRowNode, removeTableColumnNode, removeTableRowNode,
-  setTableCellContent, setTableColumnAlignNode, tableBlockNode, tableCaptionParagraph, tableCellContent, tableOf,
+  setTableCellContent, setTableColumnAlignNode, tableBlockNode, tableCaptionParagraph, tableOf,
   setTableNoteParagraphs, tableNoteHasFootnote, tableNoteParagraphs,
 } from "./myst/table.ts";
-import { isComplexGrid, locateTableCells, needsComplexGrid, settleTableGrid, tableCellBlockNodes, tableCellBlocks } from "./myst/table-grid.ts";
+import { gridCellAt, isComplexGrid, locateTableCells, needsComplexGrid, settleTableGrid, tableCellBlockNodes, tableCellBlocks } from "./myst/table-grid.ts";
 import type { ComplexTableInput, TableCellBlock } from "./table.ts";
 import { assertBodyIndex, cloneDocument, getNode, type MystDocument, type MystNode, toText } from "./myst/tree.ts";
 
@@ -427,12 +427,12 @@ type InlineUpdate = (document: MystDocument, path: NodePath, content: InlineCont
 /** Shared inline operation target; citation edits also accept endnote definition content. */
 function inlineTarget(document: MystDocument, path: NodePath, allowEndnote = false): { content: InlineContent[]; update: InlineUpdate } | undefined {
   assertBodyIndex(document, path[0]);
-  const block = getEditableDocument(document).blocks.find(block => block.path[0] === path[0]);
-  if (path.length === 3 && block?.block === "table") {
-    // A cell of several blocks has no single inline content to edit.
-    const content = tableCellAtPath(block, path)?.content;
+  const cell = tableCellAt(document, path);
+  if (cell) {
+    const content = singleCellParagraph(cell);
     return content ? { content, update: updateTableCell } : undefined;
   }
+  const block = getEditableDocument(document).blocks.find(block => block.path[0] === path[0]);
   if (path.length !== 1 || !block || !("editable" in block) || !block.editable) return undefined;
   if (block.block === "paragraph") return { content: block.content, update: updateParagraphInlineContent };
   if (block.block === "heading") return { content: block.content, update: updateHeadingInlineContent };
@@ -815,21 +815,30 @@ export function updateTableCell(document: MystDocument, path: NodePath, cell: Ta
   if (path.length !== 3) {
     throw new DocumentDiagnosticError("invalid-operation", "updateTableCell requires a top-level table cell path [table,row,cell]");
   }
-  const current = tableCellAt(document, path);
-  const complex = isComplexGrid(tableOf(getNode(document, [path[0]])));
-  if (complex ? !(current?.children?.length === 1 && current.children[0].type === "paragraph") : tableCellContent(current) === undefined) {
+  const next = cloneDocument(document);
+  replaceCellInlineContent(next, path, tableCellAt(next, path), cell);
+  return next;
+}
+
+function singleCellParagraph(cell: MystNode): InlineContent[] | undefined {
+  const blocks = tableCellBlocks(cell);
+  return blocks?.length === 1 && blocks[0].kind === "paragraph" ? blocks[0].content : undefined;
+}
+
+/** Apply to a private copy, including during ordered paragraph replay. */
+function replaceCellInlineContent(next: MystDocument, path: NodePath, target: MystNode | undefined, cell: TableCellInput): void {
+  const table = tableOf(next.children[path[0]]);
+  const complex = isComplexGrid(table);
+  if (!target || !singleCellParagraph(target)) {
     throw new DocumentDiagnosticError("unsupported-content", complex
       ? `table cell at [${path.join(",")}] holds several blocks or a list; replace its blocks instead`
       : `table cell at [${path.join(",")}] is not editable in this version`);
   }
   const content = tableCellInput(cell);
-  const next = cloneDocument(document);
-  const target = tableCellAt(next, path)!;
   if (complex) target.children = tableCellBlockNodes([{ kind: "paragraph", content }]);
   else setTableCellContent(target, content);
-  if (complex) settleTableGrid(tableOf(next.children[path[0]])!, [path[0]]);
+  if (complex) settleTableGrid(table!, [path[0]]);
   assertStableTable(next, path[0], TABLE_CELL_FAILURE);
-  return next;
 }
 
 // This allowlist excludes inline syntax characters entirely. In particular, parentheses
@@ -923,13 +932,13 @@ function tableCellBlocksInput(blocks: TableCellBlock[]): TableCellBlock[] {
 /** A cell of a top-level table, plain or in a table directive, at [table, row, cell]: in a complex
  * table, the cell that starts at that column. */
 function tableCellAt(document: MystDocument, path: NodePath): MystNode | undefined {
+  if (path.length !== 3) return undefined;
   const [index, row, column] = path;
   const table = tableOf(getNode(document, [index]));
   if (!table) return undefined;
-  const cells = table.children?.[row]?.children;
-  const cell = isComplexGrid(table) ? cells?.find(cell => cell.column === column) : cells?.[column];
-  if (!Number.isInteger(row) || !Number.isInteger(column) || !cell) {
-    throw new DocumentDiagnosticError("invalid-operation", isComplexGrid(table) && cells && Number.isInteger(column)
+  const cell = gridCellAt(table, path);
+  if (!cell) {
+    throw new DocumentDiagnosticError("invalid-operation", isComplexGrid(table) && table.children?.[row]?.children && Number.isInteger(column)
       ? `table cell path [${path.join(",")}] is not where a cell starts; use the path of the cell that covers it`
       : `table cell path [${path.join(",")}] is out of range`);
   }
@@ -1516,8 +1525,7 @@ export function updateNodeTextAtPath(
   }
   const next = cloneDocument(document);
   // Table paths use grid coordinates. tableCellAt throws for invalid positions and returns undefined for non-tables.
-  const cell = path.length === 3 ? tableCellAt(next, path) : undefined;
-  const node = cell ?? getNode(next, path);
+  const node = tableCellAt(next, path) ?? getNode(next, path);
   if (replaceInTextNodes(node, text => text.includes(from), text => text.replaceAll(from, to))) {
     return finishTextEdit(document, next, node);
   }
@@ -1693,6 +1701,8 @@ export function updateParagraphsInlineContent(
 }
 
 function replaceParagraphInlineContent(document: MystDocument, path: NodePath, content: InlineContent[]): void {
+  const cell = tableCellAt(document, path);
+  if (cell) return replaceCellInlineContent(document, path, cell, content);
   const node = getNode(document, path);
   if (node.type !== "paragraph") {
     throw new DocumentDiagnosticError("invalid-operation", `updateParagraphInlineContent requires a paragraph at [${path.join(",")}]`);
@@ -1836,8 +1846,11 @@ function finishTextEdit(document: MystDocument, next: MystDocument, edited: Myst
 
 /** Insert an intentional line break at an interior rendered UTF-16 offset. */
 export function insertHardBreak(document: MystDocument, path: NodePath, offset: number): MystDocument {
-  const content = paragraphContent(document, path);
+  const cell = tableCellAt(document, path);
+  const content = cell ? singleCellParagraph(cell) : paragraphContent(document, path);
+  if (!content) throw new DocumentDiagnosticError("unsupported-content", "a hard break requires a cell with one paragraph");
   assertInteriorOffset(content, offset);
+  if (cell) return updateTableCell(document, path, insertInlineBreak(content, offset));
   const next = cloneDocument(document);
   getNode(next, path).children = inlineContentToNodes(paragraphInlineContent(insertInlineBreak(content, offset)));
   assertPersistentParagraph(getNode(next, path));
