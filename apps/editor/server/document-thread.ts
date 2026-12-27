@@ -35,17 +35,20 @@ export class DocumentThread {
       (logging?.warn ?? logging?.log)?.(message));
   }
 
-  /** Hold a path through the disk read, computation and publication. Each
-   * different path can submit computation independently of this ordering. */
-  inSaveOrder<T>(path: string, task: () => Promise<T>): Promise<T> {
-    const result = (this.saves.get(path) ?? Promise.resolve()).then(() => {
+  /** Reserve every path together before waiting. Overlapping operations see
+   * one predecessor for this task and never hold a path while acquiring another. */
+  inSaveOrder<T>(target: string | string[], task: () => Promise<T>): Promise<T> {
+    const paths = typeof target === "string" ? [target] : [...new Set(target)];
+    const previous = paths.length === 1 ? this.saves.get(paths[0]!) ?? Promise.resolve()
+      : Promise.all(paths.map(path => this.saves.get(path)));
+    const result = previous.then(() => {
       if (this.closed) throw new DocumentThreadError("The Host is closing.");
       return task();
     });
     const settled = result.then(() => {}, () => {});
-    this.saves.set(path, settled);
+    for (const path of paths) this.saves.set(path, settled);
     void settled.then(() => {
-      if (this.saves.get(path) === settled) this.saves.delete(path);
+      for (const path of paths) if (this.saves.get(path) === settled) this.saves.delete(path);
     });
     return result;
   }
