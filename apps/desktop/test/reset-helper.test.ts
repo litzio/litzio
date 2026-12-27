@@ -16,16 +16,15 @@ import { isolatedHostEnvironment } from "../../../test/helpers/isolated-host-env
 test("an exited parent authorizes no deletion without approval and a readable cancellation check", async () => {
   const source = transformSync(fs.readFileSync(new URL("../src/reset-helper.ts", import.meta.url), "utf8"), { loader: "ts", format: "cjs" }).code;
   const receipt = path.join(os.tmpdir(), "result.json");
-  async function run(decision: "approve" | "cancel" | "disconnect", marker: "missing" | "present" | "denied") {
-    let applied = 0;
-    const exit = new Error("helper exited");
+  async function run(decisions: ("approve" | "cancel")[], marker: "missing" | "present" | "denied") {
+    const events: string[] = [];
     const parent = Object.assign(new EventEmitter(), {
       connected: true, env: {},
       send() {
-        if (decision !== "disconnect") parent.emit("message", { [decision]: true });
+        for (const decision of decisions) parent.emit("message", { [decision]: true });
         parent.connected = false;
       },
-      exit() { throw exit; },
+      exit() {},
     });
     const ports: Record<string, unknown> = {
       "node:path": path,
@@ -36,27 +35,34 @@ test("an exited parent authorizes no deletion without approval and a readable ca
           if (marker === "denied") throw Object.assign(new Error("denied"), { code: "EACCES" });
           return marker === "present" ? {} : undefined;
         },
-        writeFileSync() {},
+        writeFileSync(file: string, data: string) {
+          assert.equal(file, receipt);
+          const result = JSON.parse(data);
+          if (result.outcome === "failure") assert.ok(result.reason);
+          events.push(result.outcome);
+        },
       },
-      "node:child_process": { spawn: () => ({ once() {}, unref() {} }) },
-      "../../editor/server/app-reset.ts": { localResetLocations() {}, executeAppReset() { applied++; } },
+      "node:child_process": { spawn(_exe: string, args: string[]) {
+        assert.ok(args.includes(`--app-reset-result=${receipt}`));
+        events.push("relaunch");
+        return { once() {}, unref() {} };
+      } },
+      "../../editor/server/app-reset.ts": { localResetLocations() {}, executeAppReset() { events.push("apply"); return { outcome: "success" }; } },
       "../../editor/server/daemon-state.ts": { processStart: () => undefined },
       "./reset-receipt.ts": {},
     };
     runInNewContext(source, { process: parent, require: (name: string) => ports[name] });
     const request = { parentPid: 123, parentStarted: "fixture", profile: os.tmpdir(), receipt, executable: path.join(os.tmpdir(), "app.exe"), args: [] };
-    try {
-      for (const listener of parent.rawListeners("message")) await listener.call(parent, request);
-    } catch (error) {
-      if (error !== exit) throw error;
-    }
-    return applied;
+    for (const listener of parent.rawListeners("message")) await listener.call(parent, request);
+    return events;
   }
-  assert.equal(await run("approve", "missing"), 1);
-  assert.equal(await run("disconnect", "missing"), 0);
-  assert.equal(await run("cancel", "missing"), 0);
-  assert.equal(await run("approve", "denied"), 0);
-  assert.equal(await run("approve", "present"), 0);
+  assert.deepEqual(await run(["approve"], "missing"), ["apply", "success", "relaunch"]);
+  assert.deepEqual(await run([], "missing"), []);
+  assert.deepEqual(await run(["cancel"], "missing"), []);
+  assert.deepEqual(await run(["approve", "cancel"], "missing"), []);
+  assert.deepEqual(await run(["cancel", "approve"], "missing"), []);
+  assert.deepEqual(await run(["approve"], "present"), []);
+  assert.deepEqual(await run(["approve"], "denied"), ["failure", "relaunch"]);
 });
 
 test("post-exit helper waits for its exact parent, resets only fixture data and relaunches with an observable receipt", async t => {

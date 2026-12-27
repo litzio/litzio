@@ -23,14 +23,11 @@ process.once("message", async message => {
   while (!cancelled && Date.now() < deadline && (approved ? processStart(request.parentPid) === request.parentStarted : process.connected)) {
     await new Promise(resolve => setTimeout(resolve, 100));
   }
-  if (cancelled) process.exit(0);
-  if (!approved) process.exit(1);
-  let marker;
-  try { marker = fs.lstatSync(request.receipt + ".cancel", { throwIfNoEntry: false }); }
-  catch { process.exit(1); }
-  if (marker) process.exit(0);
+  if (cancelled) return process.exit(0);
+  if (!approved) return process.exit(1);
   let result: unknown;
   try {
+    if (fs.lstatSync(request.receipt + ".cancel", { throwIfNoEntry: false })) return process.exit(0);
     result = processStart(request.parentPid) === request.parentStarted
       ? { outcome: "refused", reason: "Desktop exit was not confirmed; no data was deleted." }
       : executeAppReset(localResetLocations(request.profile, request.updaterCache, { packaged: true }),

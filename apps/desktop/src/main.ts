@@ -305,7 +305,7 @@ function askEditorToRestart(target: BrowserWindow): Promise<RestartCheck> {
 async function installUpdate(): Promise<RestartCheck> {
   const target = window;
   if (!target || updates.state.phase !== "downloaded") return { ok: false, reason: "No downloaded update is ready to install." };
-  if (restartAnswers.size || closingDetached) return { ok: false, reason: "Already checking whether the app may restart." };
+  if (resetting || restartAnswers.size || closingDetached) return { ok: false, reason: "Already checking whether the app may restart." };
   if ([...detachedWindows.values()].some(item => item.pending)) return { ok: false, reason: "Save your changes in the detached windows before restarting." };
   // No input reaches the Editor between its answer and the window closing.
   target.setEnabled(false);

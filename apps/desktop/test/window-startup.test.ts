@@ -352,6 +352,27 @@ for (const failures of [["write"], ["startup", "write"], ["notify"], ["stop"], [
   });
 }
 
+test("a late install request cannot enable the window before the cancelled reset helper exits", async () => {
+  const h = await start({
+    packaged: true, installationError: "Stop CLI daemon first",
+    update: { phase: "downloaded", version: "0.3.0-beta.1", prerelease: true },
+    resetCloseRefused: true, resetFailures: ["write", "notify", "stop"],
+  });
+  const reset = h.invoke("desktop:reset-app", [false, "reviewed-fixture"]);
+  await setImmediate(); // The request has been sent, but the helper has not replied yet.
+  assert.ok(h.resetCalls.some(call => call.parentPid));
+  assert.equal(h.window.enabled, false);
+  assert.equal((await h.invoke("desktop:install", []) as any).ok, false);
+  assert.equal(h.window.enabled, false);
+  await setImmediate();
+  assert.equal(h.alerts.length, 1);
+  assert.equal(h.window.enabled, false);
+  assert.ok(!h.resetCalls.some(call => call.approve));
+  h.helper.emit("exit", 0);
+  assert.equal((await reset as any).ok, false);
+  assert.equal(h.window.enabled, true);
+});
+
 test("Windows startup uses the current user's enabled registration and checks writes", async () => {
   const h = await start({ packaged: true });
   const read = () => h.invoke("desktop:launch-at-login", []);
