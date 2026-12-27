@@ -1305,7 +1305,7 @@ test("HTTP document reads and saves of one file take turns, and a save cancelled
   };
   // Without a client review list, a queued rename must still reject a changed revision.
   const newer = source + "\nUpdated.\n";
-  const stale = await whileReading(rename, () => fs.writeFileSync(report, newer));
+  const stale = await whileReading({ ...rename, path: image + " " }, () => fs.writeFileSync(report, newer));
   assert.equal(stale.status, 400);
   assert.match((await stale.json()).error, /changed\. Review them/);
   assert.equal(fs.readFileSync(report, "utf8"), newer);

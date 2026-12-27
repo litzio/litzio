@@ -521,6 +521,9 @@ export async function renameFile(input: FileRelocationRequest, access: FileAcces
   if (figureDocument && !inside(root, figureDocument.path)) throw new FileAccessError();
   const extension = path.extname(file);
   const kind = extension.toLowerCase();
+  if (thread && (moving || request.checkOnly === true || !MEDIA_TYPES[kind])) {
+    return thread.inSaveOrder(canonicalFilePath(file), () => renameFile(input, access));
+  }
   let destination: string;
   const sourceParent = moving ? pinFolder(root, path.dirname(file), access) : undefined;
   let destinationRoot = root;
@@ -557,7 +560,7 @@ export async function renameFile(input: FileRelocationRequest, access: FileAcces
   }
   const expectedRevision = moving ? request.expectedRevision : undefined;
   if (expectedRevision !== undefined && (typeof expectedRevision !== "string" || !/^[a-f0-9]{64}$/.test(expectedRevision))) throw new Error("Invalid expected revision.");
-  if (thread && MEDIA_TYPES[kind] && !moving && request.checkOnly !== true) {
+  if (thread) {
     // Discover only the files to reserve. Re-run the original request in its turn so
     // the Figure checkpoint and source resolution are checked again too.
     const image = canonicalFilePath(file);
