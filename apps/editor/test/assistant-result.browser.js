@@ -1,4 +1,4 @@
-async (page, { closeSettingsDialog, expect, openFolderPicker, assistantFixture, fileActionsRoot, screenshots, brand, activeDocument, pluginFixture }) => {
+async (page, { closeSettingsDialog, expect, openFolderPicker, assistantFixture, fileActionsRoot, screenshots, brand, activeDocument, pluginFixture, recoveryRecords }) => {
   const origin = page.url().split('/').slice(0, 3).join('/');
   await page.reload();
   const root = fileActionsRoot, sep = root.includes('\\') ? '\\' : '/';
@@ -38,11 +38,12 @@ async (page, { closeSettingsDialog, expect, openFolderPicker, assistantFixture, 
     turns: [{ id: 'created-turn', status: 'completed', items: [{ id: 'answer', kind: 'assistant', text: `문서 두 개를 만들었습니다. [계획서 열기](${fileHref('a.md')}), [보고서 열기](${reportUrl}#L12-L20), [별도 문서](${encodeURI(outsidePath)}:12:3). [제안서 열기](${pluginHref}).` },
       ...files.map((file, i) => ({ id: 'created-' + i, kind: 'tool', text: 'create_document', status: 'completed', toolResult: { success: true, contentItems: [{ type: 'inputText', text: JSON.stringify({ path: file.path, revision: file.revision }) }] } }))] }] };
   let resumes = 0, editUndos = 0;
+  let beforeUndoReply;
   const editItem = { id: "edit-files", kind: "tool", text: "기존 문서 수정", status: "completed", work: { kind: "edit" }, fileChanges: paths.slice(0, 2) };
   const sameNames = ['ref.md', 'nested' + sep + 'ref.md'].map(name => root + sep + name);
   conversation.turns[0].items.unshift(editItem, { ...editItem, id: 'edit-references', text: '참조 문서 수정', fileChanges: sameNames });
   let comparisonFailure;
-  await page.route('**/api/assistant/conversations*', route => {
+  await page.route('**/api/assistant/conversations*', async route => {
     const body = route.request().method() === 'POST' ? route.request().postDataJSON() : {};
     if (body.action === 'file-change-compare' || body.action === 'file-change-undo') {
       expect([...paths, ...sameNames]).toContain(body.path);
@@ -53,7 +54,11 @@ async (page, { closeSettingsDialog, expect, openFolderPicker, assistantFixture, 
       return route.fulfill({ json: { before: 'a\n'.repeat(5000), after: 'b\n'.repeat(5001), sourceOnly: true, changed: false, missing: false } });
     }
     if (body.action === 'file-change-compare') return route.fulfill({ json: body.path === paths[1] ? { before: files[1].source.replace('Beta.', 'Before assistant edit.'), after: files[1].source, sourceOnly: false, changed: false, missing: false } : { before: 'Before assistant edit.\n', after: 'After assistant edit.\n', sourceOnly: true, changed: false, missing: false } });
-    if (body.action === 'file-change-undo') { editUndos++; return route.fulfill({ json: { path: body.path } }); }
+    if (body.action === 'file-change-undo') {
+      editUndos++;
+      await beforeUndoReply?.();
+      return route.fulfill({ json: { path: body.path } });
+    }
     if (body.action === 'resume') resumes++;
     if (body.action === 'send') {
       const submissionId = body.submissionId;
@@ -307,6 +312,35 @@ async (page, { closeSettingsDialog, expect, openFolderPicker, assistantFixture, 
   await expect(retry).toHaveCount(0);
   await page.keyboard.press('Escape');
   await expect(comparison).toBeHidden();
+  // Other sessions' copies are independent of the open tab's cleanup on Reload.
+  const writer = await page.context().newPage();
+  try {
+    await writer.goto(origin);
+    const writeCopy = (id, text) => writer.evaluate(async ({ id, path, text }) => {
+      const { recoveryStorage, RECOVERY_VERSION } = await import('/src/recovery-storage.ts');
+      const ticket = await recoveryStorage.ticket(id, path);
+      return recoveryStorage.write(id, ticket, () => ({
+        id, path, version: RECOVERY_VERSION, recordedAt: Date.now(), recoveryText: text, snapshot: { file: { path } }
+      }));
+    }, { id, path: paths[1], text });
+    expect(await writeCopy('unchanged', 'reviewed')).toBe(true);
+    expect(await writeCopy('updated', 'reviewed')).toBe(true);
+    await page.bringToFront();
+    await editRows.nth(1).getByRole('button', { name: 'Undo change', exact: true }).click();
+    await expect(editConfirm).toBeVisible();
+    // Commit only after confirmation and the last pre-request check, before the Host responds.
+    beforeUndoReply = async () => { expect(await writeCopy('updated', 'new work')).toBe(true); };
+    await editConfirm.getByRole('button', { name: 'Restore and discard changes' }).click();
+    await expect(editor).not.toContainText('unsaved change');
+    await expect(editor).toContainText('Beta.');
+    expect(editUndos).toBe(2);
+    const copies = await recoveryRecords(page);
+    expect(copies.find(copy => copy.id === 'unchanged')).toBeUndefined();
+    expect(copies.find(copy => copy.id === 'updated')?.recoveryText).toBe('new work');
+  } finally {
+    beforeUndoReply = undefined;
+    await writer.close();
+  }
   await panel.getByRole('button', { name: 'Close assistant' }).click();
   // #2662: a window without opened folders still receives requests, including a file outside the former folder.
   await page.getByTestId('folder').first().getByRole('button', { name: 'More actions', exact: true }).click();

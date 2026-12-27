@@ -2653,7 +2653,7 @@ function EditorApp() {
         }
         if (before !== snapshots() || JSON.stringify(records) !== JSON.stringify(await recovery())) throw new Error(i18n.t("The file changed during the operation. Review it and try again."));
         await undo();
-        for (const record of records) await recoveryStorage.delete(record.id);
+        for (const record of records) await recoveryStorage.delete(record);
         await Promise.all(affected.map(tab => sessions.current.get(tab.id)?.reloadFromDisk()));
         return true;
       } finally { owners.forEach(owner => owner.resumeRecovery()); operationRef.current = false; setFileOperationPending(false); }
