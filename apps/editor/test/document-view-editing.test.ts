@@ -23,7 +23,7 @@ import { toTiptapBlock } from "../src/tiptap-document.ts";
 const source = nativeSource("# Title\n\nFirst paragraph.\n\nSecond paragraph.\n");
 const snapshot = loadEditableDocument(source);
 
-function fixture() {
+function fixture(saveError?: Error) {
   const opening = toTiptapDocument(snapshot);
   let current = structuredClone(opening), saved = structuredClone(opening), pending: TiptapJSON | null = null;
   let composing = false;
@@ -41,7 +41,10 @@ function fixture() {
   const session = createContentEditSession({
     snapshot: { kind: "native", path: "/docs/view.md", source, document: snapshot, revision: "r0", endnotesInPlace: true, normalizationPending: false },
     editor: () => editor,
-    requestSave: body => new Promise((resolve, reject) => requests.push({ body, resolve: (revision, blocks) => resolve({ revision, ...(blocks ? { blocks } : {}) }), reject })),
+    requestSave: body => new Promise((resolve, reject) => {
+      requests.push({ body, resolve: (revision, blocks) => resolve({ revision, ...(blocks ? { blocks } : {}) }), reject });
+      if (saveError) reject(saveError);
+    }),
     onChange: () => { changes++; },
     onSave: save => saves.push(save),
   });
@@ -127,6 +130,44 @@ test("a conflict keeps the edits and stops saving; a failure retries only on req
   assert.equal(failure.session.state, "clean");
   assert.equal(failure.session.error, undefined);
 });
+
+for (const explicit of [false, true]) {
+  const expected = explicit ? 2 : 1;
+  const outcome = explicit ? "Ctrl+S retries once" : "automatic Save does not retry";
+
+  test(`with an automatic Save already queued, ${outcome}`, async () => {
+    const { session, type, requests } = fixture(new Error("Host unavailable"));
+    type(" Mine");
+    session.dirty(true);
+    const first = session.flush();
+    const queued = session.flush();
+    if (explicit) void session.flush(true);
+    assert.equal(requests.length, 1);
+    assert.equal(await first, false);
+    assert.equal(await queued, false);
+    assert.equal(requests.length, expected);
+    assert.equal(await session.flush(), false);
+    assert.equal(requests.length, expected);
+    assert.equal(session.state, "failed");
+  });
+
+  test(`during composition after a failed Save, ${outcome}`, async () => {
+    const { session, type, requests, setComposing } = fixture(new Error("Host unavailable"));
+    type(" Mine");
+    session.dirty(true);
+    assert.equal(await session.flush(), false);
+    assert.equal(session.state, "failed");
+    setComposing(true);
+    assert.equal(await session.flush(explicit), false);
+    assert.equal(requests.length, 1);
+    setComposing(false);
+    session.compositionEnded();
+    // Wait for the Save started by compositionEnded and a subsequent automatic trigger.
+    assert.equal(await session.flush(), false);
+    assert.equal(requests.length, expected);
+    assert.equal(session.state, "failed");
+  });
+}
 
 test("a Save during composition waits for the composition to end", async () => {
   const { session, type, requests, setComposing } = fixture();
