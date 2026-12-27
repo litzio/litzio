@@ -2,6 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import type { FolderEntry, FolderResponse } from "../shared/document-protocol.ts";
 import { hostConnection } from "../src/host-client.ts";
+import { recoveryStorage } from "../src/recovery-storage.ts";
 import { createDeletions } from "../src/shell/deletions.ts";
 import { createFileDeletion } from "../src/shell/file-deletion.ts";
 
@@ -56,6 +57,57 @@ test("a deletion is refused while its file is open under a path that only Window
   assert.deepEqual(cancelled, ["C:\\équipe\\a.md"], "a file already being read under the other spelling does not open");
   // A Host that tells letter case apart keeps two folders.
   assert.equal(await confirm(file("/srv/Work/a.md"), { tab: "/srv/work/a.md", detached: "/srv/work/a.md" }), "");
+});
+
+test("folder trash protects live work locally and sends possible aliases to the Host", async t => {
+  const runtime = hostConnection.get();
+  t.mock.method(hostConnection, "get", () => ({ ...runtime, capabilities: { fileDeletion: "trash" } }));
+  const snapshot = t.mock.method(recoveryStorage, "folderTrashSnapshot", async () => ({ records: [], writers: [] }));
+  const discard = t.mock.method(recoveryStorage, "discardFolderSnapshot", async () => {});
+  const confirm = async (inside: boolean, restored: boolean, editor: "absent" | "dirty" | "clean",
+    pending?: "verifying" | "rejection not received" | "unconfirmed") => {
+    const path = inside ? "/work/sub/a.md" : "/work/alias/a.md";
+    const sent: string[][] = [];
+    const client = { assertCurrent() {}, request(_url: string, { body }: { body: string }) {
+      sent.push(JSON.parse(body).openDocuments);
+      return new Promise(() => {});
+    } };
+    const session = {
+      client, kind: "native", busyRef: { current: false }, suspendRecovery() {},
+      // Verification in progress and a rejection not yet received are indistinguishable to the tab.
+      pendingRevision(scope: "awaiting" | "unconfirmed") {
+        return pending && (scope === "unconfirmed" || pending !== "unconfirmed") ? "candidate" : undefined;
+      },
+      editorRef: { current: editor === "absent" ? null : {
+        hasUnsavedChanges: (revision?: string) => editor === "dirty" || revision !== undefined,
+      } },
+    };
+    const remove = createFileDeletion({
+      deletions: createDeletions(() => {}), operationRef: { current: false }, sessions: { current: new Map([["tab", session]]) },
+      latestTabs: { current: [{ id: "tab", path, restored: restored ? {} : undefined }] },
+      latestViewTabs: { current: [] }, screenUnsaved: { current: new Map() },
+      opens: { cancelWhere() {} }, assertNotDetached() {}, detachedFiles: () => [], onConnection: () => () => true,
+    } as unknown as Parameters<typeof createFileDeletion>[0]);
+    const reads = snapshot.mock.callCount();
+    const request = remove("/work", folder("/work/sub"), {} as never, client as never, () => {});
+    const protect = pending || editor === "dirty" || (editor === "absent" && restored);
+    if (inside && protect) {
+      await assert.rejects(request, /Save these documents.*a\.md/);
+      assert.equal(snapshot.mock.callCount(), reads, "refuse before recovery cleanup starts");
+      assert.deepEqual(sent, []);
+    } else {
+      await request;
+      assert.deepEqual(sent, [protect ? [path] : []]);
+    }
+  };
+  for (const inside of [true, false]) for (const restored of [true, false]) {
+    for (const editor of ["absent", "dirty", "clean"] as const) await confirm(inside, restored, editor);
+  }
+  await confirm(true, true, "clean", "verifying");
+  await confirm(true, true, "clean", "rejection not received");
+  await confirm(true, false, "clean", "unconfirmed");
+  await confirm(false, true, "clean", "unconfirmed");
+  assert.equal(discard.mock.callCount(), 0);
 });
 
 test("a row leaves only with the Host's reply, and a retry replaces the earlier failure", () => {

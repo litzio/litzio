@@ -81,7 +81,10 @@ It is then retried for about 0.1 seconds, checking the revision before each atte
 ## Child-folder Trash (#1401)
 
 Folder Trash refuses while any descendant tab in this window has applied unsaved changes,
-property drafts or restored work. The confirmation names those documents and asks for Save first; it does
+property drafts or an unconfirmed quick save, including when polling ended without verification.
+For restored tabs and tabs returned from another window, the live editor determines whether
+edits remain. Until the editor is available, the initialization snapshot protects the tab.
+The confirmation names those documents and asks for Save first; it does
 not offer discard. When only the Host can tell that a path is inside, such as through a junction, a notification says so. Saved descendant tabs close only after a successful Host receipt. Local
 recovery cleanup captures record/writer generations and asks the Host to verify their actual
 filesystem membership before moving. It deletes only captured unchanged records and writers

@@ -1,4 +1,4 @@
-async (page, { changeFolderContents, folderAliasRoot, openDocument, openFolderPicker, screenshots = false, fileActionsRoot, expect, recoveryRecords, activeDocument, enableFolderTrash, waitForExplorerLayout } = {}) => {
+async (page, { changeFolderContents, folderAliasRoot, openDocument, openFolderPicker, screenshots = false, fileActionsRoot, expect, recoveryRecords, activeDocument, enableFolderTrash, waitForExplorerLayout, clickAndWaitForPageClose } = {}) => {
   const origin = page.url().split('/').slice(0, 3).join('/');
   const root = fileActionsRoot;
   const sep = root.includes('\\') ? '\\' : '/';
@@ -105,6 +105,72 @@ async (page, { changeFolderContents, folderAliasRoot, openDocument, openFolderPi
   await expect(page.getByText('Folder deletion requires OS Trash. This Host does not provide it.',{exact:true})).toBeHidden();
   await page.keyboard.press('Escape'); await menu.waitFor({state:'hidden'});
   await enableFolderTrash();
+  // A recovery and a window handoff both initialize a tab from a snapshot.
+  {
+    const folder = 'trash-recovery';
+    const path = [root,folder,'restored.md'].join(sep);
+    const records = async () => (await recoveryRecords(page)).filter(record => record.path === path);
+    const paragraph = activeDocument(page).locator('.document-editor p').first();
+    const edit = async text => {
+      await paragraph.click();
+      await page.keyboard.press('End');
+      await page.keyboard.type(text,{delay:95});
+      await expect.poll(async () => (await records()).some(record => record.recoveryText.includes(text))).toBe(true);
+    };
+    const save = async () => {
+      await paragraph.click();
+      await page.keyboard.press('Control+s');
+      await expect(page.getByRole('tab',{name:'restored.md',exact:true})).toBeVisible();
+      await expect.poll(records).toHaveLength(0);
+    };
+    let moves = 0;
+    const track = request => {
+      if (request.url().endsWith('/api/folder-trash') && !request.postDataJSON().checkOnly) moves++;
+    };
+    const move = dialog.getByRole('button',{name:'Move to Trash',exact:true});
+    const refused = async () => {
+      await context(folder,'Delete folder…');
+      await move.click();
+      await expect(move).toHaveAccessibleDescription('Save these documents before moving the folder to Trash: restored.md');
+      await cancel();
+      expect(moves).toBe(0);
+      expect(await records()).toHaveLength(1);
+    };
+    await row(folder).click();
+    await row('restored.md').click();
+    await expect(paragraph).toHaveText('Keep my work.');
+    await edit(' Recovered.');
+    await page.reload();
+    await page.getByTestId('recovery-prompt').getByRole('button',{name:'Restore work',exact:true}).click();
+    await expect(paragraph).toContainText('Recovered.');
+    page.on('request',track);
+    await refused();
+    await save();
+    await edit(' Again.');
+    await refused();
+    await save();
+    if (await row(folder).getAttribute('aria-expanded') !== 'true') await row(folder).click();
+    await row('returned.md').click();
+    const returned = window => window.getByRole('tab',{name:'returned.md',exact:true});
+    await returned(page).click({button:'right'});
+    const popup = page.waitForEvent('popup');
+    await page.getByRole('menuitem',{name:'Move to new window',exact:true}).click();
+    const child = await popup;
+    try {
+      await expect(returned(page)).toHaveCount(0);
+      await returned(child).click({button:'right'});
+      await clickAndWaitForPageClose(child.getByRole('menuitem',{name:'Return to main window',exact:true}));
+    } finally { if (!child.isClosed()) await child.close(); }
+    await expect(returned(page)).toBeVisible();
+    await context(folder,'Delete folder…');
+    await move.click();
+    await expect(dialog).toHaveCount(0);
+    await expect(row(folder)).toHaveCount(0);
+    expect(moves).toBe(1);
+    page.off('request',track);
+    await expect(returned(page)).toHaveCount(0);
+    await expect(page.getByRole('tab',{name:/^restored\.md/})).toHaveCount(0);
+  }
   await row('trash-target').getByRole('button', {name:'More actions for trash-target',exact:true}).click();
   await page.getByRole('menuitem', {name:'Delete folder…',exact:true}).click();
   await expect(dialog).toContainText('Files: 2');

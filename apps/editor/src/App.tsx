@@ -1032,7 +1032,7 @@ function EditorApp() {
   function canHandoff(owner?: EditorSession): owner is EditorSession {
     return Boolean(!windowMoveUnavailable && owner?.editorRef.current && sameHostAddress(owner.client, getHostClient()) && !operationRef.current &&
       !owner.busyRef.current && !deletions.holds(owner.openedPath) && !owner.draftActive && !continuation &&
-      (owner.kind !== "native" || !owner.pendingRevision));
+      (owner.kind !== "native" || !owner.pendingRevision("awaiting")));
   }
 
   function captureHandoff(id: string): DocumentHandoff | undefined {

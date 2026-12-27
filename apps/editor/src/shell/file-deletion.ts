@@ -51,11 +51,15 @@ export function createFileDeletion({ deletions, latestTabs, latestViewTabs, sess
   refreshRecovery, setError }: FileDeletionShell): DeleteItemHandler {
   const anySessionBusy = () => [...sessions.current.values()].some(owner => owner.busyRef.current);
   const wait = () => new Error(i18n.t("Wait for the current file operation to finish."));
-  const isUnsaved = (tab: Tab) => Boolean(sessions.current.get(tab.id)?.editorRef.current?.hasUnsavedChanges() || tab.restored);
 
   return async (root, entry, confirmation, capturedClient, beforeRemove) => {
     if (operationRef.current || anySessionBusy() || deletions.overlaps(entry.path)) throw wait();
     const isFolder = entry.kind === "folder";
+    const isUnsaved = (tab: Tab) => {
+      const session = sessions.current.get(tab.id);
+      const pending = isFolder && session?.kind === "native" ? session.pendingRevision("unconfirmed") : undefined;
+      return Boolean(session?.editorRef.current?.hasUnsavedChanges(pending) ?? (pending || tab.restored));
+    };
     const inside = (path: string) => containsFolder(entry.path, path);
     assertNotDetached(entry);
     const mode = fileDeletion();

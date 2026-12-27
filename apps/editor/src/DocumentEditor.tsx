@@ -120,7 +120,8 @@ export type DocumentEditorHandle = {
   imageRenameSources(): string[];
   /** Live applied-content comparison with the acknowledged snapshot; excludes property drafts. */
   hasDocumentChanges(): boolean;
-  hasUnsavedChanges(): boolean;
+  /** Include a provisional save only for operations that also remove its recovery record. */
+  hasUnsavedChanges(unconfirmedRevision?: string): boolean;
   /** An input method composition is in progress; a Save then defers its cleanup. */
   isComposing(): boolean;
   /** Plugin document view (#1995): show a change of top-level blocks [from, from + removed) before
@@ -787,7 +788,8 @@ export const DocumentEditor = forwardRef<DocumentEditorHandle, DocumentEditorPro
       revealSaveLocation(location) {
         if (saveLocationsRef.current.includes(location)) revealBlock(location.index, location.type, location.cell);
       },
-      hasUnsavedChanges() {
+      hasUnsavedChanges(unconfirmedRevision) {
+        if (unconfirmedRevision !== undefined) return true;
         if (!editor) return false;
         return activeDrafts.current.size > 0 || hasDocumentChanges();
       },
