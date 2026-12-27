@@ -232,6 +232,38 @@ test("each intentional second-window conflict is limited to its one request", ()
 const renewal = "Failed to load resource: the server responded with a status of 404 (Not Found) @ http://localhost/api/html-preview?id=" + "a".repeat(32);
 const notFound = (url: string) => "Failed to load resource: the server responded with a status of 404 (Not Found) @ " + url;
 
+test("main preview console rules accept browser blocks but reject logged page errors", () => {
+  function report(text: string) {
+    const main = browserWindows().open();
+    const stop = main.collect("html-preview");
+    main.failedRequest(renewal);
+    main.failedRequest(text + " @ http://localhost/app.js");
+    return stop();
+  }
+  for (const block of [
+    "A bad HTTP response code (404) was received when fetching the script.",
+    "The frame attempting navigation of the top-level window is sandboxed",
+    "has been blocked by CORS policy: No 'Access-Control-Allow-Origin' header is present on the requested resource.",
+  ]) {
+    const normal = report(block);
+    assert.deepEqual(normal.unexpected, []);
+    assert.deepEqual(normal.missing, []);
+    const logged = "Uncaught page error: " + block;
+    assert.deepEqual(report(logged).unexpected, [logged + " @ http://localhost/app.js"]);
+  }
+});
+
+test("a service worker console error forwarded to the main page still fails once", () => {
+  const { context, open } = browserWindows();
+  const main = open();
+  const stop = main.collect();
+  const message = { page: () => null, type: () => "error", text: () => "worker failure", location: () => ({ url: "" }) };
+  main.page.emit("console", message);
+  context.emit("console", message);
+  assert.deepEqual(stop().unexpected, ["worker failure"]);
+  assert.deepEqual(main.page.eventNames(), []);
+});
+
 test("an HTTP-shaped exception cannot consume an optional child console error", () => {
   const { open } = browserWindows();
   const main = open();

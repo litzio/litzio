@@ -11,9 +11,8 @@ export function collectScenarioErrors(page: Page, scenario: string, childErrorUr
   const mainErrors: string[] = [];
   const childErrors: string[] = [];
   const unexpected: string[] = [];
-  const consoleListener = (message: ConsoleMessage) => {
-    const source = message.page();
-    if (!source || !pages.has(source) || message.type() !== "error") return;
+  const recordConsole = (source: Page, message: ConsoleMessage) => {
+    if (message.type() !== "error") return;
     const { url } = message.location();
     const error = message.text() + (url ? " @ " + url : "");
     if (source === page) mainErrors.push(error);
@@ -21,16 +20,24 @@ export function collectScenarioErrors(page: Page, scenario: string, childErrorUr
     else if (url && childErrorUrls.get(source) === url) childErrors.push(error);
     else unexpected.push(error);
   };
+  // Playwright also forwards service worker messages to the main page with message.page() === null.
+  const mainConsoleListener = (message: ConsoleMessage) => recordConsole(page, message);
+  const childConsoleListener = (message: ConsoleMessage) => {
+    const source = message.page();
+    if (source && source !== page && pages.has(source)) recordConsole(source, message);
+  };
   const pageErrorListener = (event: WebError) => {
     const source = event.page();
     if (source && pages.has(source)) unexpected.push("Uncaught page error: " + event.error().message);
   };
   context.on("page", onPage);
-  context.on("console", consoleListener);
+  page.on("console", mainConsoleListener);
+  context.on("console", childConsoleListener);
   context.on("weberror", pageErrorListener);
   return () => {
     context.off("page", onPage);
-    context.off("console", consoleListener);
+    page.off("console", mainConsoleListener);
+    context.off("console", childConsoleListener);
     context.off("weberror", pageErrorListener);
     const main = classifyConsoleErrors(scenario, mainErrors);
     const child = classifyConsoleErrors(scenario, childErrors, "child");
@@ -341,7 +348,8 @@ export function classifyConsoleErrors(scenario: string, messages: string[], scop
       // A malformed or non-HTTP console location cannot match an expected response.
     }
     const ruleIndex = rules.findIndex((rule) => {
-      if (rule.text) return message.includes(rule.text) &&
+      // Keep the console text exclusion even when a script logs the error itself.
+      if (rule.text) return !message.startsWith("Uncaught page error:") && message.includes(rule.text) &&
         (!rule.pathname || url?.pathname === rule.pathname && matchesQuery(rule, url));
       return (rule.networkError ? message.includes(rule.networkError) : status === rule.status) &&
         url?.pathname === rule.pathname && matchesQuery(rule, url);
