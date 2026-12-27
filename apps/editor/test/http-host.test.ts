@@ -42,6 +42,8 @@ import { promisify } from "node:util";
 import { DESKTOP_ORIGIN } from "../shared/desktop-origin.ts";
 import { Worker } from "node:worker_threads";
 import { DocumentThread } from "../server/document-thread.ts";
+import { PluginHost } from "../server/plugins/plugin-host.ts";
+import type { PluginSecretStore } from "../server/plugins/secret-store.ts";
 
 const isolatedData = fs.mkdtempSync(path.join(tmpdir(), "litzio-http-unit-data-"));
 process.env.LITZIO_DATA_DIR = isolatedData;
@@ -217,6 +219,78 @@ test("HTTP Host starts with a 0.0.2 bundled plugin registration and reports how 
     }] });
     assert.equal(fs.readFileSync(settings, "utf8"), legacy);
   } finally { await host.close(); }
+});
+
+test("HTTP plugin list across a restart preserves the saved field on the next edit", async t => {
+  const id = "fixture.fields", previous = process.env.LITZIO_PLUGINS_SETTINGS_FILE!;
+  const file = path.join(testDirectory(t, "litzio-fields-"), "plugins.json");
+  process.env.LITZIO_PLUGINS_SETTINGS_FILE = file;
+  t.after(() => { process.env.LITZIO_PLUGINS_SETTINGS_FILE = previous; });
+  const entered = Promise.withResolvers<void>(), release = Promise.withResolvers<void>();
+  let hold = false;
+  const secrets: PluginSecretStore = {
+    supported: true, async read() { return undefined; }, async set() {}, async delete() {},
+    async status() {
+      if (hold) { hold = false; entered.resolve(); await release.promise; }
+      return false;
+    },
+  };
+  // Use the same controllable store on every OS, including Hosts without DPAPI.
+  const start = PluginHost.prototype.start;
+  t.mock.method(PluginHost.prototype, "start", function (this: PluginHost) {
+    Object.assign(this, { secrets });
+    return start.call(this);
+  });
+  const { a, send } = await fixture(t);
+  const directory = path.join(a, "plugin");
+  fs.mkdirSync(directory);
+  fs.writeFileSync(path.join(directory, "litzio-plugin.json"), JSON.stringify({
+    id, name: id, entry: "host.mjs", operations: [{ id: "read" }],
+    settingsSchema: { type: "object", properties: { label: { type: "string" }, other: { type: "string" } } },
+    secrets: [{ id: "key", title: "Key", scope: "connection" }],
+  }));
+  fs.writeFileSync(path.join(directory, "host.mjs"), `export function activate(c) {
+    return { operations: { read: () => ({ pid: process.pid, settings: c.settings }) },
+      status: () => ({ available: true, message: "Ready" }), dispose() {} };
+  }`);
+  const request = async (body?: object) => {
+    const response = await send("/api/plugins", body ? "POST" : "GET", body);
+    assert.equal(response.status, 200);
+    const result = await response.json();
+    if (body) assert.equal(result.receipt.outcome, "success");
+    return result;
+  };
+  const list = async () => (await request()).plugins[0];
+  const save = (settings: object) => request({ action: "settings", id, settings });
+  const saved = () => JSON.parse(fs.readFileSync(file, "utf8"))[id].settings;
+  const read = async () => (await request({ action: "invoke", operation: id + ".read", input: {} })).result;
+  const { registrationId } = (await request({ action: "register", directory })).plugins[0];
+  await save({ label: "old" });
+  await request({ action: "enable", id, registrationId, trust: true });
+  const first = await read();
+  assert.equal(first.settings.label, "old");
+  const initial = await list();
+  assert.equal(initial.running, true);
+  assert.equal(initial.status.available, true);
+  hold = true;
+  const pending = list();
+  try {
+    await Promise.race([entered.promise, pending]);
+    assert.equal(hold, false);
+    await save({ label: "new" });
+    const second = await read();
+    assert.notEqual(second.pid, first.pid);
+    assert.equal(second.settings.label, "new");
+    assert.equal(saved().label, "new");
+  } finally { release.resolve(); }
+  const late = await pending;
+  const current = await list();
+  assert.deepEqual([current.enabled, current.running, current.settings.label], [true, true, "new"]);
+  await save({ ...late.settings, other: "changed" });
+  const expected = { label: "new", other: "changed" };
+  assert.deepEqual(saved(), expected);
+  assert.deepEqual((await read()).settings, expected);
+  assert.deepEqual([late.enabled, late.running, late.status, late.settings.label], [false, false, null, "new"]);
 });
 
 test("HTTP Host isolates unreadable plugin registrations from document requests", async t => {

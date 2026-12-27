@@ -773,6 +773,95 @@ test("bundled job lookup example is a valid public operation and distinguishes a
 
 
 
+test("plugin management exposes only saved registration changes", async t => {
+  const id = "fixture.registry";
+  const source = testDirectory(t, "litzio-registry-source-");
+  writeCodePluginManifest(source, {
+    id, name: id, entry: "host.js",
+    settingsSchema: { type: "object", properties: { label: { type: "string" } } },
+    secrets: [{ id: "key", title: "Key", scope: "connection" }],
+    operations: [{ id: "read", effect: "read", scope: "host", inputSchema: {}, outputSchema: {} }],
+  });
+  writeFileSync(path.join(source, "package.json"), JSON.stringify({ type: "module", version: "0.1.0" }));
+  writeFileSync(path.join(source, "host.js"), `export function activate(c) {
+    return { operations: { read: () => [c.settings.label ?? "old", !!c.secrets.key] },
+      status: () => ({ available: true, message: "Fixture" }), dispose() {} };
+  }`);
+
+  for (const action of ["trust", "enable+trust", "enable", "disable", "unregister", "settings", "secret-set", "secret-delete"]) {
+    for (const failAt of action === "settings" ? [0, 1, 2] : [0, 1]) {
+      await t.test(`${action} ${failAt ? "EIO on save " + failAt : "success"}`, async t => {
+        const file = path.join(testDirectory(t, "litzio-registry-"), "plugins.json");
+        const hadSecret = action === "secret-delete" || action === "unregister";
+        let secret = hadSecret ? "fixture-secret" : undefined;
+        const host = new PluginHost(file, { secrets: {
+          supported: true, async read() { return secret; }, async status() { return !!secret; },
+          async set(_id, _key, value) { secret = value; }, async delete() { secret = undefined; },
+        } });
+        try {
+          await host.invoke("register", { directory: source });
+          const registrationId = (await host.list())[0]!.registrationId;
+          const needsTrust = action === "trust" || action === "enable+trust";
+          const running = !needsTrust && action !== "enable";
+          if (running) await host.invoke("enable", { id, registrationId, trust: true });
+          else if (!needsTrust) await host.invoke("trust", { id, registrationId });
+          const read = async () => (await host.invokeOperation(`${id}.read`, {})).result;
+          const check = async (trusted: boolean, enabled: boolean, settings: object) => {
+            const plugin = (await host.list())[0]!;
+            const saved = JSON.parse(readFileSync(file, "utf8"))[id];
+            assert.deepEqual([saved.trusted, saved.enabled, saved.settings], [trusted, enabled, settings]);
+            assert.deepEqual([plugin.trusted, plugin.enabled, plugin.settings, plugin.running], [trusted, enabled, settings, enabled]);
+          };
+          await check(!needsTrust, running, {});
+          if (running) assert.deepEqual(await read(), ["old", hadSecret]);
+          const request = () => {
+            switch (action) {
+              case "trust": return host.invoke("trust", { id, registrationId });
+              case "enable+trust": return host.invoke("enable", { id, registrationId, trust: true });
+              case "settings": return host.invoke("settings", { id, settings: { label: "new" } });
+              case "secret-set": return host.setSecret(id, "key", "fixture-secret");
+              case "secret-delete": return host.invoke("secret-delete", { id, name: "key" });
+              default: return host.invoke(action, { id });
+            }
+          };
+          if (failAt) {
+            let writes = 0;
+            const write = fs.writeFileSync;
+            const fault = t.mock.method(fs, "writeFileSync", ((...args: Parameters<typeof write>) => {
+              const target = args[0];
+              if (typeof target === "string" && target.startsWith(file + ".") &&
+                  /^\.[\da-f-]{36}\.tmp$/.test(target.slice(file.length)) && ++writes === failAt) {
+                throw Object.assign(new Error("Registration write failed"), { code: "EIO" });
+              }
+              return write(...args);
+            }));
+            syncBuiltinESMExports();
+            try { await assert.rejects(request(), { code: "EIO" }); }
+            finally { fault.mock.restore(); syncBuiltinESMExports(); }
+            assert.equal(writes, failAt);
+            await check(!needsTrust, running, failAt === 2 ? { label: "new" } : {});
+            if (needsTrust) await assert.rejects(host.invoke("enable", { id }), /trust/);
+            // Earlier settings saves and separate secret writes still survive a later failure.
+            assert.equal(!!secret, action === "secret-set" || action === "unregister");
+            if (running) assert.deepEqual(await read(), ["old", hadSecret]);
+            else await assert.rejects(read(), /disabled/);
+          } else {
+            await request();
+            const enabled = !["trust", "disable", "unregister"].includes(action);
+            if (action === "unregister") {
+              assert.deepEqual(await host.list(), []);
+              assert.deepEqual(JSON.parse(readFileSync(file, "utf8")), {});
+            } else await check(true, enabled, action === "settings" ? { label: "new" } : {});
+            assert.equal(!!secret, action === "secret-set");
+            if (enabled) assert.deepEqual(await read(), [action === "settings" ? "new" : "old", !!secret]);
+            else await assert.rejects(read(), /disabled/);
+          }
+        } finally { await host.close(); }
+      });
+    }
+  }
+});
+
 test("local artifact trust, activation, admission, drain, settings persistence and assistant activity", async () => {
   const root = mkdtempSync(path.join(os.tmpdir(), "litzio-plugins-"));
   const directory = path.join(root, "artifact"); mkdirSync(directory);
@@ -1368,25 +1457,140 @@ test("missing artifact affects only its registration; unregister records activit
     assert.equal(existsSync(copy), false);
   } finally { await host.close(); rmSync(root, { recursive: true, force: true }); }
 });
+test("a list waiting for secret status keeps the disabled snapshot across enable", async t => {
+  const root = testDirectory(t, "litzio-list-enable-"), id = "fixture.observe";
+  const entered = Promise.withResolvers<void>(), release = Promise.withResolvers<void>();
+  let hold = false;
+  const host = new PluginHost(path.join(root, "plugins.json"), { secrets: {
+    supported: true, async read() { return undefined; }, async set() {}, async delete() {},
+    async status() {
+      if (hold) {
+        hold = false;
+        entered.resolve();
+        await release.promise;
+      }
+      return false;
+    },
+  } });
+  try {
+    const directory = lifecycleFixture(root, id, `export function activate() {
+      return { operations: { read: () => "ok" }, status: () => ({ available: true, message: "Ready" }), dispose() {} };
+    }`);
+    writeCodePluginManifest(directory, { id, name: id, entry: "host.js", operations: [{ id: "read" }],
+      secrets: [{ id: "key", title: "Key", scope: "connection" }] });
+    await host.invoke("register", { directory });
+    await host.invoke("trust", { id, registrationId: (await host.list())[0]!.registrationId });
+    hold = true;
+    const observation = host.list();
+    await Promise.race([entered.promise, observation]);
+    assert.equal(hold, false, "Secret status was not held");
+    await host.invoke("enable", { id });
+    assert.equal((await host.invokeOperation(id + ".read", {})).result, "ok");
+    release.resolve();
+    const late = (await observation)[0]!, current = (await host.list())[0]!;
+    assert.deepEqual([late.enabled, late.running, late.status], [false, false, null]);
+    assert.deepEqual([current.enabled, current.running, current.status?.available], [true, true, true]);
+  } finally { release.resolve(); await host.close(); }
+});
+
+test("a pending list retains committed changes across plugin management", async t => {
+  const id = "fixture.pending";
+  const directory = lifecycleFixture(testDirectory(t, "litzio-pending-source-"), id);
+  writeCodePluginManifest(directory, { id, name: id, entry: "host.js", screen: "screen.jsx",
+    settingsSchema: { type: "object", properties: { label: { type: "string" } } },
+    secrets: [{ id: "key", title: "Key", scope: "connection" }] });
+  for (const scenario of ["trust then enable", "enable with trust", "disable then enable", "unregister",
+    "settings then enable", "secret-set", "secret-delete"]) {
+    await t.test(scenario, async t => {
+      const entered = Promise.withResolvers<void>(), release = Promise.withResolvers<void>();
+      let hold = false, secret = scenario === "secret-delete" ? "fixture-key" : undefined;
+      const host = new PluginHost(path.join(testDirectory(t, "litzio-pending-"), "plugins.json"), { secrets: {
+        supported: true, async read() { return secret; }, async set(_id, _key, value) { secret = value; },
+        async delete() { secret = undefined; },
+        async status() {
+          if (hold) { hold = false; entered.resolve(); await release.promise; }
+          return !!secret;
+        },
+      } });
+      try {
+        await host.invoke("register", { directory });
+        const registrationId = (await host.list())[0]!.registrationId;
+        const trust = () => host.invoke("trust", { id, registrationId });
+        const enable = () => host.invoke("enable", { id });
+        if (scenario === "settings then enable") await trust();
+        else if (scenario !== "trust then enable" && scenario !== "enable with trust") {
+          await host.invoke("enable", { id, registrationId, trust: true });
+        }
+        hold = true;
+        const pending = host.list();
+        await Promise.race([entered.promise, pending]);
+        assert.equal(hold, false);
+        switch (scenario) {
+          case "trust then enable": await Promise.all([trust(), enable()]); break;
+          case "enable with trust": await host.invoke("enable", { id, registrationId, trust: true }); break;
+          case "disable then enable": await Promise.all([host.invoke("disable", { id }), enable()]); break;
+          case "unregister": await host.invoke("unregister", { id }); break;
+          case "settings then enable": await Promise.all([host.invoke("settings", { id, settings: { label: "new" } }), enable()]); break;
+          case "secret-set": await host.setSecret(id, "key", "fixture-key"); break;
+          case "secret-delete": await host.invoke("secret-delete", { id, name: "key" }); break;
+        }
+        release.resolve();
+        const late = (await pending)[0]!, current = await host.list();
+        if (scenario === "unregister") assert.deepEqual(current, []);
+        else {
+          assert.equal(current[0]!.running, true);
+          assert.equal(current[0]!.trusted, true);
+          assert.deepEqual(current[0]!.settings, scenario === "settings then enable" ? { label: "new" } : {});
+          assert.equal(current[0]!.secrets?.declarations[0]?.configured, scenario === "secret-set");
+        }
+        assert.deepEqual([late.trusted, late.enabled, late.running, late.status], [true, false, false, null]);
+        assert.deepEqual(late.settings, scenario === "settings then enable" ? { label: "new" } : {});
+      } finally { release.resolve(); await host.close(); }
+    });
+  }
+});
+
 test("disable drains admitted status observations and their late results cannot restore contributions", async () => {
   const root = mkdtempSync(path.join(os.tmpdir(), "litzio-status-drain-")), host = new PluginHost(path.join(root, "state.json"));
   try {
     const marker = path.join(root, "started"), release = path.join(root, "release"), disposed = path.join(root, "disposed");
-    const directory = lifecycleFixture(root, "fixture.slow", `import {existsSync,writeFileSync} from 'node:fs'; let calls=0; export function activate(){return {operations:{},async status(){if(calls++>0){writeFileSync(${JSON.stringify(marker)},'');while(!existsSync(${JSON.stringify(release)}))await new Promise(r=>setTimeout(r,10))}return {available:true,message:'Fixture'}},dispose(){writeFileSync(${JSON.stringify(disposed)},'')}}}`);
+    const directory = lifecycleFixture(root, "fixture.slow", `import {existsSync,writeFileSync} from 'node:fs';
+      let calls = 0;
+      export function activate(){return {operations:{}, async status(){
+        const call = calls++;
+        if (call > 0) {
+          writeFileSync(${JSON.stringify(marker)} + call, '');
+          while (!existsSync(${JSON.stringify(release)})) await new Promise(r => setTimeout(r, 10));
+          if (call === 2) throw new Error('Status failed');
+        }
+        return {available:true,message:'Fixture'};
+      }, dispose(){writeFileSync(${JSON.stringify(disposed)},'')}}}`);
     await host.invoke("register", { directory });
     await host.invoke("trust", { id: "fixture.slow", registrationId: (await host.list())[0]!.registrationId });
     await host.invoke("enable", { id: "fixture.slow" });
+    const holdStatus = async (call: number) => {
+      for (const deadline = Date.now() + 10_000; !existsSync(marker + call);) {
+        if (Date.now() > deadline) assert.fail(`Status call ${call} did not start`);
+        await delay(10);
+      }
+    };
     const observation = host.list();
-    while (!existsSync(marker)) await new Promise(r => setTimeout(r, 10));
+    await holdStatus(1);
+    const rejected = host.list();
+    await holdStatus(2);
     let disabled = false;
     const stopping = host.invoke("disable", { id: "fixture.slow" }).then(() => { disabled = true; });
     await new Promise(r => setImmediate(r));
     assert.equal(disabled, false); assert.equal(existsSync(disposed), false);
+    assert.equal(JSON.parse(readFileSync(path.join(root, "state.json"), "utf8"))["fixture.slow"].enabled, false);
     assert.equal((await host.list())[0]!.status, null);
     writeFileSync(release, ''); await stopping;
     assert.equal(existsSync(disposed), true);
     const late = (await observation)[0]!;
     assert.equal(late.running, false); assert.equal(late.enabled, false); assert.equal(late.status, null);
+    const failed = (await rejected)[0]!;
+    assert.ok(failed.error);
+    assert.deepEqual([failed.enabled, failed.running, failed.status], [false, false, null]);
   } finally { await host.close(); rmSync(root, { recursive: true, force: true }); }
 });
 

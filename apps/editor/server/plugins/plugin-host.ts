@@ -212,8 +212,30 @@ function describeManagementError(error: unknown, stage: ManagementAttempt["stage
   return describeError(Object.assign(new Error(detail.message), { name: detail.name, stack: undefined }));
 }
 
+// Trust and settings belong to the installed copy. An enabled period ends at
+// the first committed stop, even if that copy is started again before a read finishes.
+class Registration {
+  private generation = 0;
+  constructor(public current: PluginRegistration) {}
+  commit(next: PluginRegistration) {
+    if (next.enabled && !this.current.enabled) this.generation++;
+    this.current = next;
+  }
+  observe() {
+    const generation = this.generation;
+    return () => ({
+      trusted: !!this.current.trusted, settings: this.current.settings,
+      enabled: this.current.enabled && generation === this.generation,
+    });
+  }
+}
+
+function registrationsFor(records: Record<string, PluginRegistration> = {}) {
+  return new Map(Object.entries(records).map(([id, record]) => [id, new Registration(record)]));
+}
+
 export class PluginHost {
-  private installed: Record<string, PluginRegistration>;
+  private installed: Map<string, Registration>;
   private artifacts = new Map<string, Artifact>();
   private reportedDigests = new Map<string, string>();
   private copies: InstalledArtifacts;
@@ -269,7 +291,7 @@ export class PluginHost {
     // Pin the configured location even when every registered plugin is disabled.
     try { this.canonicalDataRoot = canonicalRecordedPath(this.dataRoot); }
     catch { /* An unresolvable root cannot authorize plugin data access. */ }
-    this.installed = readPluginRegistrations(file) ?? {};
+    this.installed = registrationsFor(readPluginRegistrations(file));
   }
   private dataDirectory(id: string): string {
     // The same filename-safe ID encoding as JSON storage, including Windows device names.
@@ -351,16 +373,22 @@ export class PluginHost {
     this.copies.assertOutside(canonical);
     return accessPath(canonical, creationScope);
   }
-  private save(records = this.installed) {
+  private updateRecord(id: string, changes: Partial<Pick<PluginRegistration, "trusted" | "settings" | "enabled">>) {
+    this.setRecord(id, { ...this.record(id), ...changes });
+  }
+  private setRecord(id: string, record: PluginRegistration | undefined) {
+    const records = Object.fromEntries([...this.installed].map(([key, entry]) => [key, entry.current]));
+    if (record) records[id] = record;
+    else delete records[id];
     mkdirSync(path.dirname(this.file), { recursive: true });
     const temporary = `${this.file}.${randomUUID()}.tmp`;
     try { writeFileSync(temporary, JSON.stringify(records, null, 2) + "\n", { flag: "wx" }); replaceFile(temporary, this.file); }
     finally { if (existsSync(temporary)) unlinkSync(temporary); }
-  }
-  private setRecord(id: string, record: InstalledPlugin) {
-    const next = { ...this.installed, [id]: record };
-    this.save(next);
-    this.installed = next;
+    const entry = this.installed.get(id);
+    if (!record) this.installed.delete(id);
+    else if (entry && "installationId" in entry.current && "installationId" in record && entry.current.installationId === record.installationId) {
+      entry.commit(record);
+    } else this.installed.set(id, new Registration(record));
   }
   private installedDirectory(record: PluginRegistration | Pick<InstalledPlugin, "installationId">) {
     if (!("installationId" in record)) throw new Error(PLUGIN_SOURCE_READD_REQUIRED);
@@ -375,7 +403,7 @@ export class PluginHost {
   private async artifact(directory: string, inspecting: (file: string) => void = () => {}, registered?: { id: string; record: PluginRegistration }): Promise<PreparedArtifact> {
     directory = realpathSync(directory);
     const digest = await artifactDigestAsync(directory);
-    if (this.log && registered && this.installed[registered.id] === registered.record && digest !== registered.record.digest) {
+    if (this.log && registered && this.installed.get(registered.id)?.current === registered.record && digest !== registered.record.digest) {
       const { id, record } = registered;
       if (this.reportedDigests.get(id) !== digest) {
         this.reportedDigests.set(id, digest);
@@ -420,13 +448,13 @@ export class PluginHost {
   }
   private assertOperationNamesAvailable(id: string, names: string[]) {
     const requested = new Set(names);
-    for (const [otherId, other] of Object.entries(this.installed)) {
+    for (const [otherId, { current: other }] of this.installed) {
       if (otherId !== id && other.operationNames.some(name => requested.has(name))) throw new Error("Plugin operation ID collision");
     }
   }
   start() {
     const registrations = readPluginRegistrations(this.file);
-    this.installed = registrations ?? {};
+    this.installed = registrationsFor(registrations);
     let skillCleanupFailed = false;
     try { this.assistantSkills.clear(); } catch { skillCleanupFailed = true; }
     if (registrations) {
@@ -435,9 +463,9 @@ export class PluginHost {
       try { this.copies.cleanOrphans(retained, sources); }
       catch { this.warn("Unable to inspect Host plugin artifact storage for cleanup"); }
     }
-    const startup = Object.entries(this.installed).filter(([id, record]) => "installationId" in record && record.enabled && !this.errors.has(id));
+    const startup = [...this.installed].filter(([id, { current: record }]) => "installationId" in record && record.enabled && !this.errors.has(id));
     return Promise.allSettled(startup.map(([id]) => this.enable(id, true))).then(() => {
-      if (skillCleanupFailed && !this.closed) for (const id of Object.keys(this.installed)) {
+      if (skillCleanupFailed && !this.closed) for (const id of this.installed.keys()) {
         if (!this.errors.has(id)) this.errors.set(id, { error: "Assistant skill cleanup failed; reload to recover" });
       }
     });
@@ -459,31 +487,35 @@ export class PluginHost {
     return artifact.icon;
   }
   async list() {
-    return Promise.all(Object.entries(this.installed).map(async ([id, r]) => {
+    return Promise.all([...this.installed].map(async ([id, entry]) => {
+      const r = entry.current;
       if (!("installationId" in r)) {
         return { id, registrationId: r.registrationId, installed: true, enabled: false, running: false, status: null, error: PLUGIN_SOURCE_READD_REQUIRED };
       }
       const last = this.updates.get(id), update = last?.installationId === r.installationId ? last.check : undefined;
+      const live = this.loaded.get(id), committed = entry.observe();
       let file = "artifact directory";
       try {
-        const { manifest: m, digest } = await this.installedArtifact(id, r, current => { file = current; }), live = this.loaded.get(id);
+        const { manifest: m, digest } = await this.installedArtifact(id, r, current => { file = current; });
         if (m.id !== id || digest !== r.digest) {
-          return { id, registrationId: r.registrationId, installed: true, trusted: !!r.trusted, enabled: r.enabled, running: false, status: null,
+          const { trusted, enabled } = committed();
+          return { id, registrationId: r.registrationId, installed: true, trusted, enabled, running: false, status: null,
             error: "Artifact changed; reload the plugin", artifactChanged: true, activationFailure: this.errors.get(id)?.activationFailure, source: sourceSummary(r) };
         }
-        const observed = live ? await this.status(live) : null;
+        const observed = live && this.loaded.get(id) === live ? await this.status(live) : null;
         const secrets = await this.secretStatus(id, m);
-        const current = live && this.loaded.get(id) === live;
-        const activation = current ? undefined : this.activation(id)?.state;
+        const { trusted, enabled, settings } = committed(), running = !!live && this.loaded.get(id) === live;
+        const activation = running ? undefined : this.activation(id)?.state;
         const failure = activation ? undefined : this.errors.get(id);
-        return { id, registrationId: r.registrationId, name: m.name, description: m.description, version: m.version ?? null, installed: true, trusted: !!r.trusted, enabled: r.enabled, running: !!current,
+        return { id, registrationId: r.registrationId, name: m.name, description: m.description, version: m.version ?? null, installed: true, trusted, enabled, running,
           operations: m.contributes.operations.map(op => publicOperation(id, op)),
-          iconDigest: m.icon && !!r.trusted ? digest : undefined, iconName: m.iconName, healthCheck: m.contributes.healthCheck, secrets, settings: r.settings, settingsSchema: m.settingsSchema, status: current ? observed : null,
+          iconDigest: m.icon && trusted ? digest : undefined, iconName: m.iconName, healthCheck: m.contributes.healthCheck, secrets, settings, settingsSchema: m.settingsSchema, status: running ? observed : null,
           activation, error: failure?.error, activationFailure: failure?.activationFailure, activationFailedAtStartup: failure?.activationFailedAtStartup, digest, update, source: sourceSummary(r), hasRepository: r.sourceDirectory && m.repository ? true : undefined, catalogSha256: r.catalog?.entry.sha256, installationId: r.installationId };
       } catch (e) {
+        const { enabled } = committed();
         const failure = this.errors.get(id);
         const missing = (e as NodeJS.ErrnoException).code === "ENOENT";
-        return { id, registrationId: r.registrationId, installed: true, enabled: r.enabled, running: false, update, source: sourceSummary(r),
+        return { id, registrationId: r.registrationId, installed: true, enabled, running: false, update, source: sourceSummary(r),
           activationFailure: failure?.activationFailure, activationFailedAtStartup: missing ? undefined : failure?.activationFailedAtStartup,
           error: missing ? "Plugin artifact missing" : failure?.error ?? (e instanceof Error && e.name === "ScreenCompileError" ? e.message : "Plugin status unavailable"), status: null, errors: validationDiagnostics(e, file) };
       }
@@ -628,7 +660,7 @@ export class PluginHost {
       const oldLive = this.loaded.get(id), oldProcess = this.processes.get(id);
       if (attempt) attempt.stage = "skills";
       this.assistantSkills.install(directory, manifest, () => {
-        const current = Object.hasOwn(this.installed, id) ? this.installed[id] : undefined;
+        const current = this.installed.get(id)?.current;
         if (current !== previous) throw new Error(PLUGIN_REGISTRATION_CHANGED);
         this.setRecord(id, record);
       });
@@ -686,7 +718,11 @@ export class PluginHost {
     });
     this.serial = run.catch(() => {}); return run;
   }
-  private record(id: string) { if (!Object.hasOwn(this.installed, id)) throw new Error("Plugin is not registered"); return this.installed[id]!; }
+  private record(id: string) {
+    const entry = this.installed.get(id);
+    if (!entry) throw new Error("Plugin is not registered");
+    return entry.current;
+  }
   private sourceDirectory(record: InstalledPlugin & { sourceDirectory: string }, creationScope: FileAccess = LOCAL_FILE_ACCESS) {
     const directory = this.artifactDirectory(record.sourceDirectory, creationScope);
     if (path.relative(record.sourceDirectory, directory) !== "") throw new Error("Plugin source directory changed");
@@ -731,7 +767,7 @@ export class PluginHost {
 
   private async publicationStatus(sourceId: string, entries: CatalogEntry[]) {
     const listed = new Map(entries.map(entry => [entry.id, entry.sha256]));
-    return Object.fromEntries(await Promise.all(Object.entries(this.installed).map(async ([id, record]) => {
+    return Object.fromEntries(await Promise.all([...this.installed].map(async ([id, { current: record }]) => {
       if ("catalog" in record && record.catalog) return [id, {}];
       try {
         const origin = this.publishOrigin(record);
@@ -884,7 +920,7 @@ export class PluginHost {
     progress?: PluginApplyProgress, attempt?: ManagementAttempt, pinned?: CatalogEntry, expectedSha256?: string, replace = false) {
     const { sourceId, directory } = await this.sources.open(locator);
     if (progress) progress.sourceId = sourceId;
-    const previous = Object.hasOwn(this.installed, id) ? this.installed[id] : undefined;
+    const previous = this.installed.get(id)?.current;
     if (action === "install") {
       if (previous && "catalog" in previous && previous.catalog?.sourceId === sourceId) {
         throw new CatalogError("plugin_already_registered", "This plugin is already installed from this source. Use plugins update.");
@@ -938,9 +974,9 @@ export class PluginHost {
         const entryFor = this.sources.updateEntries(signal);
         // Snapshot before any I/O, including for later entries sharing a slow catalog.
         const previous = new Map(this.updates);
-        for (const [id, record] of Object.entries(this.installed)) {
+        for (const [id, { current: record }] of [...this.installed]) {
           if (signal.aborted) return;
-          const current = this.installed[id];
+          const current = this.installed.get(id)?.current;
           if (!("installationId" in record) || record.sourceDirectory || !(record.catalog || record.github) ||
               !current || !("installationId" in current) || current.installationId !== record.installationId ||
               previous.get(id) !== this.updates.get(id)) continue;
@@ -961,7 +997,7 @@ export class PluginHost {
 
   viewUpdates() {
     return [...this.updates].flatMap(([id, { installationId, check, name, contentId }]) => {
-      const record = this.installed[id];
+      const record = this.installed.get(id)?.current;
       return record && "installationId" in record && record.installationId === installationId &&
         contentId && check.available && !check.error ? [{ id, name, version: check.sourceVersion, contentId }] : [];
     });
@@ -980,7 +1016,7 @@ export class PluginHost {
     } catch { /* list reports the installed copy */ }
     background?.throwIfAborted();
     const save = (check: UpdateCheck, contentId?: string) => {
-      const current = this.installed[id];
+      const current = this.installed.get(id)?.current;
       // An incompatible entry is a successful read. Keep its reason for Settings.
       if (background && (background.aborted || (check.error && !contentId) ||
           this.updates.get(id) !== previous || !current || !("installationId" in current) ||
@@ -1056,10 +1092,8 @@ export class PluginHost {
         await activation.done.catch(() => {});
       }
       await change();
-      this.save();
       if (restart) {
-        record.enabled = false;
-        this.save();
+        this.updateRecord(id, { enabled: false });
         await this.disable(id);
         await this.enable(id);
       }
@@ -1094,7 +1128,7 @@ export class PluginHost {
       const manifest = validateManifest(readArtifactJson(path.join(copy.directory, "litzio-plugin.json")));
       const { id } = manifest;
       if (expectedId && id !== expectedId) throw new Error("Artifact ID changed");
-      const previous = Object.hasOwn(this.installed, id) ? this.installed[id] : undefined;
+      const previous = this.installed.get(id)?.current;
       if (!origin?.catalog && previous && "catalog" in previous && previous.catalog) {
         throw new CatalogError("plugin_already_registered", "This plugin ID is already registered from a plugin source.");
       }
@@ -1157,7 +1191,7 @@ export class PluginHost {
   /** The loaded manifest owns identity; never infer plugin IDs by splitting operation names. */
   viewOperationOwner(operation: string): string | undefined {
     return [...this.loaded.values()].find(live => live.manifest.contributes.operations.some(op => `${live.manifest.id}.${op.id}` === operation))?.manifest.id ??
-      [...this.activating.keys()].find(id => this.activation(id) && (this.installed[id]?.operationNames.includes(operation) ||
+      [...this.activating.keys()].find(id => this.activation(id) && (this.installed.get(id)?.current.operationNames.includes(operation) ||
         this.activation(id)?.manifest?.contributes.operations.some(op => `${id}.${op.id}` === operation)));
   }
   /** Waits for starting plugins that provide what a query needs. Others, and failed ones, are left out. */
@@ -1175,10 +1209,14 @@ export class PluginHost {
     await this.waitForContributions(({ id, contributes }) => contributes.timeseriesReaders.some(reader =>
       matches(reader) && (!operation || `${id}.${reader.operation}` === operation)));
     return [...this.loaded].flatMap(([plugin, live]) => {
-      const record = this.installed[plugin];
-      const active = () => !this.closed && this.loaded.get(plugin) === live && !this.disabling.has(plugin) &&
-        this.installed[plugin]?.enabled && this.installed[plugin]?.trusted && this.installed[plugin]?.digest === record.digest;
-      if (!record || !active()) return [];
+      const record = this.installed.get(plugin)?.current;
+      if (!record) return [];
+      const active = () => {
+        const current = this.installed.get(plugin)?.current;
+        return !this.closed && this.loaded.get(plugin) === live && !this.disabling.has(plugin) &&
+          current?.enabled && current.trusted && current.digest === record.digest;
+      };
+      if (!active()) return [];
       return live.manifest.contributes.timeseriesReaders.filter(matches).map(reader => {
         const op = live.manifest.contributes.operations.find(op => op.id === reader.operation)!;
         const operation = plugin + "." + op.id;
@@ -1206,7 +1244,7 @@ export class PluginHost {
     await this.waitForContributions(({ id, contributes }) => contributes.timeseriesPresets.some(preset =>
       !name || `${id}/${preset.id}` === name));
     return [...this.loaded].flatMap(([id, live]) => {
-      const record = this.installed[id];
+      const record = this.installed.get(id)?.current;
       return record?.enabled && record.trusted && !this.disabling.has(id) ? live.presets : [];
     });
   }
@@ -1261,7 +1299,7 @@ export class PluginHost {
       fileActions: this.disabling.has(live.manifest.id) ? [] : live.manifest.contributes.fileActions.filter(action => action.screenId === screen.id),
     })));
     const loading = [...this.activating.keys()].flatMap(id => {
-      const activation = this.activation(id), record = this.installed[id];
+      const activation = this.activation(id), record = this.installed.get(id)?.current;
       if (this.loaded.has(id) || !activation?.manifest || !record?.trusted || !("installationId" in record)) return [];
       const { manifest } = activation;
       return activation.manifest.contributes.screens.map(screen => ({
@@ -1501,7 +1539,7 @@ export class PluginHost {
         let file = "artifact directory";
         try {
           if (catalogInstall) {
-            beginProgress("install", id, !catalogInstall.replace || !!this.installed[id]?.enabled, sha256.safeParse(catalogInstall.source).data);
+            beginProgress("install", id, !catalogInstall.replace || !!this.installed.get(id)?.current.enabled, sha256.safeParse(catalogInstall.source).data);
             const result = await this.applyCatalog("install", id, catalogInstall.source, progress, attempt, undefined, catalogInstall.sha256, catalogInstall.replace);
             if (result.errors) return { id, valid: false, errors: result.errors, receipt: receipt("failure", new Error("Plugin source validation failed")) };
             return { ...result, plugins: await this.list(), receipt: receipt("success") };
@@ -1565,7 +1603,7 @@ export class PluginHost {
         return { id: manifestId, valid: errors.length === 0, errors, limitations: "Static literal handlers only; computed output and activation behavior are checked at runtime.", receipt: receipt(errors.length ? "failure" : "success") };
       }
       if (action === "check-updates") {
-        const ids = args.id === undefined ? Object.keys(this.installed) : [args.id];
+        const ids = args.id === undefined ? [...this.installed.keys()] : [args.id];
         const updates = [];
         const entryFor = this.sources.updateEntries();
         for (const id of ids) updates.push({ id, ...await this.checkUpdate(id, github, entryFor) });
@@ -1589,15 +1627,13 @@ export class PluginHost {
           if (!args.registrationId || args.registrationId !== r.registrationId) throw new Error(PLUGIN_REGISTRATION_CHANGED);
         }
         if (action === "unregister") {
-          r.enabled = false; this.save(); await this.disable(id, attempt);
+          this.updateRecord(id, { enabled: false });
+          await this.disable(id, attempt);
           if (attempt) attempt.stage = "secrets";
           if (this.secrets.supported) await this.secrets.delete(id);
           if (attempt) attempt.stage = "artifact";
           this.redactionSecrets.delete(id);
-          const next = { ...this.installed };
-          delete next[id];
-          this.save(next);
-          this.installed = next;
+          this.setRecord(id, undefined);
           this.updates.delete(id);
           for (const [requestId, attempt] of this.applyAttempts) {
             if ((attempt.action === "update" || attempt.action === "reload") && attempt.target === id) this.applyAttempts.delete(requestId);
@@ -1618,13 +1654,12 @@ export class PluginHost {
         } else if (action === "trust") {
           const a = await this.installedArtifact(id, r);
           if (a.manifest.id !== id || a.digest !== r.digest || args.digest !== undefined && args.digest !== a.digest) throw new Error("Artifact digest does not match");
-          r.trusted = true;
+          if (!r.trusted) this.updateRecord(id, { trusted: true });
         } else if (action === "enable") {
           if (args.trust) {
             if ((await this.installedArtifact(id, r)).manifest.id !== id) throw new Error("Artifact ID changed");
-            r.trusted = true;
+            if (!r.trusted) this.updateRecord(id, { trusted: true });
           }
-          this.save();
           // Publish the enable receipt when activation settles without holding the management queue.
           const enabled = this.enable(id, false, attempt);
           void enabled.catch(() => {});
@@ -1658,7 +1693,10 @@ export class PluginHost {
           } else throw new Error(PLUGIN_SOURCE_UNAVAILABLE);
           return { id, plugins: await this.list(), receipt: receipt("success") };
         }
-        else if (action === "disable") { r.enabled = false; this.save(); await this.disable(id, attempt); }
+        else if (action === "disable") {
+          this.updateRecord(id, { enabled: false });
+          await this.disable(id, attempt);
+        }
         else if (action === "settings") {
           if (args.settings === undefined) return { id, secrets: await this.secretStatus(id, (await this.installedArtifact(id, r)).manifest), settings: r.settings, settingsSchema: (await this.installedArtifact(id, r)).manifest.settingsSchema };
           const m = (await this.installedArtifact(id, r)).manifest;
@@ -1675,10 +1713,11 @@ export class PluginHost {
               path: error.keyword === "required" ? `${error.instancePath}/${String(error.params.missingProperty).replaceAll("~", "~0").replaceAll("/", "~1")}` : error.instancePath,
             })));
           }
-          await this.changeConfiguration(id, () => { r.settings = structuredClone(args.settings!); });
+          await this.changeConfiguration(id, () => {
+            this.updateRecord(id, { settings: structuredClone(args.settings!) });
+          });
         } else throw new Error("Unknown plugin management action");
       }
-      this.save();
       return { id, plugins: await this.list(), receipt: receipt("success") };
     });
     if (!readingSource) this.serial = run.catch(() => {});
