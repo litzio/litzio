@@ -1515,7 +1515,9 @@ export function updateNodeTextAtPath(
     throw new DocumentDiagnosticError("invalid-operation", "updateNodeTextAtPath requires a non-empty search string");
   }
   const next = cloneDocument(document);
-  const node = getNode(next, path);
+  // Table paths use grid coordinates. tableCellAt throws for invalid positions and returns undefined for non-tables.
+  const cell = path.length === 3 ? tableCellAt(next, path) : undefined;
+  const node = cell ?? getNode(next, path);
   if (replaceInTextNodes(node, text => text.includes(from), text => text.replaceAll(from, to))) {
     return finishTextEdit(document, next, node);
   }

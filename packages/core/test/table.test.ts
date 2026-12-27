@@ -29,6 +29,36 @@ import {
 const technical = readFileSync(new URL("./fixtures/technical-document.md", import.meta.url), "utf8");
 const TABLE = 12;
 
+const pipeGrid = "| old |\n| --- |\n| old |\n";
+const mergedGrid = [
+  ":::{table}", "", "<table>", "<thead>", "<tr>", '<th colspan="2"><p>old</p></th>',
+  "<th><p>old</p></th>", "<th><p>old</p></th>", "</tr>", "</thead>",
+  "<tbody>", "<tr>", '<td colspan="4"><p>old</p></td>', "</tr>", "</tbody>", "</table>", ":::", "",
+].join("\n");
+
+for (const [name, source, column, expected] of [
+  ["captioned", `:::{table} old\n:name: tab\n\n${pipeGrid}:::\n`, 0, ["NEW", "old"]],
+  ["bare", pipeGrid, 0, ["NEW", "old"]],
+  ["merged", mergedGrid, 2, ["old", "NEW", "old", "old"]],
+] as const) {
+  test(`update-node-text edits only the inspected cell in a ${name} table`, () => {
+    const document = core.parse(source);
+    const before = core.machineNodes(core.getEditableDocument(document));
+    const cell = before.find(node => node.type === "cell" && node.path[1] === 0 && node.path[2] === column);
+    assert.ok(cell);
+    const changed = core.updateNodeTextAtPath(document, cell.path, "old", "NEW");
+    const after = core.machineNodes(core.getEditableDocument(core.parse(core.serialize(changed))));
+    assert.equal(before[0].type, "table");
+    assert.deepEqual(after[0], before[0]);
+    assert.deepEqual(after.filter(node => node.type === "cell").map(node => node.text), expected);
+  });
+}
+
+test("update-node-text rejects a position covered by a merged cell", () => {
+  assert.throws(() => core.updateNodeTextAtPath(core.parse(mergedGrid), [1, 0, 1], "old", "NEW"),
+    error => core.writeIssueOf(error).code === "invalid-operation");
+});
+
 test("grouped pipe cell edits keep sequential write bytes and readback meaning", () => {
   const source = "---\nlitzio: 1\n---\n\n| 3.14 kg/m (주) | A-1 |\n| :--- | ---: |\n| | **Fixed** |\n| Before | 10% |\n";
   const original = core.parse(source);
