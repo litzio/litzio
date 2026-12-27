@@ -256,6 +256,12 @@ function* freeCopyNames(file: string, extension: string) {
   }
 }
 
+function assertCopySourceUnchanged(request: FileOperationRequest, owner: fs.BigIntStats, access: FileAccess) {
+  const file = assertOwner(request, owner, access);
+  const current = fs.lstatSync(file, { bigint: true });
+  if (current.size !== owner.size || current.mtimeNs !== owner.mtimeNs || current.ctimeNs !== owner.ctimeNs) throw new FileChangedError(file);
+}
+
 async function copySavedFile(file: string, destination: string, beforePublish: (target: string) => void, access: FileAccess): Promise<DuplicateFileResponse> {
   const target = accessPath(destination, access, true);
   if (Buffer.byteLength(path.basename(destination), "utf8") > 255) throw new Error("The file name is too long.");
@@ -279,8 +285,7 @@ export async function duplicateFile(request: DuplicateFileRequest, access: FileA
         parent.check();
         // The staging path may retain a Windows short name or alternate casing.
         if (canonicalFilePath(path.dirname(realTarget)) !== parent.real) throw new FileAccessError();
-        const current = fs.lstatSync(assertOwner(request, owner, access), { bigint: true });
-        if (current.size !== owner.size || current.mtimeNs !== owner.mtimeNs || current.ctimeNs !== owner.ctimeNs) throw new FileChangedError(file);
+        assertCopySourceUnchanged(request, owner, access);
       }, access);
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error;
@@ -326,7 +331,7 @@ export async function saveFileAs(request: SaveAsRequest, access: FileAccess = LO
   try {
     if (request.bytes || extension.toLowerCase() !== ".md" || path.relative(path.dirname(file), directory) === "") {
       return await copySavedFile(file, target, realTarget => {
-        assertOwner(request, owner, access);
+        assertCopySourceUnchanged(request, owner, access);
         if (checkDestination() !== publication || canonicalFilePath(path.dirname(realTarget)) !== path.dirname(publication)) throw new FileAccessError();
       }, access);
     }

@@ -1,5 +1,5 @@
 import { removeTestDirectory } from "../../../test/helpers/test-directory.ts";
-import { commitFile, textRevision } from "@litzio/file-commit";
+import { commitFile, FileChangedError, textRevision } from "@litzio/file-commit";
 import { createHash } from "node:crypto";
 import assert from "node:assert/strict";
 import fs from "node:fs";
@@ -654,6 +654,42 @@ test("duplicate copies saved bytes to the next free copy name without overwritin
   fs.mkdirSync(copy("folder"));
   await assert.rejects(duplicateFile({ root, path: copy("folder") }, access), /regular files/);
   assert.deepEqual(fs.readdirSync(base).sort(), ["outside.md", "root"]);
+});
+
+test("Save as rejects a same-size rewrite after the first chunk and keeps existing files intact", async t => {
+  const root = projectFolder(t, "litzio-save-as-race-");
+  const file = path.join(root, "original.bin");
+  const target = path.join(root, "copy.bin");
+  const request = { root, path: file, target };
+  const original = Buffer.alloc(1024 * 1024, "A");
+  const changed = Buffer.alloc(original.length, "B");
+  fs.writeFileSync(file, original);
+  // Give the rewrite a distinct mtime even on filesystems with coarse timestamps.
+  fs.utimesSync(file, 1_000_000_000, 1_000_000_000);
+  const open = fs.promises.open;
+  let firstChunk = 0;
+  t.mock.method(fs.promises, "open", async (...args: Parameters<typeof open>) => {
+    const input = await open(...args);
+    if (args[0] === file) {
+      const read = input.createReadStream.bind(input);
+      t.mock.method(input, "createReadStream", () => read().once("data", chunk => {
+        firstChunk = chunk.length;
+        fs.writeFileSync(file, changed);
+      }));
+    }
+    return input;
+  });
+  await assert.rejects(saveFileAs(request), FileChangedError);
+  t.mock.restoreAll();
+  assert.ok(firstChunk > 0 && firstChunk < original.length);
+  assert.deepEqual(fs.readdirSync(root), ["original.bin"]);
+  assert.deepEqual(fs.readFileSync(file), changed);
+
+  await saveFileAs(request);
+  assert.deepEqual(fs.readFileSync(target), changed);
+  fs.writeFileSync(file, original);
+  await assert.rejects(saveFileAs(request), { errorKind: "conflict" });
+  assert.deepEqual(fs.readFileSync(target), changed);
 });
 
 test("Save as publishes a new file only inside the chosen Roots and excludes bibliographies", async t => {
