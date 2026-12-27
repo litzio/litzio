@@ -3,7 +3,7 @@
 #1285의 [완전 초기화](app-reset-v1.md)는 기존 pending-work/restart 검사를 재사용하며 현재 미저장 편집·초안·진행 작업을 먼저 정리해야 한다. 사용자가 삭제 범위를 확인한 뒤 로컬 복구 기록도 제거하므로 기존 일반 닫기에서의 복구 보존과 구분한다. 늦은 `beforeunload` 거부는 종료 후 helper 취소로 연결하며, CLI가 살아 있는 편집 owner를 확인 flag로 우회하지 못한다.
 
 - Status: Implemented
-- Last verified: 2026-12-17 — #2625의 일반 텍스트 파일 저장·복구와 2 MiB 거절을 Host 단위 검사와 `text-mode` 브라우저 시나리오로 확인했다. 다른 절은 재검증하지 않았다.
+- Last verified: 2026-12-27 — #2912의 텍스트 저장 중 입력 보존, 복구 기록 전체 삭제와 다음 입력 후 기록 재개를 `text-mode` 브라우저 시나리오로 확인했다. 다른 절은 재검증하지 않았다.
 
 - Boundaries: ADR-0001, ADR-0002, ADR-0003. Markdown remains the disk SSOT; Core operations and canonical validation remain the write path.
 
@@ -50,8 +50,11 @@ sits above the input, below the shared tab/Save row. Text has no unapplied prope
 
 Save captures a string and acknowledges only that submitted string plus its returned
 revision. It keeps the mounted input, selection and native history. Input typed while
-Save waits remains dirty and recoverable. Failure/conflict keeps local text; external
-bytes remain untouched. Reload confirms before discarding local text and asks Host to
+Save waits remains dirty and recoverable. The acknowledgement reuses the last edit's
+ticket. If the user clears recovery records while Save is pending, the text stays
+in the tab and recording resumes only after another edit.
+Failure/conflict keeps local text and leaves external bytes untouched.
+Reload confirms before discarding local text and asks Host to
 classify the file again, replacing the editor only after a successful read. Unedited
 source preserves BOM, CRLF and trailing whitespace. Once edited, the submitted text
 is the textarea value (browser line breaks are LF). Text over the
@@ -68,8 +71,9 @@ Comparison reads current disk text without Core replay; the recovery copy is the
 recorded string. Native recovery and canonical replay remain unchanged.
 
 `pnpm browser:test text-mode` covers exact Save/Reload, retained input during delayed
-acknowledgement, close cancellation/Save/discard, unload protection, text recovery and
-external conflict, Reload across native/text admission, and a JSON file with the size limit. Host tests cover raw-request
+acknowledgement with and without clearing recovery records, close cancellation/Save/discard,
+unload protection, text recovery and external conflict, Reload across native/text admission,
+and a JSON file with the size limit. Host tests cover raw-request
 schema isolation, revision conflicts, file commit failure/cleanup and unchanged bytes on failure.
 
 Text editing has no CLI command because it adds no document semantic operation.

@@ -233,22 +233,33 @@ async (page, { closeSettingsDialog, showNotifications, openPath, activeDocument,
   await openPath(page,file('notes.txt'));
 
   // A held real Save acknowledgement cannot mark input typed later as saved.
-  let release, arrived;
-  const gate = new Promise(resolve => { release = resolve; });
-  const started = new Promise(resolve => { arrived = resolve; });
-  const hold = async route => {
-    if (route.request().method() !== 'POST') return route.fallback();
-    const response = await route.fetch({ headers: { ...route.request().headers(), Connection: "close" } }); arrived(); await gate; await route.fulfill({response});
+  const saveWhileTyping = async (submitted, pending, beforeReply) => {
+    let release, arrived;
+    const gate = new Promise(resolve => { release = resolve; });
+    const started = new Promise(resolve => { arrived = resolve; });
+    const hold = async route => {
+      if (route.request().method() !== 'POST') return route.fallback();
+      const response = await route.fetch({ headers: { ...route.request().headers(), Connection: "close" } });
+      arrived(response.status());
+      await gate;
+      await route.fulfill({response});
+    };
+    await input().fill(submitted);
+    await page.route('**/api/document',hold);
+    try {
+      await page.keyboard.press('Control+s');
+      expect(await started).toBe(200);
+      await input().fill(pending);
+      expect(await unloadBlocked()).toBe(true);
+      const record = async () => (await recoveryRecords(page)).find(r => r.path === file('notes.txt'));
+      await expect.poll(record).toMatchObject({recoveryText: pending});
+      if (beforeReply) await beforeReply((await record()).id);
+      release();
+      await expect(page.getByTestId('status')).toHaveAttribute('data-operation','saved-pending');
+      await expect(input()).toHaveValue(pending);
+    } finally { release(); await page.unroute('**/api/document',hold); }
   };
-  await input().fill('submitted text');
-  await page.route('**/api/document',hold);
-  try {
-    await page.keyboard.press('Control+s'); await started;
-    await input().fill('newer pending text\n복구할 내용');
-    expect(await unloadBlocked()).toBe(true);
-    release();
-    await expect(page.getByTestId('status')).toHaveAttribute('data-operation','saved-pending');
-  } finally { release(); await page.unroute('**/api/document',hold); }
+  await saveWhileTyping('submitted text','newer pending text\n복구할 내용');
   await expect.poll(async () => (await recoveryRecords(page)).some(r => r.path === file('notes.txt') && r.snapshot.kind === 'text' && r.snapshot.text === 'newer pending text\n복구할 내용' && r.snapshot.savedSource === 'submitted text')).toBe(true);
   expect((await read(file('notes.txt'))).source).toBe('submitted text');
   page.once('dialog',dialog => dialog.accept());
@@ -263,8 +274,34 @@ async (page, { closeSettingsDialog, showNotifications, openPath, activeDocument,
   await input().focus(); await save();
   expect((await read(file('notes.txt'))).source).toBe('newer pending text\n복구할 내용');
 
+  // Clear the committed edit before releasing Save. An immediate empty read would
+  // miss a late write, so observe completion of this session's real transaction.
+  await saveWhileTyping('saved before clear','pending before clear',async id => {
+    await page.getByRole('button',{name:'Settings',exact:true}).click();
+    await page.getByRole('button',{name:'Saving & recovery',exact:true}).click();
+    await page.getByRole('button',{name:'Clear all recovery records…',exact:true}).click();
+    await page.getByRole('dialog',{name:'Delete all recovery records?',exact:true}).getByRole('button',{name:'Delete all records',exact:true}).click();
+    await expect.poll(() => recoveryRecords(page)).toEqual([]);
+    await closeSettingsDialog(page);
+    await page.evaluate(async id => {
+      const { recoveryStorage } = await import('/src/recovery-storage.ts');
+      const write = recoveryStorage.write;
+      recoveryStorage.write = async (...args) => {
+        if (args[0] !== id) return write(...args);
+        recoveryStorage.write = write;
+        const written = await write(...args);
+        window.checkpointWritten = written;
+        return written;
+      };
+    },id);
+  });
+  await page.waitForFunction(() => window.checkpointWritten !== undefined);
+  expect(await recoveryRecords(page)).toEqual([]);
+  expect(await page.evaluate(() => window.checkpointWritten)).toBe(false);
+
   // A second writer changes the disk; restored text retains the old revision and conflicts.
   const checkpoint = await read(file('notes.txt'));
+  expect(checkpoint.source).toBe('saved before clear');
   await input().fill('local recovery after conflict');
   await expect.poll(async () => (await recoveryRecords(page)).some(r => r.path === file('notes.txt') && r.recoveryText === 'local recovery after conflict')).toBe(true);
   const external = await page.request.post(origin + '/api/document',{ headers: { Origin: origin, Connection: "close" },data:{kind:'text',path:file('notes.txt'),revision:checkpoint.revision,source:'external writer'}});
