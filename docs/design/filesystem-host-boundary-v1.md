@@ -307,6 +307,7 @@ single table cell. Both replace non-overlapping matches within individual text o
 code nodes, preserving links and formatting. If any match crosses a node boundary, the
 entire edit fails with the target and reason, leaving the file byte-identical. Replacement
 text is literal in all modes, including `$$`, `$&` and `$1`.
+When either command targets a paragraph, a match inside inline math rejects the entire edit, even if plain text also matches.
 
 `--all` calls Core `replaceAllText` with literal, non-overlapping
 matches within each editable text block. Formatting boundaries can be crossed. Hard breaks
