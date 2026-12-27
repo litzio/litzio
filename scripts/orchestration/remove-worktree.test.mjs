@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
-import { existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import test from 'node:test';
 import { browserProfileHash } from '../../apps/editor/test/browser/profile-path.ts';
@@ -9,7 +9,7 @@ import { brand } from '../../brand.ts';
 const script = path.join(import.meta.dirname, 'remove-worktree.ps1');
 const scratch = path.resolve(import.meta.dirname, '../../tmp');
 
-for (const scenario of ['unregistered', 'bad index', 'bad main index', 'locked', 'tracked edit', 'clean', 'absent']) {
+for (const scenario of ['unregistered', 'bad index', 'bad main index', 'locked', 'moved locked', 'moved', 'tracked edit', 'clean', 'absent']) {
   test(`worktree cleanup on Windows: ${scenario}`, { skip: process.platform !== 'win32' }, t => {
     mkdirSync(scratch, { recursive: true });
     const root = mkdtempSync(path.join(scratch, 'worktree-'));
@@ -35,6 +35,16 @@ for (const scenario of ['unregistered', 'bad index', 'bad main index', 'locked',
     if (scenario !== 'absent') {
       if (scenario === 'unregistered') mkdirSync(target);
       else git('worktree', 'add', '-q', '--detach', target);
+      if (scenario === 'moved locked' || scenario === 'moved') {
+        const other = path.join(root, 'other');
+        git('worktree', 'add', '-q', '--detach', other);
+        if (scenario === 'moved locked') git('worktree', 'lock', other);
+        const otherAdmin = git('-C', other, 'rev-parse', '--absolute-git-dir');
+        renameSync(target, path.join(root, 'original'));
+        renameSync(other, target);
+        assert.equal(git('-C', target, 'rev-parse', '--absolute-git-dir'), otherAdmin);
+        assert.equal(git('-C', target, 'status', '--porcelain', '--untracked-files=no'), '');
+      }
       symlinkSync(repo, link, 'junction');
       writeFileSync(capture, 'capture');
     }
@@ -46,6 +56,7 @@ for (const scenario of ['unregistered', 'bad index', 'bad main index', 'locked',
     }
 
     const registrations = git('worktree', 'list', '--porcelain');
+    const siblings = readdirSync(root).filter(name => name !== path.basename(target));
     const result = spawnSync('pwsh', ['-NoProfile', '-File', script, '-Repo', repo, '-Path', target],
       { cwd: repo, env, encoding: 'utf8' });
     assert.ifError(result.error);
@@ -54,6 +65,7 @@ for (const scenario of ['unregistered', 'bad index', 'bad main index', 'locked',
       assert.equal(result.status, 0, result.stderr);
       assert.equal(existsSync(target), false);
       assert.equal(existsSync(profile), false);
+      assert.deepEqual(readdirSync(root), siblings);
       assert.equal(git('worktree', 'list', '--porcelain'), mainOnly);
     } else {
       assert.ok(result.status > 0, result.stdout);

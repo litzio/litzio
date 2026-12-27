@@ -105,10 +105,12 @@ function Remove-BrowserProfiles {
 
 $worktreeList = @(git -C $main worktree list --porcelain)
 if ($LASTEXITCODE -ne 0) { throw 'Could not verify worktree registrations.' }
-$registered = @($worktreeList | Where-Object { $_ -like 'worktree *' } | ForEach-Object { [IO.Path]::GetFullPath($_.Substring(9)).TrimEnd('\') }) -icontains $target
+$registrations = @($worktreeList | Where-Object {
+  $_ -like 'worktree *' -and [IO.Path]::GetFullPath($_.Substring(9)).TrimEnd('\') -ieq $target
+})
 
 if (-not $worktree) {
-  if ($registered -or (Test-Path -LiteralPath $target)) {
+  if ($registrations.Count -or (Test-Path -LiteralPath $target)) {
     throw "Refusing to clean profiles for a worktree that reappeared or still has an active registration: $target"
   }
   "absent: $target"
@@ -120,14 +122,21 @@ if (-not $worktree) {
   return
 }
 
-if (-not $registered) { throw "Not a registered worktree: $target" }
-# A stale registration can name a replacement directory inside a different checkout.
-$identity = @(git -C $target rev-parse --show-toplevel --path-format=absolute --git-common-dir)
-if ($LASTEXITCODE -ne 0 -or $identity.Count -ne 2 -or
+if ($registrations.Count -ne 1) { throw "Expected exactly one worktree registration: $target" }
+$identity = @(git -C $target rev-parse --show-toplevel --path-format=absolute --git-common-dir --absolute-git-dir)
+if ($LASTEXITCODE -ne 0 -or $identity.Count -ne 3 -or
     [IO.Path]::GetFullPath($identity[0]) -ine $target -or
-    [IO.Path]::GetFullPath($identity[1]) -ine (Join-Path $main '.git')) {
+    [IO.Path]::GetFullPath($identity[1]) -ine (Join-Path $main '.git') -or
+    [IO.Path]::GetDirectoryName([IO.Path]::GetFullPath($identity[2])) -ine (Join-Path $main '.git/worktrees')) {
   throw "Could not verify the registered worktree at $target"
 }
+# Git skips the backlink check once the directory has been moved out of the way.
+$admin = [IO.Path]::GetFullPath($identity[2])
+$backlink = [IO.File]::ReadAllText((Join-Path $admin 'gitdir')).TrimEnd([char]13, [char]10)
+if ([IO.Path]::GetFullPath($backlink, $admin) -ine (Join-Path $target '.git')) {
+  throw "Worktree registration does not point back to $target"
+}
+if (Test-Path -LiteralPath (Join-Path $admin 'locked')) { throw "Worktree is locked: $target" }
 
 # Untracked leftovers (captures, tmp) are disposable; tracked edits are not.
 $changes = @(git -C $target status --porcelain --untracked-files=no)
@@ -144,16 +153,19 @@ $outward | Select-Object -First 10 | ForEach-Object { "  $($_.FullName) -> $($_.
 # Git can unregister a missing worktree. Keep the files and links together until
 # Git succeeds, then delete only the directory we moved.
 $staged = Join-Path (Split-Path -Parent $target) ([IO.Path]::GetRandomFileName())
+$registrationRemoved = $false
 [IO.Directory]::Move($target, $staged)
 try {
   if (Test-Path -LiteralPath $target) { throw "Worktree path reappeared: $target" }
   git -C $main worktree remove --force $target
   if ($LASTEXITCODE -ne 0) { throw "Git could not remove worktree: $target" }
+  $registrationRemoved = $true
   $after = @(git -C $main status --porcelain).Count
   if ($LASTEXITCODE -ne 0) { throw "Could not recheck main checkout status: $main" }
 } catch {
   try { [IO.Directory]::Move($staged, $target) }
   catch { throw "Could not restore $target. Worktree contents remain at $staged. $_" }
+  if ($registrationRemoved) { throw "Files restored at $target, but Git registration was removed. $_" }
   throw
 }
 foreach ($link in $links) {
