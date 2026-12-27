@@ -1,7 +1,7 @@
 # Filesystem Host Boundary v1
 
 - Status: Implemented
-- Last verified: 2026-12-18 — #2662의 파일 탐색기 대상 검사를 Desktop 단위 시험으로, 문서 탭과 탐색기 행의 요청을 브라우저의 대체 브리지로 확인했다. 탐색기 작업의 경로·교체·휴지통 사전 검사와 사본·이동의 상대 참조는 Host와 CLI 대상 시험으로 확인했다. 실제 Windows 탐색기 실행은 확인하지 않았고, 실제 OS 휴지통과 Desktop 패키지는 재검증하지 않았다.
+- Last verified: 2026-12-27 — Windows Host 파일 작업 시험에서 다른 이름으로 저장의 첫 읽기 직후 같은 크기로 원본을 덮어쓰면 사본을 게시하지 않는지, 원본이 그대로면 복사되는지, 기존 대상이 보존되는지 확인했다.
 - Authority: shared file Host boundary for Vite, [ADR-0004 Desktop](../adr/0004-desktop-host-distribution.md) and [ADR-0005 HTTP](../adr/0005-http-host.md). [ADR-0002](../adr/0002-document-persistence-semantic-ownership.md) owns persistence semantics.
 - Date: 2026-09-23
 - Scope: 실제 filesystem에 접근하는 주체와 Browser Editor, Host, Core 사이의 책임 경계.
@@ -718,7 +718,10 @@ existing names and the source intact. Success returns `{path, revision, identity
 The client handles tab opening separately after creation.
 
 Same-directory copies, plain-text files and opaque plugin files use the same
-byte-copy path as Duplicate. For a native Markdown copy in another directory,
+byte-copy path as [Duplicate](#file-duplicate-2237). Before publication, the Host
+rejects the copy if the source identity, size, modification time or change time
+has changed. This check does not lock out external writers.
+For a native Markdown copy in another directory,
 Core prefixes the existing spellings of relative Figure images and file links.
 The Host resolves each reference from the source and again from the planned copy.
 File links must keep the same target within the operator's allowed paths. Images must
