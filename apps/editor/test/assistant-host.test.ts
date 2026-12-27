@@ -91,7 +91,9 @@ test("unreadable conversation indexes are refused with their cause, preserve att
   const states = {
     "newer provider": [/newer version/, "reason=invalid item=provider"],
     unreadable: [/could not be read/, "reason=read code=EISDIR"],
-    locked: [/Another program is using/, "reason=read code=EBUSY"],
+    EBUSY: [/Another program is using/, "reason=read code=EBUSY"],
+    EPERM: [/do not have permission/, "reason=read code=EPERM"],
+    EACCES: [/do not have permission/, "reason=read code=EACCES"],
   } as const;
   for (const [state, [message, cause]] of Object.entries(states)) {
     await t.test(state, async t => {
@@ -111,18 +113,15 @@ test("unreadable conversation indexes are refused with their cause, preserve att
       writeFileSync(image, "saved attachment");
       const index = path.join(agent.cwd, "conversations.json");
       const entry = { id: "saved", title: "Report", folders: [], createdAt: 1, updatedAt: 1 };
-      const contentsByState: Partial<Record<typeof state, string>> = {
-        locked: JSON.stringify([entry]),
-        // An unreadable entry beside it does not turn a newer history into a damaged one.
-        "newer provider": JSON.stringify([null, { ...entry, provider: "a-later-provider" }]),
-      };
-      const contents = contentsByState[state];
+      const code = ["EBUSY", "EPERM", "EACCES"].includes(state) ? state : undefined;
+      // An unreadable entry beside it does not turn a newer history into a damaged one.
+      const contents = code ? JSON.stringify([entry]) : state === "newer provider"
+        ? JSON.stringify([null, { ...entry, provider: "a-later-provider" }]) : undefined;
       if (contents !== undefined) writeFileSync(index, contents);
       if (state === "unreadable") mkdirSync(index);
-      // Another program holding the file: only this read fails, with the code Windows reports for a lock.
       const read = fs.readFileSync;
-      const lock = state === "locked" ? t.mock.method(fs, "readFileSync", ((file: fs.PathOrFileDescriptor, ...rest: [any]) => {
-        if (file === index) throw Object.assign(new Error(`EBUSY: resource busy or locked, open '${index}'`), { code: "EBUSY" });
+      const lock = code ? t.mock.method(fs, "readFileSync", ((file: fs.PathOrFileDescriptor, ...rest: [any]) => {
+        if (file === index) throw Object.assign(new Error(`${code}: open '${index}'`), { code });
         return read(file, ...rest);
       }) as typeof fs.readFileSync) : undefined;
       if (lock) syncBuiltinESMExports();
@@ -137,12 +136,12 @@ test("unreadable conversation indexes are refused with their cause, preserve att
       assert.equal(readFileSync(image, "utf8"), "saved attachment");
       assert.equal(history.status, 400);
       assert.match(text, message);
-      assert.equal(text.includes(root), false, "the message has no local path");
+      assert.equal(JSON.parse(text).error.includes(root), false, "the message has no local path");
       assert.ok(Object.hasOwn(ko, JSON.parse(text).error), "the screen translates the message by its exact text");
       assert.deepEqual(lines, [`assistant conversation index unavailable ${cause} file=conversations.json`]);
       if (contents !== undefined) assert.equal(readFileSync(index, "utf8"), contents);
       assert.deepEqual(readdirSync(agent.cwd).filter(name => name.startsWith("conversations.json")), ["conversations.json"], "nothing is recovered or kept");
-      if (state !== "locked") return;
+      if (!lock) return;
       // The next request reads the file again, so a released lock needs no restart.
       history = await fetch(`${origin}/api/assistant/conversations`);
       assert.deepEqual(await history.json(), [entry]);
@@ -177,6 +176,30 @@ function historyHost(t: import("node:test").TestContext) {
   };
 }
 const historyEntry = (id: string, title: string, updatedAt: number) => ({ id, title, folders: [], createdAt: 1, updatedAt });
+
+test("conversation rename reports index replacement failures without exposing paths", async t => {
+  const h = historyHost(t);
+  const saved = JSON.stringify([historyEntry("report", "Report", 1)]);
+  writeFileSync(h.index, saved);
+  try {
+    for (const [code, message] of [
+      ["EBUSY", /Another program is using/], ["EPERM", /do not have permission/],
+      ["EACCES", /do not have permission/], ["ENOSPC", /could not be saved/],
+    ] as const) {
+      const restore = refuseReplacement(t, h.index, false, code);
+      try {
+        await assert.rejects(h.act("rename", "report", "Summary"), (error: Error) => {
+          assert.match(error.message, message);
+          assert.ok(Object.hasOwn(ko, error.message));
+          assert.equal(error.message.includes(h.root), false);
+          return true;
+        });
+      } finally { restore(); }
+      assert.deepEqual(h.lines.splice(0), [`assistant conversation index unavailable reason=write code=${code} file=conversations.json`]);
+      assert.equal(readFileSync(h.index, "utf8"), saved);
+    }
+  } finally { await h.close(); }
+});
 
 test("a damaged conversation index is kept and replaced by the Host's own history, the backup or an empty list", async t => {
   const h = historyHost(t);
@@ -423,26 +446,32 @@ test("assistant shutdown removes drafts created by this Host before its first co
   const host = createAssistantHost(null, path.join(root, "ai.json"), { agent });
   try {
     assert.deepEqual(await host.invoke("assistantConversations"), []);
-    const draft = await host.invoke("assistantConversation", { action: "upload-image", mime: "image/png",
+    const upload = () => host.invoke("assistantConversation", { action: "upload-image", mime: "image/png",
       data: "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+a9S8AAAAASUVORK5CYII=" });
+    const draft = await upload(), changed = await upload(), replaced = await upload();
+    writeFileSync(changed.path, "edited");
+    renameSync(replaced.path, replaced.path + ".original");
+    fs.copyFileSync(replaced.path + ".original", replaced.path);
     assert.equal(existsSync(draft.path), true);
     assert.equal(existsSync(path.join(agent.cwd, "conversations.json")), false);
     await host.close();
     assert.equal(existsSync(draft.path), false);
+    assert.equal(readFileSync(changed.path, "utf8"), "edited");
+    assert.deepEqual(readFileSync(replaced.path), readFileSync(replaced.path + ".original"));
   } finally { await host.close(); }
 });
 
-function refuseReplacement(t: import("node:test").TestContext, file: string, transient: boolean) {
+function refuseReplacement(t: import("node:test").TestContext, file: string, transient: boolean, code = "EPERM") {
   const rename = fs.renameSync;
   let attempts = 0;
   const lock = t.mock.method(fs, "renameSync", (from: fs.PathLike, to: fs.PathLike) => {
-    if (to === file && (++attempts === 1 || !transient)) throw Object.assign(new Error("locked"), { code: "EPERM" });
+    if (to === file && (++attempts === 1 || !transient)) throw Object.assign(new Error(`${code}: rename '${from}' -> '${to}'`), { code });
     rename(from, to);
   });
   syncBuiltinESMExports();
   return () => {
     lock.mock.restore(); syncBuiltinESMExports();
-    assert.ok(attempts >= (process.platform === "win32" ? 2 : 1));
+    assert.ok(attempts >= (process.platform === "win32" && code === "EPERM" ? 2 : 1));
   };
 }
 

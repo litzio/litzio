@@ -14,8 +14,10 @@ export type ConversationIndexEntry = AssistantConversationInfo & { attachments?:
 
 export const attachmentFileName = /^clipboard-[a-f0-9-]{36}\.(png|jpg|gif|webp)$/;
 
-/** What the user can do about an index the Host refuses to read; the Host log has the cause. */
+/** What the user can do when the index is unavailable; the Host log has the cause. */
 const UNAVAILABLE = {
+  denied: "You do not have permission to access the Assistant conversation history file (conversations.json). Check the permissions for the file and the Assistant working folder, then try again.",
+  unwritable: "The Assistant conversation history file (conversations.json) could not be saved. Check the free disk space and the Assistant working folder, then try again.",
   damaged: "The Assistant conversation history file (conversations.json) is damaged, and the Host could not keep the original under another name, so it changed nothing. Check the free disk space and whether files can be saved in the Assistant working folder, then try again.",
   busy: "Another program is using the Assistant conversation history file (conversations.json). Try again in a moment.",
   unreadable: "The Assistant conversation history file (conversations.json) could not be read. Check the file in the Assistant working folder, then try again.",
@@ -26,8 +28,6 @@ export class ConversationIndexUnavailable extends Error {
   constructor(problem: keyof typeof UNAVAILABLE) { super(UNAVAILABLE[problem]); }
 }
 
-/** Codes Windows and POSIX report while another program holds or guards the file. */
-const BUSY = new Set(["EBUSY", "EPERM", "EACCES"]);
 const LOG_GROUP = "conversation index";
 const BACKUP_LOG_GROUP = "conversation index backup";
 
@@ -102,9 +102,11 @@ export class AssistantConversationIndex {
     this.log?.report(LOG_GROUP, `assistant conversation index unavailable ${cause} file=conversations.json`);
     return new ConversationIndexUnavailable(problem);
   }
-  private failed(error: unknown, stage: string) {
+  private failed(error: unknown, stage: "read" | "read-backup" | "write" | "rewrite") {
     const code = String((error as NodeJS.ErrnoException).code ?? "unknown");
-    return this.unavailable(BUSY.has(code) ? "busy" : "unreadable", `reason=${stage} code=${token(code)}`);
+    const problem = code === "EBUSY" ? "busy" : code === "EPERM" || code === "EACCES" ? "denied"
+      : stage === "write" || stage === "rewrite" ? "unwritable" : "unreadable";
+    return this.unavailable(problem, `reason=${stage} code=${token(code)}`);
   }
   read(): ConversationIndexEntry[] | undefined {
     let bytes: Buffer;
@@ -114,7 +116,7 @@ export class AssistantConversationIndex {
       if (this.last === undefined) return this.recover(undefined, "reason=missing");
       // Removed while the Host runs: the Host's last known history replaces it.
       bytes = Buffer.from(this.last);
-      try { this.writeText(this.last); } catch (error) { throw this.failed(error, "rewrite"); }
+      this.writeText(this.last, "rewrite");
       this.log?.report(LOG_GROUP, "assistant conversation index rewritten reason=missing file=conversations.json");
     }
     const contents = parse(bytes);
@@ -150,8 +152,7 @@ export class AssistantConversationIndex {
       if (bytes) originals.push(bytes);
       source = "empty"; contents = { text: "[]\n", entries: [], skipped: [] };
     }
-    try { this.replaceKeeping(originals, contents.text); }
-    catch (error) { throw error instanceof ConversationIndexUnavailable ? error : this.failed(error, "rewrite"); }
+    this.replaceKeeping(originals, contents.text, "rewrite");
     this.log?.report(LOG_GROUP, `assistant conversation index recovered ${cause} source=${source} file=conversations.json`);
     const entries = this.accept(Buffer.from(contents.text), contents);
     this.notice = { kind: source === "empty" ? "emptied" : "restored" };
@@ -194,7 +195,7 @@ export class AssistantConversationIndex {
     this.writeText(text);
   }
   /** The originals are on disk under other names before the file is replaced; a failure leaves no extra copies. */
-  private replaceKeeping(originals: Buffer[], text: string) {
+  private replaceKeeping(originals: Buffer[], text: string, stage: "write" | "rewrite" = "write") {
     const kept: string[] = [];
     try {
       for (const original of originals) {
@@ -202,10 +203,18 @@ export class AssistantConversationIndex {
         try { this.put(file, original, true); kept.push(file); }
         catch (error) { throw this.unavailable("damaged", `reason=keep code=${token(String((error as NodeJS.ErrnoException).code ?? "unknown"))}`); }
       }
-      this.writeText(text);
-    } catch (error) { for (const file of kept) rmSync(file, { force: true }); throw error; }
+      this.writeText(text, stage);
+    } catch (error) {
+      try { for (const file of kept) rmSync(file, { force: true }); }
+      catch (cleanupError) { throw this.failed(cleanupError, stage); }
+      throw error;
+    }
   }
-  private writeText(text: string) { this.put(this.file, text); this.last = text; }
+  private writeText(text: string, stage: "write" | "rewrite" = "write") {
+    try { this.put(this.file, text); }
+    catch (error) { throw this.failed(error, stage); }
+    this.last = text;
+  }
   /** `flush`: the copy reaches the disk before the file it protects is replaced. */
   private put(file: string, data: string | Buffer, flush = false) {
     const temporary = `${file}.${randomUUID()}.tmp`;
