@@ -37,6 +37,19 @@ function cleanAcknowledgements(): Map<string, string> {
   return result;
 }
 
+function acknowledged(record: RecoveryRecord, clean: Map<string, string>): boolean {
+  const recordedGeneration = record.recordingGeneration;
+  const cleanGeneration = clean.get(record.id);
+  return typeof recordedGeneration === "number" && Number.isSafeInteger(recordedGeneration) &&
+    recordedGeneration >= 0 && cleanGeneration !== undefined && recordedGeneration <= Number(cleanGeneration);
+}
+
+/** A clean Save or Undo can precede removal of its IndexedDB record. Keep the raw snapshot intact for cleanup. */
+export function unacknowledgedRecovery(records: RecoveryRecord[]): RecoveryRecord[] {
+  const clean = cleanAcknowledgements();
+  return records.filter(record => record.version !== RECOVERY_VERSION || !acknowledged(record, clean));
+}
+
 /** getRandomValues also works on a non-localhost HTTP Host (randomUUID does not). */
 export function newRecoveryId(): string {
   return Array.from(crypto.getRandomValues(new Uint8Array(16)), byte => byte.toString(16).padStart(2, "0")).join("");
@@ -329,11 +342,7 @@ export const recoveryStorage = {
             // Their generations/expiry do not authorize automatic cleanup by this version.
             if (record.version !== RECOVERY_VERSION) { kept.push(record); continue; }
             const expired = Number.isFinite(record.recordedAt) && now - record.recordedAt >= RECOVERY_DAYS * 86400000;
-            const recordedGeneration = record.recordingGeneration;
-            const cleanGeneration = clean.get(record.id);
-            const acknowledged = typeof recordedGeneration === "number" && Number.isSafeInteger(recordedGeneration) &&
-              recordedGeneration >= 0 && cleanGeneration !== undefined && recordedGeneration <= Number(cleanGeneration);
-            if (acknowledged || expired) {
+            if (acknowledged(record, clean) || expired) {
               records.delete(record.id);
               changed();
               // Clean acknowledgement is the recorder's null snapshot, not an explicit

@@ -81,7 +81,14 @@ It is then retried for about 0.1 seconds, checking the revision before each atte
 ## Child-folder Trash (#1401)
 
 Folder Trash refuses while any descendant tab in this window has applied unsaved changes,
-property drafts or restored work. The confirmation names those documents and asks for Save first; it does
+property drafts or an unconfirmed quick save, including when polling ended without verification.
+For restored tabs and tabs returned from another window, the live editor determines whether
+edits remain. Until the editor is available, the initialization snapshot protects the tab.
+An open tab also protects any recovery copy with its recovery ID in the folder snapshot,
+even if Reload or a new editor session has cleared the pending save. The same generation
+acknowledgement as in the recovery list excludes obsolete copies after Save or Undo.
+Both the tab path and the record path count if they differ.
+The confirmation names those documents and asks for Save first; it does
 not offer discard. When only the Host can tell that a path is inside, such as through a junction, a notification says so. Saved descendant tabs close only after a successful Host receipt. Local
 recovery cleanup captures record/writer generations and asks the Host to verify their actual
 filesystem membership before moving. It deletes only captured unchanged records and writers
@@ -433,8 +440,10 @@ deletion, even when a pre-clear and post-clear edit share a scheduled write.
 
 Records expire **10 days after the last recording**, at the next startup or list/cleanup operation.
 Normal browser/Desktop window close keeps existing records and the normal close guards. Tab
-**Don't save**, a successful **Reload**, and explicit **Delete record** remove the corresponding
-record; failed Reload retains it. A clean tab close also removes any obsolete record for that session.
+**Don't save**, a successful **Reload** and a clean tab close normally discard the session's record.
+While a native quick save remains unconfirmed, these actions skip that discard. A successful
+Reload can therefore leave the recovery copy in storage while replacing the editor's contents
+and clearing the pending save. Failed Reload retains the record. **Delete record** removes it explicitly.
 Deleting, expiring or clearing uses persisted generation barriers in the same IndexedDB transaction as record
 removal; a stale queued write cannot resurrect deleted work, even in another window. **Clear all**
 removes current records and invalidates scheduled writes. Save, selection, drafts and a timer do not

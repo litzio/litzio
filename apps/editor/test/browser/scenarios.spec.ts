@@ -655,7 +655,12 @@ export async function activate(context){
       const root = screenReview ? pluginFolder : fileActionsRoot;
       const folder = screenReview ? "unsaved-review" : "trash-target";
       const target = path.join(root, folder);
-      if (!screenReview) symlinkSync(target, folderAliasRoot, process.platform === "win32" ? "junction" : "dir");
+      const recoveryTarget = path.join(root, "trash-recovery");
+      if (!screenReview) {
+        symlinkSync(target, folderAliasRoot, process.platform === "win32" ? "junction" : "dir");
+        mkdirSync(recoveryTarget);
+        for (const file of ["restored.md", "returned.md"]) copyFileSync(path.join(target, "inside.md"), path.join(recoveryTarget, file));
+      }
       await page.route("**/api/host-capabilities", async route => {
         const response = await route.fetch({ headers: { Connection: "close" } });
         await route.fulfill({ response, json: { ...await response.json(), fileDeletion: "trash" } });
@@ -663,10 +668,10 @@ export async function activate(context){
       await page.route("**/api/folder-trash", async route => {
         const input = route.request().postDataJSON();
         // This test adapter owns only the designated fixture; never invokes OS trash.
-        if (input.root !== root || input.path !== target) throw new Error("Folder trash fixture scope violation");
+        if (input.root !== root || (input.path !== target && (screenReview || input.path !== recoveryTarget))) throw new Error("Folder trash fixture scope violation");
         const result = await executeFolderTrash(input, { remove: source => {
           if (screenReview) throw new Error("The unsaved folder reached the trash adapter.");
-          renameSync(source, path.join(root, ".trashed-folder"));
+          renameSync(source, path.join(root, input.path === recoveryTarget ? ".trashed-recovery" : ".trashed-folder"));
         } });
         await route.fulfill({ status: result.receipt.outcome === "success" ? 200 : 400, json: result });
       });

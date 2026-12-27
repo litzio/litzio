@@ -491,7 +491,11 @@ export function useDocumentSession(initial: DocumentFileResponse, restored?: Pic
       setView("visual");
       requestAnimationFrame(() => { if (isCurrent()) editorRef.current?.revealSaveLocation(location); });
     },
-    draftActive, assetPending, documentDirty, busy, switching, busyRef, draftNotice, pendingRevision,
+    draftActive, assetPending, documentDirty, busy, switching, busyRef, draftNotice,
+    // Polling can end without confirmation. The recovery checkpoint still belongs to this session.
+    pendingRevision(scope: "awaiting" | "unconfirmed") {
+      return scope === "awaiting" ? pendingRevision : pendingSave.current?.revision;
+    },
     normalizationPending, normalizedLineCount,
     normalizationDetail: endnotesMove ? i18n.t(ENDNOTES_MOVE_NOTICE) : "",
     load, save, showSource, reload, reloadFromDisk, reloadDialog, setReloadDialog,
