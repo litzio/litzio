@@ -1,7 +1,7 @@
 # Filesystem Host Boundary v1
 
 - Status: Implemented
-- Last verified: 2026-12-27 — Core와 CLI 시험에서 평문 치환 후 다시 읽은 서식·문자와 경계를 넘는 치환 거부 시 파일 바이트 보존을 확인했다.
+- Last verified: 2026-12-27 — Windows Host 파일 작업 시험에서 다른 이름으로 저장의 첫 읽기 직후 같은 크기로 원본을 덮어쓰면 사본을 게시하지 않는지, 원본이 그대로면 복사되는지, 기존 대상이 보존되는지 확인했다. Windows 로컬 HTTP Host에서 그림 이름 변경과 이동의 `checkOnly` 처리와 거부 시 그림·참조 문서의 바이트 보존을 확인했다. Core와 CLI 시험에서 평문 치환 후 다시 읽은 서식·문자와 경계를 넘는 치환 거부 시 파일 바이트 보존을 확인했다. Desktop 패키지는 재검증하지 않았다.
 - Authority: shared file Host boundary for Vite, [ADR-0004 Desktop](../adr/0004-desktop-host-distribution.md) and [ADR-0005 HTTP](../adr/0005-http-host.md). [ADR-0002](../adr/0002-document-persistence-semantic-ownership.md) owns persistence semantics.
 - Date: 2026-09-23
 - Scope: 실제 filesystem에 접근하는 주체와 Browser Editor, Host, Core 사이의 책임 경계.
@@ -588,6 +588,9 @@ and checks any supplied confirmation again before deletion. The Explorer always 
 stem `name` and optional `{path, source?}[]` `openDocuments` containing dirty tabs in the
 requesting Editor window. `source` contains applied unsaved content when present; a path-only
 entry covers property drafts against the saved document's references.
+For both rename and move, optional `checkOnly` must be a JSON boolean. `true` previews the
+operation without writing. `false` or omission requests execution. Any other value, including
+`null`, returns HTTP 400 before any file or referring document is changed.
 Vite, Desktop and HTTP reuse this stateless handler. The selected root is supplied per request;
 HTTP additionally enforces the operator Root allowlist when configured. No open-folder registry is retained.
 
@@ -643,7 +646,7 @@ The check is limited to this requested operation, not a persistent index or watc
 
 ### File move (#2201)
 
-`PATCH /api/file` accepts `{root, path, destinationFolder, destinationRoot?, expectedRevision?, openDocuments?}`
+`PATCH /api/file` accepts `{root, path, destinationFolder, destinationRoot?, expectedRevision?, openDocuments?, checkOnly?}`
 for a move. The Host uses the same file identity, scope, exclusive publication and rollback
 as rename. The filename stays the same. The source must be below `root`. The destination must be
 `destinationRoot` (defaults to `root`) or a real directory below it. The Host validates

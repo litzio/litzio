@@ -33,13 +33,16 @@ const source = transformSync(readFileSync(main, "utf8"), {
 
 const pluginSourceFolder = path.resolve("/fixture-daemon-data/plugins");
 
-async function start(options: { args?: string[]; loginWriteFails?: boolean; backgroundNoticeShown?: boolean; restartAllowed?: boolean; startupError?: boolean; logError?: boolean; openError?: string; loadError?: boolean; lock?: boolean; update?: UpdateState; daemonVersion?: string; daemonError?: string; daemonPending?: boolean; stopChoice?: number; closeError?: string; installationError?: string; packaged?: boolean; resetCloseRefused?: boolean; listFolder?: (root: string) => Promise<void>; pluginFolderInstance?: string } = {}) {
+async function start(options: { args?: string[]; loginWriteFails?: boolean; backgroundNoticeShown?: boolean; restartAllowed?: boolean; startupError?: boolean; logError?: boolean; openError?: string; loadError?: boolean; lock?: boolean; update?: UpdateState; daemonVersion?: string; daemonError?: string; daemonPending?: boolean; stopChoice?: number; closeError?: string; installationError?: string; packaged?: boolean; resetCloseRefused?: boolean;
+  resetFailures?: ("startup" | "write" | "notify" | "stop")[]; locale?: string;
+  listFolder?: (root: string) => Promise<void>; pluginFolderInstance?: string } = {}) {
   const preferences: unknown[] = [];
   const logs: string[] = [], errors: unknown[][] = [], alerts: string[] = [];
   const shown: string[] = [];
   const directories: string[] = [], opened: string[] = [];
   const daemonCalls: string[] = [], confirmations: any[] = [];
   const resetCalls: any[] = [];
+  const helper = new EventEmitter();
   const daemons: any[] = [];
   const mainProcess = Object.assign(new EventEmitter(), { argv: ["/fake-app.exe", ...options.args ?? []], platform: "win32", env: {}, resourcesPath: "/fake-resources", pid: 123, execPath: "/fake-app.exe",
     cwd: () => path.resolve("/launch"), chdir: (directory: string) => { directories.push(`chdir ${directory}`); } });
@@ -94,7 +97,8 @@ async function start(options: { args?: string[]; loginWriteFails?: boolean; back
     show() { this.visible = true; this.shows++; }
     hide() { this.visible = false; }
     hookWindowMessage(message: number, callback: () => void) { this.hooks.set(message, callback); }
-    setEnabled(_enabled: boolean) {}
+    enabled = true;
+    setEnabled(enabled: boolean) { this.enabled = enabled; }
     close() {
       if (this.destroyed) return;
       let prevented = false;
@@ -118,6 +122,7 @@ async function start(options: { args?: string[]; loginWriteFails?: boolean; back
   const lockData: unknown[] = [];
   const loginItems: Electron.LaunchItems[] = [];
   const app = Object.assign(new EventEmitter(), {
+    getLocale: () => options.locale ?? "en-US",
     getLoginItemSettings: () => ({ launchItems: loginItems }),
     setLoginItemSettings: (item: Required<Electron.Settings>) => {
       loginWrites.push(item.openAtLogin);
@@ -157,19 +162,32 @@ async function start(options: { args?: string[]; loginWriteFails?: boolean; back
     "node:fs": {
       mkdirSync(directory: string) { if (options.logError && directory.endsWith("logs")) throw new Error("log directory denied"); directories.push(directory); },
       appendFileSync: (_file: string, message: string) => logs.push(message), existsSync: (file: string) => file.endsWith("reset-helper.cjs"),
-      mkdtempSync: () => "/fake-temp/litzio-reset-result-fixture", rmSync() {}, writeFileSync: (file: string) => resetCalls.push({ cancelledFile: file }),
+      mkdtempSync: () => "/fake-temp/litzio-reset-result-fixture", rmSync() { resetCalls.push({ cleanup: true }); },
+      writeFileSync(file: string) {
+        resetCalls.push({ write: file });
+        if (options.resetFailures?.includes("write")) throw new Error("write denied");
+        resetCalls.push({ cancelledFile: file });
+      },
     },
     "node:os": { tmpdir: () => "/fake-temp" },
     "./reset-receipt.ts": { RESET_RECEIPT_PREFIX: "litzio-reset-result-" },
     "node:child_process": { spawn: (_exe: string, args: string[], settings: unknown) => {
       resetCalls.push({ spawn: args, settings });
-      const child = Object.assign(new EventEmitter(), { connected: true, stdout: { resume() {} }, stderr: { resume() {} }, unref() {}, send(request: any) {
+      const child = Object.assign(helper, { connected: true, exitCode: null, signalCode: null, stdout: { resume() {} }, stderr: { resume() {} }, unref() {}, send(request: any, sent?: () => void) {
         resetCalls.push(request);
-        if (!request.cancel) void setImmediate().then(() => child.emit("message", { waiting: true }));
+        if (request.cancel && options.resetFailures?.includes("notify")) throw new Error("IPC closed");
+        if (request.approve) assert.ok(windows[0].destroyed, "only approve after close");
+        sent?.();
+        if (request.parentPid) void setImmediate().then(() => options.resetFailures?.includes("startup")
+          ? child.emit("error", new Error("startup failed")) : child.emit("message", { waiting: true }));
       } });
       return child;
     } },
-    "../../editor/server/codex-app-server.ts": { stopAgentProcess: async () => resetCalls.push({ stopped: true }) },
+    "../../editor/server/codex-app-server.ts": { stopAgentProcess: async () => {
+      resetCalls.push({ stopRequested: true });
+      if (options.resetFailures?.includes("stop")) throw new Error("stop failed");
+      resetCalls.push({ stopped: true });
+    } },
     "electron-updater/out/AppAdapter.js": { getAppCacheDir: () => "/fake-cache" },
     "../../editor/server/reset-guard.ts": { ResetGuard: class { actor() { return () => {}; } blockAfterFailedShutdown() { resetCalls.push({ uncertainWriter: true }); } } },
     "../../editor/server/app-reset.ts": { localResetLocations: () => ({ host: "fixture-host" }), resetHostPaths: () => ({ same: true }),
@@ -247,7 +265,7 @@ async function start(options: { args?: string[]; loginWriteFails?: boolean; back
   const invoke = (channel: string, args: unknown[], trusted = true, source = window) => handlers.get(channel)!({
     sender: source.webContents, senderFrame: trusted ? source.webContents.mainFrame : {},
   }, ...args);
-  return { lockData, loginWrites, loginItems, applicationMenu, daemons, reportPendingWork, trays, menu, daemonCalls, resetCalls, confirmations, app, mainProcess, directories, opened, shown, window, logs, errors, alerts, timers, appearance, timeout, preferences, invoke,
+  return { lockData, loginWrites, loginItems, applicationMenu, daemons, reportPendingWork, trays, menu, daemonCalls, resetCalls, helper, confirmations, app, mainProcess, directories, opened, shown, window, logs, errors, alerts, timers, appearance, timeout, preferences, invoke,
     permissions, emitUpdate, exits: () => exits, quits: () => quits };
 }
 
@@ -295,15 +313,64 @@ test("reset handoff requires a reviewed plan, trusted sender and clean work; lat
   assert.equal(allowed.resetCalls[1].parentStarted, "fixture-parent");
   assert.equal(allowed.resetCalls[1].removeFolders, true);
   assert.equal(allowed.resetCalls[0].settings.windowsHide, true);
+  assert.ok(allowed.resetCalls.some(call => call.approve === true));
   const late = await start({ resetCloseRefused: true });
   assert.equal((await late.invoke("desktop:reset-app", [false, "reviewed-fixture"]) as any).ok, false);
   assert.equal(late.window.destroyed, false);
   assert.ok(late.resetCalls.some(call => call.cancel));
-  assert.ok(late.resetCalls.findIndex(call => call.cancelledFile) < late.resetCalls.findIndex(call => call.stopped), "revoke on disk before confirming helper stop");
+  const recorded = late.resetCalls.findIndex(call => call.cancelledFile === late.resetCalls[1].receipt + ".cancel");
+  assert.ok(recorded >= 0 && recorded < late.resetCalls.findIndex(call => call.stopped), "revoke on disk before confirming helper stop");
+  assert.equal(late.window.enabled, true);
+  assert.ok(!late.resetCalls.some(call => call.approve));
   const unconfirmed = await start({ closeError: "Daemon exit was not confirmed" });
   await unconfirmed.invoke("desktop:reset-app", [false, "reviewed-fixture"]);
   await setImmediate();
   assert.ok(unconfirmed.resetCalls.some(call => call.uncertainWriter), "unconfirmed daemon exit blocks the post-exit helper from deleting data");
+});
+
+for (const failures of [["write"], ["startup", "write"], ["notify"], ["stop"], ["write", "notify", "stop"]] as const) {
+  test(`reset cancellation attempts all safeguards despite failure of ${failures.join(", ")}`, async () => {
+    const locale = failures.length === 1 ? "ko-KR" : "en-US";
+    const h = await start({ resetCloseRefused: true, resetFailures: [...failures], locale });
+    const result = h.invoke("desktop:reset-app", [false, "reviewed-fixture"]);
+    await setImmediate();
+    await setImmediate(); // Deliver the helper's readiness or startup error.
+    assert.ok(h.resetCalls.some(call => call.write === h.resetCalls[1].receipt + ".cancel"));
+    assert.ok(h.resetCalls.some(call => call.cancel));
+    assert.ok(h.resetCalls.some(call => call.stopRequested));
+    assert.ok(!h.resetCalls.some(call => call.approve));
+    if (failures.some(failure => failure === "stop")) {
+      assert.equal(h.window.enabled, false);
+      assert.ok(!h.resetCalls.some(call => call.cleanup));
+      assert.equal(h.alerts.length, 1);
+      assert.match(h.alerts[0], locale === "ko-KR" ? /기다/ : /wait/i);
+      h.helper.emit("exit", 0);
+    }
+    assert.equal((await result as any).ok, false);
+    assert.equal(h.window.enabled, true);
+    assert.ok(h.resetCalls.some(call => call.cleanup));
+  });
+}
+
+test("a late install request cannot enable the window before the cancelled reset helper exits", async () => {
+  const h = await start({
+    packaged: true, installationError: "Stop CLI daemon first",
+    update: { phase: "downloaded", version: "0.3.0-beta.1", prerelease: true },
+    resetCloseRefused: true, resetFailures: ["write", "notify", "stop"],
+  });
+  const reset = h.invoke("desktop:reset-app", [false, "reviewed-fixture"]);
+  await setImmediate(); // The request has been sent, but the helper has not replied yet.
+  assert.ok(h.resetCalls.some(call => call.parentPid));
+  assert.equal(h.window.enabled, false);
+  assert.equal((await h.invoke("desktop:install", []) as any).ok, false);
+  assert.equal(h.window.enabled, false);
+  await setImmediate();
+  assert.equal(h.alerts.length, 1);
+  assert.equal(h.window.enabled, false);
+  assert.ok(!h.resetCalls.some(call => call.approve));
+  h.helper.emit("exit", 0);
+  assert.equal((await reset as any).ok, false);
+  assert.equal(h.window.enabled, true);
 });
 
 test("Windows startup uses the current user's enabled registration and checks writes", async () => {
