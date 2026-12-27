@@ -531,8 +531,9 @@ inspection limits produce an explicit incomplete-reference warning.
 After confirmation, the move follows [Deleting without waiting](#deleting-without-waiting-2811).
 
 Unsaved document tabs and file-action screen tabs in this window protect their files from folder deletion.
-A quick save awaiting confirmation or left unverified still protects the document. A clean, confirmed
-document can move with its folder even after recovery or a return from another window.
+A quick save awaiting confirmation or left unverified still protects the document. A recovery copy
+belonging to an open tab also protects it after Reload or a return from another window.
+Once the save is confirmed and the copy cleared, the clean document can move with its folder.
 The dialog names the affected files. It asks users to save documents or to save or discard
 changes when the folder contains a file opened in an unsaved screen.
 Once the affected tabs are clean, confirmation moves the entire folder once through the Host OS adapter.

@@ -5,7 +5,7 @@ import type { EditorSession } from "../DocumentTab.tsx";
 import type { GroupAction } from "../document-tabs.ts";
 import { fileDeletion } from "../host-capabilities.ts";
 import { i18n } from "../i18n.ts";
-import { recoveryStorage, type FolderRecoverySnapshot } from "../recovery-storage.ts";
+import { recoveryStorage, unacknowledgedRecovery, type FolderRecoverySnapshot } from "../recovery-storage.ts";
 import type { Tab } from "../tab-admission.ts";
 import type { UiMessage } from "../ui-message.ts";
 import { screenTarget, withScreenCurrentFile, type ScreenTarget, type ViewTab } from "../views/view-page.ts";
@@ -108,9 +108,17 @@ export function createFileDeletion({ deletions, latestTabs, latestViewTabs, sess
         folderRecovery = await recoveryStorage.folderTrashSnapshot();
         if (operationRef.current || anySessionBusy()) throw wait();
         client.assertCurrent();
+        // Reload can clear the pending save while leaving its only recovery copy behind.
+        const tabs = new Map(latestTabs.current.map(tab => [tab.recoveryId, tab]));
+        const retained = unacknowledgedRecovery(folderRecovery.records).flatMap(record => {
+          const tab = tabs.get(record.id);
+          return tab ? [tab.path, record.path] : [];
+        });
+        screens = unsavedScreens();
+        openDocuments = [...new Set([...latestTabs.current.filter(isUnsaved).map(tab => tab.path), ...retained, ...screens])];
+        const refusal = saveFirstRefusal({ unsavedDocuments: openDocuments.filter(inside) }, true, screens);
+        if (refusal) throw refusal;
       } catch (cause) { release(); throw cause; }
-      screens = unsavedScreens();
-      openDocuments = [...new Set([...latestTabs.current.filter(isUnsaved).map(tab => tab.path), ...screens])];
       cleanupPaths = [...new Set([...latestTabs.current.map(tab => tab.path), ...views().map(view => view.path),
         ...folderRecovery.records.map(record => record.path), ...folderRecovery.writers.map(writer => writer.barrier.path)])];
     }
