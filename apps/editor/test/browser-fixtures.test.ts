@@ -226,6 +226,13 @@ test("each intentional second-window conflict is limited to its one request", ()
   }
 });
 
+test("only the child checking the released HTML preview may report its 404 once", () => {
+  const released = "Failed to load resource: the server responded with a status of 404 (Not Found) @ http://preview.localhost/converter-report.html";
+  assert.deepEqual(classifyConsoleErrors("html-preview", [], "child").missing, []);
+  assert.deepEqual(classifyConsoleErrors("html-preview", [released, released], "child").unexpected, [released]);
+  assert.deepEqual(classifyConsoleErrors("html-preview", [released]).unexpected, [released]);
+});
+
 test("only the directly opened SVGs may report their sandbox blocks", () => {
   const folder = path.join(REPOSITORY_ROOT, "tmp", "file-preview");
   const preview = "http://localhost/api/file-preview?root=" + encodeURIComponent(folder) +

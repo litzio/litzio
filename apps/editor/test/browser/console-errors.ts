@@ -72,7 +72,6 @@ const EXPECTED_CONSOLE_ERRORS: Record<string, ExpectedConsoleErrorRule[]> = {
     { networkError: "net::ERR_FAILED", pathname: "/wiring.html", minimum: 0, maximum: 1, description: "foreign preview fetch is blocked" },
     { networkError: "net::ERR_FAILED", pathname: "/api/host-capabilities", minimum: 0, maximum: 1, description: "cross-origin Host refusal is blocked by CORS" },
     { status: 404, pathname: "/api/html-preview", search: /^\?id=[0-9a-f]{32}$/, minimum: 1, maximum: 1, description: "renewal finds the expired scope and opens a new one" },
-    { status: 404, pathname: "/converter-report.html", minimum: 0, maximum: 1, description: "a closed tab's preview address is released" },
   ],
   // Each of the two outages lasts until the UI notices it. Polls can repeat before recovery.
   "local-host": [{status:503,pathname:"/api/host-capabilities",search: "",minimum:1,maximum:Infinity,description:"local observation recovers after outage"}],
@@ -296,6 +295,10 @@ const activeSvgSearch = "?root=" + encodeURIComponent(previewRoot) + "&path=" + 
 
 // Child requests must neither satisfy nor expand the main page's fault injections.
 const EXPECTED_CHILD_CONSOLE_ERRORS: Record<string, ExpectedConsoleErrorRule[]> = {
+  "html-preview": [
+    // The child asserts the 404 response even when Chromium emits no console message.
+    { status: 404, pathname: "/converter-report.html", minimum: 0, maximum: 1, description: "a closed tab's preview address is released" },
+  ],
   "document-tab-startup": [
     { status: 400, pathname: "/api/document", search: "", minimum: 2, maximum: 2,
       description: "desktopPage injects failedDefault on launch and again with an explicit URL" },
