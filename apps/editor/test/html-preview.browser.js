@@ -115,10 +115,9 @@ async (page, { expect, openFolderPicker, htmlPreviewFixture, screenshots }) => {
   expect(await report.locator("body").evaluate(async () => (await fetch("./data.json")).status)).toBe(200);
   // Outside every favorite, the entry file is checked when the window becomes active again.
   htmlPreviewFixture.change("Validation after removal");
-  await expect.poll(async () => {
-    await page.evaluate(() => window.dispatchEvent(new Event("focus")));
-    return report.getByRole("heading", { name: "Validation after removal" }).isVisible();
-  }).toBe(true);
+  await page.clock.fastForward(2100);
+  await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+  await expect(report.getByRole("heading", { name: "Validation after removal" })).toBeVisible();
   await page.getByRole("button", { name: "File actions", exact: true }).press("Enter");
   await page.getByRole("menuitem", { name: "Reload", exact: true }).click();
   await expect(report.getByRole("heading", { name: "Validation after removal" })).toBeVisible();
