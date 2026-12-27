@@ -898,7 +898,7 @@ async (page, { changeFolderContents, folderAliasRoot, openDocument, openFolderPi
       // The periodic revision check sees A's old path gone before the reply reaches the Editor.
       // That is this window's own Rename, not an outside change.
       await page.waitForResponse(async response=>response.url().includes('/api/folder-version?')&&
-        (await response.json().catch(()=>({}))).revisions?.some(item=>item.path===file('pending-renamed.md')&&item.revision===null));
+        (await response.json()).revisions?.some(item=>item.path===file('pending-renamed.md')&&item.revision===null));
       releaseRename(); await expect(fileName).toHaveCount(0);
       expect(await page.getByTestId('external-change').count()).toBe(0);
       await expect(row('late-renamed.md')).toHaveCount(1);
@@ -938,16 +938,14 @@ async (page, { changeFolderContents, folderAliasRoot, openDocument, openFolderPi
       await activeDocument(other).locator('.document-editor p').first().click();
       await other.keyboard.press('End'); await other.keyboard.type(' Outside save.');
       await other.getByTestId('save').click(); await other.locator('[data-testid="status"][data-operation="saved"]').waitFor({state:'attached'});
-      let observed=false;
-      const observe=async response=>{
-        if(!response.url().includes('/api/folder-version?')||response.url().includes('root='))return;
-        if((await response.json().catch(()=>({}))).revisions?.some(item=>item.path===file('b.md')))observed=true;
-      };
-      page.on('response',observe);
-      try {
-        // Focus checks are throttled to one per 2 seconds; keep returning focus until one lands.
-        await expect.poll(async()=>{await page.evaluate(()=>window.dispatchEvent(new Event('focus')));return observed;},{timeout:10000}).toBe(true);
-      } finally {page.off('response',observe);}
+      // Advance past the two-second cooldown before returning focus once.
+      await page.clock.install();
+      await page.clock.fastForward(2100);
+      await Promise.all([
+        page.waitForResponse(async response=>response.url().includes('/api/folder-version?')&&!response.url().includes('root=')&&
+          (await response.json()).revisions?.some(item=>item.path===file('b.md')), {timeout:10000}),
+        page.evaluate(()=>window.dispatchEvent(new Event('focus'))),
+      ]);
       releaseRename(); await expect(fileName).toHaveCount(0); await row('ref-late.md').waitFor();
       await expect(outsidePanel).toContainText('Outside save.');
     } finally {releaseRename();await other.close();await page.unroute('**/api/file',delayedRename);}
