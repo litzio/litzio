@@ -226,6 +226,22 @@ test("each intentional second-window conflict is limited to its one request", ()
   }
 });
 
+test("only the directly opened SVGs may report their sandbox blocks", () => {
+  const folder = path.join(REPOSITORY_ROOT, "tmp", "file-preview");
+  const preview = "http://localhost/api/file-preview?root=" + encodeURIComponent(folder) +
+    "&path=" + encodeURIComponent(path.join(folder, "active.svg"));
+  const media = "http://localhost/document/unsafe.svg?path=" +
+    encodeURIComponent(path.join(REPOSITORY_ROOT, "tmp", "http-host-a", "fixture", "a.md"));
+  const blocked = (url: string) => `Blocked script execution in '${url}' because the document's frame is sandboxed and the 'allow-scripts' permission is not set. @ ${url}`;
+  const image = `Loading the image 'https://example.invalid/preview-leak' violates the following Content Security Policy directive: "default-src 'none'". The action has been blocked. @ ${preview}`;
+  const wrong = blocked(preview.replace("active.svg", "other.svg"));
+  const result = classifyConsoleErrors("file-preview", [wrong, blocked(preview), blocked(preview), image, blocked(preview), image], "child");
+  assert.deepEqual(result.unexpected, [wrong, blocked(preview), image]);
+  assert.deepEqual(result.missing, []);
+  assert.deepEqual(classifyConsoleErrors("http-host", [blocked(media), blocked(media)], "child").unexpected, [blocked(media)]);
+  assert.deepEqual(classifyConsoleErrors("http-host", [blocked(media)]).unexpected, [blocked(media)]);
+});
+
 test("one failed save before an update permits exactly one console error", () => {
   const single = classifyConsoleErrors("save-before-update", [failedSave]);
   assert.deepEqual(single.missing, []);

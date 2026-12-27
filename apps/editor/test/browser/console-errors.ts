@@ -290,6 +290,10 @@ const EXPECTED_CONSOLE_ERRORS: Record<string, ExpectedConsoleErrorRule[]> = {
   ],
 };
 
+const sandboxBlock = "because the document's frame is sandboxed and the 'allow-scripts' permission is not set.";
+const previewRoot = path.join(REPOSITORY_ROOT, "tmp", "file-preview");
+const activeSvgSearch = "?root=" + encodeURIComponent(previewRoot) + "&path=" + encodeURIComponent(path.join(previewRoot, "active.svg"));
+
 // Child requests must neither satisfy nor expand the main page's fault injections.
 const EXPECTED_CHILD_CONSOLE_ERRORS: Record<string, ExpectedConsoleErrorRule[]> = {
   "document-tab-startup": [
@@ -303,6 +307,16 @@ const EXPECTED_CHILD_CONSOLE_ERRORS: Record<string, ExpectedConsoleErrorRule[]> 
   "highlight-sets": [
     { status: 409, pathname: "/api/highlight-sets", search: "", minimum: 1,
       description: "the second window submits a rename based on the previous revision" },
+  ],
+  "http-host": [
+    { text: sandboxBlock, pathname: "/document/unsafe.svg", search: "?path=" + encodeURIComponent(path.join(pluginFolder, "a.md")),
+      minimum: 1, description: "direct navigation blocks the script in unsafe.svg" },
+  ],
+  "file-preview": [
+    { text: sandboxBlock, pathname: "/api/file-preview", search: activeSvgSearch,
+      minimum: 2, description: "the active.svg sandbox blocks both its script and onload handler" },
+    { text: "Loading the image 'https://example.invalid/preview-leak' violates the following Content Security Policy directive",
+      pathname: "/api/file-preview", search: activeSvgSearch, minimum: 1, description: "active.svg cannot load its external image" },
   ],
 };
 
@@ -320,8 +334,12 @@ export function classifyConsoleErrors(scenario: string, messages: string[], scop
     } catch {
       // A malformed or non-HTTP console location cannot match an expected response.
     }
-    const ruleIndex = rules.findIndex((rule) => rule.text ? !message.startsWith("Uncaught page error:") && message.includes(rule.text) : (rule.networkError ? message.includes(rule.networkError) : status === rule.status) && url?.pathname === rule.pathname &&
-      matchesQuery(rule, url));
+    const ruleIndex = rules.findIndex((rule) => {
+      if (rule.text) return !message.startsWith("Uncaught page error:") && message.includes(rule.text) &&
+        (!rule.pathname || url?.pathname === rule.pathname && matchesQuery(rule, url));
+      return (rule.networkError ? message.includes(rule.networkError) : status === rule.status) &&
+        url?.pathname === rule.pathname && matchesQuery(rule, url);
+    });
     if (ruleIndex < 0 || matched[ruleIndex] >= (rules[ruleIndex].maximum ?? rules[ruleIndex].minimum)) {
       unexpected.push(message);
     } else {
