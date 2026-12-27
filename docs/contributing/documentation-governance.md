@@ -31,7 +31,7 @@ Status 값은 위 단어를 사용한다. `Scope`나 `Authority`로 개발 Host�
 ADR/design/review 상단에는 상태와 권위를 판단하는 데 필요한 최소 metadata를 둔다.
 
 - `Status`
-- `Last verified`: 확인 날짜와 범위. 문서·코드 대조와 실제 실행을 구분한다. 최신 확인 한 줄만 두고 `Previous verification` 같은 이전 기록은 쌓지 않는다. 이전 확인은 git 이력에 둔다.
+- `Last verified`: 확인 날짜와 그때 확인한 범위만 적는다. 문서·코드 대조와 실제 실행을 구분한다. 최신 확인 한 줄만 두고 `Previous verification` 같은 이전 기록은 쌓지 않는다. 이전 확인은 git 이력에 둔다.
 - `Scope` 또는 `Authority`: 적용 경계나 현재 authority 링크.
 - 관련 issue/ADR/document: 관계가 있을 때 연결한다. 빈 template field는 만들지 않는다.
 
@@ -40,6 +40,7 @@ Decision date와 historical measurement의 날짜는 Last verified로 덮어쓰�
 ## Update rules
 
 - current behavior contract를 바꾸는 구현은 같은 PR에서 관련 design document를 갱신한다.
+- 실행 예제에도 현재 규칙과 같은 조건을 적용한다.
 - [UI 패턴](../design/ui-patterns-v1.md#사용과-갱신)의 구현 PR은 해당 패턴 절의 현재 기준·관련 계약·검증 근거를 갱신한다. 공유 불일치 목록은 ID·패턴·사용처·목표·후속 이슈 연결만 유지하며, 진행 상태는 GitHub 이슈의 열림·닫힘으로 관리한다. 열린 이슈는 남기고, 닫힌 이슈는 코드가 목표를 충족하는지 확인한 뒤 목록에서 지운다. 이슈 없는 항목은 확인 전까지 남긴다. 새 불일치나 목표·범위·이슈 연결 변경은 목록에 반영한다.
 - 새로운 주요 architecture decision은 ADR로 남긴다. 단순 구현 상세마다 ADR을 만들지 않는다.
 - 현재 규칙 문서(Accepted·Implemented·Draft)는 현재만 쓴다. 구현 연대기·완료된 계획·삭제된 기능의 서술이나 "아래는 현재 기능이 아니다" 종류의 머리말을 두지 않는다.
