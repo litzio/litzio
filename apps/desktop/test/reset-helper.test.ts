@@ -4,12 +4,66 @@ import fs from "node:fs";
 import path from "node:path";
 import os from "node:os";
 import { spawn, type ChildProcess } from "node:child_process";
-import { once } from "node:events";
+import { EventEmitter, once } from "node:events";
+import { runInNewContext } from "node:vm";
+import { transformSync } from "esbuild";
 import { fileURLToPath } from "node:url";
 import { localResetLocations, inspectAppReset } from "../../editor/server/app-reset.ts";
 import { processStart } from "../../editor/server/daemon-state.ts";
 import { removeResetReceipt, RESET_RECEIPT_PREFIX } from "../src/reset-receipt.ts";
 import { isolatedHostEnvironment } from "../../../test/helpers/isolated-host-environment.ts";
+
+test("an exited parent authorizes no deletion without approval and a readable cancellation check", async () => {
+  const source = transformSync(fs.readFileSync(new URL("../src/reset-helper.ts", import.meta.url), "utf8"), { loader: "ts", format: "cjs" }).code;
+  const receipt = path.join(os.tmpdir(), "result.json");
+  async function run(decisions: ("approve" | "cancel")[], marker: "missing" | "present" | "denied") {
+    const events: string[] = [];
+    const parent = Object.assign(new EventEmitter(), {
+      connected: true, env: {},
+      send() {
+        for (const decision of decisions) parent.emit("message", { [decision]: true });
+        parent.connected = false;
+      },
+      exit() {},
+    });
+    const ports: Record<string, unknown> = {
+      "node:path": path,
+      "node:fs": {
+        existsSync: () => marker === "present",
+        lstatSync(file: string) {
+          assert.equal(file, receipt + ".cancel");
+          if (marker === "denied") throw Object.assign(new Error("denied"), { code: "EACCES" });
+          return marker === "present" ? {} : undefined;
+        },
+        writeFileSync(file: string, data: string) {
+          assert.equal(file, receipt);
+          const result = JSON.parse(data);
+          if (result.outcome === "failure") assert.ok(result.reason);
+          events.push(result.outcome);
+        },
+      },
+      "node:child_process": { spawn(_exe: string, args: string[]) {
+        assert.ok(args.includes(`--app-reset-result=${receipt}`));
+        events.push("relaunch");
+        return { once() {}, unref() {} };
+      } },
+      "../../editor/server/app-reset.ts": { localResetLocations() {}, executeAppReset() { events.push("apply"); return { outcome: "success" }; } },
+      "../../editor/server/daemon-state.ts": { processStart: () => undefined },
+      "./reset-receipt.ts": {},
+    };
+    runInNewContext(source, { process: parent, require: (name: string) => ports[name] });
+    const request = { parentPid: 123, parentStarted: "fixture", profile: os.tmpdir(), receipt, executable: path.join(os.tmpdir(), "app.exe"), args: [] };
+    for (const listener of parent.rawListeners("message")) await listener.call(parent, request);
+    return events;
+  }
+  assert.deepEqual(await run(["approve"], "missing"), ["apply", "success", "relaunch"]);
+  assert.deepEqual(await run([], "missing"), []);
+  assert.deepEqual(await run(["cancel"], "missing"), []);
+  assert.deepEqual(await run(["approve", "cancel"], "missing"), []);
+  assert.deepEqual(await run(["cancel", "approve"], "missing"), []);
+  assert.deepEqual(await run(["approve"], "present"), []);
+  assert.deepEqual(await run(["approve"], "denied"), ["failure", "relaunch"]);
+});
 
 test("post-exit helper waits for its exact parent, resets only fixture data and relaunches with an observable receipt", async t => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "litzio-reset-helper-"));
@@ -39,6 +93,7 @@ test("post-exit helper waits for its exact parent, resets only fixture data and 
     revision, removeFolders: true, receipt: file("result.json"), executable: process.execPath, args: [relaunch, marker] });
   assert.deepEqual((await waiting)[0], { waiting: true });
   assert.equal(fs.readFileSync(file("profile", "canary"), "utf8"), "private fixture data", "no deletion while the parent is alive");
+  helper.send({ approve: true });
   const parentExited = once(parent, "exit"); parent.send({ exit: true }); await parentExited;
   assert.equal((await exited)[0], 0, diagnostics);
   assert.equal(JSON.parse(fs.readFileSync(file("result.json"), "utf8")).outcome, "success");
@@ -76,6 +131,7 @@ test("persisted cancellation prevents deletion after parent exit even when its I
   const exited = once(helper, "exit");
   helper.send({ parentPid: 2147483647, parentStarted: "exited-generation", profile: locations.userData, updaterCache: locations.updaterCache,
     revision, removeFolders: true, receipt: file("result.json"), executable: process.execPath, args: ["-e", ""] });
+  helper.send({ approve: true });
   assert.equal((await exited)[0], 0);
   assert.equal(fs.readFileSync(file("profile", "canary"), "utf8"), "keep revoked work");
   assert.equal(fs.existsSync(file("result.json")), false);
@@ -95,6 +151,7 @@ test("failed Desktop relaunch discards the unclaimed reset receipt", async t => 
   helper.send({ parentPid: 2147483647, parentStarted: "exited-generation", profile: path.join(directory, "absent-profile"),
     updaterCache: path.join(directory, "absent-cache"), revision: "stale", removeFolders: false,
     receipt, executable: path.join(directory, "absent-desktop.exe"), args: [] });
+  helper.send({ approve: true });
   assert.equal((await closed)[0], 1);
   assert.match(stderr, /Desktop relaunch failed/);
   assert.equal(fs.existsSync(directory), false);
