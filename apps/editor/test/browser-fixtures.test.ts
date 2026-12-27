@@ -1,12 +1,14 @@
 import assert from "node:assert/strict";
+import { EventEmitter } from "node:events";
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmdirSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
+import type { Page } from "@playwright/test";
 import { parse, serialize, getEditableDocument, validateStructure, unresolvedReferences, citationReport, type InlineContent, type ListContent } from "@litzio/core";
 import { prepareBrowserFixtures, REPOSITORY_ROOT, SCRATCH_DIRS, SOURCE_DIRS } from "./browser/fixtures.ts";
 import { NOTIFICATION_SCENARIOS, HTTP_SCENARIOS, selectBrowserScenarios, STABLE_SCENARIOS } from "./browser/scenarios.ts";
-import { classifyConsoleErrors } from "./browser/console-errors.ts";
+import { classifyConsoleErrors, collectScenarioErrors } from "./browser/console-errors.ts";
 import { browserHostEnvironment } from "./browser/host-environment.ts";
 import { hostPaths } from "../server/host-paths.ts";
 
@@ -131,6 +133,98 @@ test("only non-Windows tab restoration may reject the alternate separators once"
 });
 
 const failedSave = "Failed to load resource: the server responded with a status of 500 (Internal Server Error) @ http://127.0.0.1:5173/api/document";
+
+// Playwright reports each event on both the page and its persistent context.
+function browserWindows() {
+  const context = new EventEmitter();
+  function open(opener?: EventEmitter) {
+    const page = Object.assign(new EventEmitter(), { context: () => context });
+    context.emit("page", page);
+    opener?.emit("popup", page);
+    return {
+      page,
+      collect: (scenario = "quiet-document") => collectScenarioErrors(page as unknown as Page, scenario),
+      exception() {
+        const error = new Error("first script");
+        context.emit("weberror", { page: () => page, error: () => error });
+        page.emit("pageerror", error);
+      },
+      failedRequest(failure = failedSave) {
+        const [text, url] = failure.split(" @ ");
+        const message = { page: () => page, type: () => "error", text: () => text, location: () => ({ url }) };
+        page.emit("console", message);
+        context.emit("console", message);
+      },
+    };
+  }
+  return { context, open };
+}
+
+test("a popup's first exception fails its scenario once even after the popup closes", () => {
+  const { open } = browserWindows();
+  const main = open();
+  const stop = main.collect();
+  const popup = open(main.page);
+  popup.exception();
+  popup.page.emit("close");
+  assert.deepEqual(stop().unexpected, ["Uncaught page error: first script"]);
+});
+
+test("a clean child passes and the previous scenario's child cannot report into it", () => {
+  const { context, open } = browserWindows();
+  const first = open().collect();
+  const previous = open();
+  const result = first();
+  assert.deepEqual(context.eventNames(), []);
+  const second = open().collect();
+  const clean = open();
+  previous.exception();
+  previous.failedRequest();
+  clean.page.emit("close");
+  assert.deepEqual(second(), { errors: [], expected: [], unexpected: [], missing: [] });
+  assert.deepEqual(result.errors, []);
+});
+
+test("a child cannot consume the parent's single save allowance", () => {
+  const { open } = browserWindows();
+  const main = open();
+  const stop = main.collect("save-before-update");
+  const child = open();
+  child.failedRequest();
+  child.page.emit("close");
+  const result = stop();
+  assert.deepEqual(result.errors, [failedSave]);
+  assert.deepEqual(result.unexpected, [failedSave]);
+  assert.equal(result.missing.length, 1);
+});
+
+test("the two injected Desktop startup errors count once each and only in child windows", () => {
+  const { open } = browserWindows();
+  const main = open();
+  const stop = main.collect("document-tab-startup");
+  const child = open();
+  const failure = failedSave.replace("500 (Internal Server Error)", "400 (Bad Request)");
+  main.failedRequest(failure);
+  child.failedRequest(failure);
+  child.failedRequest(failure);
+  const result = stop();
+  assert.deepEqual(result.errors, [failure, failure, failure]);
+  assert.deepEqual(result.unexpected, []);
+  assert.equal(result.expected.length, 2);
+  assert.equal(classifyConsoleErrors("document-tab-startup", [failure], "child").missing.length, 1);
+  assert.deepEqual(classifyConsoleErrors("document-tab-startup", [failure, failure, failure], "child").unexpected, [failure]);
+});
+
+test("each intentional second-window conflict is limited to its one request", () => {
+  for (const [scenario, endpoint] of [["file-actions", "document"], ["highlight-sets", "highlight-sets"]]) {
+    const failure = `Failed to load resource: the server responded with a status of 409 (Conflict) @ http://127.0.0.1:5173/api/${endpoint}`;
+    const other = failure + "?path=other";
+    const result = classifyConsoleErrors(scenario, [other, failure, failure], "child");
+    assert.deepEqual(result.unexpected, [other, failure]);
+    assert.deepEqual(result.missing, []);
+    assert.equal(classifyConsoleErrors(scenario, [], "child").missing.length, 1);
+  }
+});
 
 test("one failed save before an update permits exactly one console error", () => {
   const single = classifyConsoleErrors("save-before-update", [failedSave]);

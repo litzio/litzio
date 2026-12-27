@@ -1,5 +1,44 @@
 import path from "node:path";
+import type { ConsoleMessage, Page, WebError } from "@playwright/test";
 import { REPOSITORY_ROOT } from "./fixtures.ts";
+
+export function collectScenarioErrors(page: Page, scenario: string) {
+  // The worker reuses one context. Only the main page and pages created during this
+  // scenario belong to it. Keep their identity through close and observe each event once.
+  const context = page.context();
+  const pages = new Set([page]);
+  const onPage = (child: Page) => { pages.add(child); };
+  const mainErrors: string[] = [];
+  const childErrors: string[] = [];
+  const record = (source: Page | null, message: string) => {
+    if (source && pages.has(source)) (source === page ? mainErrors : childErrors).push(message);
+  };
+  const consoleListener = (message: ConsoleMessage) => {
+    if (message.type() === "error") {
+      const location = message.location();
+      record(message.page(), message.text() + (location.url ? " @ " + location.url : ""));
+    }
+  };
+  const pageErrorListener = (event: WebError) => {
+    record(event.page(), "Uncaught page error: " + event.error().message);
+  };
+  context.on("page", onPage);
+  context.on("console", consoleListener);
+  context.on("weberror", pageErrorListener);
+  return () => {
+    context.off("page", onPage);
+    context.off("console", consoleListener);
+    context.off("weberror", pageErrorListener);
+    const main = classifyConsoleErrors(scenario, mainErrors);
+    const child = classifyConsoleErrors(scenario, childErrors, "child");
+    return {
+      errors: [...mainErrors, ...childErrors],
+      expected: [...main.expected, ...child.expected],
+      unexpected: [...main.unexpected, ...child.unexpected],
+      missing: [...main.missing, ...child.missing],
+    };
+  };
+}
 
 type ExpectedConsoleErrorRule = {
   text?: string;
@@ -251,8 +290,24 @@ const EXPECTED_CONSOLE_ERRORS: Record<string, ExpectedConsoleErrorRule[]> = {
   ],
 };
 
-export function classifyConsoleErrors(scenario: string, messages: string[]) {
-  const rules = EXPECTED_CONSOLE_ERRORS[scenario] ?? [];
+// Child requests must neither satisfy nor expand the main page's fault injections.
+const EXPECTED_CHILD_CONSOLE_ERRORS: Record<string, ExpectedConsoleErrorRule[]> = {
+  "document-tab-startup": [
+    { status: 400, pathname: "/api/document", search: "", minimum: 2, maximum: 2,
+      description: "desktopPage injects failedDefault on launch and again with an explicit URL" },
+  ],
+  "file-actions": [
+    { status: 409, pathname: "/api/document", search: "", minimum: 1,
+      description: "the second window saves a stale reference after the image rename" },
+  ],
+  "highlight-sets": [
+    { status: 409, pathname: "/api/highlight-sets", search: "", minimum: 1,
+      description: "the second window submits a rename based on the previous revision" },
+  ],
+};
+
+export function classifyConsoleErrors(scenario: string, messages: string[], scope: "main" | "child" = "main") {
+  const rules = (scope === "child" ? EXPECTED_CHILD_CONSOLE_ERRORS : EXPECTED_CONSOLE_ERRORS)[scenario] ?? [];
   const matched = rules.map(() => 0);
   const unexpected: string[] = [];
 

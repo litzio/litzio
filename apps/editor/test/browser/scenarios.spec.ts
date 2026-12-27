@@ -18,12 +18,12 @@ import { brand } from "../../../../brand.ts";
 import { citationReport, parse } from "@litzio/core";
 import * as pluginSdk from "@litzio/plugin-sdk";
 import { readDocument, writeDocument } from "@litzio/plugin-sdk/node";
-import { test as base, expect, chromium, type BrowserContext, type ConsoleMessage, type Page } from "@playwright/test";
+import { test as base, expect, chromium, type BrowserContext, type Page } from "@playwright/test";
 import { createHash } from "node:crypto";
 import { appendFileSync, copyFileSync, mkdirSync, readFileSync, readdirSync, statSync, symlinkSync, renameSync, unlinkSync, writeFileSync, rmSync } from "node:fs";
 import path from "node:path";
 import { runInNewContext } from "node:vm";
-import { classifyConsoleErrors } from "./console-errors.ts";
+import { collectScenarioErrors } from "./console-errors.ts";
 import { finishScenarioDiagnostics, savedSourceAssertion } from "./diagnostics.ts";
 import { hideFloatingNotifications, prepareBrowserFixtures, REPOSITORY_ROOT, SOURCE_DIRS } from "./fixtures.ts";
 import { browserProfilePath } from "./profile-path.ts";
@@ -144,16 +144,7 @@ const test = base.extend<{}, { session: BrowserContext; inputEvents: string }>({
     const page = await session.newPage();
     await page.addInitScript({ content: inputEvents });
     if (!NOTIFICATION_SCENARIOS.includes(testInfo.title)) await page.addInitScript(hideFloatingNotifications);
-    const errors: string[] = [];
-    const consoleListener = (message: ConsoleMessage) => {
-      if (message.type() === "error") {
-        const location = message.location();
-        errors.push(message.text() + (location.url ? " @ " + location.url : ""));
-      }
-    };
-    const pageErrorListener = (error: Error) => errors.push("Uncaught page error: " + error.message);
-    page.on("console", consoleListener);
-    page.on("pageerror", pageErrorListener);
+    const stopCollecting = collectScenarioErrors(page, testInfo.title);
     try {
       // Establish this origin without mounting App against the previous scenario's paths.
       // Scratch preparation may already have removed those files. The route is consumed once;
@@ -195,16 +186,14 @@ const test = base.extend<{}, { session: BrowserContext; inputEvents: string }>({
       await page.evaluate(() => { document.querySelector<HTMLElement>('.document-scroll[data-active="true"]')?.scrollTo(0, 0); document.activeElement instanceof HTMLElement && document.activeElement.blur(); });
       await use(page);
     } finally {
-      const classification=classifyConsoleErrors(testInfo.title,errors);
+      const classification = stopCollecting();
       try {
-        await finishScenarioDiagnostics(session, page, testInfo, { errors, ...classification });
+        await finishScenarioDiagnostics(session, page, testInfo, classification);
       } finally {
-        page.off("console", consoleListener);
-        page.off("pageerror", pageErrorListener);
         // Closing the scenario's page removes its routes without waiting on a failed delayed mock.
         await page.close();
       }
-      await testInfo.attach("console-errors", { body: JSON.stringify({ errors, ...classification }), contentType: "application/json" });
+      await testInfo.attach("console-errors", { body: JSON.stringify(classification), contentType: "application/json" });
       expect(classification.unexpected, "Unexpected console/page errors").toEqual([]);
       expect(classification.missing, "Missing expected HTTP failures").toEqual([]);
     }
