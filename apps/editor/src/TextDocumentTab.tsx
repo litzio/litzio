@@ -84,7 +84,7 @@ function useTextSession(initial: TextFileResponse, restored: TextSessionSnapshot
       saved.current = submitted;
       const changed = dirty();
       setDirty(changed);
-      if (changed) recorder.edit(); else void recorder.discard();
+      if (changed) recorder.checkpoint(); else void recorder.discard();
       setStatus(changed ? "saved-pending" : "saved");
       return true;
     } catch (cause) {
