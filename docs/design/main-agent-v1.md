@@ -1,7 +1,7 @@
 # 비서: 현재 동작 계약
 
 - Status: Implemented
-- Last verified: 2026-12-24 — Windows Host 시험에서 가짜 Codex와 파일 교체 오류 주입으로 설정·색인 재시도, 색인 저장 실패 뒤 턴 완료와 다음 전송, 불완전한 계획·사용량 알림 처리를 확인했다. 실제 AI 호출은 포함하지 않는다.
+- Last verified: 2026-12-27 — Windows에서 `assistant-result`로 되돌리기 응답 전에 다른 창이 갱신한 복구 사본은 남고 그대로인 사본은 지워지는지 확인했다. 비서 응답은 모의 응답이고 복구 저장소는 실제 IndexedDB를 썼다.
 - Authority: [ADR-0021](../adr/0021-general-agent-assistant.md), [ADR-0014](../adr/0014-main-agent-app-server.md), [ADR-0017](../adr/0017-bundled-client-and-official-ai.md).
 
 - Scope: 대상 Host의 Codex·GitHub Copilot·Ollama 연결, 설정과 대화. 플러그인의 세부는 화면 코드·실행 계약을 따른다.
@@ -82,6 +82,7 @@
 23. 기존 파일 되돌리기는 diff를 선언 위치에서 정확히 대조하며 현재 파일이 마지막 비서 결과와 같을 때만 복원한다.
     변경을 기록할 때 전체 접근은 Host의 파일 정책을 따르고, ‘즐겨찾기 폴더만’과 ‘읽기 전용’은 해당 턴의 폴더 범위도 확인한다.
     변경 보기는 턴 직전 내용과 현재 디스크 파일을 비교한다. 되돌리기는 미저장 편집·복구 기록이 있으면 확인을 받고, 저장 직전에 revision을 다시 검사한다.
+    되돌리기가 끝나면 확인 당시와 일치하는 복구 사본만 지운다. 응답을 기다리는 동안 다른 창에서 갱신한 사본은 남긴다.
 
 ### 플러그인
 
