@@ -91,6 +91,28 @@ test("fault injection permits only its expected network failures", () => {
   const refusedSave = "Failed to load resource: the server responded with a status of 400 (Bad Request) @ http://127.0.0.1:1/api/document";
   assert.deepEqual(classifyConsoleErrors("clipboard-label-paste", [refusedSave]).unexpected, []);
   assert.deepEqual(classifyConsoleErrors("clipboard-label-paste", [refusedSave, refusedSave]).unexpected, [refusedSave]);
+
+  const settingsFailures = [failedSettings, failedSettings, failedSettings, failedSettings, unavailableModels];
+  assert.deepEqual(classifyConsoleErrors("assistant-settings", settingsFailures).unexpected, []);
+  assert.deepEqual(classifyConsoleErrors("assistant-settings", [...settingsFailures, failedSettings]).unexpected, [failedSettings]);
+});
+
+const failedSave = "Failed to load resource: the server responded with a status of 500 (Internal Server Error) @ http://127.0.0.1:5173/api/document";
+
+test("one failed save before an update permits exactly one console error", () => {
+  const single = classifyConsoleErrors("save-before-update", [failedSave]);
+  assert.deepEqual(single.missing, []);
+  assert.deepEqual(single.unexpected, []);
+  assert.equal(classifyConsoleErrors("save-before-update", []).missing.length, 1);
+  assert.deepEqual(classifyConsoleErrors("save-before-update", [failedSave, failedSave]).unexpected, [failedSave]);
+});
+
+test("a document read or a different scenario cannot use the update save allowance", () => {
+  const read = failedSave + "?path=other.md";
+  const result = classifyConsoleErrors("save-before-update", [read]);
+  assert.deepEqual(result.unexpected, [read]);
+  assert.equal(result.missing.length, 1);
+  assert.deepEqual(classifyConsoleErrors("save-during-edit", [failedSave]).unexpected, [failedSave]);
 });
 
 const testDir = path.join(REPOSITORY_ROOT, "apps", "editor", "test");
