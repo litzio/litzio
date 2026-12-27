@@ -1,5 +1,5 @@
 // Actual folder/media Host requests; document state remains owned by the same editor instance.
-async (page, { closeSettingsDialog, openDocument, screenshots, expect, waitForExplorerLayout, brand }) => {
+async (page, { expectChildErrors, closeSettingsDialog, openDocument, screenshots, expect, waitForExplorerLayout, brand }) => {
   page.setDefaultTimeout(10000);
   const longDialogFailures = [];
   const longDialogLayouts = [];
@@ -95,7 +95,9 @@ async (page, { closeSettingsDialog, openDocument, screenshots, expect, waitForEx
   await expect(page.getByTestId('settings-dialog')).toHaveCount(0);
   const direct = await page.context().newPage();
   try {
-    await direct.goto(`${page.url().split('/').slice(0,3).join('/')}/api/file-preview?root=${encodeURIComponent(root)}&path=${encodeURIComponent(root + sep + 'active.svg')}`);
+    const svgUrl = `${origin}/api/file-preview?root=${encodeURIComponent(root)}&path=${encodeURIComponent(root + sep + 'active.svg')}`;
+    expectChildErrors(direct, svgUrl);
+    await direct.goto(svgUrl);
     check(!(await direct.evaluate(() => window.__previewExecuted)), 'Direct SVG navigation executed script');
   } finally { await direct.close(); }
   for (const width of [1440, 640]) {

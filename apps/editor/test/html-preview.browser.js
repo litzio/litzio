@@ -1,4 +1,4 @@
-async (page, { expect, openFolderPicker, htmlPreviewFixture, screenshots }) => {
+async (page, { expectChildErrors, expect, openFolderPicker, htmlPreviewFixture, screenshots }) => {
   await openFolderPicker(page);
   await page.getByTestId("folder-path").fill(htmlPreviewFixture.folder);
   await page.getByTestId("folder-open").click();
@@ -138,6 +138,7 @@ async (page, { expect, openFolderPicker, htmlPreviewFixture, screenshots }) => {
   await expect(reportFrame).toHaveCount(0);
   const released = await page.context().newPage();
   try {
+    expectChildErrors(released, renewed);
     const response = released.waitForEvent("response", response => response.url() === renewed);
     await released.goto(renewed).catch(() => { /* An empty 404 becomes a browser error page. */ });
     expect((await response).status()).toBe(404);

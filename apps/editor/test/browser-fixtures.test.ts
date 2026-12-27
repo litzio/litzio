@@ -1,12 +1,14 @@
 import assert from "node:assert/strict";
+import { EventEmitter } from "node:events";
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmdirSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
+import type { Page } from "@playwright/test";
 import { parse, serialize, getEditableDocument, validateStructure, unresolvedReferences, citationReport, type InlineContent, type ListContent } from "@litzio/core";
 import { prepareBrowserFixtures, REPOSITORY_ROOT, SCRATCH_DIRS, SOURCE_DIRS } from "./browser/fixtures.ts";
 import { NOTIFICATION_SCENARIOS, HTTP_SCENARIOS, selectBrowserScenarios, STABLE_SCENARIOS } from "./browser/scenarios.ts";
-import { classifyConsoleErrors } from "./browser/console-errors.ts";
+import { classifyConsoleErrors, collectScenarioErrors } from "./browser/console-errors.ts";
 import { browserHostEnvironment } from "./browser/host-environment.ts";
 import { hostPaths } from "../server/host-paths.ts";
 
@@ -131,6 +133,217 @@ test("only non-Windows tab restoration may reject the alternate separators once"
 });
 
 const failedSave = "Failed to load resource: the server responded with a status of 500 (Internal Server Error) @ http://127.0.0.1:5173/api/document";
+
+// Playwright reports each event on both the page and its persistent context.
+function browserWindows() {
+  const context = new EventEmitter();
+  const targets = new Map<Page, string>();
+  function open(opener?: EventEmitter) {
+    const page = Object.assign(new EventEmitter(), { context: () => context });
+    context.emit("page", page);
+    opener?.emit("popup", page);
+    return {
+      page,
+      collect: (scenario = "quiet-document") => collectScenarioErrors(page as unknown as Page, scenario, targets),
+      expectAt: (url: string) => targets.set(page as unknown as Page, url),
+      exception(message = "first script") {
+        const error = new Error(message);
+        context.emit("weberror", { page: () => page, error: () => error });
+        page.emit("pageerror", error);
+      },
+      failedRequest(failure = failedSave) {
+        const [text, url] = failure.split(" @ ");
+        const message = { page: () => page, type: () => "error", text: () => text, location: () => ({ url }) };
+        page.emit("console", message);
+        context.emit("console", message);
+      },
+    };
+  }
+  return { context, open };
+}
+
+test("a popup's first exception fails its scenario once even after the popup closes", () => {
+  const { open } = browserWindows();
+  const main = open();
+  const stop = main.collect();
+  const popup = open(main.page);
+  popup.exception();
+  popup.page.emit("close");
+  assert.deepEqual(stop().unexpected, ["Uncaught page error: first script"]);
+});
+
+test("a clean child passes and the previous scenario's child cannot report into it", () => {
+  const { context, open } = browserWindows();
+  const first = open().collect();
+  const previous = open();
+  const result = first();
+  assert.deepEqual(context.eventNames(), []);
+  const second = open().collect();
+  const clean = open();
+  previous.exception();
+  previous.failedRequest();
+  clean.page.emit("close");
+  assert.deepEqual(second(), { errors: [], expected: [], unexpected: [], missing: [] });
+  assert.deepEqual(result.errors, []);
+});
+
+test("a child cannot consume the parent's single save allowance", () => {
+  const { open } = browserWindows();
+  const main = open();
+  const stop = main.collect("save-before-update");
+  const child = open();
+  child.failedRequest();
+  child.page.emit("close");
+  const result = stop();
+  assert.deepEqual(result.errors, [failedSave]);
+  assert.deepEqual(result.unexpected, [failedSave]);
+  assert.equal(result.missing.length, 1);
+});
+
+test("the two injected Desktop startup errors count once each and only in child windows", () => {
+  const { open } = browserWindows();
+  const main = open();
+  const stop = main.collect("document-tab-startup");
+  const child = open();
+  const failure = failedSave.replace("500 (Internal Server Error)", "400 (Bad Request)");
+  child.expectAt("http://127.0.0.1:5173/api/document");
+  main.failedRequest(failure);
+  child.failedRequest(failure);
+  child.failedRequest(failure);
+  const result = stop();
+  assert.deepEqual(result.errors, [failure, failure, failure]);
+  assert.deepEqual(result.unexpected, []);
+  assert.equal(result.expected.length, 2);
+  assert.equal(classifyConsoleErrors("document-tab-startup", [failure], "child").missing.length, 1);
+  assert.deepEqual(classifyConsoleErrors("document-tab-startup", [failure, failure, failure], "child").unexpected, [failure]);
+});
+
+test("each intentional second-window conflict is limited to its one request", () => {
+  for (const [scenario, endpoint] of [["file-actions", "document"], ["highlight-sets", "highlight-sets"]]) {
+    const failure = `Failed to load resource: the server responded with a status of 409 (Conflict) @ http://127.0.0.1:5173/api/${endpoint}`;
+    const other = failure + "?path=other";
+    const result = classifyConsoleErrors(scenario, [other, failure, failure], "child");
+    assert.deepEqual(result.unexpected, [other, failure]);
+    assert.deepEqual(result.missing, []);
+    assert.equal(classifyConsoleErrors(scenario, [], "child").missing.length, 1);
+  }
+});
+
+const renewal = "Failed to load resource: the server responded with a status of 404 (Not Found) @ http://localhost/api/html-preview?id=" + "a".repeat(32);
+const notFound = (url: string) => "Failed to load resource: the server responded with a status of 404 (Not Found) @ " + url;
+
+test("main preview console rules accept browser blocks but reject logged page errors", () => {
+  function report(text: string) {
+    const main = browserWindows().open();
+    const stop = main.collect("html-preview");
+    main.failedRequest(renewal);
+    main.failedRequest(text + " @ http://localhost/app.js");
+    return stop();
+  }
+  for (const block of [
+    "A bad HTTP response code (404) was received when fetching the script.",
+    "The frame attempting navigation of the top-level window is sandboxed",
+    "has been blocked by CORS policy: No 'Access-Control-Allow-Origin' header is present on the requested resource.",
+  ]) {
+    const normal = report(block);
+    assert.deepEqual(normal.unexpected, []);
+    assert.deepEqual(normal.missing, []);
+    const logged = "Uncaught page error: " + block;
+    assert.deepEqual(report(logged).unexpected, [logged + " @ http://localhost/app.js"]);
+  }
+});
+
+test("a service worker console error forwarded to the main page still fails once", () => {
+  const { context, open } = browserWindows();
+  const main = open();
+  const stop = main.collect();
+  const message = { page: () => null, type: () => "error", text: () => "worker failure", location: () => ({ url: "" }) };
+  main.page.emit("console", message);
+  context.emit("console", message);
+  assert.deepEqual(stop().unexpected, ["worker failure"]);
+  assert.deepEqual(main.page.eventNames(), []);
+});
+
+test("an HTTP-shaped exception cannot consume an optional child console error", () => {
+  const { open } = browserWindows();
+  const main = open();
+  const stop = main.collect("html-preview");
+  main.failedRequest(renewal);
+  const popup = open(main.page);
+  const url = "http://preview.localhost/converter-report.html";
+  popup.expectAt(url);
+  popup.exception(notFound(url));
+  const result = stop();
+  assert.deepEqual(result.unexpected, ["Uncaught page error: " + notFound(url)]);
+  assert.equal(result.expected.length, 1);
+});
+
+test("an HTTP-shaped exception cannot satisfy a required child console error", () => {
+  const { open } = browserWindows();
+  const stop = open().collect("highlight-sets");
+  const child = open();
+  const url = "http://localhost/api/highlight-sets";
+  child.expectAt(url);
+  child.exception("Failed to load resource: the server responded with a status of 409 (Conflict) @ " + url);
+  const result = stop();
+  assert.equal(result.unexpected.length, 1);
+  assert.equal(result.missing.length, 1);
+});
+
+test("an earlier popup cannot spend the silent released preview's 404 allowance", () => {
+  const { open } = browserWindows();
+  const main = open();
+  const stop = main.collect("html-preview");
+  main.failedRequest(renewal);
+  const popup = open(main.page);
+  const early = notFound("http://" + "a".repeat(32) + ".localhost/converter-report.html");
+  popup.failedRequest(early);
+  popup.page.emit("close");
+  const released = open();
+  released.expectAt("http://" + "b".repeat(32) + ".localhost/converter-report.html");
+  released.page.emit("close");
+  const result = stop();
+  assert.deepEqual(result.unexpected, [early]);
+  assert.deepEqual(result.missing, []);
+});
+
+test("the released preview requires both its exact page and its renewed URL", () => {
+  const { open } = browserWindows();
+  const main = open();
+  const stop = main.collect("html-preview");
+  main.failedRequest(renewal);
+  const released = open();
+  const url = "http://renewed.localhost/converter-report.html";
+  released.expectAt(url);
+  open(main.page).failedRequest(notFound(url));
+  const wrong = notFound("http://other.localhost/converter-report.html");
+  released.failedRequest(wrong);
+  released.failedRequest(notFound(url));
+  assert.deepEqual(stop().unexpected, [notFound(url), wrong]);
+});
+
+test("only the child checking the released HTML preview may report its 404 once", () => {
+  const released = "Failed to load resource: the server responded with a status of 404 (Not Found) @ http://preview.localhost/converter-report.html";
+  assert.deepEqual(classifyConsoleErrors("html-preview", [], "child").missing, []);
+  assert.deepEqual(classifyConsoleErrors("html-preview", [released, released], "child").unexpected, [released]);
+  assert.deepEqual(classifyConsoleErrors("html-preview", [released]).unexpected, [released]);
+});
+
+test("only the directly opened SVGs may report their sandbox blocks", () => {
+  const folder = path.join(REPOSITORY_ROOT, "tmp", "file-preview");
+  const preview = "http://localhost/api/file-preview?root=" + encodeURIComponent(folder) +
+    "&path=" + encodeURIComponent(path.join(folder, "active.svg"));
+  const media = "http://localhost/document/unsafe.svg?path=" +
+    encodeURIComponent(path.join(REPOSITORY_ROOT, "tmp", "http-host-a", "fixture", "a.md"));
+  const blocked = (url: string) => `Blocked script execution in '${url}' because the document's frame is sandboxed and the 'allow-scripts' permission is not set. @ ${url}`;
+  const image = `Loading the image 'https://example.invalid/preview-leak' violates the following Content Security Policy directive: "default-src 'none'". The action has been blocked. @ ${preview}`;
+  const wrong = blocked(preview.replace("active.svg", "other.svg"));
+  const result = classifyConsoleErrors("file-preview", [wrong, blocked(preview), blocked(preview), image, blocked(preview), image], "child");
+  assert.deepEqual(result.unexpected, [wrong, blocked(preview), image]);
+  assert.deepEqual(result.missing, []);
+  assert.deepEqual(classifyConsoleErrors("http-host", [blocked(media), blocked(media)], "child").unexpected, [blocked(media)]);
+  assert.deepEqual(classifyConsoleErrors("http-host", [blocked(media)]).unexpected, [blocked(media)]);
+});
 
 test("one failed save before an update permits exactly one console error", () => {
   const single = classifyConsoleErrors("save-before-update", [failedSave]);

@@ -3,7 +3,7 @@
 // Read (not Source) without dirtying the document. The choice survives a reload; copy leaves it out.
 // Matching rules and the per-block recalculation are covered by highlight-sets.test.ts.
 // pnpm browser:test highlight-sets [--screenshots]
-async (page, { closeSettingsDialog, openPath, expect, screenshots }) => {
+async (page, { expectChildErrors, closeSettingsDialog, openPath, expect, screenshots }) => {
   const origin = page.url().split('/').slice(0, 3).join('/');
   const initial = await (await page.request.get(`${origin}/api/document`, { headers: { Connection: "close" } })).json();
   const sep = initial.path.includes('\\') ? '\\' : '/';
@@ -178,6 +178,7 @@ async (page, { closeSettingsDialog, openPath, expect, screenshots }) => {
     await expect(section('First saved name')).toBeVisible();
     await other.bringToFront();
     await expect(otherSettings.getByRole('region', {name:'First saved name'})).toBeVisible();
+    expectChildErrors(other, origin + '/api/highlight-sets');
     const conflict = other.waitForResponse(response => response.url() === origin + '/api/highlight-sets' &&
       response.request().method() === 'POST' && response.status() === 409);
     await otherSettings.getByRole('button', {name:'Done'}).click();

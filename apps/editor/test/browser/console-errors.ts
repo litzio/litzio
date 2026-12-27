@@ -1,5 +1,54 @@
 import path from "node:path";
+import type { ConsoleMessage, Page, WebError } from "@playwright/test";
 import { REPOSITORY_ROOT } from "./fixtures.ts";
+
+export function collectScenarioErrors(page: Page, scenario: string, childErrorUrls: ReadonlyMap<Page, string> = new Map()) {
+  // The worker reuses one context. Only the main page and pages created during this
+  // scenario belong to it. Keep their identity through close and observe each event once.
+  const context = page.context();
+  const pages = new Set([page]);
+  const onPage = (child: Page) => { pages.add(child); };
+  const mainErrors: string[] = [];
+  const childErrors: string[] = [];
+  const unexpected: string[] = [];
+  const recordConsole = (source: Page, message: ConsoleMessage) => {
+    if (message.type() !== "error") return;
+    const { url } = message.location();
+    const error = message.text() + (url ? " @ " + url : "");
+    if (source === page) mainErrors.push(error);
+    // Match the actual source at emission time, before a later page can register its request.
+    else if (url && childErrorUrls.get(source) === url) childErrors.push(error);
+    else unexpected.push(error);
+  };
+  // Playwright also forwards service worker messages to the main page with message.page() === null.
+  const mainConsoleListener = (message: ConsoleMessage) => recordConsole(page, message);
+  const childConsoleListener = (message: ConsoleMessage) => {
+    const source = message.page();
+    if (source && source !== page && pages.has(source)) recordConsole(source, message);
+  };
+  const pageErrorListener = (event: WebError) => {
+    const source = event.page();
+    if (source && pages.has(source)) unexpected.push("Uncaught page error: " + event.error().message);
+  };
+  context.on("page", onPage);
+  page.on("console", mainConsoleListener);
+  context.on("console", childConsoleListener);
+  context.on("weberror", pageErrorListener);
+  return () => {
+    context.off("page", onPage);
+    page.off("console", mainConsoleListener);
+    context.off("console", childConsoleListener);
+    context.off("weberror", pageErrorListener);
+    const main = classifyConsoleErrors(scenario, mainErrors);
+    const child = classifyConsoleErrors(scenario, childErrors, "child");
+    return {
+      errors: [...mainErrors, ...childErrors, ...unexpected],
+      expected: [...main.expected, ...child.expected],
+      unexpected: [...main.unexpected, ...child.unexpected, ...unexpected],
+      missing: [...main.missing, ...child.missing],
+    };
+  };
+}
 
 type ExpectedConsoleErrorRule = {
   text?: string;
@@ -33,7 +82,6 @@ const EXPECTED_CONSOLE_ERRORS: Record<string, ExpectedConsoleErrorRule[]> = {
     { networkError: "net::ERR_FAILED", pathname: "/wiring.html", minimum: 0, maximum: 1, description: "foreign preview fetch is blocked" },
     { networkError: "net::ERR_FAILED", pathname: "/api/host-capabilities", minimum: 0, maximum: 1, description: "cross-origin Host refusal is blocked by CORS" },
     { status: 404, pathname: "/api/html-preview", search: /^\?id=[0-9a-f]{32}$/, minimum: 1, maximum: 1, description: "renewal finds the expired scope and opens a new one" },
-    { status: 404, pathname: "/converter-report.html", minimum: 0, maximum: 1, description: "a closed tab's preview address is released" },
   ],
   // Each of the two outages lasts until the UI notices it. Polls can repeat before recovery.
   "local-host": [{status:503,pathname:"/api/host-capabilities",search: "",minimum:1,maximum:Infinity,description:"local observation recovers after outage"}],
@@ -251,8 +299,42 @@ const EXPECTED_CONSOLE_ERRORS: Record<string, ExpectedConsoleErrorRule[]> = {
   ],
 };
 
-export function classifyConsoleErrors(scenario: string, messages: string[]) {
-  const rules = EXPECTED_CONSOLE_ERRORS[scenario] ?? [];
+const sandboxBlock = "because the document's frame is sandboxed and the 'allow-scripts' permission is not set.";
+const previewRoot = path.join(REPOSITORY_ROOT, "tmp", "file-preview");
+const activeSvgSearch = "?root=" + encodeURIComponent(previewRoot) + "&path=" + encodeURIComponent(path.join(previewRoot, "active.svg"));
+
+// Child requests must neither satisfy nor expand the main page's fault injections.
+const EXPECTED_CHILD_CONSOLE_ERRORS: Record<string, ExpectedConsoleErrorRule[]> = {
+  "html-preview": [
+    // The child asserts the 404 response even when Chromium emits no console message.
+    { status: 404, pathname: "/converter-report.html", minimum: 0, maximum: 1, description: "a closed tab's preview address is released" },
+  ],
+  "document-tab-startup": [
+    { status: 400, pathname: "/api/document", search: "", minimum: 2, maximum: 2,
+      description: "desktopPage injects failedDefault on launch and again with an explicit URL" },
+  ],
+  "file-actions": [
+    { status: 409, pathname: "/api/document", search: "", minimum: 1,
+      description: "the second window saves a stale reference after the image rename" },
+  ],
+  "highlight-sets": [
+    { status: 409, pathname: "/api/highlight-sets", search: "", minimum: 1,
+      description: "the second window submits a rename based on the previous revision" },
+  ],
+  "http-host": [
+    { text: sandboxBlock, pathname: "/document/unsafe.svg", search: "?path=" + encodeURIComponent(path.join(pluginFolder, "a.md")),
+      minimum: 1, description: "direct navigation blocks the script in unsafe.svg" },
+  ],
+  "file-preview": [
+    { text: sandboxBlock, pathname: "/api/file-preview", search: activeSvgSearch,
+      minimum: 2, description: "the active.svg sandbox blocks both its script and onload handler" },
+    { text: "Loading the image 'https://example.invalid/preview-leak' violates the following Content Security Policy directive",
+      pathname: "/api/file-preview", search: activeSvgSearch, minimum: 1, description: "active.svg cannot load its external image" },
+  ],
+};
+
+export function classifyConsoleErrors(scenario: string, messages: string[], scope: "main" | "child" = "main") {
+  const rules = (scope === "child" ? EXPECTED_CHILD_CONSOLE_ERRORS : EXPECTED_CONSOLE_ERRORS)[scenario] ?? [];
   const matched = rules.map(() => 0);
   const unexpected: string[] = [];
 
@@ -265,8 +347,13 @@ export function classifyConsoleErrors(scenario: string, messages: string[]) {
     } catch {
       // A malformed or non-HTTP console location cannot match an expected response.
     }
-    const ruleIndex = rules.findIndex((rule) => rule.text ? !message.startsWith("Uncaught page error:") && message.includes(rule.text) : (rule.networkError ? message.includes(rule.networkError) : status === rule.status) && url?.pathname === rule.pathname &&
-      matchesQuery(rule, url));
+    const ruleIndex = rules.findIndex((rule) => {
+      // Keep the console text exclusion even when a script logs the error itself.
+      if (rule.text) return !message.startsWith("Uncaught page error:") && message.includes(rule.text) &&
+        (!rule.pathname || url?.pathname === rule.pathname && matchesQuery(rule, url));
+      return (rule.networkError ? message.includes(rule.networkError) : status === rule.status) &&
+        url?.pathname === rule.pathname && matchesQuery(rule, url);
+    });
     if (ruleIndex < 0 || matched[ruleIndex] >= (rules[ruleIndex].maximum ?? rules[ruleIndex].minimum)) {
       unexpected.push(message);
     } else {
