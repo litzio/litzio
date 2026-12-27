@@ -7,14 +7,21 @@ type ExpectedConsoleErrorRule = {
   networkError?: string;
   pathname: string;
   minimum: number;
-  /** At most this many messages match; more are unexpected. */
+  /** Defaults to the minimum. Reserve Infinity for variable counts explained at the rule. */
   maximum?: number;
+  /** Exact URL search. Only runtime-generated IDs need a pattern. */
+  search?: string | RegExp;
   queryPath?: string;
   /** The request's JSON `paths` query lists this path, as a batched Host check does. */
   pathsInclude?: string;
   description: string;
 };
 
+const screenshots = process.env.LITZIO_BROWSER_SCREENSHOTS === "true";
+const missingFolderSearch = "?" + new URLSearchParams({
+  root: path.join(REPOSITORY_ROOT, "tmp", "folder-navigation", "missing-folder"), metadata: "0",
+});
+const pluginFolder = path.join(REPOSITORY_ROOT, "tmp", "http-host-a", "fixture");
 const EXPECTED_CONSOLE_ERRORS: Record<string, ExpectedConsoleErrorRule[]> = {
   "timeseries-presets": [{ status: 400, pathname: "/api/timeseries", minimum: 3, maximum: 3, description: "two ambiguous opens and one explicit reading preview return settings" }],
   "timeseries": [{ status: 400, pathname: "/api/timeseries", minimum: 2, maximum: 2, description: "text CSV falls back to file information and a partial interval cannot be measured" }],
@@ -25,15 +32,21 @@ const EXPECTED_CONSOLE_ERRORS: Record<string, ExpectedConsoleErrorRule[]> = {
     { text: "has been blocked by CORS policy: No 'Access-Control-Allow-Origin' header is present on the requested resource. @", pathname: "", minimum: 0, maximum: 2, description: "other preview and Host origins do not allow access" },
     { networkError: "net::ERR_FAILED", pathname: "/wiring.html", minimum: 0, maximum: 1, description: "foreign preview fetch is blocked" },
     { networkError: "net::ERR_FAILED", pathname: "/api/host-capabilities", minimum: 0, maximum: 1, description: "cross-origin Host refusal is blocked by CORS" },
-    { status: 404, pathname: "/api/html-preview", minimum: 1, maximum: 1, description: "renewal finds the expired scope and opens a new one" },
+    { status: 404, pathname: "/api/html-preview", search: /^\?id=[0-9a-f]{32}$/, minimum: 1, maximum: 1, description: "renewal finds the expired scope and opens a new one" },
     { status: 404, pathname: "/converter-report.html", minimum: 0, maximum: 1, description: "a closed tab's preview address is released" },
   ],
-  "local-host": [{status:503,pathname:"/api/host-capabilities",minimum:1,description:"local observation recovers after outage"}],
+  // Each of the two outages lasts until the UI notices it. Polls can repeat before recovery.
+  "local-host": [{status:503,pathname:"/api/host-capabilities",search: "",minimum:1,maximum:Infinity,description:"local observation recovers after outage"}],
   "vite-plugins": [
     { status: 503, pathname: "/api/plugins", minimum: 1, maximum: 1, description: "Update fails before a progress record and describes its own button" },
-    { status: 400, pathname: "/api/folder-browse", minimum: 1, description: "A missing folder is rejected during explicit address navigation" },
-    { status: 400, pathname: "/api/plugins", minimum: 1, description: "An existing folder without a valid external artifact keeps the picker open for correction" },
+    { status: 400, pathname: "/api/folder-browse", minimum: 1,
+      queryPath: path.join(REPOSITORY_ROOT, "tmp", "http-host-a", "plugin-artifact-missing") + path.sep, description: "A missing folder is rejected during explicit address navigation" },
+    { status: 400, pathname: "/api/plugins", minimum: 1, maximum: screenshots ? 7 : 6,
+      description: "local registration, GitHub rate limit (also legacy in captures), failed update and three invalid settings saves" },
+    { status: 400, pathname: "/api/plugins", search: /^\?observationId=[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/, minimum: 1,
+      description: "GitHub registration fails for the broken plugin" },
     ...(process.platform === "win32" ? [{ status: 400, pathname: "/api/file-target", minimum: 1, maximum: 1,
+      search: "?" + new URLSearchParams({ directory: path.join(pluginFolder, "circuits"), name: "회로?.litzsim" }),
       description: "An invalid Windows file name keeps the new-file form open" }] : []),
   ],
   "new-document": [{ status: 400, pathname: "/api/folder-browse", minimum: 1, maximum: 1,
@@ -42,111 +55,150 @@ const EXPECTED_CONSOLE_ERRORS: Record<string, ExpectedConsoleErrorRule[]> = {
   "plugin-file-actions": [{ status: 404, pathname: "/api/file-preview", minimum: 1, maximum: 1,
     queryPath: path.join(REPOSITORY_ROOT, "tmp", "http-host-a", "file-actions", "Preview.pdf"),
     description: "a missing PDF is refused before its tab is recreated" },
-    { status: 403, pathname: "/api/folder-version", minimum: 1, pathsInclude: path.join(REPOSITORY_ROOT, "package.json"),
+    // The screen polls while the outside path is selected. Only batches containing that path may fail.
+    { status: 403, pathname: "/api/folder-version", minimum: 1, maximum: Infinity, pathsInclude: path.join(REPOSITORY_ROOT, "package.json"),
       description: "the Host refuses to observe a screen file outside its --root" }],
   "http-plugins": [{ status: 400, pathname: "/api/plugins", minimum: 5, maximum: 5, description: "Rejected enable after artifact change, child exit or secret store failure, list-wide update check and reinstall" }],
   "workflows": [{ status: 400, pathname: "/api/workflows", minimum: 2, maximum: 2, description: "Enable refuses duplicate folders and registration refuses a blank approval title" }],
-  "assistant-cli-update": [{ status: 503, pathname: "/api/assistant/models", minimum: 3, description: "a Copilot CLI that is broken, refused by policy or slow rejects the model list with its reason (#2725)" },
-    { status: 503, pathname: "/api/assistant/provider-login", minimum: 1, maximum: 1, description: "one failed read of a running sign-in does not end the follow (#2763)" }],
+  "assistant-cli-update": [
+    // Panel and diagnostics for each of three CLI states, then seven install, login and recheck reads.
+    { status: 503, pathname: "/api/assistant/models", search: "?provider=copilot&cache=prefer", minimum: 3, maximum: 13,
+      description: "Copilot failures during provider selection, installation, sign-in, retry and terminal checks" },
+    { status: 503, pathname: "/api/assistant/models", search: "?provider=copilot&cache=healthy", minimum: 0, maximum: 1, description: "settings opens the unavailable Copilot model list" },
+    { status: 503, pathname: "/api/assistant/provider-login", search: "?provider=copilot", minimum: 1, maximum: 1, description: "one failed read of a running sign-in does not end the follow (#2763)" }],
   "assistant-question": [{ status: 400, pathname: "/api/assistant/conversations", minimum: 1, maximum: 1, description: "a roster answer the Host refuses shows its reason at the row" }],
-  "assistant": [{ status: 503, pathname: "/api/assistant/diagnostics", minimum: 1, description: "usage tooltip failure remains local and does not block chat" }, { status: 503, pathname: "/api/assistant/conversations", minimum: 1, description: "lost submission response leaves acceptance uncertain" }, { status: 503, pathname: "/api/assistant/skills", minimum: 1, description: "skill catalog failure is shown in the candidate list" }, { status: 503, pathname: "/api/assistant/models", minimum: 1, description: "an unavailable provider rejects the model list with the diagnostic reason, shown once" }],
-  "assistant-settings": [{ status: 503, pathname: "/api/assistant/settings", minimum: 1, description: "automatic save failure is localized and a later change can save" },
-    { status: 503, pathname: "/api/assistant/models", minimum: 1, description: "an uninstalled provider opens its diagnostics in settings and its setup line in the panel" }],
+  "assistant": [
+    { status: 503, pathname: "/api/assistant/diagnostics", search: "?provider=codex&summary=account-usage", minimum: 1, description: "usage tooltip failure remains local and does not block chat" },
+    { status: 503, pathname: "/api/assistant/conversations", search: "", minimum: 1, maximum: 3, description: "lost rejection and two lost submissions with and without a surviving receipt" },
+    { status: 503, pathname: "/api/assistant/skills", search: "?provider=codex", minimum: 1, description: "skill catalog failure is shown in the candidate list" },
+    { status: 503, pathname: "/api/assistant/models", search: "?provider=codex&cache=prefer", minimum: 1, description: "an unavailable provider rejects the model list with the diagnostic reason, shown once" },
+  ],
+  "assistant-settings": [{ status: 503, pathname: "/api/assistant/settings", search: "", minimum: 1, maximum: 4, description: "queued snapshot, permission, question and first provider saves fail" },
+    { status: 503, pathname: "/api/assistant/models", search: "?provider=copilot", minimum: 1, description: "settings cannot load the uninstalled Copilot provider" },
+    { status: 503, pathname: "/api/assistant/models", search: "?provider=copilot&cache=prefer", minimum: 2, description: "the panel checks the uninstalled Copilot provider twice" }],
   "assistant-ready": [
     { status: 404, pathname: "/api/assistant/conversations", minimum: 3, maximum: 3, description: "failed restores retain a queued send or an editable draft" },
-    { status: 400, pathname: "/api/assistant/conversations", minimum: 3, maximum: 3, description: "the Host closes and requires the panel and tab to resume after restart" },
-    { status: 503, pathname: "/api/assistant/models", minimum: 1, maximum: 1, description: "a sign-in failure reports the readiness guidance once" },
+    { status: 400, pathname: "/api/assistant/conversations", search: "?id=new", minimum: 1, description: "the panel must resume the new conversation" },
+    { status: 400, pathname: "/api/assistant/conversations", search: "?id=c", minimum: 2, description: "the Host closes and the tab must resume after restart" },
+    { status: 503, pathname: "/api/assistant/models", search: "?provider=copilot&cache=prefer", minimum: 1, maximum: 1, description: "a sign-in failure reports the readiness guidance once" },
   ],
   "assistant-history": [
     { status: 404, pathname: "/api/assistant/conversations", minimum: 1, description: "a deliberately unavailable last conversation keeps its target for retry" },
     { status: 503, pathname: "/api/assistant/conversations", minimum: 1, description: "the selected provider is unavailable when resuming a conversation" },
-    { status: 503, pathname: "/api/assistant/models", minimum: 1, description: "the default provider model list is unavailable after archiving" },
+    { status: 503, pathname: "/api/assistant/models", search: "?provider=codex&cache=prefer", minimum: 1, description: "the default provider model list is unavailable after archiving" },
   ],
   "clipboard-label-paste": [{ status: 400, pathname: "/api/document", minimum: 1, maximum: 1, description: "the one places.md Save of a pasted Table label equal to a heading ID, which Save refuses as on master" }],
   "assistant-result": [{ status: 403, pathname: "/api/document", minimum: 1, maximum: 1,
     queryPath: path.join(REPOSITORY_ROOT, "tmp", "assistant", "document.md"),
     description: "a denied assistant answer link reports the Host reason in the notification center" },
     { status: 503, pathname: "/api/assistant/conversations", minimum: 1, maximum: 1, description: "a temporary comparison failure offers retry" }],
-  "external-change": [{ status: 409, pathname: "/api/document", minimum: 1, description: "a real external write refuses Save and offers comparison and confirmed Reload" }],
+  "external-change": [{ status: 409, pathname: "/api/document", search: "", minimum: 1, description: "a real external write refuses Save and offers comparison and confirmed Reload" }],
   "document-view-editing": [
     { status: 409, pathname: "/api/document", minimum: 2, maximum: 2, description: "a content-editing view keeps its edits when another program changed the file, also after its folder is closed" },
     { status: 400, pathname: "/api/document", minimum: 1, maximum: 1, description: "full verification rejected a candidate and the next Save receives the same diagnostic" },
   ],
   "text-mode": [
-    {status:413, pathname:"/api/document", minimum:2, description:"plain text over 2 MiB is refused when opened and when saved"},
-    {status:409, pathname:"/api/document", minimum:1, description:"recovered text refuses an external revision without losing local input"},
+    {status:413, pathname:"/api/document", queryPath: path.join(REPOSITORY_ROOT, "tmp", "text-mode", "server.log"), minimum:1, description:"plain text over 2 MiB is refused on Open"},
+    {status:413, pathname:"/api/document", search: "", minimum:1, description:"plain text over 2 MiB is refused on Save"},
+    {status:409, pathname:"/api/document", search: "", minimum:1, description:"recovered text refuses an external revision without losing local input"},
   ],
   "reference-save-reload": [
-    {status:400, pathname:"/api/document", minimum:1, description:"final Save refuses a fixed number on an empty equation"},
+    {status:400, pathname:"/api/document", search: "", minimum:1, description:"final Save refuses a fixed number on an empty equation"},
   ],
   "pre-save-diff": [
-    {status:503, pathname:"/api/document-compare", minimum:1, description:"an explicitly refused Visual request explains fallback to Source"},
-    {status:409, pathname:"/api/document", minimum:1, description:"comparison preserves the acknowledged revision and Save still conflicts"},
+    {status:503, pathname:"/api/document-compare", search: "", minimum:1, description:"an explicitly refused Visual request explains fallback to Source"},
+    {status:409, pathname:"/api/document", search: "", minimum:1, description:"comparison preserves the acknowledged revision and Save still conflicts"},
   ],
   "plugin-screen-lifecycle": [
-    {status:403,pathname:"/api/folder-version",minimum:0,description:"the screen revision checks wait for the injected policy refusal"},
+    // Two observation windows poll until the other screen updates. Only review.csv is refused.
+    {status:403,pathname:"/api/folder-version",minimum:0,maximum:Infinity,
+      pathsInclude: path.join(REPOSITORY_ROOT, "tmp", "http-host-a", "fixture", "unsaved-review", "review.csv"),
+      description:"the screen revision checks wait for the injected policy refusal"},
     {pathname:"",text:"Fixture screen failure after install",minimum:1,description:"the screen check reports a render error caught by its boundary"},
   ],
   "plugin-screen-code": [
-    {status:403,pathname:"/api/document",minimum:2,maximum:2,description:"opening refusal remains separate from a successful document creation, and a document view path outside the Host roots shows the Host refusal"},
-    {status:403,pathname:"/api/folder-browse",minimum:1,maximum:1,description:"the Host refuses an initial folder outside its roots; a typed one is not requested"},
-    {status:400,pathname:"/api/folder-browse",minimum:1,maximum:1,description:"a stale file-picker listing fails after a newer listing succeeds"},
-    {status:503,pathname:"/api/folder-browse",minimum:1,description:"the active picker listing shows the read failure in the dialog"},
-    {status:400,pathname:"/api/document",minimum:2,description:"duplicate screen document name and missing preview document are rejected without replacing tabs"},
-    {pathname:"",text:"Fixture cleanup failure",minimum:1,description:"screen cleanup error is caught by its boundary"},
+    {status:403,pathname:"/api/document",minimum:1,queryPath:path.join(pluginFolder, "output", "new", "nested", "screen-child.md"),
+      description:"opening refusal remains separate from a successful document creation"},
+    {status:403,pathname:"/api/document",minimum:1,queryPath:"/outside/not-open.md",
+      description:"a document view path outside the Host roots shows the Host refusal"},
+    {status:403,pathname:"/api/folder-browse",minimum:1,maximum:1,queryPath:path.join(REPOSITORY_ROOT, "tmp") + path.sep,
+      description:"the Host refuses an initial folder outside its roots; a typed one is not requested"},
+    {status:400,pathname:"/api/folder-browse",minimum:1,maximum:1,queryPath:path.join(pluginFolder, "missing-picker-folder") + "/",
+      description:"a stale file-picker listing fails after a newer listing succeeds"},
+    {status:503,pathname:"/api/folder-browse",minimum:1,queryPath:pluginFolder + path.sep,
+      description:"the active picker listing shows the read failure in the dialog"},
+    {status:400,pathname:"/api/document",search:"",minimum:1,description:"a duplicate screen document name is rejected without replacing tabs"},
+    {status:400,pathname:"/api/document",minimum:1,
+      queryPath: path.join(REPOSITORY_ROOT, "tmp", "http-host-a", "fixture", "screen-result-preview.md.missing.md"),
+      description:"a missing preview document is rejected without replacing tabs"},
+    {pathname:"",text:"Fixture cleanup failure",minimum:1,maximum:3,description:"screen cleanup fails on disable, replacement and close"},
     {pathname:"",text:"Fixture screen failure",minimum:1,description:"screen render error is caught by its boundary"},
   ],
   "save-error": [
-    {status:400, pathname:"/api/document", minimum:5, description:"Core refuses unpreservable table-cell inline math at the current submitted location"},
+    {status:400, pathname:"/api/document", search: "", minimum:5, description:"Core refuses unpreservable table-cell inline math at the current submitted location"},
   ],
   "file-actions": [
-    { status:500, pathname:"/api/file", minimum:1, description:"failed deletion preserves its tab and recovery without replay" },
-    { status:400, pathname:"/api/folder-trash", minimum:1, description:"folder changed after confirmation, or holding unsaved work, refuses without invoking trash" },
-    { status:400, pathname:"/api/file", minimum:2, description:"duplicate file name and dirty referenced image renames are refused" },
+    { status:500, pathname:"/api/file", search: "", minimum:1, description:"failed deletion preserves its tab and recovery without replay" },
+    { status:400, pathname:"/api/folder-trash", search:"", minimum:1, maximum:3, description:"changed contents, unsaved work under an alias and one held deletion fail" },
+    { status:400, pathname:"/api/file", search:"", minimum:2, maximum:4, description:"a duplicate name, two dirty image renames and one held deletion fail" },
   ],
   "file-move": [
     { status:400, pathname:"/api/file", minimum:3, maximum:3, description:"unsaved edits, unreachable moved image and unreachable image in moved document" },
   ],
   "save-before-update": [
-    { status:500, pathname:"/api/document", minimum:1, description:"a failed save before the update keeps the app running" },
+    // The Korean failure capture explicitly clicks Save all a second time before removing the route.
+    { status:500, pathname:"/api/document", search: "", minimum:1, maximum:screenshots ? 2 : 1, description:"a failed save before the update keeps the app running" },
   ],
   "ui-language": [
-    {status: 409, pathname: "/api/document", minimum: 1, description: "conflict guidance follows language changes while preserving edits"},
+    {status: 409, pathname: "/api/document", search: "", minimum: 1, description: "conflict guidance follows language changes while preserving edits"},
   ],
   "recovery": [
-    {status: 500, pathname: "/api/document-source", minimum: 1, description: "comparison transport failure keeps recovery actions available"},
-    {status: 409, pathname: "/api/document", minimum: 1, description: "restored work retains its acknowledged revision against another window's Save"},
-    {status: 400, pathname: "/api/document", minimum: 1, description: "failed Reload retains its local recovery record"},
+    {status: 500, pathname: "/api/document-source", search: "?recovery=1", minimum: 1, description: "comparison transport failure keeps recovery actions available"},
+    {status: 409, pathname: "/api/document", search: "", minimum: 1, description: "restored work retains its acknowledged revision against another window's Save"},
+    {status: 400, pathname: "/api/document", minimum: 1, queryPath: path.join(REPOSITORY_ROOT, "tmp", "document-tabs", "technical-1.md"),
+      description: "failed Reload retains its local recovery record"},
   ],
   "writeability-preflight": [
-    {status: 400, pathname: "/api/document", minimum: 4, description: "injected Host failures on Open, Reload, startup and sample opening"},
-    {status: 403, pathname: "/api/document", minimum: 1, description: "non-native Open permission failure"},
+    {status: 400, pathname: "/api/document", minimum: 2, queryPath: path.join(REPOSITORY_ROOT, "tmp", "writeability-preflight", "blocked-markdown.md"),
+      description: "injected failures on Open and sample opening"},
+    {status: 400, pathname: "/api/document", minimum: 1, queryPath: path.join(REPOSITORY_ROOT, "apps", "editor", "document", "technical-document.md"),
+      description: "injected Reload failure"},
+    {status: 400, pathname: "/api/document", minimum: 1, search: "", description: "injected startup failure"},
+    {status: 403, pathname: "/api/document", minimum: 1, queryPath: path.join(REPOSITORY_ROOT, "tmp", "writeability-preflight", "blocked-markdown.md"),
+      description: "non-native Open permission failure"},
   ],
   "http-host": [
     { status: 400, pathname: "/api/document", queryPath: path.join(REPOSITORY_ROOT, "tmp", "http-host-a", "missing.md"), minimum: 1, maximum: 1, description: "opening the missing recent document reports the failure and preserves its entry" },
-    { status: 409, pathname: "/api/document", minimum: 1, description: "HTTP Save preserves local input after another writer commits" },
+    { status: 409, pathname: "/api/document", search: "", minimum: 1, description: "HTTP Save preserves local input after another writer commits" },
   ],
   "image-assets": [
-    { status: 400, pathname: "/api/file", minimum: 1, description: "mocked Figure rename rejection preserves all form fields" },
-    { status: 404, pathname: "/document/assets/missing.png", queryPath: path.join(REPOSITORY_ROOT, "tmp", "image-assets", "paths.md"), minimum: 1, description: "a missing Figure image shows its load failure" },
-    { status: 400, pathname: "/api/asset", minimum: 1, description: "mocked Host write rejection keeps the document unchanged" },
-    { status: 403, pathname: "/api/asset", minimum: 1, description: "mocked rollback failure exposes the remaining asset path" },
+    { status: 400, pathname: "/api/file", search: "", minimum: 1, description: "mocked Figure rename rejection preserves all form fields" },
+    { status: 404, pathname: "/document/assets/missing.png", queryPath: path.join(REPOSITORY_ROOT, "tmp", "image-assets", "paths.md"), minimum: 1, maximum: 2, description: "a missing Figure image fails on Open and Reload" },
+    { status: 400, pathname: "/api/asset", minimum: 1,
+      search: `?path=${encodeURIComponent(path.join(REPOSITORY_ROOT, "tmp", "image-assets", "fresh", "images.md"))}&name=${encodeURIComponent("../../filename-injection.svg")}&source=paste`,
+      description: "mocked Host write rejection keeps the document unchanged" },
+    { status: 403, pathname: "/api/asset", search: "", minimum: 1, description: "mocked rollback failure exposes the remaining asset path" },
   ],
   "save-session": [
-    {status: 409, pathname: "/api/document", minimum: 1, description: "external edit conflicts with the retained session"},
-    {status: 400, pathname: "/api/document", minimum: 2, description: "invalid content and a mocked failed save retain pending work"},
+    {status: 409, pathname: "/api/document", search: "", minimum: 1, description: "external edit conflicts with the retained session"},
+    {status: 400, pathname: "/api/document", search: "", minimum: 2, maximum: 3, description: "invalid content, a mocked failure and a rejected verification retry retain pending work"},
   ],
   "editor-shell": [
-    {status: 400, pathname: "/api/document", minimum: 1, description: "mocked save rejection"},
-    {status: 409, pathname: "/api/document", minimum: 1, description: "mocked save conflict"},
+    {status: 400, pathname: "/api/document", search: "", minimum: 1, description: "mocked save rejection"},
+    {status: 409, pathname: "/api/document", search: "", minimum: 1, description: "mocked save conflict"},
   ],
   "open-files": [
-    {status: 400, pathname: "/api/document", minimum: 1, description: "failed Save cancels the document switch"},
+    {status: 400, pathname: "/api/document", search: "", minimum: 1, maximum: 3, description: "failed saves keep the active and inactive tabs open"},
+    {status: 400, pathname: "/api/document", minimum: 1,
+      queryPath: path.join(REPOSITORY_ROOT, "tmp", "open-files", "긴파일이름" + "unbrokendocumentname".repeat(7) + ".md"), description: "opening the long file name is refused"},
+    // A and B reuse a document with a missing diagram. Reloads and tab remounts can cause
+    // the browser to fetch it again or coalesce loads. Keep each 404 tied to its source file.
     {
       status: 404,
       pathname: "/document/diagram.svg",
       queryPath: path.join(REPOSITORY_ROOT, "tmp", "open-files", "litzio-a.md"),
       minimum: 1,
+      maximum: Infinity,
       description: "missing diagram for mocked file A",
     },
     {
@@ -154,39 +206,48 @@ const EXPECTED_CONSOLE_ERRORS: Record<string, ExpectedConsoleErrorRule[]> = {
       pathname: "/document/diagram.svg",
       queryPath: path.join(REPOSITORY_ROOT, "tmp", "open-files", "litzio-b.md"),
       minimum: 1,
+      maximum: Infinity,
       description: "missing diagram for mocked file B",
     },
-    {status: 409, pathname: "/api/document", minimum: 1, description: "mocked save conflict"},
+    {status: 409, pathname: "/api/document", search: "", minimum: 1, description: "mocked save conflict"},
   ],
   "save-during-edit": [
-    {status: 409, pathname: "/api/document", minimum: 1, description: "mocked save conflict"},
+    {status: 409, pathname: "/api/document", search: "", minimum: 1, description: "mocked save conflict"},
   ],
   "link-authoring": [
-    {status: 400, pathname: "/api/document", minimum: 1, description: "rejected unpreservable link save"},
+    {status: 400, pathname: "/api/document", search: "", minimum: 1, description: "rejected unpreservable link save"},
   ],
   "image-link-preview": [
-    { status: 404, pathname: "/document/missing.png", queryPath: path.join(REPOSITORY_ROOT, "tmp", "image-link-preview", "links.md"), minimum: 1, description: "missing linked image shows its load failure" },
+    { status: 404, pathname: "/document/missing.png", queryPath: path.join(REPOSITORY_ROOT, "tmp", "image-link-preview", "links.md"), minimum: 1, maximum: 2, description: "missing linked image is previewed on hover and click" },
   ],
   "inline-math-authoring": [
-    {status: 400, pathname: "/api/document", minimum: 1, description: "rejected unpreservable inline math save"},
+    {status: 400, pathname: "/api/document", search: "", minimum: 1, description: "rejected unpreservable inline math save"},
   ],
   "admonition-authoring": [
-    {status: 400, pathname: "/api/document", minimum: 1, description: "rejected unpreservable admonition edit"},
+    {status: 400, pathname: "/api/document", search: "", minimum: 1, description: "rejected unpreservable admonition edit"},
   ],
   "folder-navigation": [
-    {status: 400, pathname: "/api/document", minimum: 1, description: "folder New refuses to overwrite an existing document"},
-    {status: 400, pathname: "/api/folder", minimum: 1, description: "a missing folder or file cannot be opened as a folder, and New folder rejects reserved or existing names"},
-    {status: 400, pathname: "/api/folder-browse", minimum: 1, description: "a missing folder cannot be browsed"},
+    {status: 400, pathname: "/api/document", search: "", minimum: 1, description: "folder New refuses to overwrite an existing document"},
+    {status: 400, pathname: "/api/folder", search: "", minimum: 1, maximum: 3, description: "New folder rejects a reserved name and two collisions"},
+    {status: 400, pathname: "/api/folder-browse", minimum: 1, queryPath: path.join(REPOSITORY_ROOT, "tmp", "folder-navigation", "missing") + path.sep,
+      description: "a missing folder cannot be browsed"},
+    {status: 400, pathname: "/api/folder-browse", minimum: 1, queryPath: path.join(REPOSITORY_ROOT, "tmp", "folder-navigation", "index.md") + path.sep,
+      description: "a file cannot be browsed as a folder"},
   ],
   "folder-memory": [
-    {status: 400, pathname: "/api/folder", minimum: 1, description: "a remembered missing folder is quietly skipped during restoration"},
+    {status: 400, pathname: "/api/folder", search: missingFolderSearch, minimum: 1, description: "a remembered missing folder is quietly skipped during restoration"},
   ],
   "folder-memory-restoration": [
-    {status: 400, pathname: "/api/folder", minimum: 1, description: "a remembered missing folder is quietly skipped during restoration"},
+    {status: 400, pathname: "/api/folder", search: missingFolderSearch, minimum: 1, description: "a remembered missing folder is quietly skipped during restoration"},
   ],
   "document-tab-startup": [
-    {status: 400, pathname: "/api/document", minimum: 1, description: "missing remembered documents and failed default reads"},
-    {status: 403, pathname: "/api/document", minimum: 1, description: "a remembered path denied by the Host is quietly excluded"},
+    // The remembered duplicate uses the other platform's separators. Only Windows resolves both spellings.
+    ...(process.platform !== "win32" ? [{status: 400, pathname: "/api/document", minimum: 1, maximum: 1,
+      queryPath: path.join(REPOSITORY_ROOT, "tmp", "document-tabs", "technical-1.md").replaceAll("/", "\\"),
+      description: "the backslash spelling of the remembered document cannot be opened"}] : []),
+    {status: 400, pathname: "/api/document", search: "", minimum: 1, maximum: 3, description: "default reads fail on remembered, explicit and fallback startup"},
+    {status: 400, pathname: "/api/document", queryPath: path.join(REPOSITORY_ROOT, "tmp", "document-tabs", "missing.md"), minimum: 1, description: "a remembered document is missing"},
+    {status: 403, pathname: "/api/document", queryPath: path.join(REPOSITORY_ROOT, "tmp", "document-tabs", "denied.md"), minimum: 1, description: "a remembered path denied by the Host is quietly excluded"},
   ],
 };
 
@@ -205,8 +266,8 @@ export function classifyConsoleErrors(scenario: string, messages: string[]) {
       // A malformed or non-HTTP console location cannot match an expected response.
     }
     const ruleIndex = rules.findIndex((rule) => rule.text ? !message.startsWith("Uncaught page error:") && message.includes(rule.text) : (rule.networkError ? message.includes(rule.networkError) : status === rule.status) && url?.pathname === rule.pathname &&
-      (!rule.queryPath || rule.queryPath === url.searchParams.get("path")) && (!rule.pathsInclude || queryPaths(url).includes(rule.pathsInclude)));
-    if (ruleIndex < 0 || matched[ruleIndex] >= (rules[ruleIndex].maximum ?? Infinity)) {
+      matchesQuery(rule, url));
+    if (ruleIndex < 0 || matched[ruleIndex] >= (rules[ruleIndex].maximum ?? rules[ruleIndex].minimum)) {
       unexpected.push(message);
     } else {
       matched[ruleIndex] += 1;
@@ -218,6 +279,18 @@ export function classifyConsoleErrors(scenario: string, messages: string[]) {
   const expected = rules.flatMap((rule, index) =>
     matched[index] > 0 ? [`${rule.status ?? rule.networkError} ${rule.pathname} × ${matched[index]} (${rule.description})`] : []);
   return {expected, unexpected, missing};
+}
+
+function matchesQuery(rule: ExpectedConsoleErrorRule, url: URL): boolean {
+  if (rule.queryPath !== undefined) {
+    const paths = url.searchParams.getAll("path");
+    return paths.length === 1 && paths[0] === rule.queryPath;
+  }
+  if (rule.pathsInclude !== undefined) {
+    return url.searchParams.getAll("paths").length === 1 && queryPaths(url).includes(rule.pathsInclude);
+  }
+  // A bare endpoint must not consume errors from requests for other targets.
+  return rule.search instanceof RegExp ? rule.search.test(url.search) : url.search === (rule.search ?? "");
 }
 
 function queryPaths(url: URL): unknown[] {
