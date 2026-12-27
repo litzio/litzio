@@ -1493,6 +1493,63 @@ test("a list waiting for secret status keeps the disabled snapshot across enable
   } finally { release.resolve(); await host.close(); }
 });
 
+test("a pending list retains committed changes across plugin management", async t => {
+  const id = "fixture.pending";
+  const directory = lifecycleFixture(testDirectory(t, "litzio-pending-source-"), id);
+  writeCodePluginManifest(directory, { id, name: id, entry: "host.js", screen: "screen.jsx",
+    settingsSchema: { type: "object", properties: { label: { type: "string" } } },
+    secrets: [{ id: "key", title: "Key", scope: "connection" }] });
+  for (const scenario of ["trust then enable", "enable with trust", "disable then enable", "unregister",
+    "settings then enable", "secret-set", "secret-delete"]) {
+    await t.test(scenario, async t => {
+      const entered = Promise.withResolvers<void>(), release = Promise.withResolvers<void>();
+      let hold = false, secret = scenario === "secret-delete" ? "fixture-key" : undefined;
+      const host = new PluginHost(path.join(testDirectory(t, "litzio-pending-"), "plugins.json"), { secrets: {
+        supported: true, async read() { return secret; }, async set(_id, _key, value) { secret = value; },
+        async delete() { secret = undefined; },
+        async status() {
+          if (hold) { hold = false; entered.resolve(); await release.promise; }
+          return !!secret;
+        },
+      } });
+      try {
+        await host.invoke("register", { directory });
+        const registrationId = (await host.list())[0]!.registrationId;
+        const trust = () => host.invoke("trust", { id, registrationId });
+        const enable = () => host.invoke("enable", { id });
+        if (scenario === "settings then enable") await trust();
+        else if (scenario !== "trust then enable" && scenario !== "enable with trust") {
+          await host.invoke("enable", { id, registrationId, trust: true });
+        }
+        hold = true;
+        const pending = host.list();
+        await Promise.race([entered.promise, pending]);
+        assert.equal(hold, false);
+        switch (scenario) {
+          case "trust then enable": await Promise.all([trust(), enable()]); break;
+          case "enable with trust": await host.invoke("enable", { id, registrationId, trust: true }); break;
+          case "disable then enable": await Promise.all([host.invoke("disable", { id }), enable()]); break;
+          case "unregister": await host.invoke("unregister", { id }); break;
+          case "settings then enable": await Promise.all([host.invoke("settings", { id, settings: { label: "new" } }), enable()]); break;
+          case "secret-set": await host.setSecret(id, "key", "fixture-key"); break;
+          case "secret-delete": await host.invoke("secret-delete", { id, name: "key" }); break;
+        }
+        release.resolve();
+        const late = (await pending)[0]!, current = await host.list();
+        if (scenario === "unregister") assert.deepEqual(current, []);
+        else {
+          assert.equal(current[0]!.running, true);
+          assert.equal(current[0]!.trusted, true);
+          assert.deepEqual(current[0]!.settings, scenario === "settings then enable" ? { label: "new" } : {});
+          assert.equal(current[0]!.secrets?.declarations[0]?.configured, scenario === "secret-set");
+        }
+        assert.deepEqual([late.trusted, late.enabled, late.running, late.status], [true, false, false, null]);
+        assert.deepEqual(late.settings, scenario === "settings then enable" ? { label: "new" } : {});
+      } finally { release.resolve(); await host.close(); }
+    });
+  }
+});
+
 test("disable drains admitted status observations and their late results cannot restore contributions", async () => {
   const root = mkdtempSync(path.join(os.tmpdir(), "litzio-status-drain-")), host = new PluginHost(path.join(root, "state.json"));
   try {
