@@ -32,8 +32,10 @@ export function createContentEditSession(options: {
   let state: ContentEditState = "clean";
   let error: SaveDisplayError | undefined;
   let edits = 0, failedEdits = -1;
-  let deferred = false, disposed = false, held = false;
-  let running: Promise<boolean> | null = null, queued: Promise<boolean> | null = null;
+  let disposed = false, held = false;
+  let deferred: { explicit: boolean } | undefined;
+  let running: Promise<boolean> | null = null;
+  let queued: { explicit: boolean; promise: Promise<boolean> } | undefined;
 
   const set = (next: ContentEditState, failure?: SaveDisplayError) => {
     if (next === state && failure === error) return;
@@ -51,7 +53,10 @@ export function createContentEditSession(options: {
     // A failed Save is retried on request or after a further edit, not on every block change.
     if (!explicit && state === "failed" && edits === failedEdits) return false;
     // Leaving a block can arrive inside a composition; save once it ends.
-    if (editor.isComposing()) { deferred = true; return false; }
+    if (editor.isComposing()) {
+      deferred = { explicit: explicit || !!deferred?.explicit };
+      return false;
+    }
     const previousRevision = latest;
     set("saving");
     const result = await saveLiveEditor(editor, snapshot.document, { path: snapshot.path, revision: latest, base, describe: true },
@@ -123,16 +128,26 @@ export function createContentEditSession(options: {
     },
     compositionEnded() {
       if (!deferred) return;
-      deferred = false;
-      void this.flush();
+      const { explicit } = deferred;
+      deferred = undefined;
+      void this.flush(explicit);
     },
     /** Save the applied edits, after any Save in progress. explicit: the user asked (Ctrl+S). */
     flush(explicit = false): Promise<boolean> {
-      if (queued) return queued;
+      if (queued) {
+        queued.explicit ||= explicit;
+        return queued.promise;
+      }
       if (running) {
-        const next = running.then(() => { queued = null; return run(explicit); });
+        const next = {
+          explicit,
+          promise: running.then((): Promise<boolean> => {
+            queued = undefined;
+            return run(next.explicit);
+          }),
+        };
         queued = next;
-        return next;
+        return next.promise;
       }
       return run(explicit);
     },
