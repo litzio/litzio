@@ -9,7 +9,7 @@ import { readDocument, writeDocument, FileChangedError } from "@litzio/plugin-sd
 import { mergeParagraphWithPrevious, splitParagraph, updateHeadingLevel, removeBlock, insertParagraph, machineNodes } from "@litzio/plugin-sdk";
 import { DAEMON_INSTANCE_HEADER, DAEMON_PROTOCOL } from "../../../apps/editor/shared/daemon-version.ts";
 import { requestOriginAllowed } from "../../../apps/editor/server/host-request-policy.ts";
-import { syncBuiltinESMExports } from "node:module";
+import { registerHooks, syncBuiltinESMExports } from "node:module";
 import assert from "node:assert/strict";
 import { promisify } from "node:util";
 import { execFile, execFileSync, spawn, spawnSync } from "node:child_process";
@@ -4166,6 +4166,44 @@ test("plugin CLI reads only its own apply stages and keeps the JSON receipt", as
   assert.equal(reads, 1);
   assert.equal(stderr, "");
   assert.deepEqual(JSON.parse(stdout), { target: origin, ...result });
+});
+
+test("statistics and assistant requests follow the shared daemon protocol", async t => {
+  const host = ["--host", "https://target.example"];
+  const requests: [string, string | null][] = [];
+  t.mock.method(process.stdout, "write", () => true);
+  t.mock.method(globalThis, "fetch", async (url: URL, init: RequestInit) => {
+    requests.push([`${init.method ?? "GET"} ${url.pathname}`, new Headers(init.headers).get("X-Litzio-Protocol")]);
+    return Response.json({});
+  });
+  async function check(run: typeof runCliAsync, protocol: string) {
+    assert.equal(await run(["local-write-statistics", ...host, "--json"]), 0);
+    assert.equal(await run(["assistant", "conversations", ...host]), 0);
+    assert.equal(await run(["assistant", "provider-log", "chat", "codex", ...host]), 0);
+    assert.equal(await run(["assistant", "provider-login", "codex", "--terminal", ...host]), 0);
+    assert.deepEqual(requests.splice(0), [
+      ["GET /api/local-write-statistics", protocol],
+      ["GET /api/assistant/conversations", protocol],
+      ["POST /api/assistant/conversations", protocol],
+      ["POST /api/assistant/provider-login", protocol],
+    ]);
+  }
+  await check(runCliAsync, DAEMON_PROTOCOL);
+
+  // Load a fresh CLI with only the shared version changed, so a literal cannot pass by coincidence.
+  const nextProtocol = String(Number(DAEMON_PROTOCOL) + 1);
+  const version = new URL("../../../apps/editor/shared/daemon-version.ts", import.meta.url);
+  const hooks = registerHooks({
+    resolve(specifier, context, next) {
+      const resolved = next(specifier, context);
+      return resolved.url === version.href
+        ? { shortCircuit: true, url: `data:text/javascript,export const DAEMON_PROTOCOL = "${nextProtocol}"` }
+        : resolved;
+    },
+  });
+  t.after(() => hooks.deregister());
+  const cli = await import(new URL("../src/cli.ts?next-protocol", import.meta.url).href);
+  await check(cli.runCliAsync, nextProtocol);
 });
 
 test("assistant file-change-compare passes the recorded target and returns the Host comparison", async t => {
