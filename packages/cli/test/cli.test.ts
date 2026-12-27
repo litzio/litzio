@@ -95,6 +95,30 @@ test("replace-text exposes case options, counts committed changes, and leaves ze
   assert.equal(readFileSync(file, "utf8"), beforeRefusal);
 });
 
+test("plain replacements refuse mixed matches without rewriting file bytes", () => {
+  const file = path.join(fixtures, "mixed-matches.md");
+  for (const [body, args, target] of [
+    ["# ABCD [ab](https://example.org)**cd**", ["replace-text", file, "--ignore-case"], "[1]"],
+    ["| H |\n| --- |\n| abcd `ab`cd |", ["update-node-text", file, "--path", "1,1,0"], "[1,1,0]"],
+  ] as const) {
+    const before = Buffer.from("\uFEFF" + nativeSource(body + "\n").replaceAll("\n", "\r\n"));
+    writeFileSync(file, before);
+    const result = run([...args, "--from", "abcd", "--to", "new"]);
+    assert.equal(result.status, 1, result.stderr);
+    assert.ok(result.stderr.includes(target), result.stderr);
+    assert.deepEqual(readFileSync(file), before);
+  }
+});
+
+test("update-node-text preserves inline code and the other cells on disk", () => {
+  const file = path.join(fixtures, "cell-text.md");
+  writeFileSync(file, nativeSource("| old |\n| --- |\n| `old` |\n"));
+  const result = run(["update-node-text", file, "--path", "1,1,0", "--from", "old", "--to", "$$"]);
+  assert.equal(result.status, 0, result.stderr);
+  const cells = machineNodes(getEditableDocument(parse(readFileSync(file, "utf8")))).filter(node => node.type === "cell");
+  assert.deepEqual(cells.map(cell => cell.content), [[{ kind: "text", text: "old" }], [{ kind: "code", value: "$$" }]]);
+});
+
 test("inspect appends both counts without changing the file or revision", () => {
   const file = path.join(fixtures, "character-count.md");
   const source = nativeSource("Hello world.\n");

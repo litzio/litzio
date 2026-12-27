@@ -1,7 +1,7 @@
 # Filesystem Host Boundary v1
 
 - Status: Implemented
-- Last verified: 2026-12-27 — Windows Host 파일 작업 시험에서 다른 이름으로 저장의 첫 읽기 직후 같은 크기로 원본을 덮어쓰면 사본을 게시하지 않는지, 원본이 그대로면 복사되는지, 기존 대상이 보존되는지 확인했다.
+- Last verified: 2026-12-27 — Core와 CLI 시험에서 평문 치환 후 다시 읽은 서식·문자와 경계를 넘는 치환 거부 시 파일 바이트 보존을 확인했다.
 - Authority: shared file Host boundary for Vite, [ADR-0004 Desktop](../adr/0004-desktop-host-distribution.md) and [ADR-0005 HTTP](../adr/0005-http-host.md). [ADR-0002](../adr/0002-document-persistence-semantic-ownership.md) owns persistence semantics.
 - Date: 2026-09-23
 - Scope: 실제 filesystem에 접근하는 주체와 Browser Editor, Host, Core 사이의 책임 경계.
@@ -301,8 +301,14 @@ Editor Host Save와 CLI의 파일 수정 명령은 기존 Markdown 파일을 같
 
 `litzio replace-text <file> --from <text> --to <text> [--all] [--ignore-case]`
 uses the existing revision-checked edit and atomic file commit. Both modes match case by
-default. Without `--all`, the command keeps its first matching paragraph or heading behavior
-and its usual output. `--all` calls Core `replaceAllText` with literal, non-overlapping
+default. Without `--all`, the command selects the first matching paragraph or heading by
+rendered text. `update-node-text` limits the search to the specified path, including a
+single table cell. Both replace non-overlapping matches within individual text or inline
+code nodes, preserving links and formatting. If any match crosses a node boundary, the
+entire edit fails with the target and reason, leaving the file byte-identical. Replacement
+text is literal in all modes, including `$$`, `$&` and `$1`.
+
+`--all` calls Core `replaceAllText` with literal, non-overlapping
 matches within each editable text block. Formatting boundaries can be crossed. Hard breaks
 and other inline atoms interrupt the match, and replacement text inherits only marks
 shared by all parts of the match. Empty replacement text deletes the match.
