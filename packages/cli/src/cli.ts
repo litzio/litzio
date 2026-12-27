@@ -46,6 +46,7 @@ import {
 import { commitFile, decodeUtf8, preflightFileCommit, textRevision } from "@litzio/file-commit";
 import { resolveMediaPath } from "../../../apps/editor/server/document-path.ts";
 import { figureMediaPath } from "../../../apps/editor/shared/figure-media-path.ts";
+import { DAEMON_PROTOCOL } from "../../../apps/editor/shared/daemon-version.ts";
 import { createAssistantHost } from "../../../apps/editor/server/assistant-host.ts";
 import { ASSISTANT, PROVIDER_CLIS, isAiProvider, type ProviderCli } from "../../../apps/editor/shared/assistant.ts";
 
@@ -1464,7 +1465,7 @@ export async function runCliAsync(args: string[]): Promise<number> {
       if (args.length !== 4 || args[1] !== "--host" || args[3] !== "--json") throw new Error(commandHelp(args[0]));
       const origin = parseHostOrigin(args[2]);
       const response = await fetch(new URL("/api/local-write-statistics", origin), {
-        headers: { "X-Litzio-Protocol": "4" }, signal: AbortSignal.timeout(10_000),
+        headers: { "X-Litzio-Protocol": DAEMON_PROTOCOL }, signal: AbortSignal.timeout(10_000),
       });
       if (!response.ok) throw new Error(`Could not read fast Save statistics (HTTP ${response.status}).`);
       process.stdout.write(JSON.stringify(await response.json()) + "\n");
@@ -1638,7 +1639,7 @@ export async function runCliAsync(args: string[]): Promise<number> {
       const body = operation === "answer" ? { ...JSON.parse(readFile(args[4])), action: "answer", id: args[2] }
         : operation === "rename" ? { action: "rename", id: args[2], title: args[4] }
         : { action: operation === "conversation" ? "resume" : operation, id: args[2] };
-      const headers = { "X-Litzio-Protocol": "4", Connection: "close" };
+      const headers = { "X-Litzio-Protocol": DAEMON_PROTOCOL, Connection: "close" };
       const signal = AbortSignal.timeout(30_000);
       const response = list ? await fetch(url, { headers, signal }) : await requestHostJson(url, body, { method: "POST", headers, signal });
       const result = await response.json();
@@ -1650,7 +1651,7 @@ export async function runCliAsync(args: string[]): Promise<number> {
       const origin = parseHostOrigin(args[5]);
       const response = await requestHostJson(new URL("/api/assistant/conversations", origin),
         { action: "provider-log", id: args[2], provider: args[3] },
-        { method: "POST", headers: { "X-Litzio-Protocol": "4" }, signal: AbortSignal.timeout(30_000) });
+        { method: "POST", headers: { "X-Litzio-Protocol": DAEMON_PROTOCOL }, signal: AbortSignal.timeout(30_000) });
       const result = await response.json();
       if (!response.ok) throw new Error(result.error ?? "Provider log lookup failed.");
       process.stdout.write(JSON.stringify(result) + "\n"); return result.available === false ? 1 : 0;
@@ -1663,7 +1664,7 @@ export async function runCliAsync(args: string[]): Promise<number> {
       const call = async (route: string, method: "GET" | "POST" | "DELETE" = "GET") => {
         const url = new URL(route, origin);
         if (method === "GET") url.searchParams.set("provider", args[2]);
-        const headers = { "X-Litzio-Protocol": "4", Connection: "close" };
+        const headers = { "X-Litzio-Protocol": DAEMON_PROTOCOL, Connection: "close" };
         // A CLI just installed or signed in may take long to get ready the first time; the Host ends that wait itself.
         const signal = AbortSignal.timeout(route === "/api/assistant/diagnostics" ? 300_000 : 60_000);
         const response = method !== "GET"
