@@ -1,4 +1,4 @@
-async (page, { changeFolderContents, folderAliasRoot, openDocument, openFolderPicker, screenshots = false, fileActionsRoot, expect, recoveryRecords, activeDocument, enableFolderTrash, waitForExplorerLayout, clickAndWaitForPageClose } = {}) => {
+async (page, { expectChildErrors, changeFolderContents, folderAliasRoot, openDocument, openFolderPicker, screenshots = false, fileActionsRoot, expect, recoveryRecords, activeDocument, enableFolderTrash, waitForExplorerLayout, clickAndWaitForPageClose } = {}) => {
   const origin = page.url().split('/').slice(0, 3).join('/');
   const root = fileActionsRoot;
   const sep = root.includes('\\') ? '\\' : '/';
@@ -655,6 +655,7 @@ async (page, { changeFolderContents, folderAliasRoot, openDocument, openFolderPi
       expect(disk.source).toContain('./updated.svg');
       expect(disk.source).not.toContain('Other window.');
     }
+    expectChildErrors(other, origin + '/api/document');
     const conflict = other.waitForResponse(response => response.url().includes('/api/document') && response.request().method()==='POST');
     await other.getByTestId('save').click(); expect((await conflict).status()).toBe(409);
     await expect(other.getByText('Save conflict',{exact:true}).filter({visible:true})).toBeVisible();

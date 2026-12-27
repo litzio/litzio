@@ -1,5 +1,5 @@
 // Startup precedence, partial restoration, and pending document reads.
-async (page, { openPath, activeDocument, expect, showNotifications }) => {
+async (page, { expectChildErrors, openPath, activeDocument, expect, showNotifications }) => {
   const check = (value, message) => { if (!value) throw new Error(message); };
   const origin = page.url().split('/').slice(0, 3).join('/');
   const loaded = await (await page.request.get(`${origin}/api/document`, { headers: { Connection: "close" } })).json();
@@ -196,6 +196,7 @@ async (page, { openPath, activeDocument, expect, showNotifications }) => {
     check(await desktopPage.getByTestId('document-start').getByRole('button',{name:'Open sample document',exact:true}).isVisible(), 'URL startup lost Host sample information after the last close');
     await page.evaluate(saved => localStorage.setItem("litzio.openTabs.v2",JSON.stringify(saved)), {paths:[a,b],activePath:a});
     await desktopPage.route('**/api/document',failedDefault);
+    expectChildErrors(desktopPage, origin + '/api/document');
     await desktopPage.goto(origin);
     await expect(desktopPage.getByTestId('error')).toContainText('Default document unavailable');
     check(await desktopPage.getByRole('tablist', {name:'Documents', exact:true}).getByRole('tab').count() === 0 && (await desktopPage.getByTestId('error').innerText()).includes('Default document unavailable'), 'A failed Desktop launch file silently fell back to remembered tabs');

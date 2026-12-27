@@ -59,7 +59,8 @@ function sourceDigest(): string {
   return hash.digest("hex");
 }
 
-const test = base.extend<{}, { session: BrowserContext; inputEvents: string }>({
+const test = base.extend<{ childErrorUrls: Map<Page, string> }, { session: BrowserContext; inputEvents: string }>({
+  childErrorUrls: async ({}, use) => { await use(new Map()); },
   inputEvents: [async ({}, use) => { await use(await inputEventScript()); }, { scope: "worker" }],
   session: [async ({}, use, workerInfo) => {
     const before = sourceDigest();
@@ -137,14 +138,14 @@ const test = base.extend<{}, { session: BrowserContext; inputEvents: string }>({
       }
     }
   }, { scope: "worker" }],
-  page: async ({ session, inputEvents }, use, testInfo) => {
+  page: async ({ session, inputEvents, childErrorUrls }, use, testInfo) => {
     prepareBrowserFixtures(undefined, fileActionsRoot);
     // Keep action history cheap; capture UI state/ARIA/PNG separately on failure.
     await session.tracing.start({ screenshots: false, snapshots: false, sources: true });
     const page = await session.newPage();
     await page.addInitScript({ content: inputEvents });
     if (!NOTIFICATION_SCENARIOS.includes(testInfo.title)) await page.addInitScript(hideFloatingNotifications);
-    const stopCollecting = collectScenarioErrors(page, testInfo.title);
+    const stopCollecting = collectScenarioErrors(page, testInfo.title, childErrorUrls);
     try {
       // Establish this origin without mounting App against the previous scenario's paths.
       // Scratch preparation may already have removed those files. The route is consumed once;
@@ -201,12 +202,12 @@ const test = base.extend<{}, { session: BrowserContext; inputEvents: string }>({
 });
 
 for (const name of scenarios) {
-  test(name, async ({ page }) => {
+  test(name, async ({ page, childErrorUrls }) => {
     // 8s deadline probes and settings health checks. Keep per-action/product limits.
     if (name === "http-plugins") test.setTimeout(180_000);
     if (name === "desktop-updates") await verifyBuiltAppearance(page);
     const source = readFileSync(path.join(REPOSITORY_ROOT, "apps/editor/test", `${name}.browser.js`), "utf8");
-    const scenario = runInNewContext(`(${source})`) as (page: Page, options: { htmlPreviewFixture: { folder: string; change(next?: string): void } | undefined; fullLayout: boolean; brand: typeof brand; assistantFixture: { document: string }; assertSavedSource: ReturnType<typeof savedSourceAssertion>; screenshots: boolean; enableFolderTrash(): Promise<void>; changeFolderContents(): void; folderAliasRoot: string; pluginFixture: { sdkVersion: string; githubOrigin?: string; catalog: { directory: string; source: string; editScreen(): void }; fileActions: { folder: string; plugins: { id: string; name: string; directory: string }[]; outsideRoot: string }; document: string; directory: string; folder: string; otherFolder: string; otherJobInput: string; measurementPath: string; installMeasurementScreen(code: string): any; updateMeasurementView(range: number): any; measurementRevision(file: string, source?: string): string; editSource(): void; cli(args: string[]): any; corruptSecret(): void; changeInstalledCopy(): void; }; clickAndWaitForPageClose: typeof clickAndWaitForPageClose; closeSettingsDialog: typeof closeSettingsDialog; showNotifications: typeof showNotifications; fileActionsRoot: string; expect: typeof expect; recoveryRecords: typeof recoveryRecords; waitForExplorerLayout: typeof waitForExplorerLayout; openFolderPicker: typeof openFolderPicker; openDocument: typeof openDocument; openPath: typeof openPath; waitForActivePath: typeof waitForActivePath; reloadDocument: typeof reloadDocument; waitForEditorFocus: typeof waitForEditorFocus; activeDocument: typeof activeDocument; assertTableToolGeometry: typeof assertTableToolGeometry; withBlockHover: typeof withBlockHover; removeTabFixture: (source?: string) => void; folderFixture: { change(mode: string): void }; viewChange(file: string, edit: (sdk: any, document: any) => any): { revision: string; change: unknown; write(): string }; textFixture: { replaceNative(source: string): void }; bibliographyFixture: unknown; httpHostFixture: { moveDocument(away: boolean): void } }) => Promise<unknown>;
+    const scenario = runInNewContext(`(${source})`) as (page: Page, options: { expectChildErrors(child: Page, url: string): void; htmlPreviewFixture: { folder: string; change(next?: string): void } | undefined; fullLayout: boolean; brand: typeof brand; assistantFixture: { document: string }; assertSavedSource: ReturnType<typeof savedSourceAssertion>; screenshots: boolean; enableFolderTrash(): Promise<void>; changeFolderContents(): void; folderAliasRoot: string; pluginFixture: { sdkVersion: string; githubOrigin?: string; catalog: { directory: string; source: string; editScreen(): void }; fileActions: { folder: string; plugins: { id: string; name: string; directory: string }[]; outsideRoot: string }; document: string; directory: string; folder: string; otherFolder: string; otherJobInput: string; measurementPath: string; installMeasurementScreen(code: string): any; updateMeasurementView(range: number): any; measurementRevision(file: string, source?: string): string; editSource(): void; cli(args: string[]): any; corruptSecret(): void; changeInstalledCopy(): void; }; clickAndWaitForPageClose: typeof clickAndWaitForPageClose; closeSettingsDialog: typeof closeSettingsDialog; showNotifications: typeof showNotifications; fileActionsRoot: string; expect: typeof expect; recoveryRecords: typeof recoveryRecords; waitForExplorerLayout: typeof waitForExplorerLayout; openFolderPicker: typeof openFolderPicker; openDocument: typeof openDocument; openPath: typeof openPath; waitForActivePath: typeof waitForActivePath; reloadDocument: typeof reloadDocument; waitForEditorFocus: typeof waitForEditorFocus; activeDocument: typeof activeDocument; assertTableToolGeometry: typeof assertTableToolGeometry; withBlockHover: typeof withBlockHover; removeTabFixture: (source?: string) => void; folderFixture: { change(mode: string): void }; viewChange(file: string, edit: (sdk: any, document: any) => any): { revision: string; change: unknown; write(): string }; textFixture: { replaceNative(source: string): void }; bibliographyFixture: unknown; httpHostFixture: { moveDocument(away: boolean): void } }) => Promise<unknown>;
     const bibliographyPath = path.join(REPOSITORY_ROOT, "tmp", name === "http-host" ? "http-host-a" : "bibliography", "refs.bib");
     const initialBibliography = ["bibliography", "http-host"].includes(name) ? readFileSync(bibliographyPath, "utf8") : "";
     const bibliographyFixture = {
@@ -712,6 +713,7 @@ export async function activate(context){
           renameSync(away ? file : aside, away ? aside : file);
         },
       },
+      expectChildErrors: (child, url) => { childErrorUrls.set(child, url); },
       textFixture: { replaceNative: source => writeFileSync(path.join(REPOSITORY_ROOT, "tmp/text-mode/native.md"), source) },
       // Simulate an external deletion of this one disposable file. The fixture resets it afterward.
       removeTabFixture: source => { const file = path.join(REPOSITORY_ROOT, "tmp/document-tabs/technical-1.md"); if (source === undefined) unlinkSync(file); else writeFileSync(file, source); },

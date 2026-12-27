@@ -137,15 +137,17 @@ const failedSave = "Failed to load resource: the server responded with a status 
 // Playwright reports each event on both the page and its persistent context.
 function browserWindows() {
   const context = new EventEmitter();
+  const targets = new Map<Page, string>();
   function open(opener?: EventEmitter) {
     const page = Object.assign(new EventEmitter(), { context: () => context });
     context.emit("page", page);
     opener?.emit("popup", page);
     return {
       page,
-      collect: (scenario = "quiet-document") => collectScenarioErrors(page as unknown as Page, scenario),
-      exception() {
-        const error = new Error("first script");
+      collect: (scenario = "quiet-document") => collectScenarioErrors(page as unknown as Page, scenario, targets),
+      expectAt: (url: string) => targets.set(page as unknown as Page, url),
+      exception(message = "first script") {
+        const error = new Error(message);
         context.emit("weberror", { page: () => page, error: () => error });
         page.emit("pageerror", error);
       },
@@ -204,6 +206,7 @@ test("the two injected Desktop startup errors count once each and only in child 
   const stop = main.collect("document-tab-startup");
   const child = open();
   const failure = failedSave.replace("500 (Internal Server Error)", "400 (Bad Request)");
+  child.expectAt("http://127.0.0.1:5173/api/document");
   main.failedRequest(failure);
   child.failedRequest(failure);
   child.failedRequest(failure);
@@ -224,6 +227,67 @@ test("each intentional second-window conflict is limited to its one request", ()
     assert.deepEqual(result.missing, []);
     assert.equal(classifyConsoleErrors(scenario, [], "child").missing.length, 1);
   }
+});
+
+const renewal = "Failed to load resource: the server responded with a status of 404 (Not Found) @ http://localhost/api/html-preview?id=" + "a".repeat(32);
+const notFound = (url: string) => "Failed to load resource: the server responded with a status of 404 (Not Found) @ " + url;
+
+test("an HTTP-shaped exception cannot consume an optional child console error", () => {
+  const { open } = browserWindows();
+  const main = open();
+  const stop = main.collect("html-preview");
+  main.failedRequest(renewal);
+  const popup = open(main.page);
+  const url = "http://preview.localhost/converter-report.html";
+  popup.expectAt(url);
+  popup.exception(notFound(url));
+  const result = stop();
+  assert.deepEqual(result.unexpected, ["Uncaught page error: " + notFound(url)]);
+  assert.equal(result.expected.length, 1);
+});
+
+test("an HTTP-shaped exception cannot satisfy a required child console error", () => {
+  const { open } = browserWindows();
+  const stop = open().collect("highlight-sets");
+  const child = open();
+  const url = "http://localhost/api/highlight-sets";
+  child.expectAt(url);
+  child.exception("Failed to load resource: the server responded with a status of 409 (Conflict) @ " + url);
+  const result = stop();
+  assert.equal(result.unexpected.length, 1);
+  assert.equal(result.missing.length, 1);
+});
+
+test("an earlier popup cannot spend the silent released preview's 404 allowance", () => {
+  const { open } = browserWindows();
+  const main = open();
+  const stop = main.collect("html-preview");
+  main.failedRequest(renewal);
+  const popup = open(main.page);
+  const early = notFound("http://" + "a".repeat(32) + ".localhost/converter-report.html");
+  popup.failedRequest(early);
+  popup.page.emit("close");
+  const released = open();
+  released.expectAt("http://" + "b".repeat(32) + ".localhost/converter-report.html");
+  released.page.emit("close");
+  const result = stop();
+  assert.deepEqual(result.unexpected, [early]);
+  assert.deepEqual(result.missing, []);
+});
+
+test("the released preview requires both its exact page and its renewed URL", () => {
+  const { open } = browserWindows();
+  const main = open();
+  const stop = main.collect("html-preview");
+  main.failedRequest(renewal);
+  const released = open();
+  const url = "http://renewed.localhost/converter-report.html";
+  released.expectAt(url);
+  open(main.page).failedRequest(notFound(url));
+  const wrong = notFound("http://other.localhost/converter-report.html");
+  released.failedRequest(wrong);
+  released.failedRequest(notFound(url));
+  assert.deepEqual(stop().unexpected, [notFound(url), wrong]);
 });
 
 test("only the child checking the released HTML preview may report its 404 once", () => {

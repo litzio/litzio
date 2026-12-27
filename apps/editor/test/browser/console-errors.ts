@@ -2,7 +2,7 @@ import path from "node:path";
 import type { ConsoleMessage, Page, WebError } from "@playwright/test";
 import { REPOSITORY_ROOT } from "./fixtures.ts";
 
-export function collectScenarioErrors(page: Page, scenario: string) {
+export function collectScenarioErrors(page: Page, scenario: string, childErrorUrls: ReadonlyMap<Page, string> = new Map()) {
   // The worker reuses one context. Only the main page and pages created during this
   // scenario belong to it. Keep their identity through close and observe each event once.
   const context = page.context();
@@ -10,17 +10,20 @@ export function collectScenarioErrors(page: Page, scenario: string) {
   const onPage = (child: Page) => { pages.add(child); };
   const mainErrors: string[] = [];
   const childErrors: string[] = [];
-  const record = (source: Page | null, message: string) => {
-    if (source && pages.has(source)) (source === page ? mainErrors : childErrors).push(message);
-  };
+  const unexpected: string[] = [];
   const consoleListener = (message: ConsoleMessage) => {
-    if (message.type() === "error") {
-      const location = message.location();
-      record(message.page(), message.text() + (location.url ? " @ " + location.url : ""));
-    }
+    const source = message.page();
+    if (!source || !pages.has(source) || message.type() !== "error") return;
+    const { url } = message.location();
+    const error = message.text() + (url ? " @ " + url : "");
+    if (source === page) mainErrors.push(error);
+    // Match the actual source at emission time, before a later page can register its request.
+    else if (url && childErrorUrls.get(source) === url) childErrors.push(error);
+    else unexpected.push(error);
   };
   const pageErrorListener = (event: WebError) => {
-    record(event.page(), "Uncaught page error: " + event.error().message);
+    const source = event.page();
+    if (source && pages.has(source)) unexpected.push("Uncaught page error: " + event.error().message);
   };
   context.on("page", onPage);
   context.on("console", consoleListener);
@@ -32,9 +35,9 @@ export function collectScenarioErrors(page: Page, scenario: string) {
     const main = classifyConsoleErrors(scenario, mainErrors);
     const child = classifyConsoleErrors(scenario, childErrors, "child");
     return {
-      errors: [...mainErrors, ...childErrors],
+      errors: [...mainErrors, ...childErrors, ...unexpected],
       expected: [...main.expected, ...child.expected],
-      unexpected: [...main.unexpected, ...child.unexpected],
+      unexpected: [...main.unexpected, ...child.unexpected, ...unexpected],
       missing: [...main.missing, ...child.missing],
     };
   };
@@ -338,7 +341,7 @@ export function classifyConsoleErrors(scenario: string, messages: string[], scop
       // A malformed or non-HTTP console location cannot match an expected response.
     }
     const ruleIndex = rules.findIndex((rule) => {
-      if (rule.text) return !message.startsWith("Uncaught page error:") && message.includes(rule.text) &&
+      if (rule.text) return message.includes(rule.text) &&
         (!rule.pathname || url?.pathname === rule.pathname && matchesQuery(rule, url));
       return (rule.networkError ? message.includes(rule.networkError) : status === rule.status) &&
         url?.pathname === rule.pathname && matchesQuery(rule, url);

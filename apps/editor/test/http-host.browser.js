@@ -1,5 +1,5 @@
 // Production bundle, real HTTP and two independent allowed roots. No mocked file API.
-async (page, { openFolderPicker, openPath, waitForActivePath, reloadDocument, bibliographyFixture, httpHostFixture, screenshots, expect, brand, clickAndWaitForPageClose }) => {
+async (page, { expectChildErrors, openFolderPicker, openPath, waitForActivePath, reloadDocument, bibliographyFixture, httpHostFixture, screenshots, expect, brand, clickAndWaitForPageClose }) => {
   page.setDefaultTimeout(15000);
   const check = (ok, message) => { if (!ok) throw new Error(message); };
   const ready = () => page.locator('[data-testid="document-start"], [data-testid="status"][data-operation="ready"]').waitFor({state:'attached'});
@@ -264,7 +264,9 @@ async (page, { openFolderPicker, openPath, waitForActivePath, reloadDocument, bi
   // The media CSP also works in a real browser when an SVG is opened as a document.
   const media = await page.context().newPage();
   try {
-    await media.goto(`${origin}/document/unsafe.svg?path=${encodeURIComponent(fileA)}`);
+    const svgUrl = `${origin}/document/unsafe.svg?path=${encodeURIComponent(fileA)}`;
+    expectChildErrors(media, svgUrl);
+    await media.goto(svgUrl);
     check(await media.evaluate(() => window.__litzioSVG) !== true, 'A directly opened SVG cannot execute with app authority');
   } finally { await media.close(); }
   // Declared resources one folder above the document are read inside the fixed Root.
