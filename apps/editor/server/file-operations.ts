@@ -16,6 +16,7 @@ import type { DeletionConfirmation, FolderTrashRequest, FolderTrashResult, SaveA
 import { TrashPreservedError } from "./os-trash.ts";
 import { checkReference, documentRelocation, referenceError, referenceTarget, relativeReference } from "./document-relocation.ts";
 import { createDocumentSourceFile } from "./document-create.ts";
+import type { DocumentThread } from "./document-thread.ts";
 
 export class ReferencedImageError extends Error {
   constructor(readonly references: string[]) { super(`Save these documents before renaming the image: ${references.join(", ")}`); }
@@ -394,7 +395,7 @@ function documentMedia(source: string, documentPath: string, access: FileAccess)
   return resolveDocumentMediaPath(encoded, documentPath, access);
 }
 
-function imageReferences(folder: string, file: string, destination: string, openDocuments: RenameFileRequest["openDocuments"], access: FileAccess, figureDocument?: RenameFileRequest["figureDocument"], moving = false) {
+function findImageReferences(folder: string, file: string, access: FileAccess, figureDocument?: RenameFileRequest["figureDocument"]) {
   const documents: { target: string; loaded: ReturnType<typeof loadDocumentFile>; sources: Set<string> }[] = [];
   const references = new Set<string>(), skipped: string[] = [];
   const image = fs.statSync(file, { bigint: true });
@@ -425,6 +426,11 @@ function imageReferences(folder: string, file: string, destination: string, open
     references.add(target);
     documents.push({ target, loaded, sources });
   }
+  return { documents, references, skipped, inspect, matches, name, complete: scope.complete };
+}
+
+function imageReferences(folder: string, file: string, destination: string, openDocuments: RenameFileRequest["openDocuments"], access: FileAccess, figureDocument?: RenameFileRequest["figureDocument"], moving = false) {
+  const { documents, references, skipped, inspect, matches, name, complete } = findImageReferences(folder, file, access, figureDocument);
   // Open drafts in the checked folder count, whichever opened folder holds them; membership is by identity.
   const dirty = new Map<string, string>();
   for (const opened of openDocuments ?? []) {
@@ -459,7 +465,7 @@ function imageReferences(folder: string, file: string, destination: string, open
     ...inspect(figureDocument.path, loadDocumentFile(figureDocument.path, access).document),
     ...(figureDocument.historicalSources ?? []).filter(source => matches(figureDocument.path, source))])]
     .map(from => ({ from, to: `./${path.relative(path.dirname(figureDocument.path), destination).split(path.sep).join("/")}` })) : [];
-  return { changes, skipped, replacements, referenceRoot: folder, referencesComplete: scope.complete };
+  return { changes, skipped, replacements, referenceRoot: folder, referencesComplete: complete };
 }
 
 function sameDocument(first: string, second: string): boolean {
@@ -485,7 +491,11 @@ function pinFolder(root: string, folder: string, access: FileAccess) {
   } };
 }
 
-export async function renameFile(request: FileRelocationRequest, access: FileAccess = LOCAL_FILE_ACCESS): Promise<FileOperationResponse> {
+const reviewAgain = "Documents that reference this image changed. Review them and try again.";
+
+export async function renameFile(input: FileRelocationRequest, access: FileAccess = LOCAL_FILE_ACCESS, thread?: DocumentThread,
+  verify?: (file: string, plan: ReturnType<typeof imageReferences>) => void): Promise<FileOperationResponse> {
+  let request = input;
   if (!request || typeof request !== "object") throw new Error("Folder and file paths are required.");
   const folder = "destinationFolder" in request ? request.destinationFolder : undefined;
   const moving = "destinationFolder" in request;
@@ -511,6 +521,9 @@ export async function renameFile(request: FileRelocationRequest, access: FileAcc
   if (figureDocument && !inside(root, figureDocument.path)) throw new FileAccessError();
   const extension = path.extname(file);
   const kind = extension.toLowerCase();
+  if (thread && (moving || request.checkOnly === true || !MEDIA_TYPES[kind])) {
+    return thread.inSaveOrder(canonicalFilePath(file), () => renameFile(input, access));
+  }
   let destination: string;
   const sourceParent = moving ? pinFolder(root, path.dirname(file), access) : undefined;
   let destinationRoot = root;
@@ -547,6 +560,23 @@ export async function renameFile(request: FileRelocationRequest, access: FileAcc
   }
   const expectedRevision = moving ? request.expectedRevision : undefined;
   if (expectedRevision !== undefined && (typeof expectedRevision !== "string" || !/^[a-f0-9]{64}$/.test(expectedRevision))) throw new Error("Invalid expected revision.");
+  if (thread) {
+    // Discover only the files to reserve. Re-run the original request in its turn so
+    // the Figure checkpoint and source resolution are checked again too.
+    const image = canonicalFilePath(file);
+    const folder = referenceScope(request.referenceRoot, file, access, figureDocument);
+    const identity = directoryIdentity(fs.statSync(folder, { bigint: true }));
+    const { documents, complete } = findImageReferences(folder, file, access, figureDocument);
+    const candidates = new Map(documents.map(({ loaded }) => [canonicalFilePath(loaded.path), loaded.revision]));
+    return thread.inSaveOrder([image, ...candidates.keys()], () => {
+      assertOwner(request, owner, access);
+      return renameFile(input, access, undefined, (source, plan) => {
+        if (canonicalFilePath(source) !== image || plan.referenceRoot !== folder || plan.referencesComplete !== complete ||
+            directoryIdentity(fs.statSync(folder, { bigint: true })) !== identity || plan.changes.length !== candidates.size ||
+            plan.changes.some(change => candidates.get(canonicalFilePath(change.path)) !== change.revision)) throw new Error(reviewAgain);
+      });
+    });
+  }
   const assertSource = async (...revisions: (string | undefined)[]) => {
     const expected = revisions.filter(revision => revision !== undefined);
     if (!expected.length) return assertOwner(request, owner, access);
@@ -558,6 +588,7 @@ export async function renameFile(request: FileRelocationRequest, access: FileAcc
   // await, so no other Host request can save a document between its plan and its update.
   await assertSource(expectedRevision);
   const references = MEDIA_TYPES[kind] ? imageReferences(referenceScope(request.referenceRoot, file, access, figureDocument), file, destination, request.openDocuments, access, figureDocument, moving) : undefined;
+  if (references) verify?.(file, references);
   const plan = references ?? { changes: [] as NonNullable<typeof references>["changes"], skipped: [] as string[], replacements: [] };
   // Referring documents are rechecked against the reference scope, not the request root.
   const changeRoot = (target: string) => !references ? root : inside(references.referenceRoot, target) ? references.referenceRoot : path.dirname(target);
@@ -571,7 +602,7 @@ export async function renameFile(request: FileRelocationRequest, access: FileAcc
     // The reviewed list is the write list: a document changed or added since then asks for review again.
     const reviewed = (items: { path: string; revision: string }[]) => JSON.stringify(items.map(item => [item.path, item.revision]).sort());
     if (reviewed(confirmed) !== reviewed(plan.changes) || references?.referencesComplete === false && request.confirmedIncomplete !== true) {
-      throw new Error("Documents that reference this image changed. Review them and try again.");
+      throw new Error(reviewAgain);
     }
   }
   const doc = moving && kind === ".md" ? documentRelocation(file, destination, access) : undefined;

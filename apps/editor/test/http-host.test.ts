@@ -1279,6 +1279,48 @@ test("HTTP document reads and saves of one file take turns, and a save cancelled
   assert.equal((await edited).status, 200);
   assert.equal(fs.readFileSync(target, "utf8"), native);
   assert.equal(fs.readFileSync(document, "utf8"), "Edited.");
+
+  // Keep another referring document open through admission of the rename. The Figure
+  // form's own path alone would not protect this read on Windows.
+  const image = path.join(a, "image.png"), renamed = path.join(a, "diagram.png");
+  const source = nativeSource(":::{figure} ./image.png\n\nCaption.\n:::\n");
+  const report = path.join(a, "report.md");
+  for (const item of [document, report]) fs.writeFileSync(item, source);
+  const rename = { root: a, path: image, name: "diagram" };
+  const whileReading = async (body: unknown, duringWait?: () => void) => {
+    const reading = holdRead();
+    const opening = send(documentQuery(document));
+    const release = await reading;
+    const received = new Promise<void>(resolve => host.server.once("request", req => req.once("end", () => setImmediate(resolve))));
+    const patch = send("/api/file", "PATCH", body);
+    try {
+      await received;
+      assert.equal(fs.existsSync(renamed), false);
+      duringWait?.();
+    } finally { release(); }
+    const opened = await opening;
+    assert.equal(opened.status, 200);
+    assert.equal((await opened.json()).source, source);
+    return patch;
+  };
+  // Without a client review list, a queued rename must still reject a changed revision.
+  const newer = source + "\nUpdated.\n";
+  const stale = await whileReading({ ...rename, path: image + " " }, () => fs.writeFileSync(report, newer));
+  assert.equal(stale.status, 400);
+  assert.match((await stale.json()).error, /changed\. Review them/);
+  assert.equal(fs.readFileSync(report, "utf8"), newer);
+  assert.equal(fs.existsSync(image), true);
+  assert.equal(fs.existsSync(renamed), false);
+
+  const figureDocument = { path: report, revision: documentRevision(newer), source: newer, imageUrl: "./image.png" };
+  const preview = await send("/api/file", "PATCH", { ...rename, figureDocument, checkOnly: true });
+  assert.equal(preview.status, 200);
+  const { updatedDocuments, documentRevisions } = await preview.json();
+  const confirmedDocuments = updatedDocuments.map((path: string, index: number) => ({ path, revision: documentRevisions[index] }));
+  assert.equal((await whileReading({ ...rename, figureDocument, confirmedDocuments })).status, 200);
+  assert.equal(fs.existsSync(image), false);
+  assert.deepEqual(fs.readFileSync(renamed), png);
+  for (const item of [document, report]) assert.match(fs.readFileSync(item, "utf8"), /\.\/diagram\.png/);
 });
 
 // fetch normalizes/overrides Host; use an actual Node request to test a forged wire header.
