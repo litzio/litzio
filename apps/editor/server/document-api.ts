@@ -410,6 +410,9 @@ export async function handleDocumentRequest(
     if (req.method !== "DELETE" && req.method !== "PATCH") { res.statusCode = 405; res.end(); return; }
     try {
       const request = JSON.parse(await readBody(req));
+      if (req.method === "PATCH" && request?.checkOnly !== undefined && typeof request.checkOnly !== "boolean") {
+        throw new Error("checkOnly must be a boolean");
+      }
       const previousCanonicalPath = request?.checkOnly ? undefined : recentPath(request?.path, access);
       if (req.method === "DELETE") {
         const result = await deleteFile(request as FileOperationRequest, access, removeFile);
