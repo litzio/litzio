@@ -662,6 +662,38 @@ test("HTTP file mutations reuse shared validation, strict bodies and allowlisted
   assert.ok(!fs.existsSync(destination));
 });
 
+test("HTTP file PATCH validates checkOnly before renaming or moving an image and rewriting references", async t => {
+  const { a, send } = await fixture(t);
+  const source = Buffer.from(nativeSource(":::{figure} ./image.png\n\nCaption.\n:::\n"));
+  for (const action of ["rename", "move"]) {
+    for (const checkOnly of ["true", null, 1, true, false, undefined]) {
+      await t.test(`${action} with checkOnly ${JSON.stringify(checkOnly)}`, async () => {
+        const root = fs.mkdtempSync(path.join(a, "case-"));
+        const image = path.join(root, "image.png"), document = path.join(root, "report.md");
+        const destinationFolder = path.join(root, "sub");
+        fs.mkdirSync(destinationFolder);
+        fs.writeFileSync(image, png);
+        fs.writeFileSync(document, source);
+        const target = action === "rename" ? "new.png" : "sub/image.png";
+        const response = await send("/api/file", "PATCH", { root, path: image, checkOnly,
+          ...(action === "rename" ? { name: "new" } : { destinationFolder }) }, { Connection: "close" });
+        if (checkOnly === false || checkOnly === undefined) {
+          assert.equal(response.status, 200);
+          assert.equal(fs.existsSync(image), false);
+          assert.deepEqual(fs.readFileSync(path.join(root, target)), png);
+          assert.ok(fs.readFileSync(document, "utf8").includes(`./${target}`));
+        } else {
+          assert.equal(response.status, checkOnly === true ? 200 : 400);
+          if (checkOnly === true) assert.equal((await response.json()).checkOnly, true);
+          assert.deepEqual(fs.readFileSync(image), png);
+          assert.deepEqual(fs.readFileSync(document), source);
+          assert.equal(fs.existsSync(path.join(root, target)), false);
+        }
+      });
+    }
+  }
+});
+
 test("relative media and image choice use one parent independent of favorites within the document Host root", async t => {
   const { a, b, send } = await fixture(t);
   const docs = path.join(a, "docs");
