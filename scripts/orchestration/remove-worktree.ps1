@@ -1,5 +1,5 @@
 # Clean up a finished Litzio worktree and its browser test profiles after Paseo archive.
-# Links are detached first so deletion never follows a junction into the main checkout or Node.
+# Keep the contents out of Git's recursive removal, which can follow Windows junctions.
 # Usage: pwsh -File remove-worktree.ps1 -Path <worktree folder> [-Branch <merged local branch>] [-Repo <main checkout>]
 param(
   [Parameter(Mandatory = $true)][string]$Path,
@@ -15,7 +15,7 @@ if ($main.StartsWith("$target\", [StringComparison]::OrdinalIgnoreCase) -or $tar
 
 try { $worktree = Get-Item -LiteralPath $target -Force }
 catch [System.Management.Automation.ItemNotFoundException] { $worktree = $null }
-if ($worktree -and -not $worktree.PSIsContainer) { "absent: $target"; return }
+if ($worktree -and -not $worktree.PSIsContainer) { throw "Not a worktree directory: $target" }
 $worktreeState = if ($worktree) { 'present' } else { 'absent' }
 
 # REPOSITORY_ROOT in the browser fixtures is an absolute path ending with a separator.
@@ -103,8 +103,6 @@ function Remove-BrowserProfiles {
   if ($removedProfiles -or $remainingProfiles.Count) { $result }
 }
 
-git -C $main worktree prune
-if ($LASTEXITCODE -ne 0) { throw 'Could not prune stale worktree registrations.' }
 $worktreeList = @(git -C $main worktree list --porcelain)
 if ($LASTEXITCODE -ne 0) { throw 'Could not verify worktree registrations.' }
 $registered = @($worktreeList | Where-Object { $_ -like 'worktree *' } | ForEach-Object { [IO.Path]::GetFullPath($_.Substring(9)).TrimEnd('\') }) -icontains $target
@@ -122,27 +120,53 @@ if (-not $worktree) {
   return
 }
 
+if (-not $registered) { throw "Not a registered worktree: $target" }
+# A stale registration can name a replacement directory inside a different checkout.
+$identity = @(git -C $target rev-parse --show-toplevel --path-format=absolute --git-common-dir)
+if ($LASTEXITCODE -ne 0 -or $identity.Count -ne 2 -or
+    [IO.Path]::GetFullPath($identity[0]) -ine $target -or
+    [IO.Path]::GetFullPath($identity[1]) -ine (Join-Path $main '.git')) {
+  throw "Could not verify the registered worktree at $target"
+}
+
 # Untracked leftovers (captures, tmp) are disposable; tracked edits are not.
-if ($registered -and (git -C $target status --porcelain --untracked-files=no)) { throw "Worktree has uncommitted changes to tracked files: $target" }
+$changes = @(git -C $target status --porcelain --untracked-files=no)
+if ($LASTEXITCODE -ne 0) { throw "Could not check worktree status: $target" }
+if ($changes.Count) { throw "Worktree has uncommitted changes to tracked files: $target" }
 
 $before = @(git -C $main status --porcelain).Count
+if ($LASTEXITCODE -ne 0) { throw "Could not check main checkout status: $main" }
 # Get-ChildItem -Recurse does not descend into links, so only the link entries are listed.
-$links = @(Get-ChildItem -LiteralPath $target -Recurse -Force -Attributes ReparsePoint -ErrorAction SilentlyContinue | Sort-Object { $_.FullName.Length } -Descending)
+$links = @(Get-ChildItem -LiteralPath $target -Recurse -Force -Attributes ReparsePoint | Sort-Object { $_.FullName.Length } -Descending)
 $outward = @($links | Where-Object { $_.Target -and -not ([string]$_.Target).StartsWith("$target\", [StringComparison]::OrdinalIgnoreCase) })
 "links: $($links.Count), pointing outside: $($outward.Count)"
 $outward | Select-Object -First 10 | ForEach-Object { "  $($_.FullName) -> $($_.Target)" }
-foreach ($link in $links) {
-  if ($link.PSIsContainer) { [IO.Directory]::Delete($link.FullName, $false) } else { [IO.File]::Delete($link.FullName) }
+# Git can unregister a missing worktree. Keep the files and links together until
+# Git succeeds, then delete only the directory we moved.
+$staged = Join-Path (Split-Path -Parent $target) ([IO.Path]::GetRandomFileName())
+[IO.Directory]::Move($target, $staged)
+try {
+  if (Test-Path -LiteralPath $target) { throw "Worktree path reappeared: $target" }
+  git -C $main worktree remove --force $target
+  if ($LASTEXITCODE -ne 0) { throw "Git could not remove worktree: $target" }
+  $after = @(git -C $main status --porcelain).Count
+  if ($LASTEXITCODE -ne 0) { throw "Could not recheck main checkout status: $main" }
+} catch {
+  try { [IO.Directory]::Move($staged, $target) }
+  catch { throw "Could not restore $target. Worktree contents remain at $staged. $_" }
+  throw
 }
-$left = @(Get-ChildItem -LiteralPath $target -Recurse -Force -Attributes ReparsePoint -ErrorAction SilentlyContinue)
+foreach ($link in $links) {
+  $pathInStage = Join-Path $staged ([IO.Path]::GetRelativePath($target, $link.FullName))
+  if ($link.PSIsContainer) { [IO.Directory]::Delete($pathInStage, $false) } else { [IO.File]::Delete($pathInStage) }
+}
+$left = @(Get-ChildItem -LiteralPath $staged -Recurse -Force -Attributes ReparsePoint)
 if ($left.Count) { throw "Links remain; not deleting: $($left[0].FullName)" }
 
-if ($registered) { git -C $main worktree remove --force $target }
-if (Test-Path -LiteralPath $target) { Remove-Item -LiteralPath $target -Recurse -Force }
+Remove-Item -LiteralPath $staged -Recurse -Force
 "removed: $(-not (Test-Path -LiteralPath $target))"
 if ($Branch) { git -C $main branch -d $Branch }
 
-$after = @(git -C $main status --porcelain).Count
 if (-not (Test-Path -LiteralPath (Join-Path $main 'package.json')) -or $after -ne $before) { throw "Main checkout changed: status lines $before -> $after" }
 foreach ($link in $outward) {
   if (-not (Test-Path -LiteralPath $link.Target)) { throw "A former link target is gone: $($link.Target)" }
