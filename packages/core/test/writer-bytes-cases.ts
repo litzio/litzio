@@ -12,6 +12,7 @@ import { execFileSync } from "node:child_process";
 import { writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
+import { SemanticLossError } from "../src/myst/serialize.ts";
 import type { MystDocument, MystNode } from "../src/myst/tree.ts";
 
 type Parse = (source: string) => MystDocument;
@@ -85,23 +86,30 @@ function replaced(document: MystDocument, value: string): MystDocument {
   return document;
 }
 
-export function attempt(serialize: Serialize, make: () => MystDocument): string | null {
-  try { return serialize(make()); } catch { return null; }
+export function attempt(serialize: Serialize, make: () => MystDocument, Loss = SemanticLossError): string | null {
+  const document = make();
+  try { return serialize(document); }
+  catch (error) {
+    if (error instanceof Loss && (error.location.code === "round-trip-mismatch" ||
+      error.location.code === "line-break" || error.location.code === "unsupported-content")) return null;
+    throw error;
+  }
 }
 
 async function generate(source: string): Promise<void> {
   const base = pathToFileURL(resolve(source)).href.replace(/\/?$/, "/");
   const { parse } = await import(new URL("myst/parse.ts", base).href) as { parse: Parse };
-  const { serialize } = await import(new URL("myst/serialize.ts", base).href) as { serialize: Serialize };
+  // The baseline writer can come from another checkout with its own error class.
+  const { serialize, SemanticLossError: Loss } = await import(new URL("myst/serialize.ts", base).href) as typeof import("../src/myst/serialize.ts");
   const root = execFileSync("git", ["rev-parse", "--show-toplevel"], { encoding: "utf8" }).trim();
   const files = execFileSync("git", ["ls-files", "*/fixtures/*.md"], { cwd: root, encoding: "utf8" }).split("\n").filter(Boolean);
   const expected: Expected = { fixtures: {}, generated: {} };
   for (const file of files) {
     // The committed bytes, not a checkout's line-ending conversion.
     const input = execFileSync("git", ["show", `HEAD:${file}`], { cwd: root, encoding: "utf8" });
-    expected.fixtures[file] = { input, output: attempt(serialize, () => parse(input)) };
+    expected.fixtures[file] = { input, output: attempt(serialize, () => parse(input), Loss) };
   }
-  for (const [name, make] of generatedCases(parse)) expected.generated[name] = attempt(serialize, make);
+  for (const [name, make] of generatedCases(parse)) expected.generated[name] = attempt(serialize, make, Loss);
   writeFileSync(EXPECTED_URL, `${JSON.stringify(expected, null, 1)}\n`);
 }
 

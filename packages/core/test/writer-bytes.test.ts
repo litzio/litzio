@@ -4,12 +4,24 @@ import test from "node:test";
 import { parse, serialize, type MystDocument } from "./core-internal.ts";
 import { semanticDifference, semanticFingerprint } from "../src/myst/fingerprint.ts";
 import { EXPECTED_URL, attempt, generatedCases, type Expected } from "./writer-bytes-cases.ts";
-import { localWriteCorpus } from "./local-write-corpus.ts";
+import { compare, localWriteCorpus } from "./local-write-corpus.ts";
+import { SemanticLossError } from "../src/myst/serialize.ts";
 import { mystParse } from "myst-parser";
 import {
-  getEditableDocument, insertAdmonition, parse as parseNative, serialize as serializeNative,
+  getEditableDocument, insertAdmonition, NativeDocumentError, parse as parseNative, serialize as serializeNative,
   updateFootnoteDefinition, updateParagraphInlineContent, updateTableCell, updateTableNote, type InlineContent,
 } from "@litzio/core";
+
+test("local comparison propagates unexpected input rejection", () => {
+  assert.throws(() => compare("invalid", { input: "---\ntitle: [\n---\n" }), NativeDocumentError);
+});
+
+test("local fallback cannot hide a failure while preparing the full write", () => {
+  const sample = { input: "First paragraph.\n", count: 1 };
+  assert.equal(compare("control", sample).fallback["document-retry"], 1);
+  const failure = new SemanticLossError("injected", { code: "invalid-footnote" });
+  assert.throws(() => compare("injected", sample, () => { throw failure; }), error => error === failure);
+});
 
 test("local canonical Save agrees with full write, reread and repeat on seeded edits", () => {
   const corpus = localWriteCorpus(false);
@@ -17,6 +29,9 @@ test("local canonical Save agrees with full write, reread and repeat on seeded e
   assert.equal(corpus["without-frontmatter"].fallback["document-retry"], corpus["without-frontmatter"].tests);
   assert.ok(corpus["unmarked-frontmatter"].paragraph + corpus["unmarked-frontmatter"].cell > 0);
   assert.ok(corpus["adjacent-code-info"].paragraph + corpus["adjacent-code-info"].cell > 0);
+  for (const name of ["synthetic-300", "synthetic-2300"]) {
+    assert.ok(corpus[name].paragraph + corpus[name].cell > 0, name);
+  }
   assert.ok(results.some(item => item.paragraph > 0));
   assert.ok(results.some(item => item.cell > 0));
   assert.ok(results.some(item => Object.keys(item.fallback).length > 0));
@@ -41,6 +56,18 @@ function check(name: string, make: () => MystDocument, master: string | null, mu
   assert.equal(semanticDifference(semanticFingerprint(make()), semanticFingerprint(reparsed)), undefined, name);
   assert.equal(serialize(reparsed), output, name);
 }
+
+test("a writer refusal only counts after the input was prepared", () => {
+  const failure = new SemanticLossError("injected");
+  const refuse = () => { throw failure; };
+  assert.equal(attempt(refuse, () => parse("Ready.\n")), null);
+  assert.throws(() => check("injected", refuse, null), error => error === failure);
+});
+
+test("unexpected writer errors fail a case even when refusal is allowed", () => {
+  const failure = new TypeError("injected");
+  assert.throws(() => attempt(() => { throw failure; }, () => parse("Ready.\n")), error => error === failure);
+});
 
 test("repository Markdown fixtures keep master's canonical bytes", () => {
   for (const [file, { input, output }] of Object.entries(expected.fixtures)) check(file, () => parse(input), output);
