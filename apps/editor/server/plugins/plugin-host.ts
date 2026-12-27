@@ -458,31 +458,37 @@ export class PluginHost {
     return artifact.icon;
   }
   async list() {
-    return Promise.all(Object.entries(this.installed).map(async ([id, r]) => {
-      if (!("installationId" in r)) {
-        return { id, registrationId: r.registrationId, installed: true, enabled: false, running: false, status: null, error: PLUGIN_SOURCE_READD_REQUIRED };
+    return Promise.all(Object.entries(this.installed).map(async ([id, initial]) => {
+      if (!("installationId" in initial)) {
+        return { id, registrationId: initial.registrationId, installed: true, enabled: false, running: false, status: null, error: PLUGIN_SOURCE_READD_REQUIRED };
       }
-      const last = this.updates.get(id), update = last?.installationId === r.installationId ? last.check : undefined;
+      const last = this.updates.get(id), update = last?.installationId === initial.installationId ? last.check : undefined;
+      const live = this.loaded.get(id);
+      const observation = () => {
+        const current = this.loaded.get(id), saved = this.installed[id];
+        // A stop invalidates the observed status. A new instance belongs to a later observation.
+        const sameCopy = saved && "installationId" in saved && saved.installationId === initial.installationId;
+        return { record: sameCopy && (!current || current === live) ? saved : initial, running: !!live && current === live };
+      };
       let file = "artifact directory";
       try {
-        const { manifest: m, digest } = await this.installedArtifact(id, r, current => { file = current; }), live = this.loaded.get(id);
-        if (m.id !== id || digest !== r.digest) {
+        const { manifest: m, digest } = await this.installedArtifact(id, initial, current => { file = current; });
+        if (m.id !== id || digest !== initial.digest) {
+          const { record: r } = observation();
           return { id, registrationId: r.registrationId, installed: true, trusted: !!r.trusted, enabled: r.enabled, running: false, status: null,
             error: "Artifact changed; reload the plugin", artifactChanged: true, activationFailure: this.errors.get(id)?.activationFailure, source: sourceSummary(r) };
         }
-        const observed = live ? await this.status(live) : null;
+        const observed = live && this.loaded.get(id) === live ? await this.status(live) : null;
         const secrets = await this.secretStatus(id, m);
-        // A management request may have saved a new record while status was pending.
-        const saved = this.installed[id];
-        if (saved && "installationId" in saved && saved.installationId === r.installationId) r = saved;
-        const current = live && this.loaded.get(id) === live;
-        const activation = current ? undefined : this.activation(id)?.state;
+        const { record: r, running } = observation();
+        const activation = running ? undefined : this.activation(id)?.state;
         const failure = activation ? undefined : this.errors.get(id);
-        return { id, registrationId: r.registrationId, name: m.name, description: m.description, version: m.version ?? null, installed: true, trusted: !!r.trusted, enabled: r.enabled, running: !!current,
+        return { id, registrationId: r.registrationId, name: m.name, description: m.description, version: m.version ?? null, installed: true, trusted: !!r.trusted, enabled: r.enabled, running,
           operations: m.contributes.operations.map(op => publicOperation(id, op)),
-          iconDigest: m.icon && !!r.trusted ? digest : undefined, iconName: m.iconName, healthCheck: m.contributes.healthCheck, secrets, settings: r.settings, settingsSchema: m.settingsSchema, status: current ? observed : null,
+          iconDigest: m.icon && !!r.trusted ? digest : undefined, iconName: m.iconName, healthCheck: m.contributes.healthCheck, secrets, settings: r.settings, settingsSchema: m.settingsSchema, status: running ? observed : null,
           activation, error: failure?.error, activationFailure: failure?.activationFailure, activationFailedAtStartup: failure?.activationFailedAtStartup, digest, update, source: sourceSummary(r), hasRepository: r.sourceDirectory && m.repository ? true : undefined, catalogSha256: r.catalog?.entry.sha256, installationId: r.installationId };
       } catch (e) {
+        const { record: r } = observation();
         const failure = this.errors.get(id);
         const missing = (e as NodeJS.ErrnoException).code === "ENOENT";
         return { id, registrationId: r.registrationId, installed: true, enabled: r.enabled, running: false, update, source: sourceSummary(r),

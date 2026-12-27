@@ -1457,25 +1457,83 @@ test("missing artifact affects only its registration; unregister records activit
     assert.equal(existsSync(copy), false);
   } finally { await host.close(); rmSync(root, { recursive: true, force: true }); }
 });
+test("a list waiting for secret status keeps the disabled snapshot across enable", async t => {
+  const root = testDirectory(t, "litzio-list-enable-"), id = "fixture.observe";
+  const entered = Promise.withResolvers<void>(), release = Promise.withResolvers<void>();
+  let hold = false;
+  const host = new PluginHost(path.join(root, "plugins.json"), { secrets: {
+    supported: true, async read() { return undefined; }, async set() {}, async delete() {},
+    async status() {
+      if (hold) {
+        hold = false;
+        entered.resolve();
+        await release.promise;
+      }
+      return false;
+    },
+  } });
+  try {
+    const directory = lifecycleFixture(root, id, `export function activate() {
+      return { operations: { read: () => "ok" }, status: () => ({ available: true, message: "Ready" }), dispose() {} };
+    }`);
+    writeCodePluginManifest(directory, { id, name: id, entry: "host.js", operations: [{ id: "read" }],
+      secrets: [{ id: "key", title: "Key", scope: "connection" }] });
+    await host.invoke("register", { directory });
+    await host.invoke("trust", { id, registrationId: (await host.list())[0]!.registrationId });
+    hold = true;
+    const observation = host.list();
+    await Promise.race([entered.promise, observation]);
+    assert.equal(hold, false, "Secret status was not held");
+    await host.invoke("enable", { id });
+    assert.equal((await host.invokeOperation(id + ".read", {})).result, "ok");
+    release.resolve();
+    const late = (await observation)[0]!, current = (await host.list())[0]!;
+    assert.deepEqual([late.enabled, late.running, late.status], [false, false, null]);
+    assert.deepEqual([current.enabled, current.running, current.status?.available], [true, true, true]);
+  } finally { release.resolve(); await host.close(); }
+});
+
 test("disable drains admitted status observations and their late results cannot restore contributions", async () => {
   const root = mkdtempSync(path.join(os.tmpdir(), "litzio-status-drain-")), host = new PluginHost(path.join(root, "state.json"));
   try {
     const marker = path.join(root, "started"), release = path.join(root, "release"), disposed = path.join(root, "disposed");
-    const directory = lifecycleFixture(root, "fixture.slow", `import {existsSync,writeFileSync} from 'node:fs'; let calls=0; export function activate(){return {operations:{},async status(){if(calls++>0){writeFileSync(${JSON.stringify(marker)},'');while(!existsSync(${JSON.stringify(release)}))await new Promise(r=>setTimeout(r,10))}return {available:true,message:'Fixture'}},dispose(){writeFileSync(${JSON.stringify(disposed)},'')}}}`);
+    const directory = lifecycleFixture(root, "fixture.slow", `import {existsSync,writeFileSync} from 'node:fs';
+      let calls = 0;
+      export function activate(){return {operations:{}, async status(){
+        const call = calls++;
+        if (call > 0) {
+          writeFileSync(${JSON.stringify(marker)} + call, '');
+          while (!existsSync(${JSON.stringify(release)})) await new Promise(r => setTimeout(r, 10));
+          if (call === 2) throw new Error('Status failed');
+        }
+        return {available:true,message:'Fixture'};
+      }, dispose(){writeFileSync(${JSON.stringify(disposed)},'')}}}`);
     await host.invoke("register", { directory });
     await host.invoke("trust", { id: "fixture.slow", registrationId: (await host.list())[0]!.registrationId });
     await host.invoke("enable", { id: "fixture.slow" });
+    const holdStatus = async (call: number) => {
+      for (const deadline = Date.now() + 10_000; !existsSync(marker + call);) {
+        if (Date.now() > deadline) assert.fail(`Status call ${call} did not start`);
+        await delay(10);
+      }
+    };
     const observation = host.list();
-    while (!existsSync(marker)) await new Promise(r => setTimeout(r, 10));
+    await holdStatus(1);
+    const rejected = host.list();
+    await holdStatus(2);
     let disabled = false;
     const stopping = host.invoke("disable", { id: "fixture.slow" }).then(() => { disabled = true; });
     await new Promise(r => setImmediate(r));
     assert.equal(disabled, false); assert.equal(existsSync(disposed), false);
+    assert.equal(JSON.parse(readFileSync(path.join(root, "state.json"), "utf8"))["fixture.slow"].enabled, false);
     assert.equal((await host.list())[0]!.status, null);
     writeFileSync(release, ''); await stopping;
     assert.equal(existsSync(disposed), true);
     const late = (await observation)[0]!;
     assert.equal(late.running, false); assert.equal(late.enabled, false); assert.equal(late.status, null);
+    const failed = (await rejected)[0]!;
+    assert.ok(failed.error);
+    assert.deepEqual([failed.enabled, failed.running, failed.status], [false, false, null]);
   } finally { await host.close(); rmSync(root, { recursive: true, force: true }); }
 });
 
