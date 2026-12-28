@@ -471,8 +471,20 @@ async (page, {expect, screenshots, openPath, pluginFixture, withBlockHover}) => 
   expect(await page.locator('.workflow-surface').evaluate(surfaceGeometry)).toEqual(pluginGeometry);
   await page.getByTestId('activity-bar').getByRole('button',{name:'Measurements',exact:true}).click();
   const load=workspace.getByRole('button',{name:'Load measurements',exact:true});
-  await expect(load).toHaveCSS('background-color',pluginGeometry.background);
-  expect(await load.evaluate(n=>{const s=getComputedStyle(n);return parseFloat(s.borderWidth)>0 && s.borderStyle==='solid' && s.borderColor!==s.backgroundColor;})).toBe(true);
+  const secondaryFace = await workspace.evaluate(node => {
+    const probe = document.createElement('span');
+    probe.style.backgroundColor = 'var(--id-color-button)';
+    node.append(probe);
+    const face = getComputedStyle(probe).backgroundColor;
+    probe.remove();
+    return face;
+  });
+  expect(secondaryFace).not.toBe(pluginGeometry.background);
+  expect(secondaryFace).not.toBe('rgba(0, 0, 0, 0)');
+  await expect(load).toHaveCSS('background-color', secondaryFace);
+  await expect(load).toHaveCSS('border-color', 'rgba(0, 0, 0, 0)');
+  await expect(load).toHaveCSS('border-width', '1px');
+  await expect(load).toHaveCSS('border-style', 'solid');
   await expect(workspace.locator('th').last()).toHaveCSS('text-align','right');
   expect(await workspace.locator('table').evaluate(table=>{
     const edge=element=>{const text=[...element.childNodes].find(n=>n.nodeType===Node.TEXT_NODE&&n.textContent.trim());const range=document.createRange();range.selectNodeContents(text);return range.getBoundingClientRect().right;};

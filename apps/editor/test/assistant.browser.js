@@ -274,21 +274,45 @@ async (page, { closeSettingsDialog, expect, openPath, openDocument, reloadDocume
   }
   await page.setViewportSize({ width: 1440, height: 1000 });
   await expect(panel.getByRole('button', { name: 'Model settings', exact: true })).toContainText('GPT Sol');
-  // Real browser paint is the primary layer for #1124: preflight previously erased
-  // the field boundary and transparent native selects produced white-on-white lists.
+  // The menu keeps its opaque surface and boundary (#1124). Read the translucent
+  // trigger over its panel in sRGB, including the open trigger's stronger tint.
   const assertChoiceContrast = async () => {
     const values = await page.locator('.assistant-controls button:not(:disabled), .assistant-choices, .assistant-choices [role=menuitem]').evaluateAll(nodes => nodes.map(node => {
       const style = getComputedStyle(node);
-      let surface = node;
+      const trigger = node.matches('.assistant-controls button');
+      let surface = trigger ? node.parentElement : node;
       while (getComputedStyle(surface).backgroundColor === 'rgba(0, 0, 0, 0)' && surface.parentElement) surface = surface.parentElement;
-      const background = getComputedStyle(surface).backgroundColor;
-      const rgb = value => value.match(/[\d.]+/g).map(Number);
-      const lum = value => rgb(value).slice(0, 3).map(v => { v /= 255; return v <= .04045 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4; }).reduce((s, v, i) => s + v * [.2126, .7152, .0722][i], 0);
+      const ctx = document.createElement('canvas').getContext('2d', {willReadFrequently: true});
+      const rgba = (...colors) => {
+        ctx.clearRect(0, 0, 1, 1);
+        for (const color of colors) {
+          ctx.fillStyle = color;
+          ctx.fillRect(0, 0, 1, 1);
+        }
+        return [...ctx.getImageData(0, 0, 1, 1).data];
+      };
+      const base = getComputedStyle(surface).backgroundColor;
+      const background = trigger ? rgba(base, style.backgroundColor) : rgba(base);
+      const lum = value => value.slice(0, 3).map(v => { v /= 255; return v <= .04045 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4; }).reduce((s, v, i) => s + v * [.2126, .7152, .0722][i], 0);
       const ratio = (a, b) => (Math.max(lum(a), lum(b)) + .05) / (Math.min(lum(a), lum(b)) + .05);
-      return { control: node.getAttribute("role") !== "menuitem", node: node.outerHTML, boundary: ratio(style.borderColor, background), text: ratio(style.color, background), border: parseFloat(style.borderWidth), alpha: rgb(background)[3] ?? 1 };
+      return { trigger, menu: node.matches('.assistant-choices'), face: rgba(style.backgroundColor)[3], edge: rgba(style.borderColor)[3],
+        boundary: ratio(rgba(style.borderColor), background), text: ratio(rgba(style.color), background), border: parseFloat(style.borderWidth), alpha: background[3] };
     }));
-    expect(values.length).toBeGreaterThan(0);
-    for (const value of values) { if (value.control) { expect(value.border).toBeGreaterThanOrEqual(1); expect(value.boundary, JSON.stringify(value)).toBeGreaterThanOrEqual(3); } expect(value.alpha).toBe(1); expect(value.text).toBeGreaterThanOrEqual(4.5); }
+    expect(values.some(value => value.trigger)).toBe(true);
+    expect(values.some(value => value.menu)).toBe(true);
+    for (const value of values) {
+      if (value.trigger) {
+        expect(value.edge).toBe(0);
+        expect(value.face).toBeGreaterThan(0);
+        expect(value.face).toBeLessThan(255);
+      }
+      if (value.menu) {
+        expect(value.border).toBeGreaterThanOrEqual(1);
+        expect(value.boundary, JSON.stringify(value)).toBeGreaterThanOrEqual(3);
+      }
+      expect(value.alpha).toBe(255);
+      expect(value.text).toBeGreaterThanOrEqual(4.5);
+    }
   };
   await panel.getByRole('button', {name: 'AI provider settings', exact: true}).click();
   await expect(page.getByRole('menu', {name: 'AI provider settings', exact: true}).getByRole('menuitem')).toHaveText([/^GitHub Copilot/, /^Codex/, /^Ollama/]);
