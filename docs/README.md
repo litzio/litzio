@@ -300,6 +300,8 @@ Implementation record: [UI language #256 plan and verification](design/ui-langua
 
 - [v0.0.6-beta.5 배포·검증 기록](releases/v0.0.6-beta.5.md) — Historical. 공개 당시 직전 Beta 0.0.6-beta.4, Stable/Latest 0.0.5. 작업 막대의 사용자 버튼과 옮겨진 연결 상태·Desktop 메뉴, 설정의 업데이트·정보 분리, 탐색기 아이콘 색과 열린 파일 강조, 좌우 패널의 움직임과 긴 문서의 반응, 공개 워크플로·자산 해시·한국어 Release 본문과 소유자 확인 항목. 실제 GitHub 설치·업데이트는 미실행·미검증.
 
+- [v0.0.6-beta.9 게시 준비·검증 기록](releases/v0.0.6-beta.9.md) — Draft. Windows x64 Beta 게시 대기. 플러그인 작업 탭과 공식 배포 목록, Windows 탐색기 연결, Copilot 첫 실행, CSV와 시계열, 버튼과 포인트 색, 한국어 Release 본문 초안과 소유자 확인 항목.
+
 - [v0.0.6-beta.8 배포·검증 기록](releases/v0.0.6-beta.8.md) — Historical. 최신 공개 Beta 0.0.6-beta.8, 직전 Beta 0.0.6-beta.7, 공개 당시 Stable/Latest 0.0.5. 저장과 복구, 평문 치환과 표 편집, 플러그인 업데이트 출처, 공개 워크플로·자산 해시·한국어 Release 본문과 소유자 확인 항목. 실제 GitHub 설치·업데이트는 미실행·미검증.
 
 - [v0.0.6-beta.7 배포·검증 기록](releases/v0.0.6-beta.7.md) — Historical. 공개 당시 직전 Beta 0.0.6-beta.6, Stable/Latest 0.0.5. 시작 화면의 최근 문서와 이어 쓰기, 긴 문서 열기 측정값, 복구와 휴지통 안내, 공개 워크플로·자산 해시·한국어 Release 본문과 소유자 확인 항목. 실제 GitHub 설치·업데이트는 미실행·미검증.
