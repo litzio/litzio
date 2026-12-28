@@ -817,6 +817,15 @@ function firstRunHost(t: import("node:test").TestContext, limits: { timeoutMs?: 
     diagnostics: () => host.invoke("assistantDiagnostics", { provider: "copilot" }),
     preparing: () => host.invoke("assistantProviderUpdate", { provider: "copilot" }).then(run => run.preparing),
     send: (submissionId: string, message = "COMPLETE THIS TURN", id?: string) => host.invoke("assistantConversation", { action: "send", submissionId, provider: "copilot", model: "auto", reasoningEffort: "medium", message, folders: [], ...(id ? { id } : {}) }),
+    /** `accepted` comes back before the message reaches the CLI; its turn's end does not. */
+    turnEnded: async (id: string) => {
+      for (const deadline = Date.now() + 10_000; ;) {
+        const { status } = (await host.invoke("assistantConversations", { id })).turns.at(-1);
+        if (status !== "inProgress") return status;
+        if (Date.now() > deadline) assert.fail("The turn did not end.");
+        await new Promise(resolve => setTimeout(resolve, 20));
+      }
+    },
     run: async (operation: string) => { await host.invoke(operation, { provider: "copilot" }); assert.equal((await settled(agent, "copilot")).status, "succeeded"); },
   };
 }
@@ -832,6 +841,7 @@ test("a Copilot CLI installed outside the app finishes its slow first run once f
   assert.equal(await cli.preparing(), true);
   const [ready, details, sent] = await checks;
   assert.deepEqual([ready.connected, ready.error, details.connected, details.version, sent.submission.status], [true, undefined, true, "codex-cli 1.0.124", "accepted"]);
+  assert.equal(await cli.turnEnded(sent.conversation.id), "completed");
   assert.deepEqual([cli.versions(), cli.launches(), cli.requests("session/prompt"), await cli.preparing()], [1, 2, 1, undefined], "one first run, then the connection and the diagnostics' own");
   // Then the usual limit is back, without the version check and without another try.
   cli.slow(99, 2_500);
@@ -853,10 +863,7 @@ test("a Copilot CLI installed outside the app finishes its slow first run once f
     await new Promise(resolve => setTimeout(resolve, 20));
   }
   await cli.host.invoke("assistantConversation", { action: "interrupt", id: conversation.id });
-  for (const deadline = Date.now() + 10_000; (await cli.host.invoke("assistantConversations", { id: conversation.id })).turns.at(-1).status === "inProgress";) {
-    if (Date.now() > deadline) assert.fail("The turn did not stop.");
-    await new Promise(resolve => setTimeout(resolve, 20));
-  }
+  await cli.turnEnded(conversation.id);
   assert.equal((await cli.send("after-update", undefined, conversation.id)).submission.status, "accepted");
   assert.equal(cli.versions(), versions + 1);
 });
@@ -894,6 +901,7 @@ test("once a first run used up its limit, nothing that follows by itself asks th
   const cli = firstRunHost(t, { firstRunTimeoutMs: 3_000 }, true);
   cli.signedIn();
   const { conversation } = await cli.send("kept");
+  assert.equal(await cli.turnEnded(conversation.id), "completed");
   const server = createServer((req, res) => { void handleDocumentRequest(req, res, () => { res.statusCode = 404; res.end(); }, null, Infinity, undefined, undefined, { assistant: cli.host }); });
   await listenForFetch(server);
   t.after(async () => { server.closeAllConnections(); await new Promise<void>(resolve => server.close(() => resolve())); });
