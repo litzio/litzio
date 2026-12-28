@@ -33,14 +33,14 @@ export function FileOpenDialogs({ dialog, screens, disabled, onOpenPluginFile, o
   screens: readonly ViewScreen[];
   disabled: boolean;
   onOpenPluginFile(choice: ViewFileAction): Promise<boolean>;
-  onBrowseOfficialPlugins(): void;
+  onBrowseOfficialPlugins?(): void;
   onClose(): void;
 }) {
   const { entry, root, returnFocus } = dialog;
   const focus = useRef(returnFocus);
   const [opening, setOpening] = useState(false);
   const unsupported = dialog.kind === "preview" && entry.kind !== "image" && !viewFileActions(screens, entry.path).length;
-  const { sources } = usePluginSources(unsupported);
+  const { sources } = usePluginSources(unsupported && !!onBrowseOfficialPlugins);
   const canBrowse = unsupported && sources?.some(source => source.official);
   if (dialog.kind === "preview") return <FilePreviewDialog key={entry.path} entry={entry} root={root}
     returnFocus={focus} onClose={onClose} csvFailure={dialog.csvFailure} browseDisabled={disabled}

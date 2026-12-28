@@ -123,14 +123,15 @@ export function PluginSettings({ desktop, navigation, focus, detail, sources, sh
     catch (error) { report(error instanceof Error ? error.message : String(error)); }
     finally { setBusy(false); }
   };
-  const runRow = async (plugin: Plugin, action: RowAction, confirmTrust = false) => {
+  const setRowProblem = (plugin: Plugin, problem?: { action: RowAction; message: string }) => setRowProblems(previous => {
     const key = plugin.registrationId ?? plugin.id;
-    const report = (message: string) => setRowProblems(previous => {
-      const next = new Map(previous);
-      if (message) next.set(key, { action, message });
-      else next.delete(key);
-      return next;
-    });
+    const next = new Map(previous);
+    if (problem) next.set(key, problem);
+    else next.delete(key);
+    return next;
+  });
+  const runRow = async (plugin: Plugin, action: RowAction, confirmTrust = false) => {
+    const report = (message: string) => setRowProblem(plugin, message ? { action, message } : undefined);
     const enabling = action === "enable" || action === "restart";
     if (!enabling) setBusy(true);
     if (action === "update") setAttempt({ id: plugin.id, action: "update" });
@@ -282,6 +283,7 @@ export function PluginSettings({ desktop, navigation, focus, detail, sources, sh
         const requestId = newPluginObservationId();
         setAttempt({ action: "install", id, requestId });
         await change("install", { id, source: offer.source.sourceId, sha256: offer.entry.sha256, ...(item.installed ? { replace: true } : {}) }, requestId);
+        if (item.installed) setRowProblem(item.installed);
         setFresh(id);
       } else {
         setRemoved(id);
@@ -290,7 +292,9 @@ export function PluginSettings({ desktop, navigation, focus, detail, sources, sh
       }
     } catch (error) {
       setRemoved(undefined);
-      setProblem({ id, message: error instanceof PluginSourceError ? sourceError(error) : String(error) });
+      const message = error instanceof PluginSourceError ? sourceError(error) : String(error);
+      if (!offer && previous.current?.id !== id) setListProblem(`${item.name} — ${message}`);
+      else setProblem({ id, message });
     } finally { setAttempt(undefined); setBusy(false); }
   };
   const check = async (target: Plugin) => {
@@ -306,17 +310,17 @@ export function PluginSettings({ desktop, navigation, focus, detail, sources, sh
     const local = attempt?.id === item.id ? attempt : undefined;
     // The Host returns newest first. A successful retry supersedes earlier failures.
     const latest = applyProgress.find(p => p.target === item.id && (!local?.requestId || p.requestId === local.requestId) &&
-      (item.installed ? p.action === "update" || p.action === "reload" : p.action === "install" && p.sourceId === item.sourceId));
+      (item.installed ? p.action === "update" || p.action === "reload" || p.action === "install" : p.action === "install" && p.sourceId === item.sourceId));
     return latest && (latest.finishedAt === undefined || latest.error) ? latest : undefined;
   };
   const status = (item: Item) => {
     const p = item.installed, progress = stage(item);
     const action = attempt?.id === item.id ? attempt.action : progress && !progress.finishedAt ? progress.action : undefined;
     if (action) return <PluginState tone="progress" label={i18n.t(action === "install" ? "Installing" : "Updating")} />;
-    if (!p) return !item.entry?.compatible ? <PluginState tone="error" label={i18n.t("Unavailable on this PC")} /> : null;
-    if (p.activation) return <PluginState tone={p.activation === "slow" ? "error" : "progress"} label={i18n.t(p.activation === "slow" ? "Not responding" : "Loading")} />;
-    if (p.activationFailure || p.error || p.artifactChanged || p.update?.error || progress?.error || rowProblems.has(p.registrationId ?? p.id))
+    if (p?.activation) return <PluginState tone={p.activation === "slow" ? "error" : "progress"} label={i18n.t(p.activation === "slow" ? "Not responding" : "Loading")} />;
+    if (progress?.error || (p && (p.activationFailure || p.error || p.artifactChanged || rowProblems.has(p.registrationId ?? p.id))))
       return <PluginState tone="error" label={i18n.t("Plugin error")} />;
+    if (!p) return !item.entry?.compatible ? <PluginState tone="error" label={i18n.t("Unavailable on this PC")} /> : null;
     if (p.enabled && !p.running) return <PluginState tone="error" label={i18n.t("Plugin unavailable")} />;
     if (needsConnection(p)) return <PluginState tone="warning" label={i18n.t("Connection details needed")} />;
     const update = canUpdate(p);
@@ -326,6 +330,7 @@ export function PluginSettings({ desktop, navigation, focus, detail, sources, sh
       {update && !p.enabled && " · "}{!p.enabled && i18n.t("Off")}
     </>} /></span>;
   };
+  const upToDate = checking !== true && plugins.length > 0 && plugins.every(p => p.update && !p.update.available && !p.update.error);
   const batchLabel = batch && i18n.t("Updating {{index}} of {{count}}", batch);
   const browser = <PluginBrowser groups={results} current={current} request={request} official={official?.sourceId}
     viewing={viewing} query={query} filter={filter} open={open} menu={menu} status={status}
@@ -357,12 +362,10 @@ export function PluginSettings({ desktop, navigation, focus, detail, sources, sh
             await runRow(target, "update");
           }
         } finally { setBatch(undefined); }
-      }}>{i18n.t("Update all ({{count}})", { count: updates.length })}</Button> : null}
-    progress={<>
-      {!fromGitHub && registerApply && (registerApply.finishedAt === undefined || registerApply.error) ?
-        <div className="plugin-register-progress"><span className="type-helper">{registerApply.target.replace(/^https:\/\/github\.com\//i, "")}</span><PluginApplySteps progress={registerApply} /></div> : null}
-      {checking !== true && plugins.length > 0 && plugins.every(p => !canUpdate(p) && p.update && !p.update.available && !p.update.error) && <PluginState tone="ok" label={i18n.t("Up to date")} />}
-    </>} />;
+      }}>{i18n.t("Update all ({{count}})", { count: updates.length })}</Button> :
+        upToDate ? <span className="plugin-batch" role="status"><Status variant="plain" tone="ok" label={i18n.t("Up to date")} /></span> : null}
+    progress={!fromGitHub && registerApply && (registerApply.finishedAt === undefined || registerApply.error) ?
+      <div className="plugin-register-progress"><span className="type-helper">{registerApply.target.replace(/^https:\/\/github\.com\//i, "")}</span><PluginApplySteps progress={registerApply} /></div> : null} />;
   const sourceManager = <section onFocusCapture={() => focus("plugin-sources")} onPointerDownCapture={() => focus("plugin-sources")} className="task-surface plugin-manager">
     <ScreenFrame title={i18n.t("Plugin sources")}>
       <ScreenLayout fillHeight>

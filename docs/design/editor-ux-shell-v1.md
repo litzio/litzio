@@ -1121,8 +1121,8 @@ double-click never delivers the action again. The dialog lists the file name and
 buttons. When the user chooses a plugin, the Host [rechecks the exact file](filesystem-host-boundary-v1.md#linked-files-2662)
 before handing it to the screen. Escape or Cancel returns focus to the Explorer row.
 
-If no plugin action supports the file and the Host has an official source, **File information**
-offers **Browse official plugins**, which opens the Plugins task tab at Official source.
+In the main window, if no plugin action supports the file and the Host has an official source, **File information**
+offers **Browse official plugins**, which exits tab full screen if needed and reveals the official group in the [Plugins sidebar](#plugin-settings-2125).
 [Light theme](assets/ux-2315/after-05-file-information-light.png) and
 [dark theme](assets/ux-2315/after-05-file-information-dark.png).
 
@@ -2193,7 +2193,7 @@ The Activity bar and Command Center open Settings over the current workbench. Th
 entry opens Appearance. The title strip's Update button opens Updates after a
 failed download. Manage sets… opens [Highlight sets](#highlight-sets-2020), the Assistant's setup
 action opens Assistant. **Manage plugins** is a shortcut between Saving & recovery and Assistant.
-Its arrow indicates that it closes Settings and opens the [Plugins sidebar](#plugin-settings-2125). It is never a current category.
+Its arrow indicates that it closes Settings and opens the [Plugins sidebar](#plugin-settings-2125). It is never a current category. Detached windows omit this entry.
 Opening an already open Settings changes its category in place. Window-level loading, file operations
 and a pending continuation disable entry. Tab-owned Save and Source work still allow Settings
 diagnostics, with restart controlled by the pending-work guard.
@@ -2232,18 +2232,18 @@ Korean reference captures:
 
 ## Plugin settings (#2125)
 
-작업 막대에서 탐색기·비서 다음의 **플러그인**은 현재 탭을 유지한 채 사이드바 보기를 고른다. 명령 센터와 설정의 **플러그인 관리**는 검색칸에 초점을 둔다. 파일 미리보기의 **공식 플러그인 둘러보기**는 공식 묶음을 펼쳐 보여 준다. 업데이트 알림은 한 건이면 상세를, 여러 건이면 목록을 연다. 탭 전체화면과 떼어낸 창에서는 탐색기와 마찬가지로 사이드바를 제공하지 않는다.
+작업 막대에서 탐색기·비서 다음의 **플러그인**은 현재 탭을 유지한 채 사이드바 보기를 고른다. 명령 센터와 설정의 **플러그인 관리**는 검색칸에 초점을 둔다. 파일 미리보기의 **공식 플러그인 둘러보기**는 공식 묶음을 펼쳐 보여 준다. 업데이트 알림은 한 건이면 상세를, 여러 건이면 목록을 연다. 주 창의 탭 전체화면에서 설정·파일 미리보기·여러 건의 업데이트 알림으로 목록을 열면 전체화면을 끝낸다. 명령 센터의 플러그인은 탐색기처럼 탭 전체화면에서 비활성화한다. 사이드바가 없는 떼어낸 창에서는 설정의 **플러그인 관리**와 파일 미리보기의 **공식 플러그인 둘러보기**를 표시하지 않는다.
 
 사이드바에는 검색칸, **설치됨**과 [빌드의 공식 배포처](plugin-stage1-v1.md#빌드에-포함하는-기본-배포처), 이어 등록한 배포처마다 한 묶음이 있다. 배포처별로 독립적으로 읽고 설치된 ID는 제외한다. 읽는 동안 수를 생략하고 실패하면 그 묶음에 사유와 재시도를 둔다. 위아래에 고정된 제목을 누르면 그 묶음으로 이동하며 제자리의 제목은 접고 편다.
 
 설치된 플러그인과 두 배포처 목록은 이름 앞에 플러그인 아이콘을 16px로 그린다. [작업 막대](#activity-bar-671--1817)처럼 글자색 한 가지로 그리며, 화면이 없는 플러그인도 신분증의 아이콘 이름을 쓴다. 배포처 목록은 목록 자료의 아이콘 이름만 쓰므로 그림 파일 아이콘은 기본 아이콘(`LayoutDashboard`)으로 보인다. 신뢰하지 않은 플러그인의 그림, 설치본이 바뀌었거나 읽을 수 없는 플러그인도 기본 아이콘이다. 아이콘은 장식이며 접근성 이름에 넣지 않는다.
-각 묶음은 이름순이다. 모두 업데이트 진행은 설치됨 제목 줄의 단추 자리에 표시한다. 폭이 좁으면 순서만 보이고 전체 문장은 접근성 이름과 툴팁으로 제공한다. 같은 높이의 행에 이름, 한 줄 설명과 오류·진행·연결 정보 필요·새 버전·꺼짐·호환 불가만 표시한다. 꺼진 아이콘과 이름은 흐린 색이다. 새 버전은 강조색으로 표시하고 꺼져 있으면 ‘새 버전 · 꺼짐’으로 함께 알린다. 오류와 연결 정보 필요가 앞선다. 필수 비밀값이 비었거나 켜진 플러그인에 healthCheck가 있고 선언한 설정이나 비밀값이 비었으면 연결 정보가 필요하다고 표시한다. 이름·설명·확장자(첫 점 생략 가능)와 소개를 함께 검색한다. 소개는 선택하거나 검색어를 넣을 때만 요청하고 늦게 온 결과를 보탠다.
+각 묶음은 이름순이다. 모두 업데이트 진행과 전체 업데이트 확인·적용 뒤의 **최신 버전**은 설치됨 제목 줄의 단추 자리에 표시한다. 폭이 좁으면 순서만 보이고 전체 문장은 접근성 이름과 툴팁으로 제공한다. 같은 높이의 행에 이름, 한 줄 설명과 오류·진행·연결 정보 필요·새 버전·꺼짐·호환 불가만 표시한다. 꺼진 아이콘과 이름은 흐린 색이다. 새 버전은 강조색으로 표시하고 꺼져 있으면 ‘새 버전 · 꺼짐’으로 함께 알린다. 오류와 연결 정보 필요가 앞선다. 업데이트 확인 실패는 상세에서만 알린다. 설치·업데이트 적용 실패는 목록과 상세에 표시하며, 출처를 바꿔 설치에 성공하면 이전 오류를 지운다. 필수 비밀값이 비었거나 켜진 플러그인에 healthCheck가 있고 선언한 설정이나 비밀값이 비었으면 연결 정보가 필요하다고 표시한다. 이름·설명·확장자(첫 점 생략 가능)와 소개를 함께 검색한다. 소개는 선택하거나 검색어를 넣을 때만 요청하고 늦게 온 결과를 보탠다.
 
 검색칸과 목록에서 위아래로 이동하고 Enter로 연다. 창에 하나인 **플러그인: 이름** 상세가 보이면 방향키를 따라 내용도 바뀐다. 다른 탭을 보는 동안은 Enter나 클릭으로만 연다. 뜬 사이드바는 선택하면 닫힌다. 행의 우클릭이나 Shift+F10으로 탭을 바꾸지 않고 켜기·끄기·업데이트·확인을 실행한다. 제거와 설치는 해당 상세에서 확인한다.
 
 상세는 사이드바와 독립된 작업 탭이다. 큰 아이콘 오른쪽에 이름과 버전·출처, 설명, 동작을 세로로 배치한다. 업데이트·열기·스위치와 켜짐/꺼짐·더 보기를 동작 줄에 둔다. 열기는 실행 중인 기본 화면을 연다. 오류의 설명과 다시 설치·다시 시작도 이름 아래에 둔다. 더 보기에는 이 플러그인의 업데이트 확인과 제거가 있고 다른 출처에 설치된 같은 ID의 내용이 공식과 다르거나 확인되지 않으면 호환되는 공식 배포처 것으로 받기도 제공한다.
 
-설치·교체·제거는 단추 아래 Popover로 내용과 대상을 확인한다. 확인·취소 순서이고 첫 초점은 취소다. Escape와 바깥 클릭으로 닫으며 다른 머리 동작을 잠근다. 확인한 등록과 설치본, 배포처와 꾸러미 해시가 달라지면 확인을 무효화한다. 설치·업데이트 중에는 단추 자리에 단계를 보인다. 설치 직후에는 시작 안내를 강조한다. 직접 제거하면 같은 탭을 배포처 상세로 바꾸거나 항목이 없으면 닫고, 외부에서 제거했을 때만 사라졌다고 알린다.
+설치·교체·제거는 단추 아래 Popover로 내용과 대상을 확인한다. 확인·취소 순서이고 첫 초점은 취소다. Escape와 바깥 클릭으로 닫으며 다른 머리 동작을 잠근다. 확인한 등록과 설치본, 배포처와 꾸러미 해시가 달라지면 확인을 무효화한다. 설치·업데이트 중에는 단추 자리에 단계를 보인다. 설치 직후에는 시작 안내를 강조한다. 직접 제거하면 같은 탭을 배포처 상세로 바꾸거나 항목이 없으면 닫고, 외부에서 제거했을 때만 사라졌다고 알린다. 다른 플러그인을 보는 사이에 제거가 실패하면 목록 오류 알림에 대상 이름과 이유를 표시한다.
 
 소개가 있으면 상세 탭 폭 104rem 이상에서 그림 | 쓰는 법과 설정 | 할 수 있는 일·알아 둘 점, 56rem 이상에서 그림과 소개 | 쓰는 법과 설정, 그보다 좁으면 한 열이다. 그림은 확대할 수 있다. 세 열은 약 2.3:1:1, 두 열은 약 1.7:1로 나눈다. 두 열에서 그림 아래의 할 수 있는 일과 알아 둘 점은 들어갈 때 나란히 둔다. 새 버전 안내는 그림 설명 오른쪽에 두고 폭이 부족하면 다음 줄로 내린다. 소개가 없으면 설명과 알려진 사용 방법·설정을 한 열에 모은다. 소개 읽기에 실패해도 설치와 재시도가 가능하다. 연결 정보를 입력하는 안내는 쓰는 법에 한 번만 표시한다.
 
@@ -2284,7 +2284,7 @@ Tab으로 배포처 선택과 목록 안의 조작에 접근한다.
 | 제거 확인 | [보기](assets/plugin-browse-2943/remove-1440-light.png) | [보기](assets/plugin-browse-2943/remove-1440-dark.png) |
 | 배포처 관리 | [보기](assets/plugin-browse-2943/sources-1440-light.png) | [보기](assets/plugin-browse-2943/sources-1440-dark.png) |
 
-[고정한 묶음 제목](assets/plugin-browse-2943/pinned-1440-light.png) · [소개 검색](assets/plugin-browse-2943/search-1440-dark.png) · [모두 업데이트](assets/plugin-browse-2943/batch-1440-light.png)
+[고정한 묶음 제목](assets/plugin-browse-2943/pinned-1440-light.png) · [소개 검색](assets/plugin-browse-2943/search-1440-dark.png) · [모두 업데이트](assets/plugin-browse-2943/batch-1440-light.png) · [업데이트 확인 완료](assets/plugin-browse-2943/latest-1440-light.png)
 
 합성 자료로 확인한 [640px 목록](assets/plugin-browse-2943/list-640-dark.png) · [640px 상세](assets/plugin-browse-2943/detail-640-dark.png) · [1920×1080](assets/plugin-browse-2943/done-1920-light.png) · [2560×1392 새 버전](assets/plugin-browse-2943/update-2560-dark.png) · [2560×1392 소개 없음](assets/plugin-browse-2943/simple-2560-light.png)
 

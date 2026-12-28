@@ -34,8 +34,8 @@ type ActivityBarProps = {
   onExplorer(): void;
   /** The Explorer item: the focus-return target when the Explorer overlay or a task closes. */
   explorerRef: RefObject<HTMLButtonElement | null>;
-  /** The Assistant roster view of the Sidebar, below Explorer, with the conversations' combined status. */
   plugins: { open: boolean; onToggle(): void; ref: RefObject<HTMLButtonElement | null> };
+  /** The Assistant roster view of the Sidebar, below Explorer, with the conversations' combined status. */
   assistant?: { open: boolean; status: AssistantButtonStatus; onToggle(): void; ref: RefObject<HTMLButtonElement | null> };
   pinnedItems: ActivityItem[];
   items: (ActivityItem & { plugin: string })[];

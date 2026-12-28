@@ -1759,7 +1759,7 @@ function EditorApp() {
   /** The question the update restart waits for, and the button that asked for the restart. */
   const [updateReview, setUpdateReview] = useState<{ kind: "assistant"; close(update: boolean): void } | { kind: "save"; close(problem: string): void } | null>(null);
   const updateReturnFocus = useRef<HTMLElement | null>(null);
-  const settingsReturnFocus = useRef<HTMLElement | null>(null);
+  const settingsReturnFocus = useRef<HTMLElement | null | false>(null);
   /** `assistantProvider` opens Assistant settings on that provider's diagnostics, without checking the other providers. */
   function openSettings(category: SettingsCategory, returnFocus: HTMLElement | null, options?: { highlightUpdate?: boolean; assistantProvider?: AiProvider }): void {
     if (operationRef.current || settingsDisabled) return;
@@ -1879,7 +1879,8 @@ function EditorApp() {
     } finally { guard?.signal.removeEventListener("abort", abort); opens.finish(request); }
   }
   function showPlugins(official = false) {
-    if (fullscreen || detached || busy || continuation) return;
+    if (detached || busy || continuation) return;
+    setTabFullscreen(false);
     if (assistantOverlay) setAssistantOpen(false);
     showSidebarView("plugins");
     requestPlugins({ official });
@@ -3015,14 +3016,14 @@ function EditorApp() {
           // An install or sign-in finished in Assistant settings: each Assistant view checks its own provider again.
           if (settingsCategory === "assistant") assistant.recheckProviders();
         }}
-        finalFocus={() => shellReturnFocus(settingsReturnFocus.current)}
+        finalFocus={() => settingsReturnFocus.current !== false && shellReturnFocus(settingsReturnFocus.current)}
         onAssistantSaved={assistant.settingsSaved} assistantProviderRevision={assistant.providerRevision} assistantProvider={assistantSettingsProvider}
         theme={theme} themeProblem={themeProblem} onThemeChange={changeTheme}
         category={settingsCategory}
-        onPlugins={() => {
+        onPlugins={detached ? undefined : () => {
           if (busy || continuation) return;
           if (settingsCategory === "assistant") assistant.recheckProviders();
-          settingsReturnFocus.current = null;
+          settingsReturnFocus.current = false; // The plugin search field takes focus.
           setSettingsOpen(false);
           showPlugins();
         }}
@@ -3041,7 +3042,7 @@ function EditorApp() {
       {settingsOpen ? null : updateDialog}
       {seriesDialog}
       {fileOpenDialog ? <FileOpenDialogs dialog={fileOpenDialog} screens={screens} disabled={busy || Boolean(continuation)}
-        onOpenPluginFile={openChosenFile} onBrowseOfficialPlugins={() => {
+        onOpenPluginFile={openChosenFile} onBrowseOfficialPlugins={detached ? undefined : () => {
           if (operationRef.current || settingsDisabled) return;
           showPlugins(true);
           setFileOpenDialog(undefined);

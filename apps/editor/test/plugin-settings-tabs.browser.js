@@ -196,6 +196,10 @@ async (page, { expect, screenshots, pluginFixture, openPath, waitForExplorerLayo
       await capture("batch");
     } finally { finishUpdate?.(); }
     await expect.poll(() => updates).toBe(3);
+    for (const item of installed) item.update = { available: false };
+    await pick("업데이트 확인");
+    await expect(sidebar.getByText("최신 버전", { exact: true })).toBeVisible();
+    await capture("latest");
     return;
   }
 
@@ -290,6 +294,17 @@ async (page, { expect, screenshots, pluginFixture, openPath, waitForExplorerLayo
   await zoom.click();
   await page.mouse.click(5, 5);
   await expect(image).toBeHidden();
+  // Settings can also be reached through Command Center while the Activity bar is hidden.
+  await page.keyboard.press("F11");
+  const fullscreen = page.locator(".app-shell--fullscreen");
+  await expect(fullscreen).toBeVisible();
+  await page.keyboard.press("Control+/");
+  await page.getByRole("combobox").fill(">Settings");
+  await page.getByRole("option", { name: "Settings", exact: true }).click();
+  await shortcut.click();
+  await expect(fullscreen).toHaveCount(0);
+  await expect(search).toBeFocused();
+  await expect(manager).toHaveText("Plugin: Reader");
   await search.fill("official");
   await search.press("ArrowDown");
   const heading = panel.getByRole("heading", { name: "Official fixture", exact: true });
@@ -374,18 +389,60 @@ async (page, { expect, screenshots, pluginFixture, openPath, waitForExplorerLayo
   await expect(page.getByRole("option", { name: /fixture\.official/ })).toHaveCount(0);
   await page.keyboard.press("Escape");
 
-  // The installed heading owns a single line, even with the overlay's smaller width.
+  // A failed check affects only the detail. An apply failure stays with its item.
   const samples = ["A", "B", "C"].map(name => ({ id: "sample." + name, name, enabled: false, update: { available: true } }));
-  let releaseBatch, batchGate;
+  samples[0].update = { available: false, error: "Offline" };
+  const failed = { stageStartedAt: 1, finishedAt: 2, stages: ["checking"], error: "Offline" };
+  const applyProgress = [
+    { ...failed, target: "fixture.official", action: "install", sourceId: install.request().postDataJSON().source },
+    { ...failed, target: "sample.B", action: "update" },
+  ];
+  await page.route("**/api/plugins?progress=1", route => route.fulfill({ json: { applyProgress } }));
+  let releaseBatch, batchGate, releaseRemoval;
+  const removal = new Promise(resolve => { releaseRemoval = resolve; });
   await page.route("**/api/plugins", async route => {
     if (route.request().method() !== "GET") {
-      if (route.request().postDataJSON()?.action !== "update") return route.continue();
-      await batchGate;
+      const data = route.request().postDataJSON();
+      if (data?.action === "update") {
+        await batchGate;
+        samples.find(item => item.id === data.id).update = { available: false };
+      } else if (data?.action === "unregister") {
+        await removal;
+        return route.fulfill({ json: { receipt: { outcome: "failure" }, code: "source_permission" } });
+      } else if (data?.action !== "check-updates") return route.continue();
     }
     await route.fulfill({ json: { plugins: samples, receipt: { outcome: "success" } } });
   });
   await search.clear();
   await page.evaluate(() => window.dispatchEvent(new Event("plugins-changed")));
+  await expect(pick("Official fixture").getByText("Plugin error")).toBeVisible();
+  await pick("Official fixture").click();
+  await expect(panel.getByRole("list", { name: "Plugin apply progress" })).toBeVisible();
+  await pick("A").click();
+  await expect(panel.getByText("Update check failed")).toBeVisible();
+  await expect(pick("A").getByText("Plugin error")).toHaveCount(0);
+  await pick("A").press("Shift+F10");
+  await page.getByRole("menuitem", { name: "Remove…" }).click();
+  const sent = page.waitForRequest(request => request.url().endsWith("/api/plugins") &&
+    request.method() === "POST" && request.postDataJSON()?.action === "unregister");
+  try {
+    await page.getByRole("dialog", { name: "Remove A?" }).getByRole("button", { name: "Remove", exact: true }).click();
+    await sent;
+    await pick("B").click();
+    await expect(manager).toHaveText("Plugin: B");
+  } finally { releaseRemoval(); }
+  await expect(page.getByRole("alert").filter({ hasText: /A .*Access denied/ })).toBeVisible();
+  await expect(pick("B").getByText("Plugin error")).toBeVisible();
+  await expect(panel.getByRole("list", { name: "Plugin apply progress" })).toBeVisible();
+  // Replacement from another source is recorded as an install, ahead of the failed update.
+  applyProgress.unshift({ target: "sample.B", action: "install", stages: ["replacing"], stageStartedAt: 3, finishedAt: 4 });
+  await page.evaluate(() => window.dispatchEvent(new Event("plugins-changed")));
+  await expect(pick("B").getByText("Plugin error")).toHaveCount(0);
+  await expect(panel.getByRole("list", { name: "Plugin apply progress" })).toHaveCount(0);
+  await pick("A").click();
+  await page.getByRole("button", { name: "Close Plugin: A", exact: true }).click();
+
+  // The installed heading owns a single line, even with the overlay’s smaller width.
   const all = sidebar.getByRole("button", { name: "Update all (3)", exact: true });
   const firstTop = () => sidebar.locator(".plugin-item").first().evaluate(row => row.getBoundingClientRect().top);
   for (const width of [1440, 640]) {
@@ -393,6 +450,8 @@ async (page, { expect, screenshots, pluginFixture, openPath, waitForExplorerLayo
     await waitForExplorerLayout(page);
     if (await bar.getByRole("button", { name: "Plugins", exact: true }).getAttribute("aria-expanded") !== "true")
       await bar.getByRole("button", { name: "Plugins", exact: true }).click();
+    for (const item of samples) item.update = { available: true };
+    await page.evaluate(() => window.dispatchEvent(new Event("plugins-changed")));
     await expect(all).toBeEnabled();
     await expect(pick("A")).toBeInViewport();
     const y = await firstTop();
@@ -406,6 +465,13 @@ async (page, { expect, screenshots, pluginFixture, openPath, waitForExplorerLayo
       await expect(page.locator('[data-slot="tooltip-content"][data-open]')).toHaveText("Updating 1 of 3");
       expect(await firstTop()).toBe(y);
     } finally { releaseBatch(); }
-    await expect(all).toBeEnabled();
+    const latest = sidebar.getByText("Up to date", { exact: true });
+    await expect(latest).toBeVisible();
+    expect(await firstTop()).toBe(y);
+    const checkAll = sidebar.getByRole("button", { name: "Check for updates", exact: true });
+    await checkAll.click();
+    await expect(checkAll).toBeEnabled();
+    await expect(latest).toBeVisible();
+    expect(await firstTop()).toBe(y);
   }
 }
