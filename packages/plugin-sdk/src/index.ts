@@ -24,7 +24,7 @@ export { mergeParagraphWithPrevious, splitParagraph, updateHeadingLevel, machine
   updateTableCellBlocks, tableCellAtPath, type TableCellBlock, type ComplexTableInput, type ComplexTableCellInput, type EditableComplexTableCell,
   ADMONITION_VARIANTS, type AdmonitionVariant } from "@litzio/core";
 
-export const SDK_VERSION = "0.63.0";
+export const SDK_VERSION = "0.64.0";
 const id = z.string().regex(/^[a-z][a-z0-9]*(?:[.-][a-z0-9]+)*$/);
 const schema = z.record(z.string(), z.unknown());
 const nonEmptyLine = (value: string) => value.trim().length > 0 && !/[\r\n\v\f\u0085\u2028\u2029]/u.test(value);
@@ -115,7 +115,14 @@ export type TimeseriesGroup = {
   /** Non-blank, single-line display name. Names may repeat. Host SDK 0.55.0+. */
   name?: string;
   axis: { kind: "explicit"; name: string } | { kind: "uniform"; start: number; interval: number };
-  signals: { name: string; kind: "analog" | "step" | "digital"; unit?: string; description?: string }[];
+  signals: {
+    name: string;
+    kind: "analog" | "step" | "digital";
+    unit?: string;
+    description?: string;
+    /** Step and digital only. Unique finite sample values and non-blank single-line names. Host SDK 0.64.0+. */
+    valueNames?: { value: number; name: string }[];
+  }[];
 };
 /** Signal cells exclude the explicit time column. */
 export const TIMESERIES_BATCH_LIMITS = Object.freeze({ rows: 65_536, cells: 1_048_576 });

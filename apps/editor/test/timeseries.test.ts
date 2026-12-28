@@ -140,13 +140,12 @@ function csvFixture(t: TestContext, chunkSize?: number) {
   return { file, run, cache };
 }
 
-test("broken definition JSON permits reading but refuses explicit save without replacing the record", async t => {
+function readerFixture(t: TestContext, signal: object = { name: "A", kind: "analog" }) {
   const { file, cache } = csvFixture(t);
   const table = path.join(path.dirname(file), "timeseries-definitions.json");
   const definition = path.join(path.dirname(file), "signals.dbc");
   writeFileSync(file, "sample");
   writeFileSync(definition, "signals");
-  writeFileSync(table, '{"logs":');
   let append!: (batch: unknown) => Promise<void>;
   const reader: Reader = {
     declaration: { operation: "test.read", extensions: [".csv"], definitionExtension: ".dbc",
@@ -156,12 +155,46 @@ test("broken definition JSON permits reading but refuses explicit save without r
     async invoke({ id, path }) {
       if (!path) return { id, state: "succeeded" };
       await append({ group: 0, groups: [{ axis: { kind: "explicit", name: "T" },
-        signals: [{ name: "A", kind: "analog" }] }], rows: [[0, 1], [1, 2]] });
+        signals: [signal] }], rows: [[0, 1], [1, 2]] });
       return { id };
     },
   };
   const run = (input: object) => executeTimeseries({ path: file, reader: reader.declaration.operation, ...input },
     null, cache, undefined, () => ({ timeseriesReaders: async () => [reader], timeseriesPresets: async () => [] }));
+  return { run, definition, table };
+}
+
+test("reader value names are validated and survive conversion only in info responses", async t => {
+  const valueNames = [{ value: 1, name: "Idle" }, { value: 2, name: "Running" }];
+  const signal = { name: "A", kind: "step", unit: "V" };
+  for (const invalid of [
+    { ...signal, valueNames: [valueNames[0], { value: 1, name: "Other" }] },
+    { ...signal, valueNames: [{ value: 2, name: " " }] },
+    { ...signal, kind: "analog", valueNames },
+  ]) {
+    const { run, definition } = readerFixture(t, invalid);
+    assert.equal((await run({ action: "info", definition })).code, "reader");
+  }
+  const named = { ...signal, valueNames };
+  const { run, definition } = readerFixture(t, named);
+  const info = { action: "info", definition };
+  let result = await run(info);
+  assert.deepEqual(result.groups?.[0].signals, [named]);
+  while (result.conversion?.state === "partial") {
+    await new Promise(resolve => setImmediate(resolve));
+    result = await run(info);
+  }
+  assert.equal(result.receipt.reused, true);
+  assert.deepEqual(result.groups?.[0].signals, [named]);
+  for (const query of [{ action: "view", width: 2 }, { action: "measure" }]) {
+    const response = await run({ ...query, definition, signals: ["A"], start: 0, end: 2 });
+    assert.deepEqual(response.groups?.[0].signals, [signal]);
+  }
+});
+
+test("broken definition JSON permits reading but refuses explicit save without replacing the record", async t => {
+  const { run, definition, table } = readerFixture(t);
+  writeFileSync(table, '{"logs":');
   const info = { action: "info", definition };
   const first = await run(info);
   assert.equal(first.receipt.outcome, "success");

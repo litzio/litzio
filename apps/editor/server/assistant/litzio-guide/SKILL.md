@@ -30,7 +30,7 @@ description: 리치오 앱 사용법과 터미널 CLI 이어하기를 안내한�
   1. `readers`에 `{"path"}`를 보내 해석기를 찾는다. 여럿이면 `depth`가 가장 큰 것을 쓰고, 같으면 사용자에게 묻는다. 없으면 그 형식을 읽는 플러그인을 설치하거나 켜야 한다고 알린다.
   2. 해석기에 `definitionExtension`이 있으면 정의 파일이 필요하다. 사용자가 지정하지 않았으면 `definition`에 `{"path","reader":"<operation 값>","mode":"get"}`을 보낸다. `definition`이 있으면 그것을 쓴다. `candidate`만 있거나 둘 다 없으면 추측하지 말고 어떤 정의 파일을 쓸지 사용자에게 묻는다. `candidate`는 다른 파일에 마지막으로 쓴 정의이므로 선택지로만 보인다.
   3. 이후 `info`·`measure`·`view` 요청마다 `path`와 함께 `reader`와 필요한 `definition`을 넣는다.
-- `info`로 신호 목록(`groups[].signals`)과 변환 상태(`conversion.state`)를 본다. 신호가 수백 개일 수 있으므로 결과를 파일로 받고, 목록을 묻는 질문이라도 그 파일 전체를 출력하지 않는다. 묶음 이름과 신호 수만 먼저 보고, 신호 이름은 질문에 맞는 단어나 묶음으로 걸러 본다.
+- `info`로 신호 목록(`groups[].signals`)과 변환 상태(`conversion.state`)를 본다. 신호가 수백 개일 수 있으므로 결과를 파일로 받고, 목록을 묻는 질문이라도 그 파일 전체를 출력하지 않는다. 묶음 이름과 신호 수만 먼저 보고, 신호 이름은 질문에 맞는 단어나 묶음으로 걸러 본다. `step`·`digital` 신호에 `valueNames`가 있으면 표본 값과 `value`가 정확히 같은 항목의 `name`으로 상태의 뜻을 읽는다.
   ```powershell
   litzio timeseries info --input query.json --host $env:LITZIO_HOST_ORIGIN --json | Set-Content info.json -Encoding utf8
   $info = Get-Content info.json -Raw -Encoding utf8 | ConvertFrom-Json
