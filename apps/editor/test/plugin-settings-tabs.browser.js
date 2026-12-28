@@ -26,14 +26,21 @@ async (page, { expect, screenshots, pluginFixture, openPath }) => {
       ["장비 점검", "교정 기록과 다음 점검일을 확인합니다.", "Wrench"],
       ["측정 요약", "측정 파일에서 구간별 통계를 구합니다.", "ChartColumn"],
       ["실험 노트", "실험 조건과 관찰 결과를 기록합니다.", "Notebook"],
+      ["기록 정리", "측정 파일을 시험 날짜별로 정리합니다.", "FolderTree"],
+      ["기준값 비교", "측정값과 지정한 기준값을 대조합니다.", "Scale"],
+      ["문서 색인", "문서의 키워드와 위치를 확인합니다.", "BookOpen"],
+      ["시험 계획", "시험 항목별 진행 상황을 확인합니다.", "ClipboardList"],
+      ["온도 분석", "센서별 온도 분포를 비교합니다.", "Thermometer"],
+      ["표 내보내기", "선택한 표를 CSV로 저장합니다.", "Table"],
       ["도표 목록", "문서의 그림과 표에 번호를 붙입니다.", "List"],
       ["자료 검토", "공유 자료의 검토 의견을 모읍니다.", "ClipboardCheck"],
     ].map(([name, description, icon], i) => ({ id: "sample.p" + i, name, description, icon, compatible: true,
       sha256: String(i).padStart(64, "0"), version: i === 1 ? "0.4.2" : "1.2.0" }));
-    const catalog = entries.slice(0, -2);
+    const catalog = entries.slice(0, 11);
     const local = (e, i) => ({ ...e, iconName: e.icon, installationId: e.id, registrationId: e.id, catalogSha256: e.sha256,
       trusted: true, enabled: i !== 1 && i !== 5, running: i !== 1 && i !== 5, source: { kind: "catalog", sourceId: "official" } });
     const installed = entries.slice(1, 10).map((e, index) => local(e, index + 1));
+    const extras = entries.slice(11, -2).map((e, index) => local(e, index + 11));
     Object.assign(installed[0], { version: "0.4.1", catalogSha256: "old", update: { available: true, currentVersion: "0.4.1", sourceVersion: "0.4.2" } });
     Object.assign(installed[1], { healthCheck: "ping", settingsSchema: { properties: { url: { title: "예약 서버 주소", type: "string" } } },
       secrets: { supported: true, declarations: [{ id: "token", title: "접근 토큰", configured: false, required: true }] } });
@@ -65,7 +72,7 @@ async (page, { expect, screenshots, pluginFixture, openPath }) => {
       features: ["여러 센서의 기록을 겹쳐서 비교합니다.", "그래프에서 구간을 지정해 평균과 최댓값을 구합니다.", "선택한 구간을 표로 복사합니다."],
       notes: ["첫 번째 열에 측정 시각이 있는 CSV 파일을 사용하세요.", "원본 파일은 바뀌지 않습니다."],
     };
-    let release, progress;
+    let release, progress, finishUpdate, updates = 0;
     await page.route("**/api/plugin-screens", route => route.fulfill({ json: { screens: installed.filter(p => p.running && ["sample.p0", "sample.p2"].includes(p.id))
       .map(p => ({ plugin: p.id, title: p.name, icon: p.icon, id: "main", primary: true, entry: "screen.jsx" })) } }));
     await page.route("**/api/plugins**", async route => {
@@ -75,10 +82,15 @@ async (page, { expect, screenshots, pluginFixture, openPath }) => {
       if (data.action === "source-show") return send(data.source === "team" ? { plugins: entries.slice(-2), name: team.name } : { plugins: catalog });
       if (data.action === "about") {
         const e = entries.find(e => e.id === data.id);
-        const guide = e === entries[0] || e === entries[1] ? intro : { summary: e.description, features: [e === entries[1] ? "표제와 본문을 함께 검색합니다." : "예약 현황을 주간 달력에서 확인합니다."], notes: [], images: [] };
+        const guide = e === entries[0] || e === entries[1] ? intro : e === entries[2] ? { summary: e.description, features: ["예약 현황을 주간 달력에서 확인합니다."], notes: [], images: [] } : null;
         return send({ id: e.id, sha256: data.sha256, sourceId: data.source, installationId: e.id,
           about: { id: e.id, intro: e === entries[3] ? null : guide,
             usage: { screens: e === entries[3] ? [] : [{ primary: true, title: e.name }], fileActions: [], settings: [], secrets: [], timeseriesReaders: [] } } });
+      }
+      if (data.action === "update") {
+        if (++updates === 2) await new Promise(resolve => { finishUpdate = resolve; });
+        const item = installed.find(p => p.id === data.id), next = catalog.find(e => e.id === data.id);
+        Object.assign(item, { version: next.version, catalogSha256: next.sha256, update: { available: false } });
       }
       if (data.action === "install") {
         progress = { action: "install", target: data.id, requestId: route.request().url().split("observationId=")[1],
@@ -160,6 +172,29 @@ async (page, { expect, screenshots, pluginFixture, openPath }) => {
     await expect(sidebar).toBeHidden();
     await expect(panel.locator("figure")).toBeVisible();
     await capture("detail", 640);
+    await page.setViewportSize({ width: 1440, height: 900 });
+    if (await bar.getAttribute("aria-expanded") !== "true") await bar.click();
+    installed.push(...extras);
+    await page.evaluate(() => window.dispatchEvent(new Event("plugins-changed")));
+    const group = sidebar.getByRole("button", { name: /^공식 배포처/ });
+    await expect(sidebar.getByText("16", { exact: true })).toBeVisible();
+    await sidebar.locator(".plugin-items").evaluate(node => node.scrollTop = 0);
+    await expect(group).toBeInViewport();
+    await capture("pinned");
+    const query = sidebar.getByRole("searchbox");
+    await query.fill("온도");
+    await expect(sidebar.getByText("온도 분석", { exact: true })).toBeVisible();
+    await capture("search");
+    await query.clear();
+    for (const item of [installed[2], installed[3]]) Object.assign(item, { version: "1.1.0", update: { available: true, sourceVersion: "1.2.0" } });
+    await page.evaluate(() => window.dispatchEvent(new Event("plugins-changed")));
+    await pick("모두 업데이트 3");
+    try {
+      await expect(sidebar.getByText("3개 중 2번째 업데이트 중", { exact: true })).toBeVisible();
+      await expect.poll(() => !!finishUpdate).toBe(true);
+      await capture("batch");
+    } finally { finishUpdate?.(); }
+    await expect.poll(() => updates).toBe(3);
     return;
   }
 

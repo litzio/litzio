@@ -18,6 +18,7 @@ async (page, { expect, pluginFixture, screenshots, openFolderPicker, openDocumen
   const secretInput = page.getByLabel("Access token", { exact: true });
   const expectSecretState = async status => {
     await expect(secretInput).toHaveValue("");
+    if (status === "Not configured") await expect(driveDetail.getByRole("button", { name: "Delete secret" })).toHaveCount(0);
     await expect(secretInput).toHaveAccessibleDescription(status);
     await expect(page.locator('.plugin-secret-form').filter({ has: secretInput }).getByRole('status')).toHaveText(status);
   };

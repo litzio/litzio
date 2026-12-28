@@ -72,6 +72,7 @@ export function PluginIntroduction({ intro, version }: { intro: Intro; version?:
   const [index, select] = useState(0);
   const [zoom, setZoom] = useState(false);
   const shot = intro.images[index];
+  const notice = version && i18n.t("About the new version {{version}}.", { version });
   const url = (image: Intro["images"][number]) => `data:${image.mime};base64,${image.base64}`;
   return <>
     <div className="plugin-media">
@@ -79,7 +80,7 @@ export function PluginIntroduction({ intro, version }: { intro: Intro; version?:
       <Button variant="ghost" aria-label={i18n.t("Enlarge {{caption}}", { caption: shot.caption })} onClick={() => setZoom(true)}>
         <img src={url(shot)} alt={shot.caption} />
       </Button>
-      <figcaption className="type-helper">{shot.caption}</figcaption>
+      <figcaption className="type-helper"><span>{shot.caption}</span>{notice && <span>{notice}</span>}</figcaption>
       {intro.images.length > 1 && <div className="settings-actions">{intro.images.map((image, i) =>
         <Button key={i} variant="ghost" aria-label={image.caption} aria-pressed={index === i} onClick={() => select(i)}>
           <img src={url(image)} alt="" />
@@ -91,13 +92,14 @@ export function PluginIntroduction({ intro, version }: { intro: Intro; version?:
         </DialogContent>
       </Dialog>
     </figure>}
-    {version && <p className="type-helper">{i18n.t("About the new version {{version}}.", { version })}</p>}
+    {!shot && notice && <p className="type-helper">{notice}</p>}
     </div>
     <div className="plugin-intro">
-      <h4 className="type-item-name">{i18n.t("What you can do")}</h4>
+      <section><h4 className="type-item-name">{i18n.t("What you can do")}</h4>
       <ul>{intro.features.map((line, i) => <li key={i}>{line}</li>)}</ul>
-      {!!intro.notes.length && <><h4 className="type-item-name">{i18n.t("Things to know")}</h4>
-        <ul>{intro.notes.map((line, i) => <li key={i}>{line}</li>)}</ul></>}
+      </section>
+      {!!intro.notes.length && <section><h4 className="type-item-name">{i18n.t("Things to know")}</h4>
+        <ul>{intro.notes.map((line, i) => <li key={i}>{line}</li>)}</ul></section>}
     </div>
   </>;
 }
@@ -114,13 +116,10 @@ export function PluginGuide({ usage, installed, navigation, fresh }: {
   const { screens } = navigation;
   const screen = installed && screens.find(item => item.plugin === installed.id && item.primary);
   const title = screen?.title ?? usage?.screens.find(item => item.primary)?.title;
-  const missing = installed ? installed.secrets?.declarations.filter(s => s.required && !s.configured) ?? []
-    : usage?.secrets.filter(s => s.required) ?? [];
-  const fields = installed ? [
-    ...Object.entries(installed.settingsSchema?.properties ?? {}).filter(([id]) => installed.settings?.[id] == null || installed.settings[id] === "")
-      .map(([id, field]) => field.title ?? id),
-    ...installed.secrets?.declarations.filter(s => !s.required && !s.configured).map(s => s.title) ?? [],
-  ] : [...usage?.settings ?? [], ...usage?.secrets.filter(s => !s.required) ?? []].map(field => field.title);
+  const needsInput = installed
+    ? installed.secrets?.declarations.some(secret => !secret.configured) ||
+      Object.keys(installed.settingsSchema?.properties ?? {}).some(id => installed.settings?.[id] == null || installed.settings[id] === "")
+    : usage && (usage.settings.length > 0 || usage.secrets.length > 0);
   const off = installed && !installed.enabled && !installed.activation;
   const actions = usage?.fileActions ?? [];
   const readers = usage?.timeseriesReaders ?? [];
@@ -129,9 +128,7 @@ export function PluginGuide({ usage, installed, navigation, fresh }: {
   return <section className="plugin-guide" data-fresh={fresh}>
     <h4 className="type-item-name">{fresh ? <><Check />{i18n.t("Installed. Here’s how to get started.")}</> : i18n.t(off ? "How to use after turning it on" : "How to use")}</h4>
     <ul>
-      {!!missing.length && <li><Settings /><span>{i18n.t(installed ? "Save {{fields}} before turning on the plugin."
-        : "For a first install, register the plugin folder under Plugins → More, then save {{fields}} before turning it on.", { fields: missing.map(s => s.title).join(", ") })}</span></li>}
-      {!!fields.length && <li><Settings /><span>{i18n.t(installed ? "First enter {{fields}} below." : "First enter {{fields}}.", { fields: fields.join(", ") })}</span></li>}
+      {needsInput && <li><Settings /><span>{i18n.t(installed ? "Enter connection details below." : "Enter connection details after installation.")}</span></li>}
       {!!title && <li><PanelLeft /><span>{i18n.t("Select {{name}} on the left activity bar.", { name: title })}</span></li>}
       {usage && !usage.screens.length && !!files && <li><FolderTree /><span>{i18n.t("There is no separate screen. Open a file in the Litzio explorer.")}</span></li>}
       {!files && !title && usage && <li><Settings /><span>{i18n.t("This plugin has no separate screen or file actions.")}</span></li>}

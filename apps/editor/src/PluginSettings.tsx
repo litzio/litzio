@@ -312,14 +312,18 @@ export function PluginSettings({ desktop, navigation, focus, detail, sources, sh
     const p = item.installed, progress = stage(item);
     const action = attempt?.id === item.id ? attempt.action : progress && !progress.finishedAt ? progress.action : undefined;
     if (action) return <PluginState tone="progress" label={i18n.t(action === "install" ? "Installing" : "Updating")} />;
-    if (!p) return !item.entry?.compatible ? <PluginState tone="warning" label={i18n.t("Unavailable on this PC")} /> : null;
-    if (p.activation) return <PluginState tone={p.activation === "slow" ? "warning" : "progress"} label={i18n.t(p.activation === "slow" ? "Not responding" : "Loading")} />;
+    if (!p) return !item.entry?.compatible ? <PluginState tone="error" label={i18n.t("Unavailable on this PC")} /> : null;
+    if (p.activation) return <PluginState tone={p.activation === "slow" ? "error" : "progress"} label={i18n.t(p.activation === "slow" ? "Not responding" : "Loading")} />;
     if (p.activationFailure || p.error || p.artifactChanged || p.update?.error || progress?.error || rowProblems.has(p.registrationId ?? p.id))
       return <PluginState tone="error" label={i18n.t("Plugin error")} />;
-    if (p.enabled && !p.running) return <PluginState tone="warning" label={i18n.t("Plugin unavailable")} />;
+    if (p.enabled && !p.running) return <PluginState tone="error" label={i18n.t("Plugin unavailable")} />;
     if (needsConnection(p)) return <PluginState tone="warning" label={i18n.t("Connection details needed")} />;
-    if (canUpdate(p)) return <PluginState tone="warning" label={i18n.t("New version")} />;
-    return !p.enabled ? <PluginState tone="neutral" label={i18n.t("Off")} /> : null;
+    const update = canUpdate(p);
+    if (!update && p.enabled) return null;
+    return <span role="status"><Status variant="plain" tone="neutral" hideIndicator label={<>
+      {update && <span className="plugin-new-version">{i18n.t("New version")}</span>}
+      {update && !p.enabled && " · "}{!p.enabled && i18n.t("Off")}
+    </>} /></span>;
   };
   const browser = <PluginBrowser groups={results} current={current} request={request} official={official?.sourceId}
     viewing={viewing} query={query} filter={filter} open={open} menu={menu} status={status}
@@ -415,8 +419,9 @@ export function PluginSettings({ desktop, navigation, focus, detail, sources, sh
               aria-label={i18n.t("Install {{name}}", { name: current.name })} onClick={() => ask({ item: current, offer })}>{i18n.t("Install")}</Button>}
         {screen && <Button size="sm" disabled={locked} onClick={() => navigation.open(screen)}>{i18n.t("Open")}</Button>}
         {plugin && <>
-          <Switch aria-label={i18n.t("Enable {{name}}", { name: current.name })} disabled={locked}
+          <label className="plugin-toggle type-helper"><Switch aria-label={i18n.t("Enable {{name}}", { name: current.name })} disabled={locked}
             checked={plugin.enabled || !!plugin.activation} onCheckedChange={checked => checked ? enable(plugin) : void runRow(plugin, "disable")} />
+            {i18n.t(plugin.enabled || plugin.activation ? "On" : "Off")}</label>
           <DropdownMenu>
             <DropdownMenuTrigger render={<Button ref={anchor} size="icon-sm" variant="ghost" disabled={locked} aria-label={i18n.t("More")} />}><Ellipsis /></DropdownMenuTrigger>
             <DropdownMenuContent>
@@ -800,8 +805,8 @@ function PluginSecrets({ plugin, busy, change }: { plugin?: Plugin; busy: boolea
           <span id={`${id}-status`} role="status"><Status variant="plain" tone={secret.error ? "error" : secret.configured ? "ok" : "neutral"} label={i18n.t(secret.error ? "Unavailable or damaged" : secret.configured ? "Configured" : "Not configured")} /></span>{secret.error ? <PluginDetail>{i18n.t("Unable to read this secret. Delete or replace it.")}</PluginDetail> : null}
           <FieldError inline id={`${id}-error`}>{problem}</FieldError>
         </>}><Input id={id} type="password" aria-invalid={!!problem} aria-describedby={problem ? `${id}-status ${id}-error` : `${id}-status`} autoComplete="new-password" disabled={!supported || busy || saving} value={values[secret.id] ?? ""} onChange={e => setValues(v => ({ ...v, [secret.id]: e.target.value }))} /></Row>
-        <div className="settings-actions"><Button type="submit" size="sm" variant="outline" disabled={!supported || busy || saving || !values[secret.id]}>{i18n.t("Save secret")}</Button>
-        <Button type="button" size="sm" variant="destructive" disabled={!supported || busy || saving || !secret.configured && !secret.error} onClick={event => { deleteButton.current = event.currentTarget; setDeleteProblem(""); setDeleting({ id: secret.id, title: secret.title }); }}>{i18n.t("Delete secret")}</Button></div>
+        <div className="settings-actions"><Button type="submit" size="sm" disabled={!supported || busy || saving || !values[secret.id]}>{i18n.t("Save secret")}</Button>
+        {(secret.configured || secret.error) && <Button type="button" size="sm" variant="destructive" disabled={!supported || busy || saving} onClick={event => { deleteButton.current = event.currentTarget; setDeleteProblem(""); setDeleting({ id: secret.id, title: secret.title }); }}>{i18n.t("Delete secret")}</Button>}</div>
       </form>;
     })}
     {deleting ? <DangerConfirmation
