@@ -50,10 +50,11 @@ The table lists `--id-color-` roles; selected roles come from the preset tables 
 | `info` / `surface-info` | Alias `text-muted` / `surface-subtle` | Same aliases | Neutral information |
 | `backdrop` | Black 10% | Black 45% | Modal backdrop |
 
-Settings offers six validated presets, default Plum, with no free color picker. Missing, invalid or unreadable choices use Plum, including the CSS fallback before preferences load. Theme-scoped `--id-color-accent-{preset}` supplies each swatch and interaction role once. Scripts set validated IDs, never colors.
+Settings offers seven validated presets, default Indigo, with no free color picker. Missing, invalid or unreadable choices use Indigo, including the CSS fallback before preferences load. An explicit choice, including Plum, takes precedence. Theme-scoped `--id-color-accent-{preset}` supplies each swatch and interaction role once. Scripts set validated IDs, never colors.
 
 | Light preset | Interaction/primary/focus/number | Hover/selected text | Selected | Selected hover |
 | --- | --- | --- | --- | --- |
+| Indigo / 남색 | `#5559d0` | `#4549b8` | `#eceff4` | `#e3e7ee` |
 | Blue / 파랑 | `#315fd4` | `#2449a6` | `#e9f0ff` | `#e1eaff` |
 | Violet / 보라 | `#7041bd` | `#552c98` | `#f0eafa` | `#ebe3f7` |
 | Plum / 자주 | `#8a3f85` | `#6d2c69` | `#f6eaf5` | `#f0e2ee` |
@@ -63,6 +64,7 @@ Settings offers six validated presets, default Plum, with no free color picker. 
 
 | Dark preset | Interaction/primary/focus/number | Hover/selected text | Selected | Selected hover |
 | --- | --- | --- | --- | --- |
+| Indigo | `#adb1ff` | `#c4c7ff` | `#323945` | `#3b4351` |
 | Blue | `#9abbff` | `#bdd2ff` | `#253954` | `#2d4260` |
 | Violet | `#c4a8ff` | `#dac8ff` | `#38304e` | `#44395e` |
 | Plum | `#dda3d5` | `#efc3e9` | `#432e40` | `#50384c` |
@@ -70,7 +72,7 @@ Settings offers six validated presets, default Plum, with no free color picker. 
 | Green | `#9bce91` | `#c2e5ba` | `#2d3d2c` | `#374a35` |
 | Graphite | `#b5c6d1` | `#d4e0e8` | `#303b43` | `#3a4751` |
 
-[Highlight sets](editor-ux-shell-v1.md#highlight-sets-2020) use eight fixed palette colors with no free color picker. Document highlights color text at weight 650 using the theme's `--id-color-highlight-*` values. PDF tabs use the light palette (`--id-color-highlight-*-paper`) as translucent text-range backgrounds on white PDF paper in both themes. Light document highlights share those same values. Accent presets leave all highlight colors unchanged. Blue is darker than the link blue in light and brighter in dark, and Pink replaces Plum so a word never takes the default selection color. Contrast is on `paper`; OKLab distance is from the link color and from Plum selected text.
+[Highlight sets](editor-ux-shell-v1.md#highlight-sets-2020) use eight fixed palette colors with no free color picker. Document highlights color text at weight 650 using the theme's `--id-color-highlight-*` values. PDF tabs use the light palette (`--id-color-highlight-*-paper`) as translucent text-range backgrounds on white PDF paper in both themes. Light document highlights share those same values. Accent presets leave all highlight colors unchanged. Blue is darker than the link blue in light and brighter in dark. Contrast is on `paper`. OKLab distance is from the link color.
 
 | Color | Light | Contrast | Dark | Contrast | Distance from link (light/dark) |
 | --- | --- | --- | --- | --- | --- |
@@ -193,6 +195,8 @@ button's own hover, selected or open face. The count overhangs its button, so it
 color of the surface around the button: the bar, the canvas in tab full screen, or the Settings
 dialog. These marks never change the button's face or icon color.
 
+Indigo uses neutral gray selected faces close to hover and pressed faces. Selected text, icons, weight, markers or checks distinguish the current choice even when another item is hovered.
+
 These are independent axes. Visual interactions never write document attributes.
 
 | Axis | Expression |
@@ -203,10 +207,11 @@ These are independent axes. Visual interactions never write document attributes.
 | Hover | Gutter, typed-block Edit and metadata appear without moving text; the route to buttons remains inside the hover area. One top-level block gets a neutral input-transparent extent overlay. Nested lists/cells indicate the whole top-level block. Geometry/clearance belongs to [Layout Rules](editor-layout-rules-v1.md#alignment-and-ownership). |
 | Keyboard focus | Caret/selection plus a thin, pale chosen-accent gutter bar identify the cursor’s top-level flow block (paragraph, heading, bullet/ordered list; nested lists use the outer list). Only this one flow-block set receives the bar: blocks with their own boundary do not, including quotes with their existing left rule. The bar is absent without document focus and in Read; no frame or kind icon. `:focus-within` reveals tools; controls draw focus only on `:focus-visible`, never after a pointer click. |
 | Current lists | Files, Outline and +/slash use selected surface/text and 600 semibold, no left marker. Hover uses selected-hover while current. Focus never changes current/ARIA state. Command Center retains Base UI highlighting and existing disabled/foreign-text exceptions. |
+| Current place and row | The current favorite or starting place in the folder picker uses selected text and icon on the selected face. A selected DataTable row has an inset leading marker on its first cell ([light](../reviews/assets/accent-2935/screen-light-1440.webp), [dark](../reviews/assets/accent-2935/screen-dark-1440.webp), lower image in each pair). Both use selected-hover on hover and retain independent keyboard focus. |
 | Current segments | Shared view toggles use a pressed track, raised themed `surface`, `text`, 600 semibold and `--shadow-segment`, without control edge/marker. Inactive text is muted, normal text on hover, without a hover face. Hidden semibold labels reserve width. |
-| Current tab/group | Document tabs stay flat with normal current text and an inset bottom accent marker; inactive is muted. Neutral hover preserves the marker; focus is independent. In split groups the focused group's tab-row adds selected-surface fill alongside active tab markers. |
+| Current tab/group | Document tabs stay flat with normal current text and an inset bottom accent marker; inactive is muted. Neutral hover preserves the marker; focus is independent. In split groups the focused group's tab row adds selected-surface fill and its active tab uses selected text. Both groups retain their active tab markers. |
 | Pressed/open | Open or pressed secondary buttons keep `button-pressed` on hover. Other menu triggers retain neutral pressed fill. Wide document/Outline on toggles use selected face/icon (selected-hover on hover), without marker/control boundary. The Activity bar Explorer item and the active screen item use the selected face/text; the open Explorer item adds the current-navigation marker. |
-| Selected | The [block outline](#블록-윤곽과-연결-띠) and visible Edit; selection opens no properties. Mermaid's existing kind badge also reflects selection (#846). |
+| Selected | The [block outline](#블록-윤곽과-연결-띠) and visible Edit; selection opens no properties. Mermaid's existing kind badge also reflects selection (#846). A selected label target uses selected text on the selected surface. |
 | Editing | Form/outline persist independently of selection. Typing hides no selected/editing outline. Completion/focus return follows feature contracts and [P04](ui-patterns-v1.md#p04-적용취소완료). |
 | Dirty/invalid | Notices distinguish applied Save content from unapplied form input; errors preserve values. Labels/helpers/errors remain associated. Invalid field boundaries coexist with focus; operation failure does not mislabel a valid field. |
 | Save refusal | Danger block/cell strokes and localized Cannot save badge identify the cause. They paint above selection/hover in the document's isolated stacking context below the header, without interactive hit targets. The danger message gives localized cause/action and collapsed keyboard-accessible Technical details retaining the original diagnostic. [Save](editing-session-save-v1.md#refused-block-highlighting-and-navigation-578-phase-1) owns lifetime/navigation. |
@@ -266,13 +271,13 @@ Values tuned by hand or changed by taste live under **Adjustable values** in `st
 | File/reading previews/comparison | `--layout-file-preview-width`, `--layout-file-preview-image-max-height`, `--layout-reading-preview-width/height`, `--layout-recovery-compare-width`, `--layout-recovery-diff-max-height` |
 | Other presentation | `--font-feature-sans`, `--layout-start-width`, `--layout-start-greeting-basis`, `--size-overflow-fade`, `--reference-underline-offset`; start title has independent UI size/line-height tokens |
 
-Theme/page/document-width/Activity bar label preferences select validated scopes/classes, never computed/stored pixel values. The [assistant panel](main-agent-v1.md#대화와-표시) and Explorer/Document navigation panels (#1025) are explicit resize exceptions: navigation remembers independently bounded widths ([geometry](editor-layout-rules-v1.md#alignment-and-ownership)); the assistant remembers a bounded 340–560px width, with its initial width supplied by `--layout-assistant-width`. [preferences.ts](../../apps/editor/src/preferences.ts) keeps display choices in browser/app-profile storage outside Markdown/frontmatter/Core/Host requests. Missing/invalid/unreadable storage uses an initial explicit OS theme choice, Plum accent, Paper, Standard width and shown Activity bar labels. Theme/accent/page/Activity bar label write failure keeps the live choice and shows the localized Settings alert (or a notification-center error outside Settings). Wide document retains its live choice if storage fails. Startup theme/page/accent/Activity bar labels apply before first UI; document state/history/drafts survive display changes.
+Theme/page/document-width/Activity bar label preferences select validated scopes/classes, never computed/stored pixel values. The [assistant panel](main-agent-v1.md#대화와-표시) and Explorer/Document navigation panels (#1025) are explicit resize exceptions: navigation remembers independently bounded widths ([geometry](editor-layout-rules-v1.md#alignment-and-ownership)); the assistant remembers a bounded 340–560px width, with its initial width supplied by `--layout-assistant-width`. [preferences.ts](../../apps/editor/src/preferences.ts) keeps display choices in browser/app-profile storage outside Markdown/frontmatter/Core/Host requests. Missing/invalid/unreadable storage uses an initial explicit OS theme choice, Indigo accent, Paper, Standard width and shown Activity bar labels. Theme/accent/page/Activity bar label write failure keeps the live choice and shows the localized Settings alert (or a notification-center error outside Settings). Wide document retains its live choice if storage fails. Startup theme/page/accent/Activity bar labels apply before first UI; document state/history/drafts survive display changes.
 
 Bibliography, citation chips, shortcut labels and notices reuse existing type/spacing/control roles. Behavior belongs to [Citations](citations-v1.md), [Shortcuts](editor-ux-shell-v1.md#shortcut-contract-381) and [UI patterns](ui-patterns-v1.md). Overlay focus/dismissal stays with feature owners; sizing/collision clearance with [Layout Rules](editor-layout-rules-v1.md). Visual review procedure and same-state Before/After requirements live in [Reviewing a visual change](../test/README.md#reviewing-a-visual-change).
 
 ## Product mark (#864)
 
-The product mark uses the owner-approved E soft-knot [SVG originals](app-icon-v1.md): #A50034 on light surfaces and #E0244F on dark surfaces, without a background tile or added shadow. The title strip resolves `brand.icons.svg` / `darkSvg` according to the Editor theme; the adaptive favicon uses `smallSvg` / `smallDarkSvg` according to system color scheme, with ICO fallback. Plum remains the interaction accent. About explains the Litz wire/I/O name origin. Decorative artwork is separate from control/state contrast.
+The product mark uses the owner-approved E soft-knot [SVG originals](app-icon-v1.md): #A50034 on light surfaces and #E0244F on dark surfaces, without a background tile or added shadow. The title strip resolves `brand.icons.svg` / `darkSvg` according to the Editor theme; the adaptive favicon uses `smallSvg` / `smallDarkSvg` according to system color scheme, with ICO fallback. The interaction accent is independent of the product mark. About explains the Litz wire/I/O name origin. Decorative artwork is separate from control/state contrast.
 
 ## Editing block bar verification (#1022)
 

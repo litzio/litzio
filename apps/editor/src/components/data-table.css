@@ -16,7 +16,9 @@
 .data-table-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3); margin-bottom: var(--space-3); }
 
 .data-table tr[aria-selected]:hover { background: var(--id-color-surface-hover); cursor: pointer; }
-.data-table tr[aria-selected="true"], .data-table tr[aria-selected="true"]:hover { background: var(--id-color-surface-selected); }
+.data-table tr[aria-selected="true"] { background: var(--id-color-surface-selected); }
+.data-table tr[aria-selected="true"]:hover { background: var(--id-color-surface-selected-hover); }
+.data-table tr[aria-selected="true"] > td:first-child { box-shadow: inset var(--size-current-marker) 0 var(--id-color-text-selected); }
 .data-table tr[aria-selected]:focus-visible { outline: 2px solid var(--id-color-border-focus); outline-offset: -2px; }
 
 /* The notice does not contribute intrinsic width; the table determines the pair. */

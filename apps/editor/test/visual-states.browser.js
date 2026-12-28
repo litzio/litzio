@@ -328,7 +328,7 @@ async (page, { withBlockHover, reloadDocument, recoveryRecords, expect, waitForE
   const contrasts = [];
   for (const pageBackground of ['paper','flat']) {
   await page.evaluate(value => {document.documentElement.dataset.page = value;}, pageBackground);
-  for (const preset of ['blue','violet','plum','teal','green','graphite']) {
+  for (const preset of ['indigo','blue','violet','plum','teal','green','graphite']) {
   await page.evaluate(preset => { document.documentElement.dataset.accent = preset; }, preset);
   const measured = await page.evaluate(() => {
     const canvas = document.createElement('canvas'), context = canvas.getContext('2d');

@@ -47,15 +47,15 @@ export function writeTheme(theme: ThemePreference): boolean {
   } catch { return false; }
 }
 
-export const ACCENT_COLORS = ["blue", "violet", "plum", "teal", "green", "graphite"] as const;
+export const ACCENT_COLORS = ["indigo", "blue", "violet", "plum", "teal", "green", "graphite"] as const;
 type AccentColor = typeof ACCENT_COLORS[number];
 export const ACCENT_COLOR_KEY = `${brand.storagePrefix}.accentColor`;
 
 export function readAccentColor(): AccentColor {
   try {
     const saved = globalThis.localStorage?.getItem(ACCENT_COLOR_KEY);
-    return ACCENT_COLORS.find(color => color === saved) ?? "plum";
-  } catch { return "plum"; }
+    return ACCENT_COLORS.find(color => color === saved) ?? "indigo";
+  } catch { return "indigo"; }
 }
 
 /** The live choice still applies when preference persistence is unavailable. */

@@ -189,10 +189,9 @@ clearance. Sidebar and Outline retain their independent scroll regions. See the
   supported viewport. The detail pane scrolls inside the border, with its 680px
   content maximum and shared row controls. At smaller container widths the categories
   can stack above the detail pane.
-  Accent choices (#617) use one row of six 20px circles (compact control size minus
+  Accent choices (#617) use one row of seven 20px circles (compact control size minus
   space-2), 28px radio targets with 8px between circles. Only the current color name appears to
-  the right, in 12/16px muted text with an 8px gap. This fits the 240px control axis
-  and the 640px viewport. There are no option boxes or names under each circle.
+  the right, in 12/16px muted text with an 8px gap. The shared row sizes the control to its content and stacks it below the label in narrow containers, including at the 640px viewport. There are no option boxes or names under each circle.
 
 - The [shared file dialog](folder-picker-v1.md#behavior) uses navigation, places, a list that fills the remaining height and a selection footer. Width and height use the existing picker layout tokens and fit the supported viewport. At 640px dates are hidden; selected names remain available through full-path titles.
 
@@ -221,7 +220,7 @@ clearance. Sidebar and Outline retain their independent scroll regions. See the
 | Document tabs and close slot | Use the adjustable 32px navigation row, a full-height activation area, 28px close target with a 16px icon and the existing roving keyboard owner. State expression follows [Visual Language](editor-visual-language-v1.md#state-rules). |
 | Visual/Source and Outline/Tables/Figures | The documented 24px inner segment sits inside a 28px track; measure the whole segmented control. Outline navigation reuses these Button faces, selected/focus tokens and typography in its own document-tab-height row below the drag header (#613). |
 | Native checkboxes | 16px OS checkbox inside an associated label target of at least 28px; retain native accessibility, accent and focus behavior. |
-| Accent swatch radios | Six 20px circles in 28px circular targets, with 8px between circles (4px inside each target edge). Size is compact control minus space-2; no new size token. Only the selected name appears to the right, with a space-2 gap. State and focus follow [Visual Language](editor-visual-language-v1.md#state-rules). |
+| Accent swatch radios | Seven 20px circles in 28px circular targets, with 8px between circles (4px inside each target edge). Size is compact control minus space-2; no new size token. Only the selected name appears to the right, with a space-2 gap. State and focus follow [Visual Language](editor-visual-language-v1.md#state-rules). |
 | Picker path input | 20px inner line box inside the recognizable 32px/6px field wrapper; the wrapper owns boundary and focus. |
 | Multiline LaTeX/recovery fields | Block source minimum 80px, inline math minimum 64px, recovery minimum 128px, retaining editable/copyable multi-line content rather than a one-line action size. Recovery's 4px field radius remains a specific existing treatment. |
 | Content/surface radii | Existing 4px content, 8px popover, 12px dialog and 6px paper radii express content/surface hierarchy; the shared 6px radius is a control rule. |

@@ -27,7 +27,8 @@ UI 작업은 이 문서를 먼저 읽고 [결정표](docs/design/ui-decision-tab
 
 색은 값 대신 역할로 고른다. 제품 색 값·밝음과 어두움 테마·포인트 색 프리셋은 모두
 [tokens.css](apps/editor/src/styles/tokens.css)가 소유한다. 소비 화면에 색 값을 복사하지 않는다.
-Plum·Blue·Violet·Teal·Green·Graphite 프리셋도 같은 역할을 바꾸므로 화면별 팔레트를 만들지 않는다.
+기본 포인트 색은 Indigo(남색)이고 선택 바탕은 회색이다. 선택은 글자·아이콘 색, 굵기, 막대나 체크로도 구별한다.
+Indigo·Blue·Violet·Plum·Teal·Green·Graphite 프리셋은 같은 역할을 바꾸므로 화면별 팔레트를 만들지 않는다.
 
 `--id-color-text`는 내용과 이름, `--id-color-text-muted`는 보조 글씨,
 `--id-color-text-subtle`은 더 조용한 metadata에 쓴다. 중요한 내용을 흐리게 숨기지 않는다.

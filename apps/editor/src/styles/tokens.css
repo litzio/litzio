@@ -59,8 +59,7 @@
   --layout-content-width: 58rem;
   --layout-content-width-wide: 80rem;
   /* Highlight sets (#2020): this device's word colors. Own values, so an accent preset never
-   * changes them; blue stays apart from the link blue and pink apart from the default plum
-   * selection. Text on paper >= 5.5:1 in both themes; see Visual Language. */
+   * changes them. Blue stays apart from the link blue. Text on paper >= 5.5:1 in both themes; see Visual Language. */
   /* PDF paper uses these light palette values in both themes. */
   --id-color-highlight-blue-paper: #1d3f9e;
   --id-color-highlight-blue: var(--id-color-highlight-blue-paper);
@@ -275,8 +274,8 @@
   --id-color-button: color-mix(in srgb, var(--id-color-text) 7%, transparent);
   --id-color-button-hover: color-mix(in srgb, var(--id-color-text) 12%, transparent);
   --id-color-button-pressed: color-mix(in srgb, var(--id-color-text) 20%, transparent);
-  --id-color-surface-selected: #f6eaf5;
-  --id-color-surface-selected-hover: #f0e2ee;
+  --id-color-surface-selected: #eceff4;
+  --id-color-surface-selected-hover: #e3e7ee;
   --id-color-surface-info: var(--id-color-surface-subtle);
   --id-color-surface-success: #e8f7ef;
   --id-color-surface-danger: #fff1f0;
@@ -303,9 +302,11 @@
   --id-color-text-selected: var(--id-color-accent-hover);
   --id-color-text-readonly: var(--id-color-text-muted);
   --id-color-text-on-accent: #ffffff;
-  /* Adjustable accent values: Plum is the default. The preset scopes below override only
+  /* Adjustable accent values: Indigo is the default. The preset scopes below override only
    * these four values. Actions, focus, selection, links and generated numbers share them;
    * informational states stay neutral; danger and warning keep their separate meanings. */
+  --id-color-accent-indigo-paper: #5559d0;
+  --id-color-accent-indigo: var(--id-color-accent-indigo-paper);
   --id-color-accent-blue-paper: #315fd4;
   --id-color-accent-blue: var(--id-color-accent-blue-paper);
   --id-color-content-link: var(--id-color-accent-blue);
@@ -319,9 +320,9 @@
   --id-color-accent-green: var(--id-color-accent-green-paper);
   --id-color-accent-graphite-paper: #52616b;
   --id-color-accent-graphite: var(--id-color-accent-graphite-paper);
-  --id-color-interaction: var(--id-color-accent-plum);
+  --id-color-interaction: var(--id-color-accent-indigo);
   --id-color-accent: var(--id-color-interaction);
-  --id-color-accent-hover: #6d2c69;
+  --id-color-accent-hover: #4549b8;
   --id-color-interaction-soft: var(--id-color-surface-selected);
   --id-color-border: #d9dde4;
   --id-color-border-subtle-paper: #e7eaf0;
@@ -419,6 +420,13 @@
   --id-color-surface-selected-hover: #e1eaff;
 }
 
+:root[data-accent="plum"] {
+  --id-color-interaction: var(--id-color-accent-plum);
+  --id-color-accent-hover: #6d2c69;
+  --id-color-surface-selected: #f6eaf5;
+  --id-color-surface-selected-hover: #f0e2ee;
+}
+
 :root[data-accent="teal"] {
   --id-color-interaction: var(--id-color-accent-teal);
   --id-color-accent-hover: #075b53;
@@ -453,8 +461,8 @@
   --id-color-surface-muted: #242a33;
   --id-color-surface-hover: #303743;
   --id-color-surface-pressed: #37404d;
-  --id-color-surface-selected: #432e40;
-  --id-color-surface-selected-hover: #50384c;
+  --id-color-surface-selected: #323945;
+  --id-color-surface-selected-hover: #3b4351;
   --id-color-surface-success: #1e3c34;
   --id-color-surface-danger: #422b30;
   --id-color-surface-warning: #3e3323;
@@ -475,14 +483,15 @@
   --id-image-select-chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%23c3cad5' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
   --id-color-text-subtle: #b7c0ce;
   --id-color-text-on-accent: #14171c;
+  --id-color-accent-indigo: #adb1ff;
   --id-color-accent-blue: #9abbff;
   --id-color-accent-violet: #c4a8ff;
   --id-color-accent-plum: #dda3d5;
   --id-color-accent-teal: #6dd6c7;
   --id-color-accent-green: #9bce91;
   --id-color-accent-graphite: #b5c6d1;
-  --id-color-interaction: var(--id-color-accent-plum);
-  --id-color-accent-hover: #efc3e9;
+  --id-color-interaction: var(--id-color-accent-indigo);
+  --id-color-accent-hover: #c4c7ff;
   --id-color-border: #737f90;
   --id-color-border-subtle: #363e4a;
   --id-color-border-strong: #8491a3;
@@ -516,6 +525,13 @@
   --id-color-accent-hover: #bdd2ff;
   --id-color-surface-selected: #253954;
   --id-color-surface-selected-hover: #2d4260;
+}
+
+:root[data-theme="dark"][data-accent="plum"] {
+  --id-color-interaction: var(--id-color-accent-plum);
+  --id-color-accent-hover: #efc3e9;
+  --id-color-surface-selected: #432e40;
+  --id-color-surface-selected-hover: #50384c;
 }
 
 :root[data-theme="dark"][data-accent="teal"] {
