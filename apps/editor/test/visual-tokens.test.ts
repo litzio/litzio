@@ -124,18 +124,32 @@ test("every accent preset meets text, primary-action, focus and control contrast
       const reference = /^var\(--id-color-([\w-]+)\)$/.exec(value);
       return reference ? resolve(reference[1]!) : value;
     };
-    const luminance = (color: string) => {
+    const channels = (color: string) => {
       assert.match(color, /^#[\da-f]{6}$/i);
-      return [1, 3, 5].map(offset => {
-        const channel = parseInt(color.slice(offset, offset + 2), 16) / 255;
+      return [1, 3, 5].map(offset => parseInt(color.slice(offset, offset + 2), 16) / 255);
+    };
+    const luminance = (rgb: number[]) => {
+      return rgb.map(channel => {
         return channel <= .04045 ? channel / 12.92 : ((channel + .055) / 1.055) ** 2.4;
       }).reduce((sum, value, index) => sum + value * [.2126, .7152, .0722][index]!, 0);
     };
-    const check = (fg: string, bg: string, minimum: number) => {
-      const a = luminance(resolve(fg)), b = luminance(resolve(bg));
+    const check = (fg: string, bg: string, minimum: number, background = channels(resolve(bg))) => {
+      const a = luminance(channels(resolve(fg))), b = luminance(background);
       const ratio = (Math.max(a, b) + .05) / (Math.min(a, b) + .05);
       assert.ok(ratio >= minimum, `${preset}: ${fg} / ${bg} = ${ratio.toFixed(3)} < ${minimum}`);
     };
+    // The translucent button tint composites in sRGB before computing relative luminance.
+    const text = channels(resolve("text"));
+    for (const role of ["button", "button-hover", "button-pressed"]) {
+      const mix = /^color-mix\(in srgb, var\(--id-color-text\) (\d+)%, transparent\)$/.exec(resolve(role));
+      assert.ok(mix, `${preset}: expected a translucent text tint for ${role}`);
+      const alpha = Number(mix[1]) / 100;
+      for (const bg of ["paper", "canvas", "surface", "surface-subtle", "surface-muted", "surface-hover", "surface-pressed",
+        "surface-selected", "surface-selected-hover", "surface-warning", "surface-danger", "surface-success"]) {
+        const face = channels(resolve(bg)).map((channel, i) => channel * (1 - alpha) + text[i]! * alpha);
+        check("text", `${role} on ${bg}`, 4.5, face);
+      }
+    }
     for (const bg of ["paper", "surface", "surface-subtle", "surface-selected", "surface-selected-hover"]) {
       check("document-heading-number", bg, 4.5);
       check("text-selected", bg, 4.5);

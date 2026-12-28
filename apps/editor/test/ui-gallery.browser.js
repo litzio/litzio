@@ -384,7 +384,13 @@ async (page, { expect, screenshots, withBlockHover }) => {
   await expect(returnFrame.locator('.task-header').getByRole('button',{name:'PDF 고르기',exact:true})).toBeFocused();
   await page.keyboard.press('Shift+Tab'); await page.keyboard.press('Shift+Tab'); await expect(back).toBeFocused();
   await expect(page.locator('[data-slot="tooltip-content"][data-open]')).toHaveText('Back to 변환한 문서');
-  await returnFrame.getByRole('button',{name:'Long names',exact:true}).click();
+  // Plugin buttons with no explicit variant must keep a visible toggle state after hover ends.
+  const longNames = returnFrame.getByRole('button',{name:'Long names',exact:true});
+  await expect(longNames).toHaveCSS('border-top-color', 'rgba(0, 0, 0, 0)');
+  const restingFace = await longNames.evaluate(node => getComputedStyle(node).backgroundColor);
+  await longNames.click();
+  await page.mouse.move(0, 0);
+  await expect(longNames).not.toHaveCSS('background-color', restingFace);
   // A long title and details truncate on the one row; at 1440 status and actions keep that row, at 640 they move below.
   for (const width of [1440, 640]) {
     await page.setViewportSize({width,height:1000});
@@ -399,7 +405,7 @@ async (page, { expect, screenshots, withBlockHover }) => {
     })).toEqual({truncated:true, full:true, inside:true, oneRow:true, trailing:true});
   }
   await page.setViewportSize({width:1440,height:1000});
-  await returnFrame.getByRole('button',{name:'Long names',exact:true}).click();
+  await longNames.click();
   await returnFrame.getByRole('button',{name:'Narrow width',exact:true}).click();
   expect((await titleOffset(returnFrame))).toEqual(backOffset);
   await returnFrame.getByRole('button',{name:'Narrow width',exact:true}).click();

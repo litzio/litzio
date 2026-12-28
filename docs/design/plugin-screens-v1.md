@@ -208,7 +208,7 @@ SDK 0.56.0 이상에서 `ScreenContextMenuAction`의 다음 두 필드를 쓸 �
 - `children?: ScreenContextMenuAction[]`을 주면 부모는 `run`을 실행하지 않고 하위 메뉴를 연다. 두 단계(메뉴 → 하위 → 하위)까지 보장한다. 어느 깊이에서나 묶음·숨김·비활성 사유·위험 표시는 같다. 보이는 자식이 없으면 부모도 숨기고 비활성 부모는 열리지 않는다. 포인터나 →·Enter로 열고 ←·Esc로 한 단계 닫는다. 창 가장자리에서는 열리는 방향을 바꾸고 긴 메뉴는 안에서 스크롤한다.
 - 자식이 없는 항목에는 `run`이 필요하다. `checked?: boolean`을 지정하면 참·거짓 모두 독립 체크 항목이다. 클릭·Enter·Space로 `run()`을 호출하고 메뉴를 열어 둔다. 같은 `id`를 유지해 `actions`를 다시 주면 열린 하위 메뉴에서도 새 `checked` 값에 따라서만 ✓를 표시한다.
 
-ui.Button의 변형은 outline/default/ghost/destructive다. 생략 변형은 outline이며 주된 동작 하나에만 default를 명시한다. 과거 secondary 입력은 오류 없이 outline으로 그린다. Toolbar는 이름표가 달린 입력칸과 버튼을 아래쪽에 맞춘다. 요약 카드는 조작용과 별도의 Toolbar에 묶으며 같은 높이를 쓴다. DataTable은 공용 기본 밀도를 쓰며 폭은 내용에 맞추되 부모 폭을 넘으면 내부 가로 스크롤을 사용한다. 표 전체의 최소 폭은 두지 않고 셀은 기존 이름표 폭과 space-6의 합을 최소 폭, reading-preview-width를 최대 폭으로 사용한다. 긴 값은 셀 안에서 줄바꿈하며 fields의 number 열은 머리와 셀 모두 오른쪽 정렬한다. 정렬·필터 동작은 유지한다. 브라우저 기본 radio·checkbox·range·progress는 앱 루트의 포인트 색을 상속한다.
+ui.Button의 변형은 outline/default/ghost/destructive다. 생략하면 [보조 버튼](../../DESIGN.md#components)인 outline으로 표시하고 주된 동작 하나에만 default를 명시한다. 과거 secondary 입력은 오류 없이 outline으로 그린다. Toolbar는 이름표가 달린 입력칸과 버튼을 아래쪽에 맞춘다. 요약 카드는 조작용과 별도의 Toolbar에 묶으며 같은 높이를 쓴다. DataTable은 공용 기본 밀도를 쓰며 폭은 내용에 맞추되 부모 폭을 넘으면 내부 가로 스크롤을 사용한다. 표 전체의 최소 폭은 두지 않고 셀은 기존 이름표 폭과 space-6의 합을 최소 폭, reading-preview-width를 최대 폭으로 사용한다. 긴 값은 셀 안에서 줄바꿈하며 fields의 number 열은 머리와 셀 모두 오른쪽 정렬한다. 정렬·필터 동작은 유지한다. 브라우저 기본 radio·checkbox·range·progress는 앱 루트의 포인트 색을 상속한다.
 
 DataTable의 열 이름은 읽기 전용 값 이름 역할이며 정렬·필터 단추가 있어도 값과 시작선(숫자는 끝선)이 같다. 스크롤 상자 전체에는 focus 테두리를 그리지 않고, 행 선택 표는 현재 선택 행(없으면 첫 행), 그 밖의 표는 현재 칸에 표시한다. 링크·정렬·필터의 키보드 동작은 유지한다. 진행 문구·그래프 값은 본문, 축 이름·개수는 보조, 입력 이름표·그래프 제목·빈 상태 제목은 항목 이름 역할을 쓴다.
 

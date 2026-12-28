@@ -3134,6 +3134,12 @@ body:has(.ui-portal [role="menu"]) :is(.app-titlebar, .top-bar) {
 
 /* A narrow document column keeps the tool row clear of a centered formula or image. */
 :where(.document-editor) .figure, :where(.document-editor) .equation { container-type: inline-size; }
+/* Controls floating over document content or thumbnails need an opaque face. */
+.object-tools > [data-slot="button"], .assistant-image-preview > [data-slot="button"], .linked-document-action {
+  --id-color-button: var(--id-color-surface-muted);
+  --id-color-button-hover: var(--id-color-surface-hover);
+  --id-color-button-pressed: var(--id-color-surface-pressed);
+}
 .object-tool-icon { display: none; }
 @container (max-width: 30rem) {
   .object-tool-icon { display: block; }

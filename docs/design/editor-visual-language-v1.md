@@ -34,13 +34,14 @@ The table lists `--id-color-` roles; selected roles come from the preset tables 
 | `surface-subtle` | `#f6f7f9` | `#191d24` | Header, panels and neutral information |
 | `surface-muted` | `#eef0f4` | `#242a33` | Code and muted faces |
 | `surface-hover` | `#eaedf2` | `#303743` | Ordinary hover on panel and paper |
+| `button` / `button-hover` / `button-pressed` | 7% / 12% / 20% of `text` over the background | Same proportions with dark theme text | Secondary actions at rest, on hover and when open or pressed |
 | `surface-pressed` | `#e3e7ee` | `#37404d` | Neutral open/pressed face and segment track |
 | `text` | `#20242c` | `#edf0f5` | Main text |
 | `text-muted` / `text-subtle` | `#545c68` / `#606874` | `#c3cad5` / `#b7c0ce` | Secondary labels / metadata |
 | `text-on-accent` | `#ffffff` | `#14171c` | Primary-action text |
 | `content-link` | Alias `accent-blue` | Alias `accent-blue` | Fixed blue for document links and resolved reference, citation and endnote numbers |
 | `border` / `border-subtle` / `border-strong` | `#d9dde4` / `#e7eaf0` / `#bbc2cd` | `#737f90` / `#363e4a` / `#8491a3` | Structural separators / quiet edges / stronger rules |
-| `border-control` | `#7b8390` | `#9aa6b7` | Recognizable fields and outlined controls |
+| `border-control` | `#7b8390` | `#9aa6b7` | Text fields and selection controls |
 | `paper-border` | Alias `border-subtle` | `#485363` | Independent paper edge |
 | `danger` / `surface-danger` | `#a12b32` / `#fff1f0` | `#ffa4aa` / `#422b30` | Errors and destructive actions |
 | `success` / `surface-success` | `#14734b` / `#e8f7ef` | `#70d4a5` / `#1e3c34` | Normal, successful and connected status text, dots and tinted badges |
@@ -84,7 +85,7 @@ Settings offers six validated presets, default Plum, with no free color picker. 
 
 Dark Gray sits below the body text (OKLab distance 0.259) so it never reads as plain text. Every highlight color also meets 4.5:1 on Flat paper.
 
-UI text/generated small numbers meet 4.5:1; required control boundaries, focus and state indicators meet 3:1 against adjacent backgrounds, including canvas/paper in Flat. Document-tab markers meet 3:1 at rest and hover. Decorative dividers, segment face/shadow edges and rest-versus-hover differences do not carry a 3:1 state-boundary requirement; text and focus still do.
+UI text/generated small numbers meet 4.5:1; required control boundaries, focus and state indicators meet 3:1 against adjacent backgrounds, including canvas/paper in Flat. Document-tab markers meet 3:1 at rest and hover. Secondary button faces (identified by their labels or icons), decorative dividers, segment face/shadow edges and rest-versus-hover differences do not carry a 3:1 state-boundary requirement; text and focus still do.
 
 The encoded native-select chevron is a deliberate literal exception: data-URL SVG cannot inherit CSS variables, so its theme-specific stroke matches `text-muted`. Black/transparent mask alpha and zero-alpha rings are rendering mechanisms. Shadows remain tokens; document art and syntax/KaTeX content keep their own ownership.
 
@@ -165,9 +166,11 @@ Page style / 페이지 모양 offers Paper / 종이 (default) and Flat / 평면.
 
 Control selection follows [DESIGN.md — Components](../../DESIGN.md#components). Shared controls preserve refs, events and editor selection. Base UI owns shared button/focusable-disabled behavior; document-specific native controls retain their owner. [Control sizes, spacing and deliberate exceptions](editor-layout-rules-v1.md#controls-and-spacing) have one current home in Layout Rules. UI typography stays independent of document preferences.
 
-Ghost rest is transparent; neutral hover is visible on panel/paper. Open-menu faces use neutral pressed fill without a control boundary. Secondary/Cancel has a themed outlined face and neutral hover. Select/outlined controls and modal inputs retain `border-control`; short property text fields use `surface-subtle`, a transparent rest border and visible hover/focus borders under [P05](ui-patterns-v1.md#p05-입력칸placeholder위계). Short field errors reuse `--word-break-document` (`keep-all`) for Korean eojeol boundaries and `overflow-wrap: anywhere` for oversized tokens (#819). Invalid fields retain a danger border and a connected short error under [P07](ui-patterns-v1.md#p07-입력-오류와-알림-센터); Command Center uses `surface-subtle` and structural `border`, and selected segments use surface/shadow/weight instead of a control edge.
+Ghost rest is transparent; neutral hover is visible on panel/paper. Open-menu faces use neutral pressed fill without a control boundary. Secondary actions including Cancel use the translucent button roles above. Over document content or image thumbnails, object tools, linked block actions and image removal use opaque `surface-muted`, `surface-hover` and `surface-pressed` for legibility. Select controls and modal inputs retain `border-control`; short property text fields use `surface-subtle`, a transparent rest border and visible hover/focus borders under [P05](ui-patterns-v1.md#p05-입력칸placeholder위계). Short field errors reuse `--word-break-document` (`keep-all`) for Korean eojeol boundaries and `overflow-wrap: anywhere` for oversized tokens (#819). Invalid fields retain a danger border and a connected short error under [P07](ui-patterns-v1.md#p07-입력-오류와-알림-센터); Command Center uses `surface-subtle` and structural `border`, and selected segments use surface/shadow/weight instead of a control edge.
 
-Destructive Button appearance follows [DESIGN.md — Components](../../DESIGN.md#components). Keyboard focus retains danger text and adds the chosen-accent ring. Native disabled destructive buttons have an opaque muted face, readable secondary text and structural boundary; other native disabled controls retain dimming. Focusable `aria-disabled` keeps its muted face, secondary text, structural boundary, tooltip, focus ring and activation guard.
+Destructive Button appearance follows [DESIGN.md — Components](../../DESIGN.md#components). Keyboard focus retains danger text and adds the chosen-accent ring. Native disabled destructive buttons have an opaque muted face, readable secondary text and structural boundary. Native disabled secondary buttons use `surface-subtle` and `text-muted` at full opacity. Other native disabled controls retain dimming. Focusable `aria-disabled` keeps its muted face, secondary text, structural boundary, tooltip, focus ring and activation guard.
+
+Secondary button states on canvas and a notification card ([light](../reviews/assets/button-2934/states-light.webp), [dark](../reviews/assets/button-2934/states-dark.webp)). The lower half shows the current controls. On an invalid secondary button, keyboard focus adds the accent ring while retaining the danger border.
 
 Dialogs, dropdown and context menus, popovers and tooltips fade and scale between 98% and full size. Dialog backdrops fade. Popup entry uses the normal motion token and exit uses the fast token. The backdrop uses the normal token in both directions. Command Center and its backdrop close immediately so typing can resume. Reduced motion removes these transitions. Save retains its reduced-motion-aware progress spinner; theme changes follow the whole-screen transition above. Action menu rows use shared line icons/text/separators; destructive rows use danger text/icons and enabled `surface-danger` hover. Disabled rows have no hover fill. [Menu behavior](editor-ux-shell-v1.md#unified-action-menus-516) and [P10](ui-patterns-v1.md#p10-메뉴와-선택-도구) own roles/navigation.
 
@@ -202,7 +205,7 @@ These are independent axes. Visual interactions never write document attributes.
 | Current lists | Files, Outline and +/slash use selected surface/text and 600 semibold, no left marker. Hover uses selected-hover while current. Focus never changes current/ARIA state. Command Center retains Base UI highlighting and existing disabled/foreign-text exceptions. |
 | Current segments | Shared view toggles use a pressed track, raised themed `surface`, `text`, 600 semibold and `--shadow-segment`, without control edge/marker. Inactive text is muted, normal text on hover, without a hover face. Hidden semibold labels reserve width. |
 | Current tab/group | Document tabs stay flat with normal current text and an inset bottom accent marker; inactive is muted. Neutral hover preserves the marker; focus is independent. In split groups the focused group's tab-row adds selected-surface fill alongside active tab markers. |
-| Pressed/open | Menu-open controls retain neutral pressed fill. Wide document/Outline on toggles use selected face/icon (selected-hover on hover), without marker/control boundary. The Activity bar Explorer item and the active screen item use the selected face/text; the open Explorer item adds the current-navigation marker. |
+| Pressed/open | Open or pressed secondary buttons keep `button-pressed` on hover. Other menu triggers retain neutral pressed fill. Wide document/Outline on toggles use selected face/icon (selected-hover on hover), without marker/control boundary. The Activity bar Explorer item and the active screen item use the selected face/text; the open Explorer item adds the current-navigation marker. |
 | Selected | The [block outline](#블록-윤곽과-연결-띠) and visible Edit; selection opens no properties. Mermaid's existing kind badge also reflects selection (#846). |
 | Editing | Form/outline persist independently of selection. Typing hides no selected/editing outline. Completion/focus return follows feature contracts and [P04](ui-patterns-v1.md#p04-적용취소완료). |
 | Dirty/invalid | Notices distinguish applied Save content from unapplied form input; errors preserve values. Labels/helpers/errors remain associated. Invalid field boundaries coexist with focus; operation failure does not mislabel a valid field. |
@@ -282,7 +285,7 @@ Current scope is defined in [State rules](#state-rules); geometry is defined in 
 
 ## Core screen consistency (#1664)
 
-공통 Button의 테두리 변형은 outline이며 본체 기본값은 default다. 플러그인 ui.Button은
+공통 Button의 본체 기본값은 default다. 플러그인 ui.Button은
 outline을 기본으로 사용한다. 질문은 이름, 선택지·답변은 내용의 굵기다. 플러그인 설정은
 SettingsSwitch와 form-field를 재사용한다. 새 표면·공통 상호작용 예외는 없다.
 

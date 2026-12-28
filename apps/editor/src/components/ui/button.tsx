@@ -12,7 +12,7 @@ const buttonVariants = cva(
         destructive:
           "border-destructive bg-background text-destructive hover:bg-[var(--id-color-surface-danger)] disabled:border-border disabled:bg-muted disabled:text-muted-foreground disabled:opacity-100",
         outline:
-          "border-input bg-background hover:bg-accent hover:text-foreground aria-expanded:bg-[var(--id-color-surface-pressed)] aria-expanded:text-foreground",
+          "bg-[var(--id-color-button)] text-foreground hover:bg-[var(--id-color-button-hover)] aria-expanded:bg-[var(--id-color-button-pressed)] aria-pressed:bg-[var(--id-color-button-pressed)] disabled:bg-muted disabled:text-muted-foreground disabled:opacity-100 aria-invalid:focus-visible:ring-2 aria-invalid:focus-visible:ring-ring",
         ghost:
           "hover:bg-accent hover:text-foreground aria-expanded:bg-[var(--id-color-surface-pressed)] aria-expanded:text-foreground",
         // TableTools owns explicit targets/anchors and its token-backed address geometry.
