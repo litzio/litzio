@@ -1,11 +1,12 @@
 import { readFileSync, readdirSync } from "node:fs";
-import { fileURLToPath, pathToFileURL, URL } from "node:url";
+import { fileURLToPath, URL } from "node:url";
 import { prepareSampleDocuments } from "./server/sample-documents.ts";
 import { randomBytes } from "node:crypto";
 import { LOCAL_FILE_ACCESS } from "./server/file-access.ts";
 import tailwindcss from "@tailwindcss/vite";
 import react from "@vitejs/plugin-react";
 import { defineConfig, type ViteDevServer } from "vite";
+import { lucideShapes } from "../../scripts/lucide-shapes.ts";
 import { faviconSvg } from "../../scripts/brand-icons.ts";
 import { collectPackages, packageNotices } from "../../scripts/third-party-notices.ts";
 import path from "node:path";
@@ -57,17 +58,7 @@ export default defineConfig({
       async load(id) {
         if (id !== "\0virtual:lucide-shapes") return;
         const dist = fileURLToPath(new URL("./node_modules/lucide-react/dist/esm/", import.meta.url));
-        const read = (file: string) => import(pathToFileURL(path.join(dist, file)).href);
-        const { icons, ...exported } = await read("lucide-react.mjs");
-        const files = readdirSync(path.join(dist, "icons")).filter(file => file.endsWith(".mjs") && file !== "index.mjs");
-        const nodes = new Map((await Promise.all(files.map(file => read(`icons/${file}`))))
-          .filter(module => module.__iconData).map(module => [module.default, module.__iconData.node]));
-        const names = new Map(Object.entries(icons).map(([name, icon]) => [icon, name]));
-        const shapes = Object.fromEntries([...names].map(([icon, name]) => [name, nodes.get(icon)]));
-        // Skip the LucideX and XIcon spellings of each name.
-        const aliases = Object.fromEntries(Object.entries(exported)
-          .filter(([name, icon]) => names.has(icon) && !Object.hasOwn(shapes, name) && !/^Lucide|Icon$/.test(name))
-          .map(([name, icon]) => [name, names.get(icon)]));
+        const { shapes, aliases } = await lucideShapes(dist);
         const json = (value: unknown) => JSON.stringify(value, (key, item) => key === "key" ? undefined : item);
         return `export const shapes = ${json(shapes)};\nexport const aliases = ${json(aliases)};`;
       },

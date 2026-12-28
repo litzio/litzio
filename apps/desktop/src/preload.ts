@@ -15,6 +15,9 @@ ipcRenderer.on("desktop:restart-check", (_event, id: number) => {
   ipcRenderer.send("desktop:restart-check-result", id, answer);
 });
 
+// The event is a hint only. Main reads the local daemon itself, including for CLI changes.
+window.addEventListener("plugins-changed", () => ipcRenderer.send("desktop:plugins-changed"));
+
 const bridge: DesktopBridge = {
   capturePluginScreen: bounds => ipcRenderer.invoke("desktop:capture-plugin-screen", bounds),
   resetPlan: () => ipcRenderer.invoke("desktop:reset-plan"),
@@ -33,11 +36,11 @@ const bridge: DesktopBridge = {
     ipcRenderer.on("desktop:reopened", handler);
     return () => { ipcRenderer.removeListener("desktop:reopened", handler); };
   },
-  nextOpenFolder: () => ipcRenderer.invoke("desktop:next-open-folder"),
-  onOpenFolderRequested(listener) {
+  nextExplorerRequest: filesReady => ipcRenderer.invoke("desktop:next-explorer-request", filesReady),
+  onExplorerRequest(listener) {
     const handler = () => listener();
-    ipcRenderer.on("desktop:open-folder-requested", handler);
-    return () => { ipcRenderer.removeListener("desktop:open-folder-requested", handler); };
+    ipcRenderer.on("desktop:explorer-request", handler);
+    return () => { ipcRenderer.removeListener("desktop:explorer-request", handler); };
   },
   daemonRestartTarget: () => ipcRenderer.invoke("desktop:daemon-restart-target"),
   reconnectDaemon: instance => ipcRenderer.invoke("desktop:daemon-reconnect", instance),

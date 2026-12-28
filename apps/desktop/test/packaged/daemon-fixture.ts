@@ -1,7 +1,8 @@
 // Lifecycle CI only: real installed/packaged binaries, isolated discovery and Host data.
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
-import { existsSync } from "node:fs";
+import { fixtureType } from "./installed-app.ts";
+import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { daemonDirectory, daemonRpc, inspectDaemon, processStart, readDaemonRecord, type DaemonChannel, type DaemonRecord } from "../../../editor/server/daemon-state.ts";
 
@@ -59,4 +60,18 @@ export async function cliDaemon(executable: string, channel: DaemonChannel) {
       console.log(`isolated ${channel} CLI daemon lifetime ${Date.now() - started} ms`);
     },
   };
+}
+
+export async function installExplorerPlugin(record: DaemonRecord, root: string) {
+  const directory = path.join(root, "explorer-plugin");
+  mkdirSync(directory);
+  writeFileSync(path.join(directory, "litzio-plugin.json"), JSON.stringify({
+    id: "fixture.explorer", name: "Explorer fixture", entry: "host.mjs", screen: "screen.jsx",
+    fileActions: [{ id: "open", label: "Read fixture", icon: "CircuitBoard", extensions: [fixtureType], openByDefault: true }],
+  }));
+  writeFileSync(path.join(directory, "host.mjs"), "export function activate() { return { operations: {}, status() { return { available: true, message: 'Ready' }; }, dispose() {} }; }");
+  writeFileSync(path.join(directory, "screen.jsx"),
+    'export default function Screen({React,fileOpen}) {return React.createElement("div",{"data-testid":"fixture-path"},fileOpen?.path)}');
+  const result = await daemonRpc(record, "/api/plugins", { action: "install", directory });
+  assert.equal(result.receipt.outcome, "success", JSON.stringify(result));
 }

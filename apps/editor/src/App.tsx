@@ -97,7 +97,7 @@ import { containingRoot, containsFolder, folderChain, knownFolders, useFolderTre
 import { detachedReferenceDraft, normalizeHostPath, referenceFolderChoices } from "./shell/image-reference-scope.ts";
 import { ImageRenameReview, type ImageRenameReviewState } from "./shell/ImageRenameReview.tsx";
 import { useOpenRequests } from "./shell/open-requests.ts";
-import { useFolderRequests } from "./shell/useFolderRequests.ts";
+import { useExplorerRequests } from "./shell/useExplorerRequests.ts";
 import { hostFilePath, openedFolderSpelling, openTabSpelling } from "./views/screen-path.ts";
 import { childPath, documentLocation, splitDocumentPath, unquotePath } from "./shell/document-path.ts";
 import { relativeFileLink, resolveRelativeFileLink } from "./link-opening.ts";
@@ -341,6 +341,7 @@ function EditorApp() {
 
   function openScreen(screen: ViewScreen, options: {
     check?: PendingScreenCheck;
+    waitForAdmission?: (pending: Promise<void>) => void;
     fileOpen?: ScreenFileOpen; notificationOpen?: ScreenNotificationOpen; placement?: TabPlacement; focusTab?: boolean; restore?: boolean;
     ifAbsent?: boolean; focusMainOnOpen?: boolean; preserveFocus?: boolean;
   } = {}) {
@@ -385,7 +386,7 @@ function EditorApp() {
           rememberDetachedScreen(target, true);
         }
       }
-      if (!placement?.preserveFocus) child.child.focus();
+      if (!placement?.preserveFocus && !(fileOpen && modalOpen())) child.child.focus();
       return true;
     }
     const existingGroup = navigation.groups.find(group => group.tabs.includes(id));
@@ -400,7 +401,7 @@ function EditorApp() {
       if (preserveFocus && !existingGroup && !splitAvailable.current) return;
       if (!existing) admittedScreenOpens.current.add(key);
       if (check) setChecking({ tab: id, client, check });
-      if ((preserveFocus || check) && !existing) openingScreenFocus.current.set(id, globalThis.document.activeElement);
+      if ((preserveFocus || check || fileOpen && modalOpen()) && !existing) openingScreenFocus.current.set(id, globalThis.document.activeElement);
       if (focusMainOnOpen) window.focus();
       setViewTabs(previous => {
         const existing = previous.find(tab => tab.id === id);
@@ -416,22 +417,26 @@ function EditorApp() {
       else if (group) activateTab(id);
       else placeTab(id);
       if (restore) rememberDetachedScreen(target, false);
-      if (!check && !placement?.preserveFocus && !focusTab && (targeted || group)) requestAnimationFrame(() => globalThis.document.getElementById(`tab-${id}`)?.focus({ preventScroll: true }));
+      if (!check && !placement?.preserveFocus && !focusTab && (targeted || group)) requestAnimationFrame(() => {
+        if (!fileOpen || !modalOpen()) globalThis.document.getElementById(`tab-${id}`)?.focus({ preventScroll: true });
+      });
     };
     if (existingGroup && !fileOpen && !restore) admit();
     else {
       // Another main window can detach this screen after this window has finished restoring.
       const refuse = () => check?.finish({ code: "window_refused", error: "The window could not open the screen." });
-      void findDetachedScreen(key, !check && !preserveFocus && !ifAbsent && !restore && !fileOpen).then(held => {
+      const admission = findDetachedScreen(key, !check && !preserveFocus && !ifAbsent && !restore && !fileOpen).then(async held => {
         if (client !== hostConnection.getScreenClient() || closingPrimary.current) { refuse(); return; }
         if (held && check) { detachedReply(); return; }
         if (held && !preserveFocus && !ifAbsent && fileOpen && !restore) {
           setError({ key: "This screen is open in another window. Open the file from the main window this screen came from." });
-          return findDetachedScreen(key, true);
+          if (!modalOpen()) await findDetachedScreen(key, true);
+          return;
         }
         if (!held && !operationRef.current && !deleting() && !destinationBusy()) admit();
         else refuse();
       }).catch(cause => check ? refuse() : setError(messageOf(cause)));
+      options.waitForAdmission?.(admission);
     }
     return true;
   }
@@ -478,14 +483,15 @@ function EditorApp() {
     });
   }
 
-  const openPluginFile = (entry: ViewFileAction, path: string, placement?: TabPlacement, focusTab?: boolean) => {
+  const openPluginFile = (entry: ViewFileAction, path: string, placement?: TabPlacement, focusTab?: boolean,
+    waitForAdmission?: (pending: Promise<void>) => void) => {
     if (busy || operationRef.current || continuation || !screenCatalog ||
         hostConnection.get().state !== "connected" || hostConnection.getScreenClient() !== screenCatalog.client) return false;
     if (deletions.blocks(path)) { setError({ key: "Wait for the current file operation to finish." }); return false; }
     const current = viewFileActions(screens, path).find(candidate => candidate.key === entry.key && candidate.screen.id === entry.screen.id);
     if (!current || (placement && !acceptsTabDrop(placement))) return false;
     return openScreen(current.screen, {
-      fileOpen: { request: ++nextScreenOpen.current, actionId: current.action.id, path }, placement, focusTab,
+      fileOpen: { request: ++nextScreenOpen.current, actionId: current.action.id, path }, placement, focusTab, waitForAdmission,
     });
   };
 
@@ -2051,8 +2057,27 @@ function EditorApp() {
   }
 
   // After startup restoration, so a folder inside a remembered one is recognized as already open.
-  useFolderRequests(desktop, !detached && tabsRestored && folders.restored && hostConnection.get().state === "connected",
-    async folder => { const message = await openFolder(folder, true); if (message) setError(message); });
+  useExplorerRequests(desktop, !detached && tabsRestored && folders.restored && hostConnection.get().state === "connected",
+    !!screenCatalog && screenCatalog.fileActionsState !== "loading" && !busy && !continuation, async request => {
+      if (typeof request === "string") {
+        const message = await openFolder(request, true);
+        if (message) setError(message);
+        return;
+      }
+      const { path, plugin, actionId } = request;
+      const unavailable = { key: "The plugin file action is unavailable: {{path}}", values: { path } } as const;
+      const client = screenCatalog?.client;
+      if (!client) return setError(unavailable);
+      try {
+        if (!await requestLinkedFile(path, client)) return setError({ key: "The file is missing or unavailable: {{path}}", values: { path } });
+        const latest = latestScreenOpens.current;
+        const action = latest.screenCatalog?.client === client && viewFileActions(latest.screenCatalog.screens, path)
+          .find(entry => entry.screen.plugin === plugin && entry.action.id === actionId && entry.action.openByDefault);
+        let admission: Promise<void> | undefined;
+        if (!action || !latest.openPluginFile(action, path, undefined, false, pending => { admission = pending; })) return setError(unavailable);
+        await admission;
+      } catch (cause) { setError(messageOf(cause)); }
+    });
 
   const createExplorerItem: CreateExplorerItem = async (kind, root, parent, name, client) => {
     if (kind === "file") {

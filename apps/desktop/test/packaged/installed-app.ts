@@ -37,3 +37,25 @@ export function expectedFolderMenus(directory: string): ReturnType<typeof folder
   const menu = { label: `Open with ${brand.name.en}`, icon: executable, command: `"${executable}" "--open-folder=%V\\."`, kind: "String" };
   return [menu, menu];
 }
+
+/** Synthetic plugin used only by disposable installation tests. */
+export const fixtureType = ".litzfixture2940";
+export const fixtureVerb = `${brand.appId}.File.fixture.explorer_open_${fixtureType}`;
+export function explorerRegistration(): { command: string | null; icon: string | null; open: string | null; association: string | null } {
+  return JSON.parse(execFileSync("powershell.exe", ["-NoProfile", "-Command", `
+    [Console]::OutputEncoding = [Text.UTF8Encoding]::new($false)
+    $root = [Microsoft.Win32.Registry]::CurrentUser.OpenSubKey('Software\\Classes')
+    $ErrorActionPreference = 'Stop'
+    function Read-Default($key) {
+      $k = $root.OpenSubKey($key)
+      # Windows PowerShell serializes no pipeline output in a hashtable as {}, not null.
+      if (!$k) { return $null }
+      try { return $k.GetValue('') } finally { $k.Dispose() }
+    }
+    @{
+      command = Read-Default 'SystemFileAssociations\\${fixtureType}\\shell\\${fixtureVerb}\\command'
+      icon = Read-Default '${fixtureVerb}\\DefaultIcon'
+      open = Read-Default '${fixtureVerb}\\shell\\open\\command'
+      association = Read-Default '${fixtureType}'
+    } | ConvertTo-Json -Compress`], { encoding: "utf8", windowsHide: true }));
+}

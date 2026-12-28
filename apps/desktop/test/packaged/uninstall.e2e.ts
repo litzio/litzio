@@ -6,14 +6,14 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { test } from "node:test";
 import { _electron as electron, expect } from "@playwright/test";
-import { cliDaemon, desktopRecord, assertExited, assertNoDiscovery } from "./daemon-fixture.ts";
+import { installExplorerPlugin, cliDaemon, desktopRecord, assertExited, assertNoDiscovery } from "./daemon-fixture.ts";
 import { CliIntegration } from "../../src/cli-integration.ts";
 import { windowsEnvironment } from "../../src/windows-environment.ts";
-import { systemRootEnvironment } from "../../../editor/server/daemon-state.ts";
+import { daemonRpc, systemRootEnvironment } from "../../../editor/server/daemon-state.ts";
 import { brand } from "../../../../brand.ts";
 import { removalScenarios } from "./uninstall-scenarios.ts";
-import { expectedFolderMenus, folderMenus, installedUninstallCommand } from "./installed-app.ts";
-import { folderArguments } from "../../src/first-document.ts";
+import { explorerRegistration, fixtureType, fixtureVerb, expectedFolderMenus, folderMenus, installedUninstallCommand } from "./installed-app.ts";
+import { explorerArguments } from "../../src/first-document.ts";
 
 const desktop = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
 const work = path.resolve(desktop, "../../tmp/desktop-uninstall");
@@ -28,17 +28,17 @@ const otherMenu = `HKCU\\Software\\Classes\\Directory\\shell\\${brand.appId}.oth
 const registry = (...args: string[]) => spawnSync("reg.exe", args, { encoding: "utf8", windowsHide: true });
 
 /** Windows' own argument parsing of the registered command, with each folder in place of %V. */
-function parsedFolders(command: string, folders: string[]): string[] {
+function parsedFolders(command: string, folders: string[]) {
   const tail = command.slice(command.indexOf('" "') + 2);
   const argv = spawnSync(process.execPath, ["-e", '"process.stdout.write(JSON.stringify(process.argv.slice(1)))"', "--",
     ...folders.map(folder => tail.replace("%V", () => folder))], { argv0: `"${process.execPath}"`, encoding: "utf8", windowsVerbatimArguments: true });
-  return folderArguments(JSON.parse(argv.stdout), work);
+  return explorerArguments(JSON.parse(argv.stdout), work);
 }
 
 /** Runs the registered command line as File Explorer does. */
-function runFolderMenu(command: string, folder: string): Promise<number | null> {
+function runMenu(command: string, target: string, file = false): Promise<number | null> {
   const [, executable, tail] = /^"([^"]+)" (.+)$/.exec(command)!;
-  const child = spawn(executable!, [tail!.replace("%V", () => folder)], { argv0: `"${executable}"`, windowsVerbatimArguments: true, cwd: folder, stdio: "ignore", timeout: 30_000 });
+  const child = spawn(executable!, [tail!.replace(file ? "%1" : "%V", () => target)], { argv0: `"${executable}"`, windowsVerbatimArguments: true, cwd: file ? path.dirname(target) : target, stdio: "ignore", timeout: 30_000 });
   return new Promise((resolve, reject) => { child.once("error", reject); child.once("exit", resolve); });
 }
 
@@ -52,6 +52,8 @@ test("NSIS removal cleans owned CLI entries, preserves user files and survives o
   assert.equal(entries(), "", "requires an uninstalled disposable Windows account");
   assert.ok(!existsSync(bin) || readdirSync(bin).length === 0, "existing CLI files must not be changed");
   assert.ok(!existsSync(logFolder), "existing uninstall logs must not be changed");
+  const absent = { command: null, icon: null, open: null, association: null };
+  assert.deepEqual(explorerRegistration(), absent);
   const original = (await environment.read()).user;
   const longPath = { value: `${original.value};${'C:\\한글 도구\\"quoted";%VAR%\\bin;;'.repeat(180)}`, kind: "ExpandString" as const };
   assert.ok(longPath.value.length > 4000);
@@ -115,6 +117,7 @@ test("NSIS removal cleans owned CLI entries, preserves user files and survives o
       let other: Awaited<ReturnType<typeof cliDaemon>> | undefined;
       const channel = version.includes("-") ? "beta" : "stable";
       const otherChannel = channel === "beta" ? "stable" : "beta";
+      let icon: string | undefined;
       let status: number | null;
       try {
         if (silent && fault === "empty") {
@@ -127,19 +130,46 @@ test("NSIS removal cleans owned CLI entries, preserves user files and survives o
             assert.deepEqual(folderMenus(), expectedFolderMenus(install), "blocked removal preserves the menus");
             assert.equal(existsSync(integration.executable), true);
             await cli.alive();
+            await installExplorerPlugin(cli.record, work);
+            assert.deepEqual(explorerRegistration(), absent, "the independent daemon does not register");
           } finally { await cli.stop(); }
           other = await cliDaemon(path.join(desktop, "release/win-unpacked", `${brand.executableName}.exe`), otherChannel);
-          live = await electron.launch({ executablePath: integration.executable, args: ["--lang=en-US"], timeout: 60_000 });
+          const files = ["시작", "second", "third"].map(name => path.join(work, name + " ^ & %TEMP%" + fixtureType));
+          for (const file of files) writeFileSync(file, "fixture");
+          // Playwright launches Electron through cmd.exe on Windows. Substitute once so the file's
+          // literal %TEMP% reaches Electron just as it does with Explorer's direct command below.
+          const prefix = "--open-plugin-file=fixture.explorer:open:";
+          live = await electron.launch({ executablePath: integration.executable, cwd: work,
+            env: { ...process.env, LITZIO_TEST_OPEN_FILE: files[0]! },
+            args: ["--lang=en-US", prefix + "%LITZIO_TEST_OPEN_FILE%"], timeout: 60_000 });
           // ElectronApplication.process() cannot be called after Playwright disposes it.
           liveProcess = live.process();
           const page = await live.firstWindow();
-          await page.locator('[data-testid="document-start"], [data-testid="status"][data-operation="ready" i]').waitFor({ state: "attached", timeout: 30_000 });
+          assert.equal(await live.evaluate(() => process.argv.find(value => value.startsWith("--open-plugin-file="))), prefix + files[0]);
+          assert.equal(await live.evaluate(() => process.cwd()), install, "the app does not hold the file's folder");
+          const received = page.getByTestId("fixture-path");
+          await expect(received).toHaveText(files[0]!, { timeout: 30_000 });
+          const command = `"${integration.executable}" "--open-plugin-file=fixture.explorer:open:%1"`;
+          await expect.poll(explorerRegistration, { timeout: 30_000 }).toMatchObject({ association: fixtureVerb, open: command, command });
+          icon = /^"(.+\.ico)",0$/.exec(explorerRegistration().icon!)![1]!;
+          const ico = readFileSync(icon);
+          assert.deepEqual(Array.from({ length: ico.readUInt16LE(4) }, (_, i) => ico[6 + i * 16] || 256), [16, 20, 24, 32, 48, 256]);
           owned = desktopRecord(channel, version);
+          await live.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.close());
+          assert.deepEqual(await Promise.all(files.slice(1).map(file => runMenu(command, file, true))), [0, 0]);
+          await expect(received).toHaveCount(3);
+          assert.deepEqual((await received.allTextContents()).sort(), [...files].sort());
+          await daemonRpc(owned, "/api/plugins", { action: "disable", id: "fixture.explorer" });
+          await expect.poll(explorerRegistration, { timeout: 30_000 }).toEqual(absent);
+          assert.equal(existsSync(icon), false);
+          await daemonRpc(owned, "/api/plugins", { action: "enable", id: "fixture.explorer" });
+          await expect.poll(explorerRegistration, { timeout: 30_000 }).toMatchObject({ association: fixtureVerb, command });
+          assert.equal(existsSync(icon), true);
           await live.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.close());
           // The registered command reaches the tray-hidden app; it has no profile override, so neither does the app above.
           const chosen = path.join(work, "R&D 자료 %TEMP%.md");
           mkdirSync(chosen, { recursive: true });
-          assert.equal(await runFolderMenu(folderMenus()[1]!.command, chosen), 0);
+          assert.equal(await runMenu(folderMenus()[1]!.command, chosen), 0);
           await expect(page.getByTestId("folder")).toHaveAttribute("data-root", chosen);
           assert.equal(await live.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.isVisible()), true);
           await live.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.close());
@@ -189,6 +219,10 @@ test("NSIS removal cleans owned CLI entries, preserves user files and survives o
       assert.equal(status!, 0, `${label}: app removal must succeed despite optional cleanup failure`);
       assert.equal(entries(), "", `${label}: uninstall registration removed`);
       assert.deepEqual(folderMenus(), [null, null], `${label}: File Explorer's folder menus removed`);
+      if (icon) {
+        assert.deepEqual(explorerRegistration(), absent);
+        assert.equal(existsSync(icon), false);
+      }
       assert.equal(registry("query", otherMenu, "/ve").status, 0, `${label}: another program's menu remains`);
       assert.equal(existsSync(integration.executable), false, `${label}: app executable removed`);
       if (healthy) {

@@ -3,7 +3,7 @@ import { createContext, useContext, useEffect, useRef, useState } from "react";
 import { hostConnection, sameHostAddress, type HostClient } from "../host-client.ts";
 import { viewRequest, type ViewResult, type PluginUpdate, type ViewScreen, type HostPluginNotification } from "./view-api.ts";
 
-export type ScreenCatalog = { client: HostClient; screens: ViewScreen[]; onRepeat: Set<() => void> };
+export type ScreenCatalog = { fileActionsState?: ViewResult["fileActionsState"]; client: HostClient; screens: ViewScreen[]; onRepeat: Set<() => void> };
 /** The window's catalog. App provides it once for every surface it draws. */
 export const ScreenCatalogContext = createContext<ScreenCatalog | undefined>(undefined);
 const NO_SCREENS: ViewScreen[] = [];
@@ -19,8 +19,8 @@ export function observeScreens(previous: Observation, client: HostClient, value:
   const screens = value.screens ?? [], items = value.notifications ?? [], updates = value.updates ?? [];
   const { catalog, notifications } = previous;
   return {
-    catalog: catalog?.client === client && JSON.stringify(catalog.screens) === JSON.stringify(screens)
-      ? catalog : { client, screens, onRepeat: new Set<() => void>() },
+    catalog: catalog?.client === client && catalog.fileActionsState === value.fileActionsState && JSON.stringify(catalog.screens) === JSON.stringify(screens)
+      ? catalog : { client, screens, fileActionsState: value.fileActionsState, onRepeat: new Set<() => void>() },
     notifications: notifications?.client === client && notifications.initial === initial &&
       JSON.stringify(notifications.badges) === JSON.stringify(value.badges) &&
       JSON.stringify(notifications.items) === JSON.stringify(items) && JSON.stringify(notifications.updates) === JSON.stringify(updates)

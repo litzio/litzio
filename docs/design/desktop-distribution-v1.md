@@ -427,7 +427,7 @@ not run locally by owner decision. The packaged regression expectations are upda
 
 The installer adds **Litzio로 열기** (Korean Windows) or **Open with Litzio** (any other language) to the
 File Explorer menu of a folder and of the empty area inside a folder. On Windows 11 it is under Show more
-options. There is no file menu and no setting for it.
+options. The folder menu is always installed. [Plugin file actions](#open-a-plugin-file-from-file-explorer-2940) have their own entries.
 
 - **Registration.** NSIS writes the label, the icon and the command to
   `HKCU\Software\Classes\Directory\shell\<appId>` and `…\Directory\Background\shell\<appId>`, for the current
@@ -437,7 +437,7 @@ options. There is no file menu and no setting for it.
   gone, so a refused removal keeps a working menu. A registry failure stops neither installation nor removal.
 - **Command.** `"<app>.exe" "--open-folder=%V\."`. The trailing `\.` keeps the closing quote intact for a drive
   root (`C:\`) and disappears when the path is resolved. The explicit form separates a folder named `x.md` from a
-  document argument. `folderArguments()` resolves each value against the launching process's working directory
+  document argument. `explorerArguments()` resolves each value against the launching process's working directory
   and skips a lone UTF-16 surrogate with a logged reason.
 - **Running app.** The second launch passes its resolved folders in the `additionalData` of Electron's
   single-instance lock, because Chromium may reorder argv. The running app reveals its primary window and keeps
@@ -460,6 +460,51 @@ covers the Editor side with a Desktop bridge stand-in. The packaged regression o
 launch. The disposable removal regression checks the registered values, runs the registered command, and checks
 reinstallation and removal; the release update regression checks them across an update. They run on English
 Windows, so the Korean label is not checked automatically.
+
+## Open a plugin file from File Explorer (#2940)
+
+Installed Windows Desktop registers the enabled local daemon's `openByDefault` [file actions](plugin-stage1-v1.md#파일-동작-2018)
+for the current Windows user. The menu is under **Show more options** on Windows 11. It uses the declared label,
+including literal ampersands and leading @ signs. There is no separate setting. Development runs, unpacked builds
+and standalone Hosts do not register anything.
+
+- **When.** Main reads the local daemon's instance-bound screen list on connection, plugin changes and periodic
+  health checks (including CLI changes while hidden). Only a successful, complete observation replaces the last
+  registration. Starting, reloading, disconnection and failed reads leave it alone. Turning off or removing
+  a plugin retires its entries. An enabled plugin that fails to start or exits unexpectedly also loses its
+  entries once the list settles. They return when the plugin recovers. After a full reset the relaunched
+  Desktop reconciles with the new empty plugin list.
+- **Failures.** Desktop makes at most three registration attempts for the same action list and daemon instance
+  during one app run. A changed list or a different daemon instance starts a fresh count. Success stops further
+  writes for that list and instance. Failed reads do not consume attempts. Consecutive read errors share one
+  log entry and a summary when reads resume.
+- **Scope.** Verbs under `HKCU\Software\Classes\SystemFileAssociations\<extension>\shell` and ProgIDs include
+  the build's app ID, plugin ID, action ID and final extension. A compound suffix filters the verb by filename
+  with [AppliesTo](https://learn.microsoft.com/en-us/windows/win32/shell/context-menu-handlers).
+  Only an unambiguous single extension can get a double-click association. Desktop excludes
+  [common formats](../../apps/desktop/src/explorer-files.ts) including PDF, Word, Markdown and text even on a
+  clean account. It checks both user and machine defaults, UserChoice and OpenWithProgids for other applications.
+  Explorer history naming this app's ProgID for the extension does not block re-enabling a plugin, even
+  when the ProgID key is gone. Desktop never writes UserChoice or removes an extension key. It removes
+  the default value only while it still names the owned ProgID.
+- **Opening.** The command is `"<app>.exe" "--open-plugin-file=<plugin>:<action>:%1"`. Each file travels with
+  its action through the [folder queue](#open-a-folder-from-file-explorer-2789), with the same working directory,
+  single-instance, tray, startup, modal, exit, update and reset rules. A file waits for the screen catalog and
+  editing operations. The primary window checks the exact file on its bound Host and matches the current
+  plugin, action, default flag and suffix before the [screen handoff](plugin-screens-v1.md#파일-동작으로-열기-2018).
+  It can open a file outside the Explorer roots without adding a folder. Missing files and unavailable actions
+  use the notification center.
+- **Icons and cleanup.** For a double-click association Desktop renders the action's Lucide glyph into a
+  content-named ICO in `%LOCALAPPDATA%\<appId>\FileIcons`. The [light and dark comparison](assets/explorer-plugin-files-2940/icons-1440.png)
+  shows 16, 20, 24, 32, 48 and 256 px. The smallest three use a plain backing. The application icon is the
+  fallback on failure. Changes retire unused icons and notify the shell. Updates preserve the registration.
+  Only after successful executable deletion does the uninstaller run its embedded cleanup. A refused removal
+  leaves the menu working. Failures are logged to `desktop.log` and do not block the app or installer.
+
+The Desktop unit tests use injected registry roots. The [browser scenario](../../apps/editor/test/reveal-folder.browser.js)
+uses a stand-in bridge. Disposable Windows removal tests exercise the real registration, launch arguments and
+cleanup. Same-source release tests cover updates. The comparison shows the generated artwork. Windows Explorer's
+menu placement, icon cache and actual double-click behavior require a separate manual check.
 
 ## Start-up document path Unicode (#287)
 

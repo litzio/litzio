@@ -41,13 +41,13 @@ async (page, { openFolderPicker, screenshots = false, expect }) => {
     window.__requestFolders = (...folders) => { requests(queue => queue.push(...folders)); window.__folderRequested?.(); };
     window.litzioDesktop = {
       reportPendingWork: () => {},
-        hostConnection: async () => ({url:location.origin, productVersion:"test", desktopVersion:"test"}),
+        hostConnection: async () => ({url:location.origin, instanceId:"fixture", productVersion:"test", desktopVersion:"test"}),
         checkDaemon: async () => {},
       setTheme: async () => false, setWindowBackground: async () => {},
       info: async () => ({version:'0.0.2', channel:'beta', updatesSupported:false, update:{phase:'idle'}, postponed:null}),
       onUpdateState: () => () => {}, onRestartCheck: () => () => {},
-      nextOpenFolder: async () => requests(queue => queue.shift()),
-      onOpenFolderRequested: listener => { window.__folderRequested = listener; return () => { delete window.__folderRequested; }; },
+      nextExplorerRequest: async ready => requests(queue => ready || typeof queue[0] === "string" ? queue.shift() : undefined),
+      onExplorerRequest: listener => { window.__folderRequested = listener; return () => { delete window.__folderRequested; }; },
       showFileInExplorer: async path => {
         window.__explorer.files.push(path);
         if (window.__explorer.fail) throw Error('File deleted');
@@ -178,7 +178,7 @@ async (page, { openFolderPicker, screenshots = false, expect }) => {
   await page.evaluate(folders => sessionStorage.setItem('open-folders', JSON.stringify(folders)),
     [sortRootPath, root]);
   // Requests wait for a verified connection; this stand-in Host has no daemon of its own.
-  const health = await page.evaluate(async () => ({protocolVersion:(await import('/shared/daemon-version.ts')).DAEMON_PROTOCOL, productVersion:'0.0.2'}));
+  const health = await page.evaluate(async () => ({protocolVersion:(await import('/shared/daemon-version.ts')).DAEMON_PROTOCOL, instanceId:'fixture', productVersion:'0.0.2'}));
   await page.route('**/daemon/health', route => route.fulfill({json:health}));
   await page.reload();
   const navigation = page.getByRole('region', {name:'folder-navigation', exact:true});
@@ -231,4 +231,43 @@ async (page, { openFolderPicker, screenshots = false, expect }) => {
   await page.evaluate(folder => window.__requestFolders(folder), sortRootPath);
   await expect(page.locator('[data-testid="folder"]')).toHaveCount(2);
   await expect(settings.locator('nav button[aria-current=page]')).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(settings).toBeHidden();
+
+  // File requests wait for the catalog, even before the plugin declares a loading screen.
+  const plugin = 'fixture.explorer';
+  const file = { plugin, actionId:'open', path:source.path };
+  const other = { ...file, path:root + sep + 'index.md' };
+  let loading = true;
+  const screen = {plugin, id:'main', title:'Fixture', primary:true, entry:'screen.jsx', icon:'FileText', codeRevision:'1',
+    fileActions:[{ id:'open', label:'Open', icon:'FileText', extensions:['.md'], screenId:'main', openByDefault:true }],
+    code:`export default React => function Screen({fileOpen}) {
+      return React.createElement('div', {'data-testid':'received-file'}, fileOpen.actionId + ' ' + fileOpen.path);
+    }`};
+  await page.route('**/api/plugin-screens', route => route.fulfill({json:{
+    screens:loading ? [] : [screen], fileActionsState:loading ? 'loading' : 'ready', receipt:{outcome:'success'}
+  }}));
+  await page.evaluate(items => sessionStorage.setItem('open-folders', JSON.stringify(items)), [file, other]);
+  await page.reload();
+  await expect(navigation).toBeVisible();
+  await page.waitForFunction(() => !!window.__folderRequested);
+  expect(await waiting()).toEqual([file, other]);
+  loading = false;
+  await page.evaluate(() => window.dispatchEvent(new Event('plugins-changed')));
+  const received = page.getByTestId('received-file');
+  await expect(received).toHaveCount(2);
+  await expect(received.filter({visible:true})).toHaveText('open ' + other.path);
+  await expect(received).toHaveText(['open ' + file.path, 'open ' + other.path]);
+  await page.getByRole('button', {name:'Settings', exact:true}).click();
+  const currentSetting = settings.locator('nav button[aria-current=page]');
+  await expect(currentSetting).toBeFocused();
+  const behindSettings = { ...file, path:sortRootPath + sep + 'Notes.md' };
+  await page.evaluate(item => window.__requestFolders(item), behindSettings);
+  await expect(received.filter({visible:true})).toHaveText('open ' + behindSettings.path);
+  await expect(currentSetting).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(settings).toBeHidden();
+  await page.evaluate(item => window.__requestFolders(item), {...file, actionId:'disabled'});
+  await expect(page.getByText('The plugin file action is unavailable: ' + file.path, {exact:true})).toBeVisible();
+  expect(await waiting()).toEqual([]);
 }

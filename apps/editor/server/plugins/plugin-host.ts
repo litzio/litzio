@@ -249,6 +249,7 @@ export class PluginHost {
   private applyAttempts = new Map<string, PluginApplyProgress>();
   private serial: Promise<unknown> = Promise.resolve();
   private closed = false;
+  private restarting = false;
   private disabling = new Set<string>();
   private secrets: PluginSecretStore;
   private readonly storage: PluginStorageStore;
@@ -1085,7 +1086,7 @@ export class PluginHost {
     const record = this.record(id);
     const activation = this.activation(id);
     const restart = record.enabled || Boolean(activation);
-    if (restart) this.disabling.add(id);
+    if (restart) { this.restarting = true; this.disabling.add(id); }
     try {
       if (activation) {
         this.cancelActivation(id);
@@ -1097,7 +1098,7 @@ export class PluginHost {
         await this.disable(id);
         await this.enable(id);
       }
-    } finally { this.disabling.delete(id); }
+    } finally { this.restarting = false; this.disabling.delete(id); }
   }
   private precheckSourceManifest(directory: string, inspecting = (_file: string) => {},
     missing = () => new MissingPluginManifestError()) {
@@ -1289,6 +1290,10 @@ export class PluginHost {
     const live = this.loaded.get(plugin);
     if (!live || this.disabling.has(plugin) || !Object.hasOwn(live.screens, screen)) return;
     return this.record(plugin).digest;
+  }
+  /** A partial startup or configuration restart is not an empty list of file actions. */
+  fileActionsState() {
+    return this.closed ? "unavailable" : this.activating.size || this.restarting ? "loading" : "ready";
   }
   viewScreens(includeCode = true) {
     const ready = [...this.loaded.values()].flatMap(live => live.manifest.contributes.screens.map(screen => ({

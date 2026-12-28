@@ -25,8 +25,8 @@ import { windowsEnvironment } from "../../src/windows-environment.ts";
 import { verifyPackagedCli } from "./cli-check.ts";
 import { daemonDirectory, processStart, readDaemonRecord } from "../../../editor/server/daemon-state.ts";
 import { DAEMON_PROTOCOL, sameInstance } from "../../../editor/server/daemon-protocol.ts";
-import { cliDaemon, desktopRecord, assertExited, assertNoDiscovery } from "./daemon-fixture.ts";
-import { expectedFolderMenus, folderMenus, installedDirectory } from "./installed-app.ts";
+import { installExplorerPlugin, cliDaemon, desktopRecord, assertExited, assertNoDiscovery } from "./daemon-fixture.ts";
+import { explorerRegistration, fixtureVerb, expectedFolderMenus, folderMenus, installedDirectory } from "./installed-app.ts";
 import { installationPort } from "../../src/installation-lifecycle.ts";
 import { fetchPublicRelease } from "./public-download.ts";
 
@@ -461,6 +461,11 @@ test("installs per user, then updates from Settings only after the open document
       assert.equal(await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().length), 1);
       const savedPreferences = readPreferences(preferencesFile, OLD);
       const oldDaemon = !LIVE ? desktopRecord(channel, OLD) : undefined;
+      if (oldDaemon) {
+        await installExplorerPlugin(oldDaemon, work);
+        await expect.poll(() => explorerRegistration().association, { timeout: 30_000 }).toBe(fixtureVerb);
+      }
+      const beforeUpdate = oldDaemon && explorerRegistration();
       let closed = false;
       app.once("close", () => { closed = true; });
       if (!asks) {
@@ -491,6 +496,7 @@ test("installs per user, then updates from Settings only after the open document
         assertExited(oldDaemon);
         const current = desktopRecord(channel, NEW);
         assert.notEqual(current.instanceId, oldDaemon.instanceId);
+        assert.deepEqual(explorerRegistration(), beforeUpdate, "the file verb, icon and association survive an update");
         await other?.alive();
       }
       assert.ok(appProcesses(installedAt).some((process) => process.version === NEW), "the new version is running");

@@ -6,7 +6,7 @@ import path from "node:path";
 import { tmpdir } from "node:os";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
-import { firstDocument, folderArguments } from "../src/first-document.ts";
+import { firstDocument, explorerArguments } from "../src/first-document.ts";
 
 test("start-up skips malformed paths before I/O and accepts valid Unicode names", (t) => {
   const dir = fs.mkdtempSync(path.join(tmpdir(), "litzio-startup-"));
@@ -47,7 +47,7 @@ test("start-up skips malformed paths before I/O and accepts valid Unicode names"
 
 test("folder arguments become absolute folders in order and are never documents", () => {
   const warnings: string[] = [];
-  const parse = (...args: string[]) => folderArguments(args, "D:\\work", message => warnings.push(message), path.win32);
+  const parse = (...args: string[]) => explorerArguments(args, "D:\\work", message => warnings.push(message), path.win32);
   const long = `C:\\${"깊은 폴더\\".repeat(60)}끝`;
   // Explorer's command appends "\\." to each folder.
   for (const [folder, expected = folder] of [["C:\\"], ["C:\\한글 폴더\\R&D 100% %TEMP%"], ["C:\\notes.md"], [long],
@@ -55,6 +55,10 @@ test("folder arguments become absolute folders in order and are never documents"
     assert.deepEqual(parse("app.exe", `--open-folder=${folder}\\.`), [expected]);
   }
   assert.deepEqual(parse("--open-folder=notes", "C:\\plain", "--open-folder=..\\b", "--open-folder="), ["D:\\work\\notes", "D:\\b"]);
+  for (const file of ["C:\\a.litzsim", "\\\\server\\share\\한글 & %TEMP% ^.litzwave", long + ".litzsim"]) {
+    assert.deepEqual(parse(`--open-plugin-file=local.example:read:${file}`), [{ plugin: "local.example", actionId: "read", path: file }]);
+  }
+  assert.deepEqual(parse("--open-plugin-file=bad/name:read:x", "--open-plugin-file=local.example:read:"), []);
   assert.deepEqual(warnings, []);
   assert.deepEqual(parse("--open-folder=C:\\X\uD800Y"), []);
   assert.deepEqual(warnings, ["Ignoring folder to open: Invalid Unicode: unpaired surrogate; nothing was written"]);

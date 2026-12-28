@@ -1,3 +1,4 @@
+const pngIco = require('../src/png-ico.cjs');
 const { app, BrowserWindow } = require('electron');
 const { readFileSync, writeFileSync, mkdirSync, copyFileSync } = require('node:fs');
 const path = require('node:path');
@@ -30,15 +31,8 @@ app.whenReady().then(async () => {
       writeFileSync(path.join(output, `${size}.png`), png);
       console.log(`${size}px: ${result.gaps} mask-gap pixels preserved`);
     }
-    const header = Buffer.alloc(6 + sizes.length * 16); header.writeUInt16LE(1, 2); header.writeUInt16LE(sizes.length, 4);
-    let offset = header.length;
-    sizes.forEach((size, i) => {
-      const entry = 6 + i * 16; header[entry] = header[entry + 1] = size % 256;
-      header.writeUInt16LE(1, entry + 4); header.writeUInt16LE(32, entry + 6);
-      header.writeUInt32LE(frames[i].length, entry + 8); header.writeUInt32LE(offset, entry + 12); offset += frames[i].length;
-    });
     const destination = path.join(repo, icons.ico); mkdirSync(path.dirname(destination), { recursive: true });
-    writeFileSync(destination, Buffer.concat([header, ...frames]));
+    writeFileSync(destination, pngIco(sizes, frames));
     copyFileSync(destination, path.join(repo, 'apps/editor/public/favicon.ico'));
   } finally { window.destroy(); }
 }).then(() => app.quit()).catch(error => { console.error(error); app.exit(1); });

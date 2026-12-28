@@ -9,6 +9,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { build } from "esbuild";
 import { collectPackages, packageNotices } from "../../../scripts/third-party-notices.ts";
+import { lucideShapes } from "../../../scripts/lucide-shapes.ts";
 import { brand } from "../../../brand.ts";
 
 const desktop = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -43,6 +44,9 @@ export async function buildDesktop(): Promise<string> {
   cpSync(cliBuild, stagedCli, { recursive: true });
   // Runtime window icon (also used by the development Electron shell).
   cpSync(path.join(repo, brand.icons.ico), path.join(stage, "icon.ico"));
+  const library = await lucideShapes(path.join(repo, "apps/editor/node_modules/lucide-react/dist/esm"));
+  writeFileSync(path.join(stage, "lucide.json"), JSON.stringify(library));
+  cpSync(path.join(desktop, "installer/explorer-files.ps1"), path.join(desktop, "build/explorer-files.ps1"));
   const installer = readFileSync(path.join(desktop, "installer/cli.nsh"), "utf8")
     .replaceAll("@EXECUTABLE@", brand.executableName).replaceAll("@PRODUCT@", brand.name.en).replaceAll("@CLI_FOLDER@", brand.folders.cli)
     .replaceAll("@DATA_FOLDER@", brand.folders.desktopData).replaceAll("@SHARED_FOLDER@", brand.folders.shared)

@@ -2705,6 +2705,7 @@ test("slow activation keeps operations waiting and disable releases them", { tim
   while (!(await host.list())[0]?.activation) await delay(10);
   const waiting = host.invokeOperation(`${id}.read`, {});
   while ((await host.list())[0]?.activation !== "slow" || !host.viewScreens().length) await delay(10);
+  assert.equal(host.fileActionsState(), "loading");
   assert.equal(host.viewScreens()[0]?.code, undefined);
   assert.equal(host.viewScreens(false)[0]?.fileActions[0]?.id, "open");
   assert.equal((await fileActions())?.[0]?.activation, "slow");
@@ -2723,6 +2724,7 @@ test("slow activation keeps operations waiting and disable releases them", { tim
   assert.match(logs.find(line => line.includes("activation slow"))!, /^plugin activation slow plugin=fixture\.wait elapsedMs=\d+$/);
   assert.match(logs.find(line => line.includes("activation ended"))!, /^plugin activation ended plugin=fixture\.wait elapsedMs=\d+$/);
   assert.equal((await host.list())[0]?.activation, undefined);
+  assert.equal(host.fileActionsState(), "ready");
   assert.ok(host.viewScreens()[0]?.codeRevision);
   assert.equal((await fileActions())?.[0]?.activation, undefined);
   assert.equal((await fileActions())?.[0]?.plugin, id);
