@@ -33,8 +33,12 @@ export function writeSeriesReader(directory: string, id: string, simple = false)
           return;
         }
         if (input === "wave" || path.endsWith(".csv")) {
-          groups[0].signals = [{name:"Voltage",kind:"analog",unit:"V"},{name:"Supply",kind:"analog",unit:"V"},{name:"Mode",kind:"step",unit:""}];
-          groups[1].signals[0].name = "Gate";
+          groups[0].signals = [{name:"Voltage",kind:"analog",unit:"V"},{name:"Supply",kind:"analog",unit:"V"},
+            {name:"Mode",kind:"step",unit:"",valueNames:[
+              {value:1,name:"은하 모의 시험대 반복 운전 안정성 확인 시험 01 구간 · 저속 회전"},
+              {value:2,name:"은하 모의 시험대 반복 운전 안정성 확인 시험 02 구간 · 고속 회전"}
+            ]}];
+          groups[1].signals[0] = {name:"Gate",kind:"digital",valueNames:[{value:1,name:"열림"}]};
           const rows = Array.from({length:401}, (_,i)=>[i/20, y * Math.sin(i/18), y + 0.4 * Math.cos(i/30), Math.floor(i/90) % 3]);
           await context.appendTimeseries(id,{groups,group:0,rows});
           await context.appendTimeseries(id,{group:1,rows:Array.from({length:41}, (_,i)=>[i%6<3 ? 1 : 0])});

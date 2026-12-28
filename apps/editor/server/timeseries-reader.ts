@@ -14,15 +14,18 @@ type Group = TimeseriesGroup & { indices: number[]; ranges: PartRange[]; start?:
 export type ReaderSnapshot = { id: string; parts: number; ready: boolean; groups: Group[] };
 
 const name = z.string().refine(value => !!value.trim());
+const singleLine = name.refine(value => !/[\r\n\v\f\u0085\u2028\u2029]/u.test(value));
 const groupsSchema = z.array(z.strictObject({
-  name: name.refine(value => !/[\r\n\v\f\u0085\u2028\u2029]/u.test(value)).optional(),
+  name: singleLine.optional(),
   axis: z.discriminatedUnion("kind", [
     z.strictObject({ kind: z.literal("explicit"), name }),
     z.strictObject({ kind: z.literal("uniform"), start: z.number(), interval: z.number().positive() }),
   ]),
   signals: z.array(z.strictObject({
     name, kind: z.enum(["analog", "step", "digital"]), unit: z.string().optional(), description: z.string().optional(),
-  })).min(1),
+    valueNames: z.array(z.strictObject({ value: z.number(), name: singleLine })).optional(),
+  }).refine(({ kind, valueNames }) => !valueNames ||
+    (kind !== "analog" && new Set(valueNames.map(entry => entry.value)).size === valueNames.length))).min(1),
 })).min(1);
 
 function invalid() { return new SeriesError("reader", "해석기의 묶음 설명, 표본 또는 시간 순서를 확인하세요."); }

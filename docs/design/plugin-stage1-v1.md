@@ -2,7 +2,7 @@
 
 - Status: Implemented
 - Authority: [ADR-0022](../adr/0022-plugin-screen-code.md), [ADR-0028 §4](../adr/0028-timeseries-open-paths.md#4-모든-플러그인에서-화면은-선택-사항이다), [AGENTS.md](../../AGENTS.md).
-- Last verified: 2026-12-27 — `plugins.test.ts`에서 관리 요청별 등록 파일 저장 성공·실패와 목록 조회가 겹칠 때의 동작을 확인했다. HTTP Host에서 켜기·끄기와 겹친 조회, 설정 변경 중 받은 목록으로 다른 필드를 저장한 결과를 확인했다. 비밀값은 메모리 저장소로 시험했다.
+- Last verified: 2026-12-28 SDK 단위 시험과 번들 버전 대조, Host의 시계열 값 이름 수락·거절, 브라우저에서 검사용 해석기의 신호 표시를 확인했다.
 
 ## 현재 범위
 
@@ -61,6 +61,7 @@
 | 시계열 프리셋 | 0.49.0 | [시계열 프리셋](#시계열-프리셋-2455)을 제공하면 `--min-sdk 0.49.0` 이상으로 게시한다. |
 | 문서 보기의 저장 결과 블록 | 0.17.0 | `onSave`의 `blocks`와 타입 `ScreenDocumentSavedBlock`. [내용 편집](plugin-screens-v1.md#내용-편집)을 따른다. |
 | 문서 보기의 고친 결과 적용 | 0.18.0 | `documentViewChange`와 타입 `ScreenDocumentViewChange`, `ui.DocumentView`의 `apply`·`onApplyStateChange`와 타입 `ScreenDocumentViewApply`·`ScreenDocumentApplyState`. [고친 결과 먼저 보이기](plugin-screens-v1.md#고친-결과-먼저-보이기)를 따른다. |
+| 시계열 신호의 값 이름 | 0.64.0 | `valueNames`를 보내면 이전 SDK의 Host는 이 필드가 든 묶음 설명을 거절해 파일을 열지 못하므로 `--min-sdk 0.64.0` 이상으로 게시한다. |
 | Lucide 전체 아이콘 이름 | 0.63.0 | 플러그인·화면·파일 동작의 `icon`에 `SCREEN_ICONS`의 다섯 이름 밖의 이름을 쓰면 `--min-sdk 0.63.0` 이상으로 게시한다. 이전 SDK의 Host는 그 신분증을 거부한다. [신분증 아이콘](#신분증-아이콘-2737)을 따른다. |
 | 플러그인 새 파일의 Host 위치 선택 | 0.62.0 | `newFile`의 `scope:"host"`, 즐겨찾기 밖의 위치 지정 또는 즐겨찾기 변경 중 선택 유지가 필요하면 `--min-sdk 0.62.0` 이상으로 게시한다. |
 | 열린 폴더 밖의 화면 파일과 문서 보기 | 0.62.0 | `setCurrentFile`, `openScreen`의 `file`, `ui.DocumentView`에 열린 폴더 밖의 경로를 쓰면 `--min-sdk 0.62.0` 이상으로 게시한다. |
@@ -134,13 +135,15 @@ SDK는 신분증을 읽을 때 위 규칙을 검사하고 틀린 칸의 경로(�
 ```js
 const groups = [
   {name:"Power stage",axis:{kind:"explicit",name:"t"},signals:[{name:"A",kind:"analog",unit:"V"}]},
-  {axis:{kind:"uniform",start:0,interval:0.5},signals:[{name:"B",kind:"digital"}]}
+  {axis:{kind:"uniform",start:0,interval:0.5},signals:[{name:"B",kind:"digital",valueNames:[{value:1,name:"열림"}]}]}
 ]
 await context.appendTimeseries(id, {groups, group:0, rows:[[0,1],[1,null]]})
 await context.appendTimeseries(id, {group:1, rows:[[1],[0]]})
 ```
 
 첫 `TimeseriesBatch`에만 전체 `TimeseriesGroup[]`을 싣는다. `group`은 0부터 센 배열 위치다. 각 묶음의 선택 항목 `name`은 사람이 읽는 이름이다. 공백만 있거나 비어 있는 문자열과 줄바꿈이 든 문자열은 거절한다. 여러 묶음에 같은 이름을 쓸 수 있다. 신호 이름은 파일 전체에서 고유하며 `kind`는 analog, step, digital 중 하나다. 문자열 unit과 description은 선택 사항이다. 각 호출은 1~65,536행이고 신호 칸 수(행 수 × 신호 수)는 1,048,576 이하로 제한한다. 명시 시각은 제외하고 결측은 센다. SDK의 `TIMESERIES_BATCH_LIMITS`가 두 상한을 rows와 cells로 제공한다. 어느 한도를 넘어도 거절하므로 플러그인이 미리 나누어 보내고 매번 확인을 기다린다. 모든 축은 같은 기준점의 초다. explicit 행은 첫 칸에 시각을 두고 uniform 행은 값만 보낸다. uniform 시각은 start에 양수 interval과 묶음별 누적 행 번호(0부터)의 곱을 더한다. 시각은 조각 경계에서도 엄격히 증가해야 한다. 값은 신호 순서대로 유한한 수 또는 결측 `null`이다.
+
+`step`과 `digital` 신호에는 `valueNames` 배열을 보낼 수 있다. 각 항목의 `value`는 행에 쓰는 물리값과 같은 유한한 수이며 한 신호 안에서 중복될 수 없다. `name`은 묶음 이름처럼 공백 외 문자가 있는 한 줄 문자열이다. 위 예에서 B가 1이면 이름은 ‘열림’이고 0에는 이름이 없다. 빈 배열은 이름이 없는 것과 같다. `analog`에 이 필드를 넣거나 규칙을 어기면 Host가 묶음 설명을 거절한다.
 
 Host가 시작한 변환 ID와 인스턴스만 전송할 수 있다. 마지막 확인 뒤 succeeded를 보고한다. 전송 오류·실패·취소·작업 소실·인스턴스 교체 시 Host는 부분 결과를 폐기하고 오류를 알린다. 자동 재실행하지 않는다. 공개 범위와 조회 방식은 [시계열 조회](timeseries-v1.md)를 따른다.
 

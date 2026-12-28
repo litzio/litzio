@@ -20,7 +20,7 @@ import { graphImage, downloadPng, imageLayout, imageSize } from "./graph-image.t
 import { PlotHover } from "./PlotHover.tsx";
 import { createEmphasis } from "./emphasis.ts";
 import { Plot, TimeAxis } from "./Plot.tsx";
-import { unitSlot, Value } from "./Value.tsx";
+import { unitSlot, Value, valueNameSlot } from "./Value.tsx";
 import { Presets } from "./Presets.tsx";
 
 type Graph = { names: string[]; fixed?: Range };
@@ -57,11 +57,13 @@ export function Charts({ source, snapshot, header, preset, loading, correct, swi
   const short = useMemo(() => shortNames(groups.map((group, i) => ({
     name: group.name, title: groupTitle(group, i), names: group.signals.map(s => s.name),
   }))), [groups, i18n.language]);
-  const { steps, units } = useMemo(() => {
+  const { steps, units, valueNames } = useMemo(() => {
     const signals = groups.flatMap(g => g.signals);
     return {
       steps: new Set(signals.filter(s => s.kind !== "analog").map(s => s.name)),
       units: new Map(signals.flatMap(s => s.unit?.trim() ? [[s.name, s.unit.trim()] as const] : [])),
+      valueNames: new Map(signals.flatMap(s => s.valueNames?.length
+        ? [[s.name, new Map(s.valueNames.map(({ value, name }) => [value, name]))] as const] : [])),
     };
   }, [groups]);
   const full: Range =
@@ -253,6 +255,7 @@ export function Charts({ source, snapshot, header, preset, loading, correct, swi
     setTool(undefined);
   }
   const slot = unitSlot(selected, units);
+  const cursorName = valueNameSlot(selected, valueNames);
   const error = view.error || summary.error || (table && stats.error);
   return (
     <div ref={root} className="series-view type-body"
@@ -353,7 +356,7 @@ export function Charts({ source, snapshot, header, preset, loading, correct, swi
           </details>}
         </SignalPanel>
         <div className="series-content">
-          <PlotHover graphs={graphs} series={series} colors={colors} dashes={dashes} label={signalLabel} steps={steps} units={units} range={range} digits={digits} pending={view.pending}>
+          <PlotHover graphs={graphs} series={series} colors={colors} dashes={dashes} label={signalLabel} steps={steps} units={units} valueNames={valueNames} range={range} digits={digits} pending={view.pending}>
             <div ref={stack} className="series-stack">
               {graphs.map((g, i) => {
                 const label = i18n.t("Graph {{n}}", { n: i + 1 });
@@ -474,8 +477,8 @@ export function Charts({ source, snapshot, header, preset, loading, correct, swi
                       "RMS",
                       i18n.t("Minimum value"),
                       i18n.t("Maximum value"),
-                    ].map((h) => (
-                      <th key={h}>{h}</th>
+                    ].map((h, i) => (
+                      <th key={h}>{h}{cursorName && (i === 1 || i === 2) && <span className="series-value-name" />}</th>
                     ))}
                   </tr>
                 </thead>
@@ -483,7 +486,8 @@ export function Charts({ source, snapshot, header, preset, loading, correct, swi
                   {selected.map((name) => {
                     const points = series.get(name) ?? [];
                     const [a, b] = cursors.map((t) => (t < range[0] || t > range[1] ? undefined : valueAt(points, t, steps.has(name))));
-                    const cell = (value?: number | string | null) => <td><Value value={value} unit={units.get(name)} slot={slot} /></td>;
+                    const cell = (value?: number | string | null, valueName?: string) =>
+                      <td><Value value={value} unit={units.get(name)} slot={slot} valueName={valueName} /></td>;
                     const row = stats.data?.find((r) => r.name === name);
                     const homes = graphs.length > 1 ? graphs.flatMap((g, i) => g.names.includes(name) ? [i + 1] : []) : [];
                     const places = homes.length ? i18n.t("In graph {{list}}", { list: homes.join(", ") }) : undefined;
@@ -494,8 +498,8 @@ export function Charts({ source, snapshot, header, preset, loading, correct, swi
                             {places && <span className="type-helper" title={places}>G{homes[0]}</span>}
                             <LineSample token={token(name)} dash={dash(name)} /><NameText>{signalLabel(name)}</NameText></div>
                         </th>
-                        {cell(a)}
-                        {cell(b)}
+                        {cell(a, cursorName?.(name, a))}
+                        {cell(b, cursorName?.(name, b))}
                         {cell(a === undefined || b === undefined ? undefined : b - a)}
                         {stats.converting || source.reader && conversion.state === "partial" ? (
                           <td colSpan={4}>{i18n.t("Converting")}</td>

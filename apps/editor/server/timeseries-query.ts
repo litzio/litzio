@@ -100,7 +100,9 @@ export async function readerGroups(cache: Cache, request: Query | undefined,
     const data = request && selected ? await query(cache, { ...request, signals: selected },
       { names: ["", ...columns], axis: 0, excluded: [], ranges, start: start ?? Infinity, end: end ?? -Infinity },
       indices.map(i => files[i]), !snapshot.ready) : undefined;
-    groups.push({ group, name, signals, axis: { ...axis, start, end, name: axis.kind === "explicit" ? axis.name : undefined }, data });
+    // Only info carries the value dictionaries. Zooming and measuring reuse the same signal metadata.
+    const descriptions = request ? signals.map(({ valueNames, ...signal }) => signal) : signals;
+    groups.push({ group, name, signals: descriptions, axis: { ...axis, start, end, name: axis.kind === "explicit" ? axis.name : undefined }, data });
   }
   return groups;
 }
