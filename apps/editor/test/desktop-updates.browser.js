@@ -223,6 +223,30 @@ async (page, { closeSettingsDialog, screenshots = false, fullLayout = true, open
   check(await page.evaluate(() => JSON.stringify(window.__desktop.calls.filter(([name]) => name === 'plugin-folder')) === '[["plugin-folder"],["plugin-folder"]]'), 'Plugin folder should use the Desktop action without a path');
   await page.getByRole('button',{name:'Close Plugins',exact:true}).click();
   await expect(page.locator('#panel-plugins')).toHaveCount(0);
+  // Desktop Ctrl+W must blur the edited field before the Plugins panel unmounts.
+  const weather = { id: candidate.id, name: candidate.name, enabled: false, running: false,
+    settingsSchema: { properties: { serverUrl: { type: 'string', title: 'Service URL' } } },
+    settings: { serverUrl: 'https://old.example.test' } };
+  const pluginSettings = route => {
+    const body = route.request().postDataJSON();
+    if (body?.action === 'settings' && body.id === weather.id) weather.settings = body.settings;
+    else if (route.request().method() !== 'GET') return route.fallback();
+    return route.fulfill({json:{plugins:[weather], receipt:{outcome:'success'}}});
+  };
+  await page.route('**/api/plugins', pluginSettings);
+  const pluginsButton = page.getByTestId('activity-bar').getByRole('button',{name:'Plugins',exact:true});
+  await pluginsButton.click();
+  const serviceUrl = page.getByRole('textbox',{name:'Service URL',exact:true});
+  await expect(serviceUrl).toHaveValue('https://old.example.test');
+  await serviceUrl.fill('https://new.example.test');
+  await expect(serviceUrl).toBeFocused();
+  await page.keyboard.press('Control+w');
+  await expect(page.locator('#panel-plugins')).toHaveCount(0);
+  await expect.poll(() => weather.settings.serverUrl).toBe('https://new.example.test');
+  await pluginsButton.click();
+  await expect(serviceUrl).toHaveValue('https://new.example.test');
+  await page.getByRole('button',{name:'Close Plugins',exact:true}).click();
+  await page.unroute('**/api/plugins', pluginSettings);
   // Shared production controls; only the native boundary is a bridge stand-in.
   await serviceButton.click();
   await serviceCard.getByRole('button', {name:'Open in browser',exact:true}).click();

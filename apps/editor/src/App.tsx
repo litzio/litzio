@@ -1713,7 +1713,11 @@ function EditorApp() {
     }
     if (id === "workflows" || id === "plugins") {
       if (busy || continuation) return false;
-      if (id === "plugins") setPluginDestination(undefined);
+      if (id === "plugins") {
+        // Unmounting a focused settings field does not trigger its blur save.
+        globalThis.document.querySelector<HTMLElement>("#panel-plugins :focus")?.blur();
+        setPluginDestination(undefined);
+      }
       rememberClosedTab({ kind: id });
       navigate({ type: "close", id }); focusAfterClose.current = true; return true;
     }
