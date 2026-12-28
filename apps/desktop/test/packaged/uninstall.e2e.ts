@@ -136,24 +136,19 @@ test("NSIS removal cleans owned CLI entries, preserves user files and survives o
           other = await cliDaemon(path.join(desktop, "release/win-unpacked", `${brand.executableName}.exe`), otherChannel);
           const files = ["시작", "second", "third"].map(name => path.join(work, name + " ^ & %TEMP%" + fixtureType));
           for (const file of files) writeFileSync(file, "fixture");
-          live = await electron.launch({ executablePath: integration.executable,
-            args: ["--lang=en-US", `--open-plugin-file=fixture.explorer:open:${files[0]}`], timeout: 60_000 });
+          // Playwright launches Electron through cmd.exe on Windows. Substitute once so the file's
+          // literal %TEMP% reaches Electron just as it does with Explorer's direct command below.
+          const prefix = "--open-plugin-file=fixture.explorer:open:";
+          live = await electron.launch({ executablePath: integration.executable, cwd: work,
+            env: { ...process.env, LITZIO_TEST_OPEN_FILE: files[0]! },
+            args: ["--lang=en-US", prefix + "%LITZIO_TEST_OPEN_FILE%"], timeout: 60_000 });
           // ElectronApplication.process() cannot be called after Playwright disposes it.
           liveProcess = live.process();
           const page = await live.firstWindow();
+          assert.equal(await live.evaluate(() => process.argv.find(value => value.startsWith("--open-plugin-file="))), prefix + files[0]);
+          assert.equal(await live.evaluate(() => process.cwd()), install, "the app does not hold the file's folder");
           const received = page.getByTestId("fixture-path");
-          try {
-            await expect(received).toHaveText(files[0]!, { timeout: 30_000 });
-          } catch (error) {
-            // Distinguish argument loss, a missing registration and a failed screen on this disposable installation.
-            const argument = await live.evaluate(() => process.argv.find(value => value.startsWith("--open-plugin-file=")));
-            const record = desktopRecord(channel, version);
-            const catalog = await daemonRpc(record, "/api/plugin-screens", { action: "screens", screenCode: false });
-            const linked = await daemonRpc(record, "/api/linked-file?" + new URLSearchParams({ path: files[0]! }));
-            console.error(JSON.stringify({ argument, screens: catalog.screens, state: catalog.fileActionsState,
-              linked, registration: explorerRegistration(), window: (await page.locator("body").innerText()).slice(-1200) }));
-            throw error;
-          }
+          await expect(received).toHaveText(files[0]!, { timeout: 30_000 });
           const command = `"${integration.executable}" "--open-plugin-file=fixture.explorer:open:%1"`;
           await expect.poll(explorerRegistration, { timeout: 30_000 }).toMatchObject({ association: fixtureVerb, open: command, command });
           icon = /^"(.+\.ico)",0$/.exec(explorerRegistration().icon!)![1]!;
