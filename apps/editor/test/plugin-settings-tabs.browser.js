@@ -391,11 +391,14 @@ async (page, { expect, screenshots, pluginFixture, openPath, waitForExplorerLayo
 
   // A failed check affects only the detail. An apply failure stays with its item.
   const samples = ["A", "B", "C"].map(name => ({ id: "sample." + name, name, enabled: false, update: { available: true } }));
-  samples[0].update = { available: false, error: "Offline" };
+  delete samples[0].update;
+  samples[2].source = { kind: "local" };
+  let checkResult;
   const failed = { stageStartedAt: 1, finishedAt: 2, stages: ["checking"], error: "Offline" };
   const applyProgress = [
     { ...failed, target: "fixture.official", action: "install", sourceId: install.request().postDataJSON().source },
     { ...failed, target: "sample.B", action: "update" },
+    { ...failed, target: "sample.C", action: "install", sourceId: install.request().postDataJSON().source },
   ];
   await page.route("**/api/plugins?progress=1", route => route.fulfill({ json: { applyProgress } }));
   let releaseBatch, batchGate, releaseRemoval;
@@ -406,6 +409,8 @@ async (page, { expect, screenshots, pluginFixture, openPath, waitForExplorerLayo
       if (data?.action === "update") {
         await batchGate;
         samples.find(item => item.id === data.id).update = { available: false };
+      } else if (data?.action === "check-updates" && data.id === "sample.A") {
+        samples[0].update = await checkResult;
       } else if (data?.action === "unregister") {
         await removal;
         return route.fulfill({ json: { receipt: { outcome: "failure" }, code: "source_permission" } });
@@ -418,8 +423,24 @@ async (page, { expect, screenshots, pluginFixture, openPath, waitForExplorerLayo
   await expect(pick("Official fixture").getByText("Plugin error")).toBeVisible();
   await pick("Official fixture").click();
   await expect(panel.getByRole("list", { name: "Plugin apply progress" })).toBeVisible();
+  // C was installed from a folder after a failed catalog install.
+  await expect(pick("C").getByText(/New version/)).toBeVisible();
+  await expect(pick("C").getByText("Plugin error")).toHaveCount(0);
   await pick("A").click();
-  await expect(panel.getByText("Update check failed")).toBeVisible();
+  await expect(manager).toHaveText("Plugin: A");
+  const beforeCheck = await top();
+  for (const error of [undefined, "Offline"]) {
+    let finishCheck;
+    checkResult = new Promise(resolve => { finishCheck = resolve; });
+    try {
+      await panel.getByRole("button", { name: "More", exact: true }).click();
+      await page.getByRole("menuitem", { name: "Check this plugin for updates" }).click();
+      await expect(panel.getByText("Checking…", { exact: true })).toBeVisible();
+      expect(await top()).toBe(beforeCheck);
+    } finally { finishCheck({ available: false, error }); }
+    await expect(panel.getByText(error ? "Update check failed" : "Up to date", { exact: true })).toBeVisible();
+    expect(await top()).toBe(beforeCheck);
+  }
   await expect(pick("A").getByText("Plugin error")).toHaveCount(0);
   await pick("A").press("Shift+F10");
   await page.getByRole("menuitem", { name: "Remove…" }).click();

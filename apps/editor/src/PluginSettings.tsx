@@ -311,6 +311,8 @@ export function PluginSettings({ desktop, navigation, focus, detail, sources, sh
     // The Host returns newest first. A successful retry supersedes earlier failures.
     const latest = applyProgress.find(p => p.target === item.id && (!local?.requestId || p.requestId === local.requestId) &&
       (item.installed ? p.action === "update" || p.action === "reload" || p.action === "install" : p.action === "install" && p.sourceId === item.sourceId));
+    // A completed install can predate the current copy, e.g. a later folder registration.
+    if (item.installed && latest?.action === "install" && latest.finishedAt !== undefined) return undefined;
     return latest && (latest.finishedAt === undefined || latest.error) ? latest : undefined;
   };
   const status = (item: Item) => {
@@ -406,8 +408,7 @@ export function PluginSettings({ desktop, navigation, focus, detail, sources, sh
         : !plugin.activation && (hasError || plugin.enabled && !plugin.running) ? <PluginState tone={hasError ? "error" : "warning"} label={i18n.t(hasError ? "Plugin error" : "Plugin unavailable")} detail={explanation} /> : null}
       {plugin.artifactChanged && <Button size="sm" variant="outline" disabled={locked} onClick={() => void runRow(plugin, "reload")}>{i18n.t(reinstalling === plugin.id ? "Reinstalling…" : "Reinstall")}</Button>}
       {plugin.activation === "slow" && <Button size="sm" variant="outline" disabled={locked} onClick={() => void runRow(plugin, "restart")}>{i18n.t("Restart")}</Button>}
-      {wasSourceRemoved(plugin) ? <PluginSourceRemoved /> : checking === plugin.id ? <PluginState tone="progress" label={i18n.t("Checking…")} /> :
-        !progress && !applying && (plugin.update?.error || !canUpdate(plugin)) ? <PluginUpdateState plugin={plugin} /> : null}
+      {wasSourceRemoved(plugin) && <PluginSourceRemoved />}
       {plugin.source?.kind === "local" && plugin.hasRepository && <p className="type-helper">{i18n.t("Updates come from the original folder. To follow GitHub, add the plugin from GitHub.")}</p>}
     </>;
   };
@@ -444,6 +445,8 @@ export function PluginSettings({ desktop, navigation, focus, detail, sources, sh
               <DropdownMenuItem onClick={() => ask({ item: current })}>{i18n.t("Remove…")}</DropdownMenuItem>
             </DropdownMenuContent>
           </DropdownMenu>
+          {!wasSourceRemoved(plugin) && (checking === plugin.id ? <PluginState tone="progress" label={i18n.t("Checking…")} /> :
+            !progress && !applying && (plugin.update?.error || !canUpdate(plugin)) ? <PluginUpdateState plugin={plugin} /> : null)}
         </>}
         <Popover open={!!confirming} onOpenChange={open => { if (!open && !busy) ask(undefined); }}>
           {confirming && confirm && <PopoverContent className="plugin-confirm" anchor={anchor} align="start" initialFocus={cancel} finalFocus={anchor}
@@ -512,7 +515,7 @@ function PluginUpdateState({ plugin }: { plugin: Plugin }) {
   if (update && !update.available && !update.error) return <PluginState tone="ok" label={i18n.t("Up to date")} />;
   if (update?.error) {
     const { text, hint } = plugin.source?.kind === "catalog" ? { text: pluginSourceError(update.code) } : githubErrorText(github ? update.error : PLUGIN_SOURCE_UNAVAILABLE);
-    return <div><PluginState tone="error" label={i18n.t("Update check failed")} detail={hint ? `${text} ${hint}` : text} /></div>;
+    return <PluginState tone="error" label={i18n.t("Update check failed")} detail={hint ? `${text} ${hint}` : text} />;
   }
   return null;
 }
