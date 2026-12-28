@@ -140,6 +140,18 @@ function csvFixture(t: TestContext, chunkSize?: number) {
   return { file, run, cache };
 }
 
+test("opening a CSV without a saved definition does not start the plugin host", async t => {
+  const { file, cache } = csvFixture(t);
+  writeFileSync(file, "Elapsed,Level\n0,4\n1,3\n");
+  const plugins = t.mock.fn(() => undefined);
+  const run = (input: object) => executeTimeseries({ path: file, ...input }, null, cache, undefined, plugins);
+  const lookup = await run({ action: "readers", rememberedOnly: true });
+  assert.ok("readers" in lookup);
+  assert.deepEqual(lookup.readers, []);
+  assert.equal((await run({ action: "info" })).receipt.outcome, "success");
+  assert.equal(plugins.mock.callCount(), 0);
+});
+
 test("broken definition JSON permits reading but refuses explicit save without replacing the record", async t => {
   const { file, cache } = csvFixture(t);
   const table = path.join(path.dirname(file), "timeseries-definitions.json");

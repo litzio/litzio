@@ -1091,7 +1091,7 @@ read-only preview description; other files use the generic file icon and show th
 description when they have no default plugin open action. Click and Enter/Space share the same dispatch.
 Image preview and file information open a transient
 shared Dialog, preserving the existing editor, selection, Undo, dirty work and property drafts.
-Other files show name/path and an editing-unavailable explanation only. Image loading/failure stays
+File information shows the name and path. A rejected CSV shows the reading error in place of the editing-unavailable explanation. Image loading/failure stays
 inside the dialog. Closing or Escape returns focus to the tree row if it still exists. The modal blocks Save shortcuts.
 Removing the folder keeps the preview, file information or plugin chooser open. Choosing a plugin
 checks the file in its parent folder on the original connection and rechecks the selected action.
@@ -1112,7 +1112,7 @@ For [plain-text files](document-support-v1.md#text-files-in-the-editor-817) such
 matching plugin actions and readers stay available in the context menu.
 For other files, matching default plugins are narrowed to the most specific matched extension (most dot-separated segments); for image files, only compound extensions (two or more segments, such as `.excalidraw.svg`) take precedence over the built-in read-only image preview.
 One surviving default action opens directly, multiple surviving default actions open the **Choose a
-plugin to open this file** dialog. Without a default action, images retain their preview and CSV uses the built-in [time series viewer](timeseries-viewer-v1.md). Other files use the most specific matching enabled, trusted reader. A tie opens a chooser with reader titles and provider names. No match opens file information. The Explorer context menu offers **Time series viewer** for CSV and files with matching readers, including those with a default plugin action. This entry includes all matching readers. CSV also offers **Reading settings** before conversion. For a file with a default
+plugin to open this file** dialog. Without a default action, images retain their preview and CSV uses a linked reader before the built-in [time series viewer](timeseries-viewer-v1.md). If built-in reading fails with `csv` or `time`, the reader chooser or file information shows the reason. Other files use the most specific matching enabled, trusted reader. A tie opens a chooser with reader titles and provider names. No match opens file information. The Explorer context menu offers **Time series viewer** for CSV and files with matching readers, including those with a default plugin action. This entry includes all matching readers. CSV also offers **Reading settings** before conversion. For a file with a default
 plugin, **Read-only image preview** (for image files) or **File information** (for other files) is also available in the Explorer context menu. The second click of a
 double-click never delivers the action again. The dialog lists the file name and the screen/action
 buttons. When the user chooses a plugin, the Host [rechecks the exact file](filesystem-host-boundary-v1.md#linked-files-2662)

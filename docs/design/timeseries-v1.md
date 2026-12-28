@@ -1,7 +1,7 @@
 # 시계열 조회
 
 - Status: Implemented
-- Last verified: 2026-12-23 합성 CSV와 검사용 해석기로 구간 바로 앞뒤 표본과 결측 경계를 검사했다. 2026-12-14 합성 CSV로 같은 시각의 행 순서와 결측, 중복 머리글, 비유한 신호의 부분 변환·보기·측정, 시간축 거절과 CLI 연결을 검사했다.
+- Last verified: 2026-12-28 로그별 연결 조회와 연결 없는 CSV의 플러그인 미시작을 Host와 CLI에서 검사했다. 2026-12-23 합성 CSV와 검사용 해석기로 구간 바로 앞뒤 표본과 결측 경계를 검사했다. 2026-12-14 합성 CSV로 같은 시각의 행 순서와 결측, 중복 머리글, 비유한 신호의 부분 변환·보기·측정, 시간축 거절과 CLI 연결을 검사했다.
 - Scope: [ADR-0026 결정 2~5](../adr/0026-timeseries-viewer.md)와 [ADR-0028 3절](../adr/0028-timeseries-open-paths.md)에 따른 [Host 공용 작업](../adr/0015-shared-host-operations.md). CSV의 시각과 값은 원본 열의 단위를 따르고 해석기의 시각은 초다.
 
 ## 호출
@@ -30,13 +30,15 @@ litzio timeseries view --input query.json --host http://127.0.0.1:8080 --json
 
 | 작업 | action 및 CLI | 입력과 성공 결과 |
 | --- | --- | --- |
-| timeseries.readers | readers | `{path}`의 파일 이름에 맞는 모든 `readers`. 각 항목은 전체 작업 이름 operation, title, plugin, pluginName, extensions, 선택 definitionExtension과 일치하는 최대 확장자 구간 수 depth |
+| timeseries.readers | readers | `{path,rememberedOnly?}`의 파일 이름에 맞는 `readers`. 각 항목은 전체 작업 이름 operation, title, plugin, pluginName, extensions, 선택 definitionExtension과 일치하는 최대 확장자 구간 수 depth |
 | timeseries.definition | definition | `{path,reader,mode,definition?}`에서 mode는 get, save, delete 중 하나 |
 | timeseries.info, view, measure, preset-list | 같은 하위 명령 | 기존 요청에 전체 작업 이름 reader와 필요한 definition 경로를 추가한다. csv, timeColumn, preview는 함께 쓸 수 없다. |
 
-`readers`는 파일을 열지 않는다. 신뢰하고 켠 해석기만 반환한다. 기본 열기 후보는 depth가 가장 큰 항목들이다. 자동 선택이나 실패 뒤 다른 해석기 실행은 하지 않는다. 실제 조회 시 매번 확장자, 두 파일의 Root 접근과 해석기 신뢰·활성을 검사한다. receipt에는 operation과 outcome, 대상 path, 지정한 reader와 읽은 입력의 revision, definition 및 definitionRevision을 담는다. 해석기를 사용할 수 없거나 표본이 잘못되면 reader, 정의 파일 선택이 필요하면 definition으로 거절한다.
+`readers`는 기본적으로 파일 이름만 보고 신뢰하고 켠 해석기를 모두 반환한다. `rememberedOnly`는 선택적 불리언이며 기본값은 false다. true이면 Root 접근을 검사하고 원본 정규 경로의 [로그별 연결](#정의-파일-기억)이 있는 해석기 중 현재 정의 파일을 요구하는 것만 반환한다. 마지막으로 쓴 정의 파일 후보는 연결로 세지 않는다. 연결이 하나도 없으면 플러그인을 시작하거나 기다리지 않고 빈 목록을 돌려준다. 원본·정의 파일·설치본 변경 여부는 이 목록으로 판단하지 않고 `definition`의 get과 실제 조회에서 검사한다.
 
-해석기나 플러그인 프리셋이 필요한 요청은 [켜진 플러그인을 시작](plugin-stage1-v1.md#수명과-공용-작업)하고 준비를 기다린 뒤 답한다. `readers`는 확장자가 맞는 해석기를 주는 플러그인을, 이름을 지정하지 않은 `preset-list`는 프리셋을 등록한 플러그인을 모두 기다린다. 해석기나 플러그인 프리셋의 이름을 지정하면 그 플러그인만 기다린다. 시작에 실패한 플러그인은 빼고 답한다. 해석기를 지정하지 않은 `info`, `view`, `measure`와 사용자 프리셋 이름을 지정한 조회는 플러그인을 시작하거나 기다리지 않는다.
+기본 열기 후보는 depth가 가장 큰 항목들이다. 자동 선택이나 실패 뒤 다른 해석기 실행은 하지 않는다. 실제 조회 시 매번 확장자, 두 파일의 Root 접근과 해석기 신뢰·활성을 검사한다. receipt에는 operation과 outcome, 대상 path, 지정한 reader와 읽은 입력의 revision, definition 및 definitionRevision을 담는다. 해석기를 사용할 수 없거나 표본이 잘못되면 reader, 정의 파일 선택이 필요하면 definition으로 거절한다.
+
+해석기나 플러그인 프리셋이 필요한 요청은 [켜진 플러그인을 시작](plugin-stage1-v1.md#수명과-공용-작업)하고 준비를 기다린 뒤 답한다. `readers`는 위의 빈 연결 목록으로 끝나는 경우를 제외하고 확장자가 맞는 해석기를 주는 플러그인을, 이름을 지정하지 않은 `preset-list`는 프리셋을 등록한 플러그인을 모두 기다린다. 해석기나 플러그인 프리셋의 이름을 지정하면 그 플러그인만 기다린다. 시작에 실패한 플러그인은 빼고 답한다. 해석기를 지정하지 않은 `info`, `view`, `measure`와 사용자 프리셋 이름을 지정한 조회는 플러그인을 시작하거나 기다리지 않는다.
 
 ```json
 {"path":"sample.test.bin","reader":"fixture.stream.read","definition":"a.def","signals":["A","B"],"start":0,"end":1}

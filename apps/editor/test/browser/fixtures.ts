@@ -70,6 +70,9 @@ export const SCRATCH_DIRS: Record<string, { files: ScratchFile[]; scenarios: str
       ...["First.test.bin", "next/Next.test.bin", "Scope.wave", "Channel.shared"].map(name => ({ name, create: () => "wave" })),
       { name: "Recording-" + "0123456789".repeat(8) + ".test.bin", create: () => "many" },
       { name: "Repeat.test.bin", create: () => "many" },
+      { name: "Range.csv", create: () => "Elapsed,Level\n0,4\n1e20,3\n" },
+      { name: "Samples.csv", create: () => "Elapsed,Level\n0,4\n1,3\n" },
+      { name: "Frames.csv", create: () => "0,4\n1,3\n" },
       { name: "Names.wave", create: () => "names" },
       { name: "Standard.def", create: () => "3" },
       { name: "Extended.def", create: () => "6" },
@@ -78,6 +81,7 @@ export const SCRATCH_DIRS: Record<string, { files: ScratchFile[]; scenarios: str
   "signals": {
     files: [
       { name: "Test.csv", create: () => "Elapsed,Voltage,Current,Reference,North,East,South,West,VoltagePeak\n0,0,1,4,1,2,3,4,5\n1,1,2,4,2,3,4,5,6\n2,2,3,4,3,4,5,6,7\n3,3,4,4,4,5,6,7,8\n4,9,5,4,5,6,7,8,9\n" },
+      { name: "Range.csv", create: () => "Elapsed,Level\n0,4\n1e20,3\n" },
       { name: "Notes.csv", create: () => "Description\nText\n" },
     ], scenarios: ["timeseries"],
   },

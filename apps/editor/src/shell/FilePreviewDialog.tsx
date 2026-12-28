@@ -20,14 +20,17 @@ export function FileImagePreview({ entry, root, quiet = false }: { entry: Folder
   </>;
 }
 
+export type CsvFailure = { message: string; openSettings?(): void };
+
 /** A transient view only: never enters document/tab, save, draft or image-choice state. */
-export function FilePreviewDialog({ entry, root, returnFocus, onClose, onBrowseOfficialPlugins, browseDisabled }: {
+export function FilePreviewDialog({ entry, root, returnFocus, onClose, onBrowseOfficialPlugins, browseDisabled, csvFailure }: {
   entry: FolderEntry;
   root: string;
   returnFocus: RefObject<HTMLElement | null>;
   onClose(): void;
   onBrowseOfficialPlugins?(): void;
   browseDisabled: boolean;
+  csvFailure?: CsvFailure;
 }) {
   useTranslation();
   const image = entry.kind === "image";
@@ -39,11 +42,17 @@ export function FilePreviewDialog({ entry, root, returnFocus, onClose, onBrowseO
           <DialogDescription>{i18n.t(image ? "Read-only image preview" : "File information")}</DialogDescription>
         </DialogHeader>
         <p className="[overflow-wrap:anywhere] text-muted-foreground">{entry.path}</p>
-        {image ? <FileImagePreview key={entry.path} entry={entry} root={root} /> : <p>{i18n.t("This file cannot be edited in {{product}}.")}</p>}
-        {onBrowseOfficialPlugins ? <DialogFooter>
-          <Button size="sm" variant="outline" disabled={browseDisabled} onClick={onBrowseOfficialPlugins}>
+        {image ? <FileImagePreview key={entry.path} entry={entry} root={root} /> :
+          csvFailure ? <p className="break-keep [overflow-wrap:anywhere]">{csvFailure.message}</p> :
+          <p>{i18n.t("This file cannot be edited in {{product}}.")}</p>}
+        {csvFailure?.openSettings || onBrowseOfficialPlugins ? <DialogFooter>
+          {csvFailure?.openSettings && <Button size="sm" variant="outline" onClick={() => {
+            onClose();
+            csvFailure.openSettings?.();
+          }}>{i18n.t("Reading settings")}</Button>}
+          {onBrowseOfficialPlugins && <Button size="sm" variant="outline" disabled={browseDisabled} onClick={onBrowseOfficialPlugins}>
             {i18n.t("Browse official plugins")}
-          </Button>
+          </Button>}
         </DialogFooter> : null}
       </DialogContent>
     </Dialog>

@@ -10,7 +10,7 @@ import { defaultViewFileActions, viewFileActions, type ViewFileAction } from "..
 import type { HostClient } from "../host-client.ts";
 import { viewFileActionIcon } from "../views/view-screen-icon.ts";
 import { useRef, useState } from "react";
-import { FilePreviewDialog } from "./FilePreviewDialog.tsx";
+import { FilePreviewDialog, type CsvFailure } from "./FilePreviewDialog.tsx";
 
 export function opensFileTab({ kind, path }: FolderEntry): boolean {
   return kind === "document" || /\.pdf$/i.test(path) || isHtmlPreviewFile(path);
@@ -26,7 +26,7 @@ export type FileOpenDialog = {
   entry: FolderEntry;
   root: string;
   returnFocus: HTMLElement | null;
-} & ({ kind: "preview" } | { kind: "plugin"; client: HostClient; placement?: TabPlacement });
+} & ({ kind: "preview"; csvFailure?: CsvFailure } | { kind: "plugin"; client: HostClient; placement?: TabPlacement });
 
 export function FileOpenDialogs({ dialog, screens, disabled, onOpenPluginFile, onBrowseOfficialPlugins, onClose }: {
   dialog: FileOpenDialog;
@@ -43,7 +43,7 @@ export function FileOpenDialogs({ dialog, screens, disabled, onOpenPluginFile, o
   const { sources } = usePluginSources(unsupported);
   const canBrowse = unsupported && sources?.some(source => source.official);
   if (dialog.kind === "preview") return <FilePreviewDialog key={entry.path} entry={entry} root={root}
-    returnFocus={focus} onClose={onClose} browseDisabled={disabled}
+    returnFocus={focus} onClose={onClose} csvFailure={dialog.csvFailure} browseDisabled={disabled}
     onBrowseOfficialPlugins={canBrowse ? onBrowseOfficialPlugins : undefined} />;
 
   const choices = defaultFilePluginActions(screens, entry);

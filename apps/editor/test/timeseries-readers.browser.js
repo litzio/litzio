@@ -68,7 +68,57 @@ async (page, { expect, openFolderPicker, screenshots, pluginFixture }) => {
     window.seriesPaint = { paint, restore: () => Object.assign(proto, { fillText, lineTo, moveTo, clearRect, stroke }) };
   });
   const painted = () => page.evaluate(() => window.seriesPaint.paint);
+  const reopen = async () => {
+    await page.keyboard.press("Control+/");
+    await page.getByRole("combobox", { name: "Search documents and commands" }).fill(">reopen closed tab");
+    await page.getByRole("option", { name: "Reopen closed tab", exact: true }).click();
+  };
   try {
+    const csv = tree("Samples.csv");
+    const chooser = page.getByRole("dialog", { name: "Choose a reader" });
+    await tree("Frames.csv").press("Space");
+    await expect(chooser).toContainText("Frames.csv");
+    await expect(chooser).toContainText("Cannot read as a regular CSV. 파일의 처음 1 MiB");
+    await expect(button("CSV")).toHaveCount(0);
+    await expect(button("Reading settings")).toHaveCount(0);
+    await button("Samples · Stream").click();
+    await expect(option("Standard.def")).toBeVisible();
+    await page.keyboard.press("Escape");
+
+    await tree("Range.csv").click();
+    await expect(chooser).toContainText("3행 시간축");
+    await button("Reading settings").click();
+    await expect(page.getByRole("dialog", { name: "Reading settings" })).toContainText("1e20");
+    await page.keyboard.press("Escape");
+
+    // Even a readable CSV uses the explicitly linked reader on subsequent opens.
+    await csv.click();
+    await expect(page.getByRole("checkbox", { name: "Level", exact: true })).toBeVisible();
+    await button("Close Samples.csv").click();
+    await csv.click({ button: "right" });
+    await page.getByRole("menuitem", { name: "Time series viewer" }).click();
+    await expect(button("CSV")).toBeVisible();
+    await button("Samples · Stream").click();
+    await option("Standard.def").dblclick();
+    await button("Standard.def").click();
+    await expect(button("Forget definition")).toBeEnabled();
+    await page.keyboard.press("Escape");
+    await button("Close Samples.csv").click();
+    await csv.click();
+    await expect(page.getByText("Remembered file")).toBeVisible();
+    await expect(gate).toBeVisible();
+    await button("Close Samples.csv").click();
+    await reopen();
+    await expect(page.getByText("Remembered file")).toBeVisible();
+    await expect(button("Standard.def")).toBeVisible();
+    await button("Close Samples.csv").click();
+    pluginFixture.changeSeriesLog();
+    await csv.click();
+    await expect(page.getByRole("dialog", { name: /Log changed/ })).toBeVisible();
+    await option("Extended.def").dblclick();
+    await expect(button("Extended.def")).toBeVisible();
+    await button("Close Samples.csv").click();
+
     await tree("Scope.wave").dblclick();
     await draw();
     if (screenshots) {
@@ -365,9 +415,7 @@ async (page, { expect, openFolderPicker, screenshots, pluginFixture }) => {
     await page.getByTestId("folder").filter({ hasText: "recordings" }).getByRole("button", { name: "More actions", exact: true }).click();
     await page.getByRole("menuitem", { name: "Close folder", exact: true }).click();
     await expect(page.getByTestId("folder").filter({ hasText: "recordings" })).toHaveCount(0);
-    await page.keyboard.press("Control+/");
-    await page.getByRole("combobox", { name: "Search documents and commands" }).fill(">reopen closed tab");
-    await page.getByRole("option", { name: "Reopen closed tab", exact: true }).click();
+    await reopen();
     await expect(page.getByText("Remembered file")).toBeVisible();
     await openFolderPicker(page);
     await page.getByTestId("folder-path").fill(folder + sep + "next");

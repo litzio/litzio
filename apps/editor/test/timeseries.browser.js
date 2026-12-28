@@ -9,7 +9,16 @@ async (page, { expect, openFolderPicker }) => {
   await page.getByTestId("folder-path").fill(folder);
   await page.getByTestId("folder-open").click();
   await tree("Notes.csv").click();
-  await expect(page.getByRole("dialog", { name: "Notes.csv" })).toContainText("File information");
+  const notes = page.getByRole("dialog", { name: "Notes.csv" });
+  await expect(notes).toContainText("File information");
+  await expect(notes).toContainText("Cannot read as a regular CSV. 파일의 처음 1 MiB");
+  await expect(button("Browse official plugins")).toBeVisible();
+  await expect(button("Reading settings")).toHaveCount(0);
+  await page.keyboard.press("Escape");
+  await tree("Range.csv").press("Enter");
+  await expect(page.getByRole("dialog", { name: "Range.csv" })).toContainText("3행 시간축");
+  await button("Reading settings").click();
+  await expect(page.getByRole("dialog", { name: "Reading settings" })).toContainText("1e20");
   await page.keyboard.press("Escape");
   await tree("Test.csv").click();
   const canvas = page.getByLabel("Graph 1", { exact: true }).filter({ visible: true });

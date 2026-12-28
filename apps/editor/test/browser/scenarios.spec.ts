@@ -623,6 +623,8 @@ export async function activate(context){
           const waveform = path.join(pluginDirectory, "waveform.jsx");
           writeFileSync(waveform, readFileSync(waveform, "utf8").replace("출력 전압", "출력 전압 (다시 읽음)"));
         } else writeDriveScreen("Reloaded runtime fixture");
+      }, changeSeriesLog() {
+        appendFileSync(path.join(REPOSITORY_ROOT, "tmp", "recordings", "Samples.csv"), "2,2\n");
       }, editSource() {
       const file = path.join(pluginDirectory, "host.mjs");
       writeFileSync(file, readFileSync(file, "utf8").replace("Original value", "Updated value"));

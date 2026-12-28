@@ -2084,7 +2084,7 @@ function EditorApp() {
       viewTabs.find(tab => viewerPath(tab) === path)?.client ?? getHostClient();
   }
 
-  const { openSeries, dialog: seriesDialog } = useOpenSeries({
+  const { openSeries, invalidateOpenSeries, dialog: seriesDialog } = useOpenSeries({
     roots: folders.roots,
     disabled: busy || !!continuation, blocked: deletions.blocks, latestViewTabs, fail: message => setError(message),
     activate(id, placement) {
@@ -2104,15 +2104,15 @@ function EditorApp() {
 
   function openDefaultFile(entry: FolderEntry, root: string, returnFocus: HTMLElement | null, placement?: TabPlacement, linkClient?: HostClient, tabsOnly = false) {
     if (deletions.blocks(entry.path)) return setError({ key: "Wait for the current file operation to finish." });
+    invalidateOpenSeries();
     if (opensFileTab(entry)) {
       if (sidebarOverlay) closeSidebar();
       return openFolderDocument(entry.path, placement?.group, placement, linkClient).catch(cause => setError(messageOf(cause)));
     }
     const candidates = defaultFilePluginActions(screens, entry);
     if (!candidates.length && entry.kind !== "image") {
-      return openSeries(entry.path, root, linkClient ?? getHostClient(), placement, () => {
-        if (!tabsOnly) setFileOpenDialog({ kind: "preview", entry, root, returnFocus });
-      });
+      return openSeries(entry.path, root, linkClient ?? getHostClient(), placement,
+        tabsOnly ? "tabsOnly" : csvFailure => setFileOpenDialog({ kind: "preview", entry, root, returnFocus, csvFailure }));
     }
     if (tabsOnly && candidates.length !== 1) return;
     if (!candidates.length) setFileOpenDialog({ kind: "preview", entry, root, returnFocus });
