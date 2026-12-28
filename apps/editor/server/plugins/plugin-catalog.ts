@@ -6,11 +6,17 @@ import { Readable, Transform, Writable } from "node:stream";
 import { pipeline } from "node:stream/promises";
 import { c, x } from "tar";
 import { z } from "zod";
+import { aboutSchema, extension, pluginExtensions, type PluginAbout } from "./plugin-about.ts";
+import { portablePath } from "./plugin-path.ts";
 import { FileAccessError, type FileAccess } from "../file-access.ts";
 import type { MissingPluginBundleReason } from "../../shared/plugin-apply-progress.ts";
 
 const suffix = ".litzio-plugin.tgz";
 const indexName = "plugins.json";
+const extensionsName = "plugins.extensions.json";
+const aboutName = (file: string) => file.slice(0, -suffix.length) + ".about.json";
+const aboutLimit = 2 * 1024 ** 2;
+const extensionsLimit = 512 * 1024;
 export const isWebSource = (locator: string) => /^https?:\/\//i.test(locator);
 export const pluginId = z.string().regex(/^[a-z][a-z0-9]*(?:[.-][a-z0-9]+)*$/);
 export const sha256 = z.string().regex(/^[0-9a-f]{64}$/);
@@ -104,36 +110,87 @@ export async function catalogDirectory(directory: string, access: FileAccess) {
   }
 }
 
-export async function readCatalog(directory: string, allowMissing = false, cancellation?: AbortSignal): Promise<Catalog> {
-  let raw: string;
-  try {
+async function readSourceText(directory: string, name: string, limit: number, cancellation?: AbortSignal) {
+  const milliseconds = name === extensionsName ? 5_000 : 15_000;
+  const timeout = AbortSignal.timeout(milliseconds);
+  const signal = cancellation ? AbortSignal.any([timeout, cancellation]) : timeout;
+  const tooLarge = new CatalogError("invalid_catalog", name + " exceeds the size limit.");
+  const missing = new CatalogError("catalog_missing", name + " was not found at the plugin source.");
+  async function read() {
+    let stream: Readable;
     if (isWebSource(directory)) {
-      const timeout = AbortSignal.timeout(15_000);
-      const signal = cancellation ? AbortSignal.any([timeout, cancellation]) : timeout;
-      try {
-        const response = await fetchSource(directory, indexName, signal,
-          new CatalogError("catalog_missing", "plugins.json was not found at the plugin source URL."));
-        raw = await response.text();
-      } catch (error) {
-        if (signal.aborted) throw new CatalogError("source_timeout", "The web plugin source did not respond. Check the connection.");
-        throw error;
+      const response = await fetchSource(directory, name, signal, missing);
+      if (!response.headers.has("content-encoding") && Number(response.headers.get("content-length")) > limit) {
+        await response.body!.cancel();
+        throw tooLarge;
       }
+      stream = Readable.fromWeb(response.body as Parameters<typeof Readable.fromWeb>[0]);
     } else {
-      const file = path.join(directory, indexName);
-      raw = await catalogDeadline((async () => {
-        if (!(await lstat(file)).isFile()) throw new CatalogError("invalid_catalog", "plugins.json must be a regular file.");
-        return await readFile(file, { encoding: "utf8", signal: cancellation });
-      })());
+      const file = path.join(directory, name);
+      const info = await lstat(file);
+      signal.throwIfAborted();
+      if (!info.isFile()) throw new CatalogError("invalid_catalog", name + " must be a regular file.");
+      if (info.size > limit) throw tooLarge;
+      stream = createReadStream(file, { signal });
     }
+    const chunks: Buffer[] = [];
+    let size = 0;
+    for await (const chunk of stream) {
+      size += chunk.length;
+      if (size > limit) throw tooLarge;
+      chunks.push(chunk);
+    }
+    try { return new TextDecoder("utf-8", { fatal: name !== indexName }).decode(Buffer.concat(chunks)); }
+    catch { throw new CatalogError("invalid_catalog", name + " must contain UTF-8 text."); }
+  }
+  try {
+    // Aborting a file stream closes it only after any in-flight OS read returns.
+    return isWebSource(directory) ? await read() : await catalogDeadline(read(), milliseconds);
   } catch (error) {
-    if (codeOf(error) === "ENOENT") {
-      if (allowMissing) return { formatVersion: 1, plugins: [] };
-      throw new CatalogError("catalog_missing", "plugins.json was not found in the plugin source folder.");
-    }
+    if (signal.aborted) throw new CatalogError("source_timeout", "The plugin source did not respond. Check the connection.");
+    if (codeOf(error) === "ENOENT") throw missing;
     throw catalogError(error, isWebSource(directory) ? "Could not read the web plugin source. Check the address and connection." : undefined);
   }
+}
+
+const catalogLimit = 8 * 1024 ** 2;
+export async function readCatalog(directory: string, allowMissing = false, cancellation?: AbortSignal): Promise<Catalog> {
+  const raw = await readSourceText(directory, indexName, catalogLimit, cancellation).catch(error => {
+    if (allowMissing && error instanceof CatalogError && error.code === "catalog_missing") return null;
+    throw error;
+  });
+  if (raw === null) return { formatVersion: 1, plugins: [] };
   try { return catalogSchema.parse(JSON.parse(raw)); }
   catch { throw new CatalogError("invalid_catalog", "plugins.json is damaged or uses an unsupported format."); }
+}
+
+export async function readSourceAbout(directory: string, entry: CatalogEntry) {
+  try {
+    const raw = await readSourceText(directory, aboutName(entry.file), aboutLimit);
+    const value = aboutSchema.parse(JSON.parse(raw));
+    if (value.id === entry.id) return value;
+  } catch (error) {
+    if (error instanceof CatalogError) {
+      if (error.code === "catalog_missing") return null;
+      throw error;
+    }
+  }
+  throw new CatalogError("invalid_catalog", "Invalid plugin description file.");
+}
+
+const extensionsSchema = z.object({
+  formatVersion: z.literal(1),
+  plugins: z.array(z.object({ file: z.string(), extensions: z.array(extension).optional() })),
+});
+
+export async function readExtensions(directory: string, catalog: Catalog) {
+  try {
+    const raw = await readSourceText(directory, extensionsName, extensionsLimit);
+    const { plugins } = extensionsSchema.parse(JSON.parse(raw));
+    const byFile = new Map(plugins.map(item => [item.file, item.extensions]));
+    if (plugins.length === catalog.plugins.length && catalog.plugins.every(entry => byFile.has(entry.file))) return byFile;
+  } catch { /* Optional index: a missing, unreadable or stale copy never hides the catalog. */ }
+  return undefined;
 }
 
 export async function createEmptyCatalog(directory: string, name: string) {
@@ -219,12 +276,6 @@ async function transfer(input: string | ((signal: AbortSignal) => Promise<Readab
   } finally { clearTimeout(timer!); }
 }
 
-function portablePath(name: string) {
-  return name.split("/").every(part => part && part !== "." && part !== ".." &&
-    !/[\\:*?"<>|\x00-\x1f]|[. ]$/.test(part) &&
-    !/^(?:con|prn|aux|nul|com[1-9¹²³]|lpt[1-9¹²³])(?:\.|$)/i.test(part));
-}
-
 async function nativeFile(file: string, size: number) {
   if (/\.(?:exe|dll|node|pyd|dylib|so(?:\.\d+)*)$/i.test(file)) return true;
   // Windows does not expose executable mode bits for extensionless PE files.
@@ -278,12 +329,15 @@ async function inspectFiles(directory: string) {
 
 class CatalogReplacementUnconfirmedError extends CatalogError {}
 
-async function replaceCatalog(directory: string, next: Catalog) {
+async function replaceJson(directory: string, name: string, value: unknown, limit: number) {
+  const json = JSON.stringify(value, null, name === indexName ? 2 : undefined) + "\n";
+  if (Buffer.byteLength(json) > limit) throw new CatalogError("invalid_catalog", name + " exceeds the size limit.");
   const temporary = path.join(directory, ".plugin-" + randomUUID() + ".tmp.json");
   try {
-    await catalogDeadline(writeFile(temporary, JSON.stringify(next, null, 2) + "\n", { flag: "wx" }));
-    try { await catalogDeadline(rename(temporary, path.join(directory, indexName))); }
+    await catalogDeadline(writeFile(temporary, json, { flag: "wx" }));
+    try { await catalogDeadline(rename(temporary, path.join(directory, name))); }
     catch (error) {
+      if (name !== indexName) throw error;
       const issue = catalogError(error);
       throw new CatalogReplacementUnconfirmedError(issue.code, "Unable to confirm that plugins.json was replaced. Check the source list before retrying. " + issue.message);
     }
@@ -295,12 +349,53 @@ async function replaceCatalog(directory: string, next: Catalog) {
 
 const listArchives = (directory: string) => catalogDeadline(readdir(directory, { withFileTypes: true }));
 
+// The catalog is the commit point. Before it changes, readers can safely ignore
+// an extension index that names a different set of immutable bundle files.
+async function publishFiles(directory: string, catalog: Catalog, next: Catalog, archives: Awaited<ReturnType<typeof listArchives>>,
+  changes?: {
+    entries: CatalogEntry[];
+    copy: (entry: CatalogEntry, temporary: string) => Promise<unknown>;
+    about: (entry: CatalogEntry) => Promise<PluginAbout | null>;
+  }) {
+  const referenced = new Set(catalog.plugins.map(entry => entry.file));
+  const newUnreferencedFiles: string[] = [];
+  const extensions = await readExtensions(directory, catalog) ?? new Map<string, string[]>();
+  try {
+    if (changes) for (const entry of changes.entries) {
+      const created = await writePublishedBundle(directory, entry, temporary => changes.copy(entry, temporary));
+      if (created && !referenced.has(entry.file)) newUnreferencedFiles.push(entry.file);
+      const about = await changes.about(entry);
+      if (about) {
+        const name = aboutName(entry.file);
+        await replaceJson(directory, name, about, aboutLimit);
+        if (!referenced.has(entry.file) && !archives.some(item => item.name === name)) newUnreferencedFiles.push(name);
+        extensions.set(entry.file, pluginExtensions(about.usage));
+      }
+    }
+    const plugins = [];
+    for (const entry of next.plugins) {
+      // Rebuild missing rows when upgrading or repairing an old folder source.
+      const known = extensions.get(entry.file);
+      const about = known ? null : await readSourceAbout(directory, entry).catch(() => null);
+      plugins.push({ file: entry.file, extensions: known ?? (about ? pluginExtensions(about.usage) : undefined) });
+    }
+    await replaceJson(directory, extensionsName, { formatVersion: 1, plugins }, extensionsLimit);
+    if (next !== catalog) await replaceJson(directory, indexName, next, catalogLimit);
+  } catch (error) {
+    // An unconfirmed rename may already have made these files part of the catalog.
+    if (!(error instanceof CatalogReplacementUnconfirmedError)) {
+      await Promise.allSettled(newUnreferencedFiles.map(file => catalogDeadline(unlink(path.join(directory, file)))));
+    }
+    throw error;
+  }
+}
+
 // Work from the files observed before replacing the list so a later upload
 // does not add a new candidate for deletion.
 async function pruneBundles(directory: string, id: string, keep: string | undefined, archives: Awaited<ReturnType<typeof listArchives>>) {
   const prefix = id + "--";
-  const obsolete = archives.filter(item => item.isFile() && item.name !== keep && item.name.startsWith(prefix) &&
-    /^[0-9a-f]{64}\.litzio-plugin\.tgz$/.test(item.name.slice(prefix.length)));
+  const obsolete = archives.filter(item => item.isFile() && item.name !== keep && (!keep || item.name !== aboutName(keep)) &&
+    item.name.startsWith(prefix) && /^[0-9a-f]{64}\.(?:litzio-plugin\.tgz|about\.json)$/.test(item.name.slice(prefix.length)));
   const remaining = await Promise.all(obsolete.map(async ({ name }) => {
     try {
       await catalogDeadline(unlink(path.join(directory, name)));
@@ -318,11 +413,12 @@ export async function unpublishBundle(directory: string, id: string, expectedSha
     throw new CatalogError("source_changed", "The selected plugin bundle changed. Check the source list again.");
   }
   const archives = await listArchives(directory);
-  await replaceCatalog(directory, { ...catalog, plugins: catalog.plugins.filter(item => item.id !== id) });
+  await publishFiles(directory, catalog, { ...catalog, plugins: catalog.plugins.filter(item => item.id !== id) }, archives);
   return { entry, unreferencedBundles: await pruneBundles(directory, id, undefined, archives) };
 }
 
-export async function publishBundle(directory: string, stage: string, plugin: Pick<CatalogEntry, "id" | "name" | "description" | "version" | "icon">,
+export async function publishBundle(directory: string, stage: string,
+  { usage, intro, ...plugin }: Pick<CatalogEntry, "id" | "name" | "description" | "version" | "icon"> & Pick<PluginAbout, "usage" | "intro">,
   requirements: Omit<BundleRequirements, "targetPlatform"> & { targetPlatform?: string }, name?: string, onCopy?: (bytes: number, total: number) => void) {
   const catalog = await readCatalog(directory, true);
   const previous = catalog.plugins.find(item => item.id === plugin.id);
@@ -346,11 +442,13 @@ export async function publishBundle(directory: string, stage: string, plugin: Pi
   const nextName = name ?? catalog.name;
   const sourceNameChanged = nextName !== catalog.name;
   onCopy?.(0, bytes);
-  await writePublishedBundle(directory, entry, temporary => transfer(archive, temporary, received => onCopy?.(received, bytes)));
-  if (changed || sourceNameChanged) {
-    const next: Catalog = { formatVersion: 1, name: nextName, plugins: changed ? [...catalog.plugins.filter(item => item.id !== plugin.id), entry] : catalog.plugins };
-    await replaceCatalog(directory, next);
-  }
+  const next = changed || sourceNameChanged ? {
+    ...catalog, name: nextName, plugins: changed ? [...catalog.plugins.filter(item => item.id !== plugin.id), entry] : catalog.plugins,
+  } : catalog;
+  await publishFiles(directory, catalog, next, archives, {
+    entries: [entry], about: async () => ({ formatVersion: 1, id: plugin.id, usage, intro }),
+    copy: (_, temporary) => transfer(archive, temporary, received => onCopy?.(received, bytes)),
+  });
   return {
     entry, changed, sourceName: nextName, sourceNameChanged, bytes, contents,
     unreferencedBundles: await pruneBundles(directory, entry.id, entry.file, archives),
@@ -417,7 +515,6 @@ export async function mirrorBundles(origin: string, directory: string, ids: stri
   if (!entries.length) return { entries, importedIds: [], sourceName: catalog.name, unreferencedBundles: 0 };
 
   const archives = await listArchives(directory);
-  const referenced = new Set(catalog.plugins.map(entry => entry.file));
   const remaining = new Map(entries.map(entry => [entry.id, entry]));
   const plugins = catalog.plugins.map(entry => {
     const replacement = remaining.get(entry.id);
@@ -426,20 +523,10 @@ export async function mirrorBundles(origin: string, directory: string, ids: stri
   });
   plugins.push(...remaining.values());
 
-  const newUnreferencedFiles: string[] = [];
-  try {
-    for (const entry of entries) {
-      const created = await writePublishedBundle(directory, entry, temporary => copySourceBundle(origin, entry, temporary));
-      if (created && !referenced.has(entry.file)) newUnreferencedFiles.push(entry.file);
-    }
-    await replaceCatalog(directory, { ...catalog, plugins });
-  } catch (error) {
-    // An unconfirmed rename may already have made these files part of the catalog.
-    if (!(error instanceof CatalogReplacementUnconfirmedError)) {
-      await Promise.allSettled(newUnreferencedFiles.map(file => catalogDeadline(unlink(path.join(directory, file)))));
-    }
-    throw error;
-  }
+  await publishFiles(directory, catalog, { ...catalog, plugins }, archives, {
+    entries, copy: (entry, temporary) => copySourceBundle(origin, entry, temporary),
+    about: entry => readSourceAbout(origin, entry),
+  });
 
   let unreferencedBundles = 0;
   for (const entry of entries) {

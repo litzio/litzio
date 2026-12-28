@@ -92,6 +92,12 @@ const consentRequest: ActionParser = tokens => {
 
 const pluginActions: Record<string, ActionParser> = {
   list: tokens => tokens.length === 2 ? { action: "list" } : undefined,
+  about: ([, action, id, ...options]) => {
+    if (!id || id.startsWith("--")) return;
+    if (!options.length) return { action, id };
+    const [flag, source] = options;
+    if (options.length === 2 && flag === "--source" && source && !source.startsWith("--")) return { action, id, source };
+  },
   notifications: tokens => tokens.length === 2 ? { action: "notifications" } : undefined,
   "file-actions": ([, action, path, ...rest]) => path !== undefined && !rest.length ? { action, path } : undefined,
   install: tokens => githubRequest(tokens) ?? installRequest(tokens),
@@ -208,7 +214,7 @@ export async function pluginCli(args: string[]): Promise<number> {
       }
     }
     const headers = await checkedHostHeaders(origin);
-    dispatched = body.action !== "source-publications";
+    dispatched = body.action !== "source-publications" && body.action !== "about";
     const waitsForActivation = ["invoke", "enable"].includes(String(body.action));
     const action = String(body.action);
     const timeout = ["update", "reload", "publish", "unpublish", "mirror", "check-updates"].includes(action) || body.source && !action.startsWith("source-")
@@ -232,6 +238,9 @@ export async function pluginCli(args: string[]): Promise<number> {
     }
     if (observationId) await readApplyStages(origin, observationId, printed, transfers);
     const value = await response.json();
+    if (action === "about" && value.about?.intro) {
+      for (const image of value.about.intro.images) delete image.base64;
+    }
     if (action === "check-screen" && value.capture) {
       const { png, width, height, theme, unavailable, message } = value.capture;
       delete value.capture;
