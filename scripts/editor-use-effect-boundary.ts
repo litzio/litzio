@@ -82,7 +82,7 @@ export function checkEditorUseEffectFiles(checked: ReadonlySet<string>): void {
 const allowance: Record<string, number> = {
   "App.tsx": 9,
   // 둘째 effect는 터미널 로그인 뒤 창으로 돌아온 것을 window focus와 visibilitychange로 듣는다(#2763).
-  "AssistantCliUpdate.tsx": 2,
+  "AssistantCliUpdate.tsx": 3,
   "AssistantSettings.tsx": 2,
   "CommandMenu.tsx": 1,
   "DocumentEditor.tsx": 13,

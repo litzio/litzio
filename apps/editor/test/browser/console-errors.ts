@@ -110,11 +110,12 @@ const EXPECTED_CONSOLE_ERRORS: Record<string, ExpectedConsoleErrorRule[]> = {
   "http-plugins": [{ status: 400, pathname: "/api/plugins", minimum: 5, maximum: 5, description: "Rejected enable after artifact change, child exit or secret store failure, list-wide update check and reinstall" }],
   "workflows": [{ status: 400, pathname: "/api/workflows", minimum: 2, maximum: 2, description: "Enable refuses duplicate folders and registration refuses a blank approval title" }],
   "assistant-cli-update": [
-    // Panel and diagnostics for each of three CLI states, then seven install, login and recheck reads.
-    { status: 503, pathname: "/api/assistant/models", search: "?provider=copilot&cache=prefer", minimum: 3, maximum: 13,
+    // Panel and diagnostics for each of three CLI states, then the install, login, first-run and recheck reads.
+    { status: 503, pathname: "/api/assistant/models", search: "?provider=copilot&cache=prefer", minimum: 3, maximum: 14,
       description: "Copilot failures during provider selection, installation, sign-in, retry and terminal checks" },
     { status: 503, pathname: "/api/assistant/models", search: "?provider=copilot&cache=healthy", minimum: 0, maximum: 1, description: "settings opens the unavailable Copilot model list" },
-    { status: 503, pathname: "/api/assistant/provider-login", search: "?provider=copilot", minimum: 1, maximum: 1, description: "one failed read of a running sign-in does not end the follow (#2763)" }],
+    { status: 503, pathname: "/api/assistant/provider-login", search: "?provider=copilot", minimum: 1, maximum: 1, description: "one failed read of a running sign-in does not end the follow (#2763)" },
+    { status: 400, pathname: "/api/assistant/conversations", minimum: 1, maximum: 1, description: "a reopened conversation used up the CLI's first run" }],
   "assistant-question": [{ status: 400, pathname: "/api/assistant/conversations", minimum: 1, maximum: 1, description: "a roster answer the Host refuses shows its reason at the row" }],
   "assistant": [
     { status: 503, pathname: "/api/assistant/diagnostics", search: "?provider=codex&summary=account-usage", minimum: 1, description: "usage tooltip failure remains local and does not block chat" },

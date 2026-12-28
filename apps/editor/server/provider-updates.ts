@@ -2,13 +2,14 @@ import { spawn, execFile, type ChildProcessWithoutNullStreams } from "node:child
 import { StringDecoder } from "node:string_decoder";
 import { CLI_POLICY as POLICY, wingetInstall, type ProviderCli, type ProviderCliAction, type ProviderUpdate, type ProviderVersion } from "../shared/assistant.ts";
 import { stopAgentProcess } from "./codex-app-server.ts";
-import { blockedByPolicy, findExecutable, installedCli, runCli, runError, vsCodeCopilotShim } from "./provider-executable.ts";
+import { blockedByPolicy, findExecutable, installedCli, runCli, runError, vsCodeCopilotShim, type InstalledCli } from "./provider-executable.ts";
 
 /** Adjustable: a stalled CLI update, installation or sign-in is ended and reported as failed. */
 const PROVIDER_UPDATE_TIMEOUT_MS = 10 * 60_000;
 /** Adjustable: latest-release reads are reused this long; the settings screen does not poll. */
 const LATEST_RELEASE_CACHE_MS = 10 * 60_000;
 const OUTPUT_LIMIT = 64 * 1024;
+const CLI_SLOW = "The CLI did not answer in time, so its version could not be read. Run diagnostics again.";
 /** The Host installs a provider CLI with winget's official package. */
 const wingetArgs = (provider: ProviderCli) => [...wingetInstall(provider), "--silent", "--accept-package-agreements", "--accept-source-agreements", "--disable-interactivity"];
 
@@ -76,19 +77,28 @@ export class ProviderUpdates {
   private closed = false;
   /**
    * `installer`: the winget the Host installs with; tests and other platforms pass their own. `signIn`: the sign-ins a
-   * provider's connection runs itself (Codex, over its app-server); the others run the executable's `login`.
+   * provider's connection runs itself (Codex, over its app-server); the others run the executable's `login`. `firstRun`: the run that gets a CLI ready for
+   * the first time, which every other run of it waits for instead of ending it midway; undefined once it has been ready.
    */
-  constructor(private candidates: (provider: ProviderCli) => Iterable<string>, private options: { latest?: (provider: ProviderCli) => Promise<string>; timeoutMs?: number; installer?: () => string | null; platform?: NodeJS.Platform; signIn?: Partial<Record<ProviderCli, ProviderSignIn>> } = {}) {}
+  constructor(private candidates: (provider: ProviderCli) => Iterable<string>, private options: { latest?: (provider: ProviderCli) => Promise<string>; timeoutMs?: number; installer?: () => string | null; platform?: NodeJS.Platform; signIn?: Partial<Record<ProviderCli, ProviderSignIn>>; firstRun?: (provider: ProviderCli) => Promise<InstalledCli | undefined> } = {}) {}
 
   private get installs() { return (this.options.platform ?? process.platform) === "win32"; }
   /** The executable every run uses: the same search and the same broken candidates as the connections. */
   private executable(provider: ProviderCli) { return findExecutable(provider, this.candidates(provider)); }
+  /** The CLI's first run before `state`'s own run: once it used up its limit, nothing asks the CLI again by itself. */
+  private async firstRun(state: ProviderUpdate) {
+    const installed = await this.options.firstRun?.(state.provider);
+    if (installed?.problem === "slow") state.firstRunTimedOut = true;
+    return installed;
+  }
+  /** Every candidate judged again, as part of the CLI's first run until it has been ready. */
+  private async installed(provider: ProviderCli) { return await this.options.firstRun?.(provider) ?? await installedCli(this.candidates(provider)); }
   /**
    * Where the CLI is and its version, every candidate judged again. Without a usable CLI there is no version to compare
    * and the reason is `updateUnavailable`; the Host may install a missing or broken one, never one refused by policy.
    */
-  async installation(provider: ProviderCli, timeoutMs?: number): Promise<{ path: string | null; version: string | null } & ProviderVersion> {
-    const { path, version, problem } = await installedCli(this.candidates(provider), { timeoutMs });
+  async installation(provider: ProviderCli): Promise<{ path: string | null; version: string | null } & ProviderVersion> {
+    const { path, version, problem } = await this.installed(provider);
     if (!problem) return { path, version };
     return { path, version, versionStatus: "unknown", updateUnavailable: problem, ...(this.installs && (problem === "missing" || problem === "broken") ? { installable: true } : {}) };
   }
@@ -180,13 +190,14 @@ export class ProviderUpdates {
   private async command(state: ProviderUpdate): Promise<{ bin: string; args: string[] } | undefined> {
     if (state.action === "install") {
       // Only a missing or broken CLI is installed: a slow one is there, and VS Code's launcher answering with a version has a CLI behind it.
-      const { problem } = await installedCli(this.candidates(state.provider));
+      const { problem } = await this.firstRun(state) ?? await installedCli(this.candidates(state.provider));
       if (problem === "policy") { state.error = POLICY; return; }
       if (problem !== "missing" && problem !== "broken") { state.error = `The ${state.provider} CLI is already installed on the Host.`; return; }
       const winget = (this.options.installer ?? (() => findExecutable("winget")))();
       if (!winget) { state.error = "winget was not found on the Host."; return; }
       return { bin: winget, args: wingetArgs(state.provider) };
     }
+    if ((await this.firstRun(state))?.problem === "slow") { state.error = CLI_SLOW; return; }
     const bin = this.executable(state.provider);
     if (!bin) { state.error = "The CLI was not found on the Host."; return; }
     if (state.action === "login") return { bin, args: ["login", "--device-code"] };

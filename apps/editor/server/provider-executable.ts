@@ -7,6 +7,8 @@ import type { Readable } from "node:stream";
 const SAVED_PATH_CACHE_MS = 2_000;
 /** Adjustable: a `--version` that has not answered by then is slow, not broken. */
 const VERSION_TIMEOUT_MS = 5_000;
+/** A first run is shown as one only once a usual version check would have been given up. */
+export const FIRST_RUN_SHOWN_MS = VERSION_TIMEOUT_MS;
 let savedPath: { entries: string[]; readAt: number } | undefined;
 /**
  * What the last check found about a candidate that cannot be used: `broken` (its `--version` failed before the time
@@ -61,14 +63,15 @@ export type InstalledCli = { path: string | null; version: string | null; proble
  * tried; a healthy first candidate costs one run, as before. One that does not answer in time is slow, not broken: the
  * search stops there. VS Code's launcher answers 127 when no CLI is behind it and 10 when policy turned the command off
  * (microsoft/vscode `copilot_shim/REQUIREMENTS.md`). `remembered`: skip candidates already found broken (a launch);
- * diagnostics and installation judge every candidate again.
+ * diagnostics and installation judge every candidate again. `deadline` (on `performance.now()`): one limit for all the
+ * candidates together, instead of `timeoutMs` for each; `signal` ends the run in progress.
  */
-export async function installedCli(candidates: Iterable<string>, { remembered = false, timeoutMs = VERSION_TIMEOUT_MS } = {}): Promise<InstalledCli> {
+export async function installedCli(candidates: Iterable<string>, { remembered = false, timeoutMs = VERSION_TIMEOUT_MS, deadline, signal }: { remembered?: boolean; timeoutMs?: number; deadline?: number; signal?: AbortSignal } = {}): Promise<InstalledCli> {
   let broken: string | undefined;
   for (const file of candidates) {
     const key = identity(file);
     if (remembered && judged.get(key) === "broken") { broken ??= file; continue; }
-    const result = await runCli(file, ["--version"], timeoutMs);
+    const result = await runCli(file, ["--version"], deadline === undefined ? timeoutMs : Math.max(1, Math.ceil(deadline - performance.now())), signal);
     if (result.timedOut) { judged.delete(key); return { path: file, version: null, problem: "slow" }; }
     if (result.output !== undefined && /\d+\.\d+\.\d+/.test(result.output)) { judged.delete(key); return { path: file, version: result.output.trim().split(/\r?\n/)[0]! }; }
     if (vsCodeCopilotShim(file) && result.exitCode === 10) { judged.set(key, "policy"); return { path: file, version: null, problem: "policy" }; }
@@ -81,15 +84,22 @@ export async function installedCli(candidates: Iterable<string>, { remembered = 
 
 /**
  * A short run of a CLI with its input closed, so a prompt reads end of input instead of waiting (an older VS Code
- * wrapper asks whether to install). `output` is standard output when it exited 0.
+ * wrapper asks whether to install). `output` is standard output when it exited 0. Aborting `signal` ends the run with the
+ * processes a launcher started; like a run out of time, that says nothing about the CLI.
  */
-export function runCli(file: string, args: string[], timeoutMs = VERSION_TIMEOUT_MS): Promise<{ output?: string; exitCode?: number; timedOut?: true }> {
+export function runCli(file: string, args: string[], timeoutMs = VERSION_TIMEOUT_MS, signal?: AbortSignal): Promise<{ output?: string; exitCode?: number; timedOut?: true }> {
   const shell = process.platform === "win32" && /\.(cmd|bat)$/i.test(file);
   return new Promise(resolve => {
     const child = execFile(shell ? `"${file}"` : file, args, { shell, windowsHide: true, timeout: timeoutMs }, (error, output) => {
+      signal?.removeEventListener("abort", end);
       const failure = error as { killed?: boolean; code?: unknown } | null;
-      resolve(!failure ? { output } : failure.killed ? { timedOut: true } : typeof failure.code === "number" ? { exitCode: failure.code } : {});
+      resolve(!failure ? { output } : failure.killed || signal?.aborted ? { timedOut: true } : typeof failure.code === "number" ? { exitCode: failure.code } : {});
     });
+    const end = () => {
+      if (process.platform === "win32" && child.pid) execFile("taskkill.exe", ["/PID", String(child.pid), "/T", "/F"], { windowsHide: true }, error => { if (error) child.kill(); });
+      else child.kill();
+    };
+    if (signal?.aborted) end(); else signal?.addEventListener("abort", end, { once: true });
     child.stdin?.end();
   });
 }

@@ -346,6 +346,8 @@ async (page, { closeSettingsDialog, expect, openFolderPicker, assistantFixture, 
   await page.getByTestId('folder').first().getByRole('button', { name: 'More actions', exact: true }).click();
   await page.getByRole('menuitem', { name: 'Close folder', exact: true }).click();
   await expect(page.getByTestId('folder')).toHaveCount(0);
+  // The Host hands a request to the window that polled last, which may be the closed writer until this window polls again.
+  await (await page.waitForRequest(request => request.url().startsWith(origin + '/api/open-file?openWindow=') && request.url().includes('&openTake=1'))).response();
   await queueOpen(memoName);
   await expect(activeDocument(page)).toContainText('두 시험 조건의 차이를 비교합니다.');
   refuseOutside = false;

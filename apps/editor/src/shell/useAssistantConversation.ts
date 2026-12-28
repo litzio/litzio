@@ -71,7 +71,7 @@ export function useAssistantConversation({ request, open, skipInitialResume, con
   const [effort, setEffort] = useState("");
   const [mode, setMode] = useState("");
   const [setup, setSetup] = useState("");
-  const [resumeProblem, setResumeProblem] = useState<{ message: string; providerUnavailable?: boolean }>();
+  const [resumeProblem, setResumeProblem] = useState<{ message: string; providerUnavailable?: boolean; firstRunTimedOut?: boolean }>();
   const [ready, setReady] = useState(false);
   type Target = { id: string; provider?: AiProvider; promise?: Promise<AssistantConversation> };
   const [target, setTarget] = useState<Target>();
@@ -106,7 +106,7 @@ export function useAssistantConversation({ request, open, skipInitialResume, con
   const applySubmission = (result: AssistantSubmissionResult, { updateConversation, reportFailure = false, manualLookup = false }:
     { updateConversation: boolean; reportFailure?: boolean; manualLookup?: boolean }) => {
     if (result.submission.status === "rejected") {
-      if (reportFailure) onProviderRecheck();
+      if (reportFailure && !result.submission.firstRunTimedOut) onProviderRecheck();
       if (reportFailure && result.submission.error) setProblem(result.submission.error);
     }
     setSubmissions(previous => {
@@ -152,8 +152,10 @@ export function useAssistantConversation({ request, open, skipInitialResume, con
       const message = automatic ? i18n.t("Could not reopen the previous conversation. {{reason}}", { reason }) : reason;
       const failed = { id, provider: entry.provider };
       selectTarget(failed);
-      setResumeProblem({ message });
-      if (!entry.provider) return;
+      // The CLI's first run used up its limit: only the person's [Check again] waits for it again.
+      const firstRunTimedOut = "firstRunTimedOut" in error;
+      setResumeProblem({ message, firstRunTimedOut });
+      if (!entry.provider || firstRunTimedOut) return;
       const issue = await request<AssistantDiagnostics>(`${ASSISTANT.diagnosticsRoute}?provider=${entry.provider}&summary=readiness`)
         .then(providerIssue, () => "");
       if (issue && restoring.current === failed) setResumeProblem({ message: issue, providerUnavailable: true });

@@ -691,6 +691,8 @@ export async function handleDocumentRequest(
         catch (error) {
           if (error instanceof PluginSettingsError) { sendJson(res, 400, { error: error.message, settingsIssues: error.settingsIssues }); return; }
           if (error instanceof PluginArtifactChangedError) { sendJson(res, 400, { error: error.message, artifactChanged: true }); return; }
+          // The window does not check the provider again by itself after this one.
+          if (error instanceof Error && "firstRunTimedOut" in error) { sendJson(res, 400, { error: error.message, firstRunTimedOut: true }); return; }
           throw error;
         }
         sendJson(res, 200, result);

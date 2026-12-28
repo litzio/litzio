@@ -34,7 +34,7 @@ import type { MessageGroups } from "../timeseries/shown-groups.ts";
 import type { ReferenceRequest } from "../assistant-reference-handoff.ts";
 import { listedFile, refusedFilesText, type DroppedFile } from "./dropped-files.ts";
 import { useAssistantProviderOptions } from "./useAssistantProviderOptions.ts";
-import { AssistantProviderSetup } from "./AssistantProviderSetup.tsx";
+import { AssistantProviderSetup, FIRST_RUN } from "./AssistantProviderSetup.tsx";
 import type { useAssistantConversationList, ViewedConversation, AssistantButtonStatus } from "./useAssistantConversationList.ts";
 
 type AssistantConversationViewState = ReturnType<typeof useAssistantConversationView>;
@@ -103,8 +103,8 @@ export function useAssistantConversationView({ client, request, list, open, conv
     folders, windowId, documentPath, messageGroups, catalog: () => models, onChooseProvider: (selected, changed) => { if (changed) clearProviderProblem(); if (selected !== "codex") draft.dropSkills(); } });
   const awaitingReceipt = unresolved.some(value => value.receipt.status === "pending");
   const pending = actionPending || uploadingImages || (!owner && awaitingReceipt);
-  const { models, setModels, providerProblem, modelProblem, clearProviderProblem, providerStatus, providerConfirmed } = useAssistantProviderOptions({
-    request, open, ready: ready && !target && !navigating, provider, providerReadRevision, onModels: catalogArrived, onReady: ready => offerFirstDefault(ready) });
+  const { models, setModels, providerProblem, modelProblem, clearProviderProblem, providerStatus, preparing, providerConfirmed } = useAssistantProviderOptions({
+    request, open, ready: ready && !target && !navigating, provider, opening: target?.promise && (target.provider ?? list.entries?.find(entry => entry.id === target.id)?.provider ?? provider), providerReadRevision, onModels: catalogArrived, onReady: ready => offerFirstDefault(ready) });
   const [choicesOpen, setChoicesOpen] = useState<string | null>(null);
   if (!open && choicesOpen !== null) setChoicesOpen(null);
   const { transcript, transcriptContent, away, unread, jumpToBottom, readPosition, holdDisclosure, followLayout, releaseOnWheel } =
@@ -375,7 +375,7 @@ export function useAssistantConversationView({ client, request, list, open, conv
   return {
     // For the place: what it shows and the actions it starts through this view.
     ready, setup, target, owner, canSend, modelProblem, awaitingReceipt, pending, busy, conversation, status, run, setProblem, showProblem, answer, problemId, problemControl, errorNotice, errorAnchor, resumeProblem, providerNotice,
-    providerStatus, providerProblem, onProviderRecheck,
+    providerStatus, providerProblem, preparing, onProviderRecheck, reopen: () => { if (target && settings) resume(target, settings); },
     newConversation, releaseConversation, resumeHistory, renameHistory, archiveHistory, archiveUnavailable,
     comparing: !!changeComparison, choicesOpen, setChoicesOpen, onSettings, settingsDisabled, chooseProvider,
     // For `AssistantConversationView`.
@@ -407,7 +407,7 @@ export function AssistantConversationView({ view, history }: { view: AssistantCo
     conversation, setConversation, ready, enabled, setup, target, canSend, modelProblem, awaitingReceipt, pending, run, draft, input, message, references, changeLabels, unresolved, submitAnswer, retrySubmission, discard,
     send, pasteImages, attaching, uploadingImages, models, setModels, catalogModel, provider, providerControl, leaveSubmissionScope, switchProvider, active, acp, copilot,
     effortHelp, currentEffortHelp, efforts, effectiveEffort, effortLabel, model, setModel, effort, setEffort, permissionMode, setPermissionMode, settings, mode, setMode,
-    choicesOpen, setChoicesOpen, providerNotice, onSettings, settingsDisabled, providerStatus, providerProblem, onProviderRecheck, chooseProvider,
+    choicesOpen, setChoicesOpen, providerNotice, onSettings, settingsDisabled, providerStatus, providerProblem, preparing, onProviderRecheck, resumeProblem, reopen, chooseProvider,
     fileButton, filePicked, choosingFile, setChoosingFile, fileStart, browseFiles, fileRoots, chooseFile, usage, percent, sendControl, showStop, composerAction } = view;
   const panel = container;
   // Reaching the bottom removes the jump, also while it has focus; the composer is its next Tab stop.
@@ -502,8 +502,9 @@ export function AssistantConversationView({ view, history }: { view: AssistantCo
       <AssistantComposer draft={draft} previews={imagePreviews} uploading={uploadingImages} disabled={!ready || !enabled || !!setup} portalContainer={panel.current}
         placeholder={i18n.t(active ? "Send a message to steer the current work…" : "Ask a question…")} onSend={() => void send()} onPasteImages={pasteImages} />
       <div className="assistant-controls">
-        {target ? <span role="status"><Status variant="plain" tone={target.promise ? "progress" : "error"}
-          label={i18n.t(target.promise ? "Opening conversation…" : "Could not open conversation.")} /></span> : <>
+        {target ? <><span role="status"><Status variant="plain" tone={target.promise ? "progress" : resumeProblem?.firstRunTimedOut ? "warning" : "error"}
+          label={i18n.t(target.promise ? preparing ? FIRST_RUN : "Opening conversation…" : resumeProblem?.firstRunTimedOut ? "Slow to respond" : "Could not open conversation.")} /></span>
+          {!target.promise && resumeProblem?.firstRunTimedOut ? <Button type="button" size="sm" variant="outline" onClick={reopen}>{i18n.t("Check again")}</Button> : null}</> : <>
         <AssistantChoice triggerRef={providerControl} label={i18n.t("Provider")} value={provider ? providerLabel(provider) : i18n.t("Select a provider")}
           help={i18n.t(conversation ? "Provider is fixed after a conversation starts. Start a new conversation to change it." : "These choices apply only to this conversation. Defaults are in Assistant settings.")}
           disabled={!!conversation || active || pending || !ready} onOpenChange={setChoicesOpen} choiceOpen={choicesOpen} visible={open} selected={provider}
@@ -531,8 +532,8 @@ export function AssistantConversationView({ view, history }: { view: AssistantCo
           ]} onSelect={value => setPermissionMode(value as AssistantSettings["permissionMode"])} />
 
         {acp && copilot?.modes.length ? <AssistantChoice label={i18n.t("Session mode")} value={copilot.modes.find(value => value.id === mode)?.name ?? mode} help={i18n.t("Model, reasoning effort and mode changes apply to the next message.")} disabled={active || pending || awaitingReceipt} onOpenChange={setChoicesOpen} choiceOpen={choicesOpen} visible={open} selected={mode} options={copilot.modes.map(value => ({ value: value.id, label: value.name }))} onSelect={setMode} /> : null}
-        {open && ready && !!provider && !models && !modelProblem && !providerNotice ? <span role="status"><Status variant="plain" tone="progress" label={i18n.t("Loading models…")} /></span> : null}
-        {!setup && providerProblem && provider ? <AssistantProviderSetup key={provider} client={client} provider={provider} status={providerStatus} reason={providerProblem}
+        {open && ready && !!provider && !models && !modelProblem && !providerNotice && !preparing ? <span role="status"><Status variant="plain" tone="progress" label={i18n.t("Loading models…")} /></span> : null}
+        {!setup && (providerProblem || preparing) && provider ? <AssistantProviderSetup key={provider} client={client} provider={provider} status={providerStatus} reason={providerProblem}
           onSettings={onSettings} settingsDisabled={settingsDisabled} onRecheck={onProviderRecheck} /> : null}
         </>}
       </div>

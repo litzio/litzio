@@ -38,9 +38,14 @@ export function createAssistantHost(access: FileAccess = LOCAL_FILE_ACCESS, sett
   const readModels = providerReads(async (selected, force) => {
     // Let resume choose the process and supply its catalog. A failed restore still needs a provider check.
     const restoring = conversations?.pendingRestore(selected);
-    if (restoring) await restoring.catch(() => {});
-    if (closed) throw new Error("The Assistant Host is closing.");
-    return providerConnection().models(selected, { settings: settings(), force, prepare: () => history().prepareSession(selected) });
+    const read = async () => {
+      // One that used up the CLI's first run is the check: the provider would only wait as long again.
+      if (restoring) await restoring.catch(error => { if (error.firstRunTimedOut) throw error; });
+      if (closed) throw new Error("The Assistant Host is closing.");
+      return providerConnection().models(selected, { settings: settings(), force, prepare: () => history().prepareSession(selected) });
+    };
+    // A restore that waits for the CLI's first run and the read after it wait for the same one.
+    return restoring && providerEngine(selected) === "acp" ? providerConnection().firstRun.share(read) : read();
   });
   /** Providers whose connection was lost since their last check. */
   const lostConnections = new Set<AiProvider>();
@@ -79,6 +84,8 @@ export function createAssistantHost(access: FileAccess = LOCAL_FILE_ACCESS, sett
     } catch (error) {
       result.error = (error as Error).message;
       if ((error as { timedOut?: boolean }).timedOut) result.timedOut = true;
+      // The diagnostics would only say the same, after waiting as long again.
+      if ((error as { firstRunTimedOut?: boolean }).firstRunTimedOut) result.updateUnavailable = "slow";
       if (selected === "copilot" && (error as { providerCode?: number }).providerCode === ACP_AUTH_REQUIRED) result.account = null;
       if (selected === "ollama") {
         const { unavailable } = error as { unavailable?: "no-models" | "unreachable" | "cli-missing" };
@@ -132,8 +139,11 @@ export function createAssistantHost(access: FileAccess = LOCAL_FILE_ACCESS, sett
   };
   const startCli = (selected: ProviderCli, request: ProviderCliRequest) =>
     providerConnection().updateCli(selected, () => {
+      const { firstRunTimedOut } = providerConnection().updates.state(selected);
       // A sign-in concerns the account's own provider; Ollama runs the Copilot CLI without one.
       for (const value of AI_PROVIDERS) if (request.action === "login" ? value === selected : providerCli(value) === selected) {
+        // The run never started because the CLI did not answer: only a person's own check asks it again.
+        if (firstRunTimedOut) { readReadiness.drop(value); readDiagnostics.drop(value); continue; }
         readModels.forget(value);
         readReadiness.forget(value);
         readDiagnostics.invalidate(value);
@@ -164,7 +174,10 @@ export function createAssistantHost(access: FileAccess = LOCAL_FILE_ACCESS, sett
     },
     assistantEnvironment: () => providerConnection().environment(),
     /** A provider CLI's own update on this Host; the run outlives the screen and is one per executable. */
-    assistantProviderUpdate: (args?: { provider?: string }) => providerConnection().updates.state(cli(args)),
+    assistantProviderUpdate: (args?: { provider?: string }) => {
+      const selected = cli(args), connection = providerConnection();
+      return { ...connection.updates.state(selected), ...(selected === "copilot" && connection.firstRun.preparing ? { preparing: true } : {}) };
+    },
     startProviderUpdate: (args?: { provider?: string }) => startCli(cli(args), { action: "update" }),
     /** A provider CLI's installation with winget; it shares the executable's one run with updates and sign-in. */
     startProviderInstall: (args?: { provider?: string }) => startCli(cli(args), { action: "install" }),

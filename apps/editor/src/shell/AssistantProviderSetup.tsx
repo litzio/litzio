@@ -20,12 +20,15 @@ function cliRequest(client: HostClient) {
   };
 }
 
+export const FIRST_RUN = "Preparing Copilot for its first run… This can take a few minutes." satisfies MessageKey;
+
 /**
  * What stops the provider, from the checks already made; the Host's own reason stays in the tooltip. While those are
- * checked again they no longer say what to do: only that it is being checked (`signIn`: after a sign-in).
+ * checked again they no longer say what to do: only that it is being checked (`signIn`: after a sign-in), or that the
+ * CLI is getting ready for its first run.
  */
-export function setupStep({ readiness, details, checking }: Partial<ProviderStatus>, signIn = false): { label: MessageKey; tone?: "progress" | "error"; action?: boolean; update?: boolean; address?: boolean; recheck?: boolean } {
-  const pending = { label: signIn ? "Checking sign-in…" : "Checking…", tone: "progress" } as const;
+export function setupStep({ readiness, details, checking, preparing }: Partial<ProviderStatus>, signIn = false): { label: MessageKey; tone?: "progress" | "error"; action?: boolean; update?: boolean; address?: boolean; recheck?: boolean } {
+  const pending = { label: preparing ? FIRST_RUN : signIn ? "Checking sign-in…" : "Checking…", tone: "progress" } as const;
   const unavailable = readiness?.ollama?.unavailable;
   if (unavailable === "unreachable") return { label: "Server connection required", address: true };
   if (unavailable === "no-models") return { label: "No models" };
@@ -34,11 +37,14 @@ export function setupStep({ readiness, details, checking }: Partial<ProviderStat
   // Every CLI found does not run: install again. VS Code's launcher refused by policy: nothing to do here.
   if (details?.updateUnavailable === "policy") return { label: "Blocked by policy", tone: "error" };
   if (details?.updateUnavailable === "broken") return { label: "Installation damaged", action: true };
+  // A CLI that did not answer in time is there, whatever else is known of it.
+  const slow = { label: "Slow to respond", recheck: true } as const;
+  if ((details ?? readiness)?.updateUnavailable === "slow") return slow;
   if (unavailable === "cli-missing" || details?.path === null || details?.updateUnavailable === "missing") return { label: "Install required", action: true };
   if (readiness && needsDetails(readiness) && details === undefined) return pending;
   if (/Codex .+ or later is required\./.test(details?.error ?? readiness?.error ?? "")) return { label: "Update required", action: true, update: true };
   // A check that ran out of time is slow, not refused.
-  if (readiness?.timedOut || details?.updateUnavailable === "slow") return { label: "Slow to respond", recheck: true };
+  if (readiness?.timedOut) return slow;
   return { label: "Unavailable", tone: "error" };
 }
 
@@ -53,14 +59,15 @@ export function AssistantProviderSetup({ client, provider, status, reason, onSet
 }) {
   const request = useMemo(() => cliRequest(client), [client]);
   const cli = providerCli(provider);
-  const run = useCliUpdate(cli, request, onRecheck);
+  const run = useCliUpdate(cli, request, finished => { if (!finished.firstRunTimedOut) onRecheck(); });
   const [terminalOpened, setTerminalOpened] = useState(false), [problem, setProblem] = useState("");
   const terminal = () => void request(ASSISTANT.providerLoginRoute, "POST", { provider: cli, terminal: true })
     .then(() => setTerminalOpened(true), (error: Error) => setProblem(error.message));
   const running = run.update?.status === "running";
   const step = setupStep(status ?? {}, signInEnded(provider, run.update, terminalOpened));
   const checking = step.tone === "progress";
-  useTerminalReturn(terminalOpened && !checking && !running, onRecheck);
+  // A first run that used up its limit waits for [Check again].
+  useTerminalReturn(terminalOpened && !checking && !running && status?.readiness?.updateUnavailable !== "slow", onRecheck);
   const detail = i18n.t(reason, { defaultValue: reason });
   return <InPlaceStatus className="assistant-provider-status" data-testid="assistant-provider-setup">
     {attached ? null : <span className="type-item-name">{providerLabel(provider)}</span>}

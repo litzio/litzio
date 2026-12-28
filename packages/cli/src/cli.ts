@@ -1685,10 +1685,16 @@ export async function runCliAsync(args: string[]): Promise<number> {
         if (check || run.status !== "running") break;
         await new Promise(resolve => setTimeout(resolve, 1000)); run = await call(route);
       }
-      const diagnostics = await call("/api/assistant/diagnostics");
-      const { path, version, versionStatus, latestVersion, updateUnavailable } = diagnostics;
-      const result = operation === "provider-login" ? { connected: diagnostics.connected, loginRequired: diagnostics.account === null } : { path, version, versionStatus, latestVersion, updateUnavailable };
-      process.stdout.write(JSON.stringify({ provider: args[2], ...result, [operation.slice("provider-".length)]: run }) + "\n");
+      const action = operation.slice("provider-".length);
+      // A finished run is reported whatever becomes of the diagnostics after it. They are not read when the run never
+      // started because the CLI did not answer: they would only wait as long again.
+      const diagnostics = !check && run.firstRunTimedOut ? undefined : await call("/api/assistant/diagnostics").catch((error: Error) => {
+        if (check) throw error;
+        process.stderr.write(`Could not read the diagnostics after the ${action}: ${error.message}\n`);
+      });
+      const { path, version, versionStatus, latestVersion, updateUnavailable } = diagnostics ?? {};
+      const result = !diagnostics ? {} : operation === "provider-login" ? { connected: diagnostics.connected, loginRequired: diagnostics.account === null } : { path, version, versionStatus, latestVersion, updateUnavailable };
+      process.stdout.write(JSON.stringify({ provider: args[2], ...result, [action]: run }) + "\n");
       return !check && run.status === "failed" && !run.cancelled ? 1 : 0;
     }
     if (operation === "settings" ? args.length !== 2 : operation !== "configure" || args.length !== 4 || args[2] !== "--file") throw new Error(commandHelp("assistant"));

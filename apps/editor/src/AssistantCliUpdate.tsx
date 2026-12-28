@@ -86,6 +86,26 @@ export function useCliUpdate(provider: ProviderCli, request: Request, finished: 
   return { update, problem, start: (action: ProviderCliAction = "update", deviceCode?: boolean) => void start.current(action, deviceCode), cancel: () => void cancel.current() };
 }
 
+/**
+ * Whether the Copilot CLI is still getting ready for its first run on the Host, asked only while a check of a provider
+ * that uses it goes on.
+ */
+export function useFirstRunPreparing(request: <T>(route: string) => Promise<T>, checking: boolean) {
+  const [preparing, setPreparing] = useState(false), latest = useRef(request);
+  latest.current = request;
+  useEffect(() => {
+    if (!checking) return;
+    let alive = true, timer: ReturnType<typeof setTimeout>;
+    const follow = () => {
+      timer = setTimeout(() => void latest.current<ProviderUpdate>(`${ASSISTANT.providerUpdateRoute}?provider=copilot`)
+        .then(run => { if (alive) setPreparing(!!run.preparing); }, () => {}).finally(() => { if (alive) follow(); }), POLL_MS);
+    };
+    follow();
+    return () => { alive = false; clearTimeout(timer); setPreparing(false); };
+  }, [checking]);
+  return checking && preparing;
+}
+
 /** The sign-in this screen ran or opened in a terminal has ended or may have: its check says so. */
 export const signInEnded = (provider: AiProvider, run: ProviderUpdate | undefined, terminalOpened: boolean) =>
   provider === providerCli(provider) && (terminalOpened || run?.action === "login" && run.status === "succeeded");
