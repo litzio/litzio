@@ -9,6 +9,7 @@ import type { EditorGroups } from "../document-tabs.ts";
 import type { AssistantPanel, AssistantLocalSubmission } from "./AssistantPanel.tsx";
 import type { AssistantConversationTab } from "./AssistantConversationTab.tsx";
 import { conversationsWorking, useAssistantConversationList, windowButtonStatus, type ShownConversation, type ViewedConversation } from "./useAssistantConversationList.ts";
+import { pendingStartSubmission } from "./useAssistantConversation.ts";
 import { assistantNotifications } from "./assistant-notifications.ts";
 import { useConversationTabs, type ConversationTab } from "./conversation-tabs.ts";
 
@@ -107,7 +108,21 @@ export function useAssistantWindow({ available, windowId, open, setOpen, returnF
     providerReadRevision: providerRevision, onProviderRecheck: () => setProviderRevision(value => value + 1), windowId, documentPath, folders,
     documentDirty: Boolean(session?.documentDirty || session?.draftActive),
   };
+  const [firstMessage, setFirstMessage] = useState<PanelProps["firstMessage"] & { taken?: boolean }>();
+  const start = {
+    request, settingsRevision, starting: !!firstMessage || !!pendingStartSubmission(submissions),
+    start(text: string, control: HTMLElement | null, transferred: () => void) {
+      if (!open) { returnFocus.current = control; setOpen(true); }
+      setFirstMessage({ text, control, take() {
+        setFirstMessage(current => current && { ...current, taken: true });
+      }, done(accepted) {
+        if (accepted) transferred();
+        setFirstMessage(undefined);
+      } });
+    },
+  };
   const panel = {
+    firstMessage: firstMessage?.taken ? undefined : firstMessage,
     ...shared, onViewing: setPanelViewing,
     conversationRequest, onConversationRequestConsumed: (control: HTMLElement | null) => {
       setConversationRequest(undefined);
@@ -149,7 +164,7 @@ export function useAssistantWindow({ available, windowId, open, setOpen, returnF
   }) satisfies Partial<TabProps>;
   const notifications = available ? assistantNotifications(list.entries ?? [], list.seen, viewing,
     entry => openConversation(entry, notificationButton())) : [];
-  return { list, status, working, readWorking, panel, notifications, openConversation, addToChat, dropToChat, setRosterSlot,
+  return { start, list, status, working, readWorking, panel, notifications, openConversation, addToChat, dropToChat, setRosterSlot,
     tabs: conversationTabs, tabProps,
     providerRevision, settingsSaved: () => setSettingsRevision(value => value + 1),
     /** Each view checks its own provider again, as after Assistant settings closed. */

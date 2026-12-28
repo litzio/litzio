@@ -114,6 +114,8 @@ const allowance: Record<string, number> = {
   "shell/AssistantRoster.tsx": 1,
   "shell/AssistantUsageTooltip.tsx": 1,
   "shell/DesktopDaemon.tsx": 4,
+  // Read the Host's saved default on Start and after settings saves, without starting a provider.
+  "shell/DocumentStart.tsx": 1,
   "shell/DocumentPanel.tsx": 1,
   "shell/FileActionDialog.tsx": 1,
   // 수정 날짜 정렬 중 목록이 교체되면 이전 Host 조회를 취소하고 새 목록의 날짜를 동기화한다.
@@ -133,7 +135,8 @@ const allowance: Record<string, number> = {
   // 창을 열린 폴더와 무관하게 Host의 열기 요청 수신자로 등록하는 주기 조회. 외부 Host와의 동기화라 렌더 중에 할 수 없다.
   "shell/open-requests.ts": 1,
   "shell/panel-width.ts": 1,
-  "shell/useAssistantConversation.ts": 6,
+  // A Start receipt must follow its Host submission ID even while no conversation view is observing it.
+  "shell/useAssistantConversation.ts": 7,
   "shell/useAssistantConversationList.ts": 5,
   "shell/useAssistantProviderOptions.ts": 1,
   "shell/useAssistantText.ts": 1,

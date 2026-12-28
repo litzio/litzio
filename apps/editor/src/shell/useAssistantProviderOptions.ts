@@ -33,11 +33,12 @@ export type ProviderStatus = { provider: AiProvider; readiness?: AssistantDiagno
  * may lack its CLI does the panel read that one provider's diagnostics, for the step that installs it.
  * Drop replies for an earlier provider, read revision or opening.
  */
-export function useAssistantProviderOptions({ request, open, ready, provider, providerReadRevision, onModels, onReady }: {
+export function useAssistantProviderOptions({ request, open, ready, provider, providerReadRevision, onModels, onReady, onUnavailable }: {
   request: Request; open: boolean; ready: boolean; provider: AiProvider | ""; providerReadRevision: number;
   onModels(value: AiModels): void;
   /** The readiness check found `provider` ready. */
   onReady(provider: AiProvider): void;
+  onUnavailable(): void;
 }) {
   const [catalog, setModels] = useState<AiModels>();
   const [modelProblem, setModelProblem] = useState("");
@@ -61,6 +62,7 @@ export function useAssistantProviderOptions({ request, open, ready, provider, pr
     };
     const show = (value: Omit<ProviderStatus, "provider">) => setStatus({ provider, revision: providerReadRevision, ...value });
     const notReady = (message: string, readiness?: AssistantDiagnostics) => {
+      onUnavailable();
       setConfirmed(undefined);
       setProviderProblem(message);
       // Earlier diagnostics only stand while the provider may still lack its CLI; a sign-in step drops a stale install.

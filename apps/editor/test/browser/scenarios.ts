@@ -131,6 +131,7 @@ export const STABLE_SCENARIOS = [
   "panel-headers-assistant",
   "save-before-update",
   "panel-motion",
+  "assistant-start",
 ];
 
 /** These scenarios inspect notification content, actions, history or stacking.
