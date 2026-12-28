@@ -57,7 +57,7 @@ import { labelError, targetLabelError } from "@litzio/core/label";
 import { fieldErrorText } from "../src/ui/primitives.tsx";
 import { en, ko } from "../src/locales.ts";
 
-test("plugin usage distinguishes file precedence and missing required secrets before activation", async () => {
+test("plugin usage distinguishes file precedence and gives one connection hint before and after installation", async () => {
   const language = i18n.language;
   try {
     await i18n.changeLanguage("en");
@@ -68,18 +68,19 @@ test("plugin usage distinguishes file precedence and missing required secrets be
       timeseriesReaders: [{ operation: "read", title: "Log", extensions: [".raw", ".txt", ".blf", ".csv"], definitionExtension: ".dbc" }],
     };
     const guide = renderToStaticMarkup(<PluginGuide usage={usage} navigation={navigation} fresh={false} />);
-    assert.match(guide, /Plugins → More, then save Access token/);
+    assert.equal(guide.split("Enter connection details after installation.").length, 2);
     assert.match(guide, /Click a .raw · .chart.png file/);
     assert.match(guide, /Right-click a .pdf · .png file in the explorer and choose Preview/);
     assert.match(guide, /Click a .blf file/);
     assert.match(guide, /Right-click a .raw · .txt file in the explorer and choose Time series viewer\./);
     assert.match(guide, /Right-click a .csv file in the explorer and choose Time series viewer → Log/);
     assert.match(guide, /matching .dbc definition file/);
-    const installed = { id: "fixture", enabled: false, running: false, secrets: { supported: true,
+    const installed = { id: "fixture", enabled: false, running: false,
+      settingsSchema: { properties: { url: { type: "string", title: "Service URL" } } }, secrets: { supported: true,
       declarations: [{ id: "pat", title: "Access token", required: true, configured: false }] } };
     const start = renderToStaticMarkup(<PluginGuide installed={installed} navigation={navigation} fresh />);
-    assert.match(start, /Save Access token before turning on the plugin/);
-    assert.doesNotMatch(start, /Enable now|First enter/);
+    assert.equal(start.split("Enter connection details below.").length, 2);
+    assert.doesNotMatch(start, /Enable now|First enter|Save Access token/);
   } finally { await i18n.changeLanguage(language); }
 });
 

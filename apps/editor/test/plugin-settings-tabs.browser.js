@@ -1,4 +1,4 @@
-async (page, { expect, screenshots, pluginFixture, openPath }) => {
+async (page, { expect, screenshots, pluginFixture, openPath, waitForExplorerLayout }) => {
   const manage = async body => {
     const result = await page.evaluate(async body => {
       const response = await fetch("/api/plugins", {
@@ -173,6 +173,7 @@ async (page, { expect, screenshots, pluginFixture, openPath }) => {
     await expect(panel.locator("figure")).toBeVisible();
     await capture("detail", 640);
     await page.setViewportSize({ width: 1440, height: 900 });
+    await waitForExplorerLayout(page);
     if (await bar.getAttribute("aria-expanded") !== "true") await bar.click();
     installed.push(...extras);
     await page.evaluate(() => window.dispatchEvent(new Event("plugins-changed")));
@@ -190,7 +191,7 @@ async (page, { expect, screenshots, pluginFixture, openPath }) => {
     await page.evaluate(() => window.dispatchEvent(new Event("plugins-changed")));
     await pick("모두 업데이트 3");
     try {
-      await expect(sidebar.getByText("3개 중 2번째 업데이트 중", { exact: true })).toBeVisible();
+      await expect(sidebar.getByRole("status", { name: "3개 중 2번째 업데이트 중" })).toBeVisible();
       await expect.poll(() => !!finishUpdate).toBe(true);
       await capture("batch");
     } finally { finishUpdate?.(); }
@@ -373,4 +374,38 @@ async (page, { expect, screenshots, pluginFixture, openPath }) => {
   await expect(page.getByRole("option", { name: /fixture\.official/ })).toHaveCount(0);
   await page.keyboard.press("Escape");
 
+  // The installed heading owns a single line, even with the overlay's smaller width.
+  const samples = ["A", "B", "C"].map(name => ({ id: "sample." + name, name, enabled: false, update: { available: true } }));
+  let releaseBatch, batchGate;
+  await page.route("**/api/plugins", async route => {
+    if (route.request().method() !== "GET") {
+      if (route.request().postDataJSON()?.action !== "update") return route.continue();
+      await batchGate;
+    }
+    await route.fulfill({ json: { plugins: samples, receipt: { outcome: "success" } } });
+  });
+  await search.clear();
+  await page.evaluate(() => window.dispatchEvent(new Event("plugins-changed")));
+  const all = sidebar.getByRole("button", { name: "Update all (3)", exact: true });
+  const firstTop = () => sidebar.locator(".plugin-item").first().evaluate(row => row.getBoundingClientRect().top);
+  for (const width of [1440, 640]) {
+    await page.setViewportSize({ width, height: 900 });
+    await waitForExplorerLayout(page);
+    if (await bar.getByRole("button", { name: "Plugins", exact: true }).getAttribute("aria-expanded") !== "true")
+      await bar.getByRole("button", { name: "Plugins", exact: true }).click();
+    await expect(all).toBeEnabled();
+    await expect(pick("A")).toBeInViewport();
+    const y = await firstTop();
+    batchGate = new Promise(resolve => { releaseBatch = resolve; });
+    try {
+      await all.click();
+      const progress = sidebar.getByRole("status", { name: "Updating 1 of 3" });
+      await expect(progress).toBeVisible();
+      await expect(progress.getByText("1 of 3", { exact: true })).toBeVisible();
+      await progress.hover();
+      await expect(page.locator('[data-slot="tooltip-content"][data-open]')).toHaveText("Updating 1 of 3");
+      expect(await firstTop()).toBe(y);
+    } finally { releaseBatch(); }
+    await expect(all).toBeEnabled();
+  }
 }

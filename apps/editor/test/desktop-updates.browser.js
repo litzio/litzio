@@ -57,7 +57,7 @@ async (page, { closeSettingsDialog, screenshots = false, fullLayout = true, open
   await all.click();
   try {
     await expect.poll(() => applied.length).toBe(1);
-    await expect(sidebar.getByText('Updating 1 of 2')).toBeVisible();
+    await expect(sidebar.getByRole('status',{name:'Updating 1 of 2'})).toBeVisible();
     await expect(sidebar.getByRole('button',{name:'Check for updates'})).toBeDisabled();
     await pluginButton.click();
     await expect(sidebar).toBeHidden();

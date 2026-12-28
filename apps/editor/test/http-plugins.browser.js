@@ -913,7 +913,9 @@ async (page, { expect, pluginFixture, screenshots, openFolderPicker, openDocumen
   const reinstall = damaged.getByRole("button", { name: "Reinstall", exact: true });
   const capture = name => page.screenshot({ path: `tmp/plugin-error-row-1909/${name}.png`, mask: [page.locator(".activity-bar-status, .document-path, .sidebar-folder-name, .document-start-folder-path, .document-tab-name")] });
   await page.setViewportSize({ width: 1440, height: 900 });
+  await waitForExplorerLayout(page);
   await openManager();
+  await expect(sidebar).toBeVisible();
 
   pluginFixture.changeInstalledCopy();
   const enableFailed = responseFor("enable");

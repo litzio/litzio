@@ -304,9 +304,10 @@ export function PluginSettings({ desktop, navigation, focus, detail, sources, sh
   };
   const stage = (item: Item) => {
     const local = attempt?.id === item.id ? attempt : undefined;
-    return applyProgress.find(p => p.target === item.id && (!local?.requestId || p.requestId === local.requestId) &&
-      (item.installed ? p.action === "update" || p.action === "reload" : p.action === "install" && p.sourceId === item.sourceId) &&
-      (!p.finishedAt || p.error));
+    // The Host returns newest first. A successful retry supersedes earlier failures.
+    const latest = applyProgress.find(p => p.target === item.id && (!local?.requestId || p.requestId === local.requestId) &&
+      (item.installed ? p.action === "update" || p.action === "reload" : p.action === "install" && p.sourceId === item.sourceId));
+    return latest && (latest.finishedAt === undefined || latest.error) ? latest : undefined;
   };
   const status = (item: Item) => {
     const p = item.installed, progress = stage(item);
@@ -325,6 +326,7 @@ export function PluginSettings({ desktop, navigation, focus, detail, sources, sh
       {update && !p.enabled && " · "}{!p.enabled && i18n.t("Off")}
     </>} /></span>;
   };
+  const batchLabel = batch && i18n.t("Updating {{index}} of {{count}}", batch);
   const browser = <PluginBrowser groups={results} current={current} request={request} official={official?.sourceId}
     viewing={viewing} query={query} filter={filter} open={open} menu={menu} status={status}
     actions={item => {
@@ -339,7 +341,15 @@ export function PluginSettings({ desktop, navigation, focus, detail, sources, sh
         { id: "remove", icon: <Trash2 />, label: i18n.t("Remove…"), group: "remove", danger: true, disabled: busy, run: () => { open(item); ask({ item }); } },
       ];
     }}
-    batch={batch ? <Status variant="plain" tone="progress" label={i18n.t("Updating {{index}} of {{count}}", batch)} /> :
+    batch={batch ? <Tooltip>
+      <TooltipTrigger render={<span tabIndex={0} role="status" className="plugin-batch" aria-label={batchLabel} />}>
+        <Status variant="plain" tone="progress" label={<>
+          <span className="plugin-batch-full">{batchLabel}</span>
+          <span className="plugin-batch-short">{i18n.t("{{index}} of {{count}}", batch)}</span>
+        </>} />
+      </TooltipTrigger>
+      <TooltipContent>{batchLabel}</TooltipContent>
+    </Tooltip> :
       updates.length ? <Button size="sm" variant="ghost" disabled={busy} onClick={async () => {
         try {
           for (const [index, target] of updates.entries()) {
@@ -388,9 +398,9 @@ export function PluginSettings({ desktop, navigation, focus, detail, sources, sh
     const explanation = rowDetail ? [rowDetail.text, rowDetail.hint].filter(Boolean).join(" ") : reinstallHint ?? processHint ?? genericActivationHint ??
       (plugin.error === PLUGIN_SOURCE_READD_REQUIRED ? i18n.t(PLUGIN_SOURCE_READD_REQUIRED) : plugin.error);
     return <>
-      {plugin.activation ? <PluginState tone={plugin.activation === "slow" ? "warning" : "progress"} label={i18n.t(plugin.activation === "slow" ? "Not responding" : "Loading")}
-        detail={i18n.t(plugin.activation === "slow" ? "The plugin is taking longer than expected. You can wait or restart it." : "Plugin features become available when loading finishes.")} />
-        : hasError || plugin.enabled && !plugin.running ? <PluginState tone={hasError ? "error" : "warning"} label={i18n.t(hasError ? "Plugin error" : "Plugin unavailable")} detail={explanation} /> : null}
+      {plugin.activation === "slow" ? <PluginState tone="warning" label={i18n.t("Not responding")}
+        detail={i18n.t("The plugin is taking longer than expected. You can wait or restart it.")} />
+        : !plugin.activation && (hasError || plugin.enabled && !plugin.running) ? <PluginState tone={hasError ? "error" : "warning"} label={i18n.t(hasError ? "Plugin error" : "Plugin unavailable")} detail={explanation} /> : null}
       {plugin.artifactChanged && <Button size="sm" variant="outline" disabled={locked} onClick={() => void runRow(plugin, "reload")}>{i18n.t(reinstalling === plugin.id ? "Reinstalling…" : "Reinstall")}</Button>}
       {plugin.activation === "slow" && <Button size="sm" variant="outline" disabled={locked} onClick={() => void runRow(plugin, "restart")}>{i18n.t("Restart")}</Button>}
       {wasSourceRemoved(plugin) ? <PluginSourceRemoved /> : checking === plugin.id ? <PluginState tone="progress" label={i18n.t("Checking…")} /> :
@@ -417,6 +427,7 @@ export function PluginSettings({ desktop, navigation, focus, detail, sources, sh
             aria-description={failure?.action === "update" ? failure.message : undefined} onClick={() => void runRow(plugin, "update")}>{updateTitle(plugin)}</Button> :
             offer?.entry.compatible && <Button ref={anchor} size="sm" aria-expanded={!!confirming} disabled={locked}
               aria-label={i18n.t("Install {{name}}", { name: current.name })} onClick={() => ask({ item: current, offer })}>{i18n.t("Install")}</Button>}
+        {plugin?.activation === "loading" && <PluginState tone="progress" label={i18n.t("Loading")} detail={i18n.t("Plugin features become available when loading finishes.")} />}
         {screen && <Button size="sm" disabled={locked} onClick={() => navigation.open(screen)}>{i18n.t("Open")}</Button>}
         {plugin && <>
           <label className="plugin-toggle type-helper"><Switch aria-label={i18n.t("Enable {{name}}", { name: current.name })} disabled={locked}

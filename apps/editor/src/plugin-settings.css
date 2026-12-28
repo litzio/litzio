@@ -108,7 +108,6 @@
 .plugin-search > svg, .plugin-guide svg { width: var(--size-icon-slot); height: var(--size-icon-slot); color: var(--id-color-text-muted); }
 .plugin-search > input { padding-left: var(--space-8); min-width: 0; }
 .plugin-items {
-  --extra: 0px;
   --group-height: var(--size-control);
   position: relative;
   overflow: auto;
@@ -116,12 +115,12 @@
   overflow-wrap: anywhere;
   min-height: 0;
   flex: 1;
-  scroll-padding-block: calc(var(--groups) * var(--group-height) + var(--extra));
+  scroll-padding-block: calc(var(--groups) * var(--group-height));
 }
 .plugin-group {
   z-index: 1;
   position: sticky;
-  top: calc(var(--index) * var(--group-height) + min(1, var(--index)) * var(--extra));
+  top: calc(var(--index) * var(--group-height));
   bottom: calc((var(--groups) - var(--index) - 1) * var(--group-height));
   height: var(--group-height);
   background: var(--id-color-surface-subtle);
@@ -171,17 +170,12 @@
   .plugin-group button svg { width: var(--space-3); }
   .plugin-list .panel-header, .plugin-list .panel-header-actions { gap: var(--space-1); }
 }
+.plugin-batch { display: inline-flex; align-items: center; min-width: 0; white-space: nowrap; padding-inline-end: var(--space-1); }
+.plugin-batch .screen-status { gap: var(--space-1); }
+.plugin-batch-short { display: none; }
 @container plugin-list (width < 17rem) {
-  .plugin-items:has(.plugin-group > .screen-status) { --extra: var(--size-control-compact); }
-  .plugin-group:has(> .screen-status) { height: calc(var(--group-height) + var(--extra)); flex-wrap: wrap; gap: 0; }
-  .plugin-group:has(> .screen-status) > button:first-child { flex-basis: 100%; }
-  .plugin-group > .screen-status { margin-inline-start: var(--space-1); }
-}
-@container plugin-list (width < 10.5rem) {
-  .plugin-items:has(.plugin-group > :nth-child(2)) { --extra: var(--size-control-compact); }
-  .plugin-group:has(> :nth-child(2)) { height: calc(var(--group-height) + var(--extra)); flex-wrap: wrap; gap: 0; }
-  .plugin-group:has(> :nth-child(2)) > button:first-child { flex-basis: 100%; }
-  .plugin-group .screen-status { white-space: normal; }
+  .plugin-batch-full { display: none; }
+  .plugin-batch-short { display: inline; }
 }
 .plugin-task { height: 100%; min-width: 0; container: plugin-task / inline-size; }
 .plugin-pane { overflow-wrap: anywhere; word-break: keep-all; overscroll-behavior: contain; scrollbar-gutter: stable; }
