@@ -4212,6 +4212,23 @@ test("statistics and assistant requests follow the shared daemon protocol", asyn
   await check(cli.runCliAsync, nextProtocol);
 });
 
+test("a provider CLI's finished run is reported even when the diagnostics after it fail", async t => {
+  const run = { provider: "copilot", action: "update", status: "succeeded", output: "Updated" };
+  let stdout = "", stderr = "";
+  t.mock.method(process.stdout, "write", (chunk: string) => { stdout += chunk; return true; });
+  t.mock.method(process.stderr, "write", (chunk: string) => { stderr += chunk; return true; });
+  t.mock.method(globalThis, "fetch", async (url: URL) => url.pathname === "/api/assistant/diagnostics"
+    ? Response.json({ error: "Copilot ACP request timed out." }, { status: 400 }) : Response.json(run));
+  const host = ["--host", "https://target.example"];
+  assert.equal(await runCliAsync(["assistant", "provider-update", "copilot", ...host]), 0);
+  assert.deepEqual(JSON.parse(stdout), { provider: "copilot", update: run });
+  assert.equal(stderr, "Could not read the diagnostics after the update: Copilot ACP request timed out.\n");
+  // `--check` asks for the diagnostics themselves.
+  stdout = "";
+  assert.equal(await runCliAsync(["assistant", "provider-update", "copilot", "--check", ...host]), 1);
+  assert.equal(stdout, "");
+});
+
 test("assistant file-change-compare passes the recorded target and returns the Host comparison", async t => {
   const origin = "https://target.example";
   const args = ["assistant", "file-change-compare", "chat", "turn", "C:/shared/a b.md", "--host", origin, "--json"];
