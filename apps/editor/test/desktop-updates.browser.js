@@ -219,7 +219,8 @@ async (page, { closeSettingsDialog, screenshots = false, fullLayout = true, open
   await page.getByRole('button',{name:'Settings',exact:true}).click();
   await page.getByRole('button',{name:'Manage plugins',exact:true}).click();
   await expect(page.getByTestId('settings-dialog')).toHaveCount(0);
-  await morePlugins.click();
+  await morePlugins.press('ArrowDown');
+  await expect(page.getByRole('menuitem',{name:'Manage sources',exact:true})).toBeFocused();
   const pluginFolder = page.getByRole('menuitem',{name:'Open plugin folder',exact:true});
   await expect(pluginFolder).toBeVisible();
   await page.keyboard.press('End');

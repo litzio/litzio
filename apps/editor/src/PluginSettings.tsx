@@ -858,7 +858,10 @@ function PluginHealthCheck({ plugin, busy, ready }: { plugin?: Plugin; busy: boo
   const disabled = !plugin.enabled || !plugin.running;
   const reason = i18n.t(!plugin.enabled ? "Plugin disabled" : "Plugin unavailable");
   return <section className="settings-section settings-section--stacked" aria-label={i18n.t("Check connection")}>
-    <div className="settings-actions"><Tooltip><TooltipTrigger render={<span tabIndex={disabled ? 0 : undefined} />}><Button size="sm" variant="outline" disabled={disabled || busy || !!running} onClick={async () => {
+    <div className="settings-actions"><Tooltip><TooltipTrigger render={<span tabIndex={disabled ? 0 : undefined} />}><Button size="sm" variant="outline" disabled={disabled || busy || !!running}
+      // Blur starts autosave. Keep its feedback from moving the button between press and release.
+      onMouseDown={event => { if (event.button === 0) event.preventDefault(); }} onClick={async event => {
+      event.currentTarget.focus();
       if (waiting.current) return;
       waiting.current = true;
       const epoch = generation.current;
