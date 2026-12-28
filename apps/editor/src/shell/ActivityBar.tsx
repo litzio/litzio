@@ -36,7 +36,7 @@ type ActivityBarProps = {
   explorerRef: RefObject<HTMLButtonElement | null>;
   /** The Assistant roster view of the Sidebar, below Explorer, with the conversations' combined status. */
   assistant?: { open: boolean; status: AssistantButtonStatus; onToggle(): void; ref: RefObject<HTMLButtonElement | null> };
-  pinnedItem: ActivityItem;
+  pinnedItems: ActivityItem[];
   items: (ActivityItem & { plugin: string })[];
   itemsDisabled?: boolean;
   theme: ThemePreference;
@@ -90,10 +90,10 @@ export function moveActivityFocus(event: React.KeyboardEvent) {
 }
 
 /**
- * Sidebar views, a pinned task, screens, Notifications, Settings, Color mode and Background service.
+ * Sidebar views, pinned tasks, screens, Notifications, Settings, Color mode and Background service.
  * One Tab stop; Up/Down/Home/End move between items (roving tabindex).
  */
-export function ActivityBar({ explorerOpen, onExplorer, explorerRef, assistant, pinnedItem, items: screens, itemsDisabled, theme, onThemeChange, onSettings, settingsActive, settingsDisabled, notificationSlot }: ActivityBarProps) {
+export function ActivityBar({ explorerOpen, onExplorer, explorerRef, assistant, pinnedItems, items: screens, itemsDisabled, theme, onThemeChange, onSettings, settingsActive, settingsDisabled, notificationSlot }: ActivityBarProps) {
   const { i18n: language } = useTranslation();
   const group = useRef<HTMLDivElement>(null);
   const [saved, setSaved] = useState(readActivityOrder);
@@ -158,7 +158,7 @@ export function ActivityBar({ explorerOpen, onExplorer, explorerRef, assistant, 
   const overflow = fit < items.length;
   const desktop = typeof window !== "undefined" ? window.litzioDesktop : undefined;
   const stops = ["explorer", ...(assistant ? ["assistant"] : []),
-    ...(itemsDisabled ? [] : [pinnedItem.id, ...items.slice(0, fit).map(item => item.id)]), ...(overflow && !itemsDisabled ? [MORE] : []),
+    ...(itemsDisabled ? [] : [...pinnedItems.map(item => item.id), ...items.slice(0, fit).map(item => item.id)]), ...(overflow && !itemsDisabled ? [MORE] : []),
     ...(settingsDisabled ? [] : ["settings"]), "theme", "service"];
   const stop = stops.includes(current) ? current : "explorer";
   const tabIndex = (id: string) => id === stop ? 0 : -1;
@@ -167,7 +167,7 @@ export function ActivityBar({ explorerOpen, onExplorer, explorerRef, assistant, 
   const assistantStatus = assistantStatusLabel(assistant?.status);
   const assistantLabel = `${i18n.t(assistant?.open ? "Collapse Assistant roster" : "Expand Assistant roster")}${assistantStatus ? ` — ${assistantStatus}` : ""}`;
   const itemButton = (item: ActivityItem, hidden: boolean) => <BarItem key={item.id} id={item.id} label={item.label} tabIndex={hidden ? -1 : tabIndex(item.id)}
-    hidden={hidden} draggable={!hidden && !itemsDisabled && item !== pinnedItem} disabled={itemsDisabled} active={item.active} loading={item.loading}
+    hidden={hidden} draggable={!hidden && !itemsDisabled && !pinnedItems.includes(item)} disabled={itemsDisabled} active={item.active} loading={item.loading}
     ariaLabel={badgeLabel(item.label, item.badge)}
     tooltip={badgeLabel(item.loading ? `${item.label} · ${i18n.t("Loading")}` : item.label, item.badge)} onClick={event => item.run(event.currentTarget)}>{item.icon}<ActivityBadge badge={item.badge} /></BarItem>;
   const serviceIndex = tabIndex("service");
@@ -182,7 +182,7 @@ export function ActivityBar({ explorerOpen, onExplorer, explorerRef, assistant, 
         <MessagesSquare aria-hidden="true" />
         {assistant.status ? <span className="assistant-status agent-dot" data-status={assistant.status} aria-hidden="true" /> : null}
       </BarItem> : null}
-      {itemButton(pinnedItem, false)}
+      {pinnedItems.map(item => itemButton(item, false))}
     </div>
     {items.length > 0 && <div className="activity-bar-separator" aria-hidden="true" />}
     <div ref={group} className="activity-bar-group activity-bar-screens"

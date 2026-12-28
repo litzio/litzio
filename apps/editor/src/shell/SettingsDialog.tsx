@@ -1,7 +1,6 @@
 import { Row, Section } from "../components/ui/row.tsx";
 import { Status } from "../components/ui/status.tsx";
 import { brand } from "../../../../brand.ts";
-import { PluginSettings } from "../PluginSettings.tsx";
 import { ResetSettings } from "./ResetSettings.tsx";
 import { TimeseriesCacheSettings } from "./TimeseriesCacheSettings.tsx";
 import { AssistantSettings } from "../AssistantSettings.tsx";
@@ -14,7 +13,7 @@ import { useMessageState } from "../ui-message.ts";
 import { useTranslation } from "react-i18next";
 import { i18n } from "../i18n.ts";
 import { useEffect, useId, useRef, useState, useSyncExternalStore, type ComponentProps, type ReactNode } from "react";
-import { FileText, Highlighter, Info, Palette, History, RefreshCw, Server } from "lucide-react";
+import { ArrowUpRight, FileText, Highlighter, Info, Palette, History, RefreshCw, Blocks } from "lucide-react";
 import { HighlightSetSettings } from "./HighlightSetSettings.tsx";
 import { SettingsRow, SettingsSelect, SettingsProgress } from "@/components/ui/settings.tsx";
 import { ColorSwatches } from "@/components/ui/color-swatches.tsx";
@@ -84,7 +83,7 @@ function updateStatusLabel(state: UpdateState): string | undefined {
   }
 }
 
-export type SettingsCategory = "plugins" | "appearance" | "highlights" | "recovery" | "assistant" | "updates" | "about";
+export type SettingsCategory = "appearance" | "highlights" | "recovery" | "assistant" | "updates" | "about";
 
 function UserFacts({ user, children }: { user: SignedInUser; children: ReactNode }) {
   const facts = [[i18n.t("Name"), user.name], [i18n.t("Department"), user.department], [i18n.t("Job title"), user.title], [i18n.t("Email"), user.email]]
@@ -175,7 +174,7 @@ type SettingsDialogProps = {
   onThemeChange(theme: ThemePreference): void;
   highlightUpdate?: boolean;
   category: SettingsCategory;
-  browseOfficialPlugins?: boolean;
+  onPlugins(): void;
   onCategoryChange(category: SettingsCategory): void;
   desktop?: DesktopBridge;
   recoveryCount?: number;
@@ -213,7 +212,7 @@ export function SettingsDialog({ open, onClose, finalFocus, ...settings }: Setti
 }
 
 /** Shared local recovery settings; Updates and About require the Desktop bridge. */
-function SettingsBody({ categoryControl, onAssistantSaved, assistantProviderRevision, assistantProvider, theme, themeProblem, onThemeChange, highlightUpdate = false, category, onCategoryChange, browseOfficialPlugins, desktop, info, user: userStore = NO_USER, onInfo, onInstall, updateReview, recoveryCount = 0, recoveryProblem: storageProblem, onClearRecovery }: SettingsDialogProps & { categoryControl: React.RefObject<HTMLButtonElement | null> }) {
+function SettingsBody({ categoryControl, onAssistantSaved, assistantProviderRevision, assistantProvider, theme, themeProblem, onThemeChange, highlightUpdate = false, category, onCategoryChange, onPlugins, desktop, info, user: userStore = NO_USER, onInfo, onInstall, updateReview, recoveryCount = 0, recoveryProblem: storageProblem, onClearRecovery }: SettingsDialogProps & { categoryControl: React.RefObject<HTMLButtonElement | null> }) {
   useTranslation();
   const [clearConfirm, setClearConfirm] = useState(false);
   const clearButton = useRef<HTMLButtonElement>(null);
@@ -274,7 +273,7 @@ function SettingsBody({ categoryControl, onAssistantSaved, assistantProviderRevi
     { id: "appearance", label: i18n.t("Appearance & language"), icon: Palette },
     { id: "highlights", label: i18n.t("Highlight sets"), icon: Highlighter },
     { id: "recovery", label: i18n.t("Saving & recovery"), icon: History },
-    { id: "plugins", label: i18n.t("Plugins"), icon: Server },
+    { id: "manage-plugins", label: i18n.t("Manage plugins"), icon: Blocks },
     { id: "assistant", label: i18n.t("Assistant"), icon: FileText },
     ...(desktop ? [
       { id: "updates" as const, label: i18n.t("Updates"), icon: RefreshCw },
@@ -286,7 +285,9 @@ function SettingsBody({ categoryControl, onAssistantSaved, assistantProviderRevi
     <div className="settings-body">
       <aside className="settings-navigation">
         <nav aria-label={i18n.t("Settings categories")}>
-          {categories.map(({ id, label, icon: Icon }) => <Button key={id} variant="ghost"
+          {categories.map(({ id, label, icon: Icon }) => id === "manage-plugins" ?
+            <Button key={id} variant="ghost" onClick={onPlugins}><Icon aria-hidden="true" />{label}<ArrowUpRight className="ml-auto" aria-hidden="true" /></Button>
+            : <Button key={id} variant="ghost"
             ref={category === id ? categoryControl : undefined} aria-current={category === id ? "page" : undefined} onClick={() => onCategoryChange(id)}>
             <Icon aria-hidden="true" />{label}
           </Button>)}
@@ -297,13 +298,8 @@ function SettingsBody({ categoryControl, onAssistantSaved, assistantProviderRevi
           <header className="settings-category-header">
             <div className="settings-category-title">
               <h2 id={`settings-category-${category}`}>{categories.find(item => item.id === category)?.label}</h2>
-              {category === "plugins" ? <DetailsTip label={i18n.t("Plugin access details")}>
-                {i18n.t("Plugins run on this Host with its OS permissions. Enable only code you trust.")}
-              </DetailsTip> : null}
             </div>
-            {category === "plugins" && pluginSdkVersion ? <p className="type-helper">{i18n.t("Plugin SDK {{version}}", { version: pluginSdkVersion })}</p> : null}
           </header>
-          {category === "plugins" ? <PluginSettings desktop={desktop} browseOfficialPlugins={browseOfficialPlugins} /> : null}
           {category === "highlights" ? <HighlightSetSettings /> : null}
           {category === "assistant" ? <AssistantSettings onSaved={onAssistantSaved} providerReadRevision={assistantProviderRevision} provider={assistantProvider} /> : null}
           {category === "appearance" ? <>

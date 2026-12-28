@@ -74,3 +74,33 @@ export function usePluginSources(enabled = true) {
   }, []);
   return { ...state, refresh, manage, rememberName };
 }
+
+export type Entry = { extensions?: string[]; id: string; name: string; description?: string; icon?: string; version: string | null; sha256: string; compatible: boolean; code?: string; minSdkVersion?: string; minHostVersion?: string };
+
+export function compatibilityHint(entry: Entry) {
+  if (entry.code === "sdk_version_required" && entry.minSdkVersion) return i18n.t("Requires plugin SDK {{version}} or later.", { version: entry.minSdkVersion });
+  if (entry.code === "host_version_required" && entry.minHostVersion) return i18n.t("Requires Litzio {{version}} or later.", { version: entry.minHostVersion });
+  return i18n.t("This bundle was built for a different operating system or processor.");
+}
+
+export function usePluginCatalog({ manage, rememberName }: ReturnType<typeof usePluginSources>, active: boolean, sourceId?: string, revision = 0) {
+  const [catalog, setCatalog] = useState<{ entries?: Entry[]; problem?: string }>({});
+  useEffect(() => {
+    if (!active || !sourceId) return;
+    const controller = new AbortController();
+    const { signal } = controller;
+    void (async () => {
+      try {
+        const { plugins: entries, name } = await manage<{ plugins: Entry[]; name?: string }>("source-show", sourceId, signal);
+        if (!signal.aborted) {
+          rememberName(sourceId, name);
+          setCatalog({ entries });
+        }
+      } catch (error) {
+        if (!signal.aborted) setCatalog({ problem: sourceError(error) });
+      }
+    })();
+    return () => controller.abort();
+  }, [active, sourceId, revision, manage, rememberName]);
+  return { catalog, setCatalog };
+}

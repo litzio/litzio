@@ -1,5 +1,11 @@
-async (page, { closeSettingsDialog, expect, pluginFixture, screenshots, openFolderPicker, openDocument, reloadDocument, waitForExplorerLayout }) => {
+async (page, { expect, pluginFixture, screenshots, openFolderPicker, openDocument, reloadDocument, waitForExplorerLayout }) => {
+  const closeManager = async () => {
+    await page.getByRole("button", { name: /^(Close Plugins|플러그인 닫기)$/ }).click();
+    await expect(page.locator("#panel-plugins")).toHaveCount(0);
+  };
   const secretSaves = [];
+  const driveDetail = page.getByRole("article", { name: "Drive fixture", exact: true });
+  const pickDrive = () => page.getByRole("region", { name: "Drive fixture", exact: true }).getByRole("button", { name: "Drive fixture", exact: true }).click();
   const secretInput = page.getByLabel("Access token", { exact: true });
   const expectSecretState = async status => {
     await expect(secretInput).toHaveValue("");
@@ -33,8 +39,7 @@ async (page, { closeSettingsDialog, expect, pluginFixture, screenshots, openFold
     expect((await refreshed).ok()).toBe(true);
     secretSaves.push({ storedMs, refreshedMs: Date.now() - start });
   };
-  const openSettings = async () => {
-    await page.getByRole("button", { name: "Settings", exact: true }).click();
+  const openManager = async () => {
     await page.getByRole("button", { name: "Plugins", exact: true }).click();
   };
   const expandExplorer=page.getByRole('button',{name:/^(Expand Explorer|탐색기 펼치기)$/});
@@ -57,7 +62,7 @@ async (page, { closeSettingsDialog, expect, pluginFixture, screenshots, openFold
   await observer.goto(page.url());
   await expect(observer.locator('.sidebar')).toBeVisible();
   await page.bringToFront();
-  // Drive the real shared-folder workflow through Settings, and keep a peer
+  // Drive the real shared-folder workflow through the Plugins tab, and keep a peer
   // screen open during the update so it must observe the applied bundle.
   const sourceFixture = pluginFixture.catalog;
   const catalogId = "fixture.catalog-screen";
@@ -73,7 +78,6 @@ async (page, { closeSettingsDialog, expect, pluginFixture, screenshots, openFold
       localStorage.setItem("litzio.theme", "light");
     }, language);
     await page.reload();
-    await page.getByRole("button", { name: /^(Settings|설정)$/ }).click();
     await page.getByRole("button", { name: /^(Plugins|플러그인)$/ }).click();
   };
   const captureUnpublish = (state, size) => page.screenshot({ path: `tmp/plugin-unpublish-2245/${state}-${size}.png` });
@@ -173,7 +177,7 @@ async (page, { closeSettingsDialog, expect, pluginFixture, screenshots, openFold
   if (screenshots) for (const plugin of sourceFixture.other) {
     cli("publish", plugin.directory, "--to", sourceFixture.source, ...(plugin.name === "Layout preview" ? ["--platform", "unsupported-cpu"] : []));
   }
-  await openSettings();
+  await openManager();
   await expect(installedTab).toBeVisible();
   await expect(page.getByRole("tab", { name: "Official source", exact: true })).toBeVisible();
   await expect(sourceTab).toBeVisible();
@@ -223,8 +227,8 @@ async (page, { closeSettingsDialog, expect, pluginFixture, screenshots, openFold
     await installedTab.click();
     await sourceTab.click();
     await expect(progress.getByText("Restart", { exact: true })).toBeVisible();
-    await closeSettingsDialog(page);
-    await openSettings();
+    await closeManager();
+    await openManager();
     await sourceTab.click();
     await expect(panel.getByLabel("Source address", { exact: true })).toHaveJSProperty("title", teamSourcePath);
     await expect(progress.getByText("Restart", { exact: true })).toBeVisible();
@@ -238,7 +242,7 @@ async (page, { closeSettingsDialog, expect, pluginFixture, screenshots, openFold
     await confirmInstall("Notes export");
     await expect(row("Notes export").getByText("Installed", { exact: true })).toBeVisible();
   }
-  await closeSettingsDialog(page);
+  await closeManager();
   await openScreen("Catalog screen fixture");
   const catalogWorkspace = page.getByTestId("view-workspace");
   await expect(catalogWorkspace.getByText("Catalog screen first", { exact: true })).toBeVisible();
@@ -248,7 +252,7 @@ async (page, { closeSettingsDialog, expect, pluginFixture, screenshots, openFold
   expect(secondCatalog.entry.sha256).not.toBe(firstCatalog.entry.sha256);
   expect(secondCatalog.sourceName).toBe("Team plugins");
 
-  await openSettings();
+  await openManager();
   await sourceTab.click();
   await panel.getByLabel("Source address", { exact: true }).selectOption({ label: "Team plugins" });
   await panel.getByRole("button", { name: "Refresh", exact: true }).click();
@@ -268,12 +272,12 @@ async (page, { closeSettingsDialog, expect, pluginFixture, screenshots, openFold
   const installedCatalog = page.getByRole("region", { name: "Catalog screen fixture", exact: true });
   await expect(installedCatalog.getByText("Team plugins", { exact: true })).toBeVisible();
   await captureSource("installed");
-  await closeSettingsDialog(page);
+  await closeManager();
   await openScreen("Catalog screen fixture");
   await expect(catalogWorkspace.getByText("Catalog screen second", { exact: true })).toBeVisible();
   await expect(catalogWorkspace.getByText("Catalog screen first", { exact: true })).toHaveCount(0);
   await page.getByRole("button", { name: "Close Catalog screen fixture", exact: true }).click();
-  await openSettings();
+  await openManager();
   await sourceTab.click();
   const sourceSelect = panel.getByLabel("Source address", { exact: true });
   await sourceSelect.selectOption({ label: "Team plugins" });
@@ -515,7 +519,9 @@ async (page, { closeSettingsDialog, expect, pluginFixture, screenshots, openFold
     await route.fulfill({ response, json: value });
   });
   await page.evaluate(() => window.dispatchEvent(new Event("plugins-changed")));
-  await expect(page.locator('section[aria-label="Drive fixture"] .settings-description').first()).toHaveText("Version 1.2.3 · Local folder · Refreshed during plugin draft");
+  const refreshedRow = page.locator('.plugin-item[aria-label="Drive fixture"]');
+  await expect(refreshedRow.locator(".plugin-pick .type-helper")).toHaveText("Refreshed during plugin draft");
+  await expect(refreshedRow.locator(".settings-description")).toHaveText("Version 1.2.3 · Local folder");
   await expect(page.getByTestId("folder-path")).toHaveValue(pluginFixture.directory);
   await expect(page.getByTestId("folder-path")).toBeFocused();
   await page.unrouteAll({ behavior: "wait" });
@@ -531,10 +537,14 @@ async (page, { closeSettingsDialog, expect, pluginFixture, screenshots, openFold
   expect(catalog.pluginSdkVersion).toMatch(/^\d+\.\d+\.\d+/);
   await expect(page.getByText(`Plugin SDK ${catalog.pluginSdkVersion}`, { exact: true })).toBeVisible();
   expect(registered.running).toBe(false);
-  await page.getByRole("button", { name: "Drive fixture settings", exact: true }).click();
+  await pickDrive();
   if (registered.secrets.supported) {
     await expectSecretState("Not configured");
     await secretInput.fill("browser-isolated-secret");
+    await sourceTab.click();
+    await installedTab.click();
+    await pickDrive();
+    await expect(secretInput).toHaveValue("browser-isolated-secret");
     await saveSecret();
     await expectSecretState("Configured");
     await expect(page.locator(".settings-row").filter({ has: secretInput }).getByRole("status")).toHaveText("Configured");
@@ -553,8 +563,8 @@ async (page, { closeSettingsDialog, expect, pluginFixture, screenshots, openFold
       }
     }
     pluginFixture.corruptSecret();
-    await page.reload(); await openSettings();
-    await page.getByRole("button", { name: "Drive fixture settings", exact: true }).click();
+    await page.reload(); await openManager();
+    await pickDrive();
     await expectSecretState("Unavailable or damaged");
     const secretDetails = page.locator(".plugin-secret-form").filter({ has: secretInput }).getByRole("button", { name: "Plugin status details" });
     const damagedSecret = "Unable to read this secret. Delete or replace it.";
@@ -575,7 +585,8 @@ async (page, { closeSettingsDialog, expect, pluginFixture, screenshots, openFold
     await expect(page.getByText("Plugin secrets require a Windows Host", { exact: true })).toBeVisible();
     await expect(page.getByRole("button", { name: "Save secret", exact: true })).toBeDisabled();
   }
-  await page.keyboard.press("Escape");
+  await expect(driveDetail).toBeVisible();
+  await page.setViewportSize({ width: 1440, height: 900 });
   const toggle = page.getByRole("switch", { name: "Enable Drive fixture", exact: true });
   await toggle.click();
   const confirmation = page.getByRole("dialog", { name: "Trust and enable Drive fixture?", exact: true });
@@ -592,20 +603,19 @@ async (page, { closeSettingsDialog, expect, pluginFixture, screenshots, openFold
     await page.keyboard.press("Escape");
     await page.evaluate(width => { localStorage.setItem("litzio.uiLanguage", width === 640 ? "ko" : "en"); localStorage.setItem("litzio.theme", width === 640 ? "dark" : "light"); }, width);
     await page.reload();
-    await page.getByRole("button", { name: width === 640 ? "설정" : "Settings", exact: true }).click();
     await page.getByRole("button", { name: width === 640 ? "플러그인" : "Plugins", exact: true }).click();
     await page.screenshot({ path: `tmp/plugin-list-1379/list-${width}.png`, mask: [page.locator(".activity-bar-status")] });
-    await page.getByRole("button", { name: width === 640 ? "Drive fixture 설정" : "Drive fixture settings", exact: true }).click();
+    await pickDrive();
     await page.getByText(width === 640 ? "상세 정보" : "Details", { exact: true }).click();
     await page.screenshot({ path: `tmp/plugin-list-1379/detail-${width}.png`, mask: [page.locator(".activity-bar-status")] });
-    await page.keyboard.press("Escape");
+    if (width === 640) await page.getByRole("button", { name: "목록으로" }).click();
     await page.getByRole("switch", { name: width === 640 ? "Drive fixture 활성화" : "Enable Drive fixture", exact: true }).click();
     await page.screenshot({ path: `tmp/plugin-list-1379/confirmation-${width}.png`, mask: [page.locator(".activity-bar-status")] });
   }
   if (screenshots) {
     await page.evaluate(() => { localStorage.setItem("litzio.uiLanguage", "en"); localStorage.setItem("litzio.theme", "light"); });
     await page.setViewportSize({ width: 1440, height: 900 });
-    await page.reload(); await openSettings(); await toggle.click();
+    await page.reload(); await openManager(); await toggle.click();
   }
   const approved = page.waitForRequest(request => request.url().endsWith("/api/plugins") && request.method() === "POST" && request.postDataJSON()?.action === "enable" && request.postDataJSON()?.trust === true);
   await confirmation.getByRole("button", { name: "Trust and enable", exact: true }).click();
@@ -739,21 +749,20 @@ async (page, { closeSettingsDialog, expect, pluginFixture, screenshots, openFold
   await page.bringToFront();
   // Settings finds the edited source and applies it to the same registration.
   const driveRow = page.getByRole("region", { name: "Drive fixture", exact: true });
-  await page.getByRole("button", { name: "Check for updates", exact: true }).click();
+  await page.locator(".plugin-list").getByRole("button", { name: "Check for updates", exact: true }).click();
   await expect(driveRow.getByRole("status").filter({ hasText: "New content available" })).toBeVisible();
   if (screenshots) {
     for (const [width, theme] of [[1440, "light"], [1440, "dark"], [640, "light"]]) {
       await page.evaluate(theme => { localStorage.setItem("litzio.uiLanguage", "ko"); localStorage.setItem("litzio.theme", theme); }, theme);
       await page.setViewportSize({ width, height: 900 });
       await page.reload();
-      await page.getByRole("button", { name: "설정", exact: true }).click();
       await page.getByRole("button", { name: "플러그인", exact: true }).click();
       await expect(driveRow.getByRole("status").filter({ hasText: "새 내용 있음" })).toBeVisible();
-      await page.getByTestId("settings-dialog").screenshot({ path: width === 1440 && theme === "light" ? "docs/design/assets/plugin-local-update-1750/after-1440-light.png" : `tmp/plugin-local-update-1750/after-${width}-${theme}.png` });
+      await page.locator("#panel-plugins").screenshot({ path: `tmp/plugin-local-update-1750/after-${width}-${theme}.png` });
     }
     await page.evaluate(() => { localStorage.setItem("litzio.uiLanguage", "en"); localStorage.setItem("litzio.theme", "light"); });
     await page.setViewportSize({ width: 1440, height: 900 });
-    await page.reload(); await openSettings();
+    await page.reload(); await openManager();
   }
   const updated = page.waitForResponse(response => response.url().endsWith("/api/plugins") && response.request().postDataJSON()?.action === "update");
   await driveRow.getByRole("button", { name: "Update Drive fixture", exact: true }).click();
@@ -766,7 +775,7 @@ async (page, { closeSettingsDialog, expect, pluginFixture, screenshots, openFold
     return y + height / 2;
   };
   const verifyPluginAlignment = async (ko, theme) => {
-    const list = page.getByRole("region", { name: ko ? "플러그인" : "Plugins", exact: true });
+    const list = page.locator(".plugin-list");
     const updateName = ko ? "업데이트 확인" : "Check for updates";
     const statusName = ko ? "최신 버전" : "Up to date";
     const listCheck = list.getByRole("button", { name: updateName, exact: true });
@@ -777,7 +786,7 @@ async (page, { closeSettingsDialog, expect, pluginFixture, screenshots, openFold
       listStatus: (await measureCenter(latestIn(list))) - (await measureCenter(listCheck)),
     };
     const capture = view => page.screenshot({ path: `tmp/plugin-error-row-1909/after-alignment-${view}-1440-${theme}-ko.png`, mask: [page.locator(".activity-bar-status, .document-path, .sidebar-folder-name, .document-start-folder-path, .document-tab-name")] });
-    const info = page.getByRole("button", { name: ko ? "플러그인 접근 권한 자세히" : "Plugin access details", exact: true });
+    const info = page.locator("#panel-plugins").getByRole("button", { name: ko ? "화면 안내" : "About this screen", exact: true });
     const explanation = ko ? "플러그인은 이 Host의 OS 권한으로 실행됩니다. 신뢰하는 코드만 활성화하세요." : "Plugins run on this Host with its OS permissions. Enable only code you trust.";
     const tooltip = page.locator('[data-slot="tooltip-content"][data-open]').filter({ hasText: explanation });
     await expect(page.getByText(ko ? "플러그인은 Host OS 권한으로 실행됩니다" : "Plugins use Host OS permissions", { exact: true })).toHaveCount(0);
@@ -797,8 +806,8 @@ async (page, { closeSettingsDialog, expect, pluginFixture, screenshots, openFold
     await expect(activeTab).toBeFocused();
     await expect(tooltip).toBeHidden();
     if (ko) await expect(page.getByRole("tab", { name: "기타 배포처", exact: true })).toBeVisible();
-    await list.getByRole("button", { name: ko ? "Drive fixture 설정" : "Drive fixture settings", exact: true }).click();
-    const dialog = page.getByRole("dialog", { name: "Drive fixture", exact: true });
+    await pickDrive();
+    const dialog = driveDetail;
     await expect(latestIn(dialog)).toBeVisible();
     const dialogStatus = await measureCenter(latestIn(dialog));
     const dialogOffsets = {
@@ -806,8 +815,7 @@ async (page, { closeSettingsDialog, expect, pluginFixture, screenshots, openFold
       dialogRemove: dialogStatus - (await measureCenter(dialog.getByRole("button", { name: ko ? "제거" : "Remove", exact: true }))),
     };
     if (screenshots) await capture("dialog");
-    await page.keyboard.press("Escape");
-    await expect(dialog).toBeHidden();
+    await expect(dialog).toBeVisible();
     const geometry = { ...offsets, ...dialogOffsets };
     for (const [part, offset] of Object.entries(geometry)) expect(Math.abs(offset), part).toBeLessThan(1);
     return geometry;
@@ -817,13 +825,12 @@ async (page, { closeSettingsDialog, expect, pluginFixture, screenshots, openFold
     for (const theme of ["light", "dark"]) {
       await page.evaluate(theme => { localStorage.setItem("litzio.uiLanguage", "ko"); localStorage.setItem("litzio.theme", theme); }, theme);
       await page.reload();
-      await page.getByRole("button", { name: "설정", exact: true }).click();
       await page.getByRole("button", { name: "플러그인", exact: true }).click();
       alignment[theme] = await verifyPluginAlignment(true, theme);
     }
     await page.evaluate(() => { localStorage.setItem("litzio.uiLanguage", "en"); localStorage.setItem("litzio.theme", "light"); });
     await page.reload();
-    await openSettings();
+    await openManager();
   } else {
     await verifyPluginAlignment(false, "light");
   }
@@ -833,20 +840,29 @@ async (page, { closeSettingsDialog, expect, pluginFixture, screenshots, openFold
   await page.bringToFront();
   for (const width of [1440, 640]) {
     await page.setViewportSize({ width, height: 900 });
-    expect(await page.locator('[data-testid="settings-dialog"]').evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
-    const name = await page.getByRole("heading", { name: "Drive fixture", exact: true }).boundingBox();
-    const toggle = await page.getByRole("switch", { name: "Enable Drive fixture", exact: true }).boundingBox();
-    if(width === 1440) expect(toggle.x).toBeGreaterThan(name.x + name.width);
-    else {
-      expect(toggle.y).toBeGreaterThanOrEqual(name.y + name.height);
-      const row = page.getByRole("region",{name:"Drive fixture",exact:true}).locator('.shared-row');
-      expect(await row.evaluate(n=>Math.abs(n.querySelector('.settings-label').getBoundingClientRect().left-n.querySelector('.settings-row-control').getBoundingClientRect().left)<1)).toBe(true);
+    expect(await page.locator('#panel-plugins').evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
+    if (width === 640) {
+      await expect(driveDetail).toBeVisible();
+      await driveDetail.getByRole("button", { name: "Back to list" }).click();
+    }
+    const name = await driveRow.locator(".plugin-heading").boundingBox();
+    const toggle = await driveRow.getByRole("switch").boundingBox();
+    expect(toggle.x).toBeGreaterThan(name.x + name.width);
+    expect(Math.abs(toggle.y + toggle.height / 2 - name.y - name.height / 2)).toBeLessThan(2);
+    if (width === 640) {
+      await expect(driveDetail).toBeHidden();
+      await pickDrive();
+      await expect(driveDetail).toBeVisible();
+      const row = driveDetail.locator(".shared-row").filter({ has: page.getByLabel("Connection label", { exact: true }) });
+      expect(await row.evaluate(n => Math.abs(n.querySelector(".settings-label").getBoundingClientRect().left - n.querySelector(".settings-row-control").getBoundingClientRect().left) < 1)).toBe(true);
+      await driveDetail.getByRole("button", { name: "Back to list" }).click();
+      await expect(driveRow.getByRole("button", { name: "Drive fixture", exact: true })).toBeFocused();
     }
     if (screenshots) await page.screenshot({ path: `tmp/plugin-stage1/settings-${width}.png` });
   }
   const cliSettings = pluginFixture.cli(["plugins", "settings", "fixture.drive", "--file", pluginFixture.otherJobInput]);
   expect(cliSettings.plugins.find(p => p.id === "fixture.drive").status.message).toBe("CLI connection");
-  await page.getByRole("button", { name: "Drive fixture settings", exact: true }).click();
+  await pickDrive();
   await expect(page.getByLabel("Connection label", { exact: true })).toBeEnabled();
   // The open list shows the CLI change on its next refresh; typing before that joins both values.
   await expect(page.getByLabel("Connection label", { exact: true })).toHaveValue("CLI connection");
@@ -866,14 +882,12 @@ async (page, { closeSettingsDialog, expect, pluginFixture, screenshots, openFold
     expect(live.running).toBe(true);
     expect(live.status.message).toBe("UI connection");
   }
-  await page.keyboard.press("Escape");
-  await expect(page.locator(".plugin-settings-dialog")).not.toBeVisible();
-  // Escape exits Settings after the nested dialog has finished closing.
-  await page.keyboard.press("Escape");
-  await expect(page.getByTestId("settings-dialog")).not.toBeVisible();
+  await closeManager();
+  await expect(driveDetail).not.toBeVisible();
+  await expect(page.locator("#panel-plugins")).not.toBeVisible();
   await openDocument(page, pluginFixture.document);
   const beforeDisable = await page.locator(".tiptap").first().innerText();
-  await openSettings();
+  await openManager();
   await expect(page.getByRole("switch", { name: "Enable Drive fixture", exact: true })).toBeChecked();
   // A stale completed GET must not undo a later disable mutation.
   let release, held = false;
@@ -901,7 +915,7 @@ async (page, { closeSettingsDialog, expect, pluginFixture, screenshots, openFold
   await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
   await expect(page.getByRole("switch", { name: "Enable Drive fixture", exact: true })).not.toBeChecked();
   // Alter the installed snapshot, leaving the registered source untouched.
-  const pluginList = page.getByRole("region", { name: "Plugins", exact: true });
+  const pluginList = page.locator(".plugin-list");
   const damaged = pluginList.getByRole("region", { name: "fixture.drive", exact: true });
   const details = damaged.getByRole("button", { name: "Plugin status details", exact: true });
   const reinstall = damaged.getByRole("button", { name: "Reinstall", exact: true });
@@ -924,7 +938,7 @@ async (page, { closeSettingsDialog, expect, pluginFixture, screenshots, openFold
   await reinstall.focus();
   await page.keyboard.press("Tab");
   await expect(details).toBeFocused();
-  await expect(page.getByText(hint, { exact: true })).toBeVisible();
+  await expect(page.locator('[data-slot="tooltip-content"][data-open]')).toHaveText(hint);
   if (screenshots) await capture("after-1440-light");
 
   // A successful retry clears the list-wide failure from the notification center.
@@ -933,7 +947,7 @@ async (page, { closeSettingsDialog, expect, pluginFixture, screenshots, openFold
   await page.route("**/api/plugins", route => route.request().postDataJSON()?.action === "check-updates"
     ? route.fulfill({ status: 400, json: { error: listFailure } }) : route.continue());
   await checkUpdates.click();
-  const failureCard = page.getByTestId("settings-dialog").getByRole("listitem").filter({ hasText: listFailure });
+  const failureCard = page.locator(".shell-notifications").getByRole("listitem").filter({ hasText: listFailure });
   await expect(failureCard).toBeVisible();
   await expect(pluginList.getByRole("alert")).toHaveCount(0);
   await page.unrouteAll({ behavior: "wait" });
@@ -950,7 +964,6 @@ async (page, { closeSettingsDialog, expect, pluginFixture, screenshots, openFold
     await page.evaluate(() => { localStorage.setItem("litzio.uiLanguage", "ko"); localStorage.setItem("litzio.theme", "dark"); });
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.reload();
-    await page.getByRole("button", { name: "설정", exact: true }).click();
     await page.getByRole("button", { name: "플러그인", exact: true }).click();
     const reinstallKo = page.getByRole("region", { name: "fixture.drive", exact: true }).getByRole("button", { name: "다시 설치", exact: true });
     await expect(reinstallKo).toBeVisible();
@@ -963,7 +976,7 @@ async (page, { closeSettingsDialog, expect, pluginFixture, screenshots, openFold
     await page.evaluate(() => { localStorage.setItem("litzio.uiLanguage", "en"); localStorage.setItem("litzio.theme", "light"); });
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.reload();
-    await openSettings();
+    await openManager();
   }
 
   await page.route("**/api/plugins", route => route.request().postDataJSON()?.action === "reload"
@@ -997,13 +1010,12 @@ async (page, { closeSettingsDialog, expect, pluginFixture, screenshots, openFold
     releaseReinstall();
     await page.unrouteAll({ behavior: "wait" });
   }
-  await page.keyboard.press("Escape");
+  await closeManager();
   await expect.poll(() => page.locator(".tiptap").first().innerText()).toBe(beforeDisable);
   await expect(page.locator(".sidebar-folder-name")).toHaveText("fixture");
-  await openSettings();
-  await page.getByRole("button", { name: "Drive fixture settings", exact: true }).click();
-  // Observe every DOM commit, including the still-mounted closing dialog. A final
-  // count alone could miss a duplicate notice that disappears with the portal.
+  await openManager();
+  await pickDrive();
+  // A final count alone could miss a duplicate notice while the detail changes.
   await page.evaluate(() => {
     window.pluginNoticeMaximum = 0;
     window.pluginNoticeObserver = new MutationObserver(() => {
@@ -1029,9 +1041,9 @@ async (page, { closeSettingsDialog, expect, pluginFixture, screenshots, openFold
   await page.bringToFront();
   expect(pluginFixture.cli(["plugins", "list"]).plugins.some(p => p.id === "fixture.drive")).toBe(false);
   await page.evaluate(() => window.dispatchEvent(new Event("plugins-changed")));
-  await expect(page.getByRole("dialog", { name: "Drive fixture", exact: true })).not.toBeVisible();
+  await expect(driveDetail).not.toBeVisible();
   await expect(page.getByRole("alert").filter({ hasText: "The selected plugin is no longer available." })).toBeVisible();
-  expect(await page.evaluate(() => { window.pluginNoticeObserver.disconnect(); return window.pluginNoticeMaximum; }), "A closing dialog must not duplicate the selected-plugin notice").toBe(1);
+  expect(await page.evaluate(() => { window.pluginNoticeObserver.disconnect(); return window.pluginNoticeMaximum; }), "Changing the detail must not duplicate the selected-plugin notice").toBe(1);
   // The returned activation kind supplies the tooltip, including after the switch fails.
   const startup = { id: "fixture.startup", name: "Fixture plugin", version: "1.0.0", source: { kind: "local" }, trusted: true, enabled: true, running: false, activation: "loading" };
   const secretStoreError = "Windows secret store unavailable";
@@ -1066,7 +1078,7 @@ async (page, { closeSettingsDialog, expect, pluginFixture, screenshots, openFold
     return route.continue();
   });
   await page.reload();
-  await openSettings();
+  await openManager();
   const startupRow = page.getByRole("region", { name: "Fixture plugin", exact: true });
   const startupDetails = startupRow.getByRole("button", { name: "Plugin status details", exact: true });
   const startupToggle = startupRow.getByRole("switch");
@@ -1084,7 +1096,7 @@ async (page, { closeSettingsDialog, expect, pluginFixture, screenshots, openFold
   await expect(startupStatus).toHaveText("Loading");
   await expect(startupRow.getByRole("button", { name: "Restart" })).toHaveCount(0);
   await captureLoading("loading-1440-light");
-  await closeSettingsDialog(page);
+  await closeManager();
   await expect(startupEntry).toHaveAccessibleDescription("Loading");
   await startupEntry.hover();
   await expect(page.getByText("Fixture screen · Loading", { exact: true })).toBeVisible();
@@ -1099,17 +1111,17 @@ async (page, { closeSettingsDialog, expect, pluginFixture, screenshots, openFold
   await expect(startupEntry).not.toHaveAccessibleDescription("Loading");
   startup.running = false;
   startup.activation = "slow";
-  await openSettings();
+  await openManager();
   await expect(startupStatus).toHaveText("Not responding");
   await expect(startupDetails).toHaveAccessibleDescription("The plugin is taking longer than expected. You can wait or restart it.");
   await captureLoading("slow-1440-light");
   await startupRow.getByRole("button", { name: "Restart", exact: true }).click();
   await expect(startupStatus).toHaveText("Running");
   expect(restartActions).toEqual(["disable", "enable"]);
-  await closeSettingsDialog(page);
+  await closeManager();
   await startupEntry.click();
   await expect(workspace.getByText("Fixture screen ready", { exact: true })).toBeVisible();
-  await openSettings();
+  await openManager();
   restarting = false;
   Object.assign(startup, { running: false, activationFailure: "processExit", error: "Plugin activation failed" });
   await page.evaluate(() => window.dispatchEvent(new Event("plugins-changed")));
@@ -1117,7 +1129,7 @@ async (page, { closeSettingsDialog, expect, pluginFixture, screenshots, openFold
   await expect(startupRow.getByRole("status")).toHaveText("Plugin error");
   await expect(startupToggle).toBeChecked();
   await startupDetails.hover();
-  await expect(page.getByText(exitHint, { exact: true })).toBeVisible();
+  await expect(page.locator('[data-slot="tooltip-content"][data-open]')).toHaveText(exitHint);
   await startupToggle.click();
   await expect(startupToggle).not.toBeChecked();
   const manualEnable = responseFor("enable");
@@ -1125,10 +1137,9 @@ async (page, { closeSettingsDialog, expect, pluginFixture, screenshots, openFold
   expect((await manualEnable).status()).toBe(400);
   await expect(startupDetails).toHaveAccessibleDescription(exitHint);
   await startupToggle.focus();
-  await page.keyboard.press("Shift+Tab");
-  await page.keyboard.press("Shift+Tab");
+  await page.keyboard.press("Tab");
   await expect(startupDetails).toBeFocused();
-  await expect(page.getByText(exitHint, { exact: true })).toBeVisible();
+  await expect(page.locator('[data-slot="tooltip-content"][data-open]')).toHaveText(exitHint);
 
   enableFailure = { kind: "other", message: secretStoreError };
   const rejectedByStore = responseFor("enable");
@@ -1136,11 +1147,11 @@ async (page, { closeSettingsDialog, expect, pluginFixture, screenshots, openFold
   expect((await rejectedByStore).status()).toBe(400);
   await expect(startupDetails).toHaveAccessibleDescription(secretStoreError);
   await startupDetails.hover();
-  await expect(page.getByText(secretStoreError, { exact: true })).toBeVisible();
+  await expect(page.locator('[data-slot="tooltip-content"][data-open]')).toHaveText(secretStoreError);
 
   // The Host's list still carries the reason after the action's local row state is gone.
   await page.reload();
-  await openSettings();
+  await openManager();
   await expect(startupDetails).toHaveAccessibleDescription(`Error: ${secretStoreError}`);
   Object.assign(startup, { enabled: true, activationFailure: "other", activationFailedAtStartup: true, error: "Plugin activation failed" });
   await page.evaluate(() => window.dispatchEvent(new Event("plugins-changed")));
@@ -1153,7 +1164,6 @@ async (page, { closeSettingsDialog, expect, pluginFixture, screenshots, openFold
     for (const theme of ["dark"]) {
       await page.evaluate(theme => { localStorage.setItem("litzio.uiLanguage", "ko"); localStorage.setItem("litzio.theme", theme); }, theme);
       await page.reload();
-      await page.getByRole("button", { name: "설정", exact: true }).click();
       await page.getByRole("button", { name: "플러그인", exact: true }).click();
       await startupRow.getByRole("button", { name: "플러그인 상태 자세히", exact: true }).hover();
       await expect(startupRow.getByRole("status")).toHaveText("응답이 늦음");
@@ -1161,7 +1171,7 @@ async (page, { closeSettingsDialog, expect, pluginFixture, screenshots, openFold
     }
   }
   await page.unrouteAll({ behavior: "wait" });
-  await page.keyboard.press("Escape");
+  await closeManager();
   return { alignment };
   } finally { await observer.close(); }
 }

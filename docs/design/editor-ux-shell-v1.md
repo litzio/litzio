@@ -262,7 +262,7 @@ Korean browser captures at 1440px show the main window in [light](assets/detache
 
 Desktop Ctrl+Shift+T and the Command Center's **Reopen closed tab** command open the most recently closed tab. [Chrome reserves Ctrl+Shift+T for reopening its own tabs](https://support.google.com/chrome/answer/157179?hl=en). Use Command Center in the browser. A window remembers up to ten successful closes across its groups, including tabs closed after Save or Don't save. Cancelled and refused closes leave the history alone. Reloading or restarting clears the history.
 
-Reopen uses the ordinary open paths for documents, PDF, HTML, [time series](timeseries-viewer-v1.md), plugin screens, Workflows and [conversation tabs](#assistant-conversation-tabs-2349). PDF, HTML, CSV and log tabs can reopen after their folder is removed from favorites. PDF reopening checks availability with HEAD before creating the tab. Documents are read from disk, and a plugin file tab reopens its screen for the remembered file path with a fresh request. Explorer deletion closes affected document, PDF, HTML, time series and file-action tabs without adding a close-history entry. If a file or plugin is unavailable, the window shows the reason and ends the attempt. A further invocation tries the previous entry. Reopening while a tab is full screen keeps that view active.
+Reopen uses the ordinary open paths for documents, PDF, HTML, [time series](timeseries-viewer-v1.md), plugin screens, Workflows, Plugins and [conversation tabs](#assistant-conversation-tabs-2349). PDF, HTML, CSV and log tabs can reopen after their folder is removed from favorites. PDF reopening checks availability with HEAD before creating the tab. Documents are read from disk, and a plugin file tab reopens its screen for the remembered file path with a fresh request. Explorer deletion closes affected document, PDF, HTML, time series and file-action tabs without adding a close-history entry. If a file or plugin is unavailable, the window shows the reason and ends the attempt. A further invocation tries the previous entry. Reopening while a tab is full screen keeps that view active.
 
 Command Center captures: [1440 light](assets/reopen-tab-2040/1440-light.png), [1440 dark](assets/reopen-tab-2040/1440-dark.png), [1920 light](assets/reopen-tab-2040/1920-light.png) and [1920 dark](assets/reopen-tab-2040/1920-dark.png).
 
@@ -1122,7 +1122,7 @@ buttons. When the user chooses a plugin, the Host [rechecks the exact file](file
 before handing it to the screen. Escape or Cancel returns focus to the Explorer row.
 
 If no plugin action supports the file and the Host has an official source, **File information**
-offers **Browse official plugins**, which opens Settings → Plugins → Official source.
+offers **Browse official plugins**, which opens the Plugins task tab at Official source.
 [Light theme](assets/ux-2315/after-05-file-information-light.png) and
 [dark theme](assets/ux-2315/after-05-file-information-dark.png).
 
@@ -1993,7 +1993,7 @@ The owner decisions are recorded in [#671](https://github.com/litzio/litzio/issu
 at the window's left edge, from below the title strip to the bottom, at `--layout-activity-bar-width`
 (72px; 48px with names hidden) in every window width and Explorer state. Explorer opens beside it.
 
-- **Top group:** Explorer, Assistant when available, then [Workflows](workflows-v1.md#editor의-업무-흐름).
+- **Top group:** Explorer, Assistant when available, then [Workflows](workflows-v1.md#editor의-업무-흐름) and [Plugins](#plugin-settings-2125).
   The first two controls name Sidebar views: Explorer the folders
   (`aria-controls="sidebar-files"`) and Assistant the [Assistant roster](#assistant-roster-2344--2351)
   (`aria-controls="sidebar-assistant"`). Choosing a Sidebar view opens a collapsed Sidebar on its view, switches an open
@@ -2007,7 +2007,7 @@ at the window's left edge, from below the title strip to the bottom, at `--layou
   follows the conversation list's reads even while the Sidebar is closed. While the bar is visible this item is the
   status's only place and the title-strip Assistant button only opens and closes the Assistant panel; in
   [tab full screen](#tab-full-screen-2037), which hides the bar, the title-strip button carries the same mark and
-  status name instead. Workflows opens or selects its task tab and stays above the separator, outside More.
+  status name instead. Workflows and Plugins each open or select one task tab. Both stay above the separator, outside More.
 - **Middle group:** Each plugin's primary screen in the device's saved plugin ID order (#2532).
   Unlisted plugins follow in screen list order, which is also the fallback for invalid storage.
   Absent plugins retain their slots. Other windows follow local storage changes.
@@ -2016,7 +2016,7 @@ at the window's left edge, from below the title strip to the bottom, at `--layou
   Top and bottom groups stay fixed. More and keyboard navigation follow this order without reordering controls.
   When there are no primary screens, the bar omits the separator above this group.
   Like Workflows, each item opens or selects its task tab through the same handler as Command Center.
-  All task entries including Workflows are disabled during window-level operations and use the selected
+  All task entries including Workflows and Plugins are disabled during window-level operations and use the selected
   surface/text and `aria-current="page"` when their tab is active in the focused group.
 - **Bottom group:** Notifications, Settings, Color mode and [Background service](#background-service-2869).
   While the [Settings modal](#settings-modal-2410)
@@ -2054,7 +2054,7 @@ The Explorer icon is centered in the PanelHeader / document tab-row band (y 40�
 Tab stop (`role="toolbar"`, vertical): Up/Down move between items and wrap, Home/End go to the first and
 last item, Enter/Space run the item, and the last focused item is the Tab stop. The notification button joins Up/Down/Home/End at its slot but, being outside the toolbar's
 DOM, keeps its own Tab stop after the shell. Pointer use of the bar never counts as an outside pointer for the narrow Explorer overlay.
-Command Center keeps its Explorer, screen, Workflows and Settings commands, and has a matching
+Command Center keeps its Explorer, screen, Workflows, Plugins and Settings commands, and has a matching
 Expand / Collapse Assistant roster command in the main window.
 Korean captures [without screens](assets/greeting-2872/after-browser.png) and with synthetic plugins: [1440 light](assets/activity-bar-2484/light.png),
 [1440 dark](assets/activity-bar-2484/dark.png) and [1440×700 More](assets/activity-bar-2484/more.png).
@@ -2192,7 +2192,8 @@ verified independently in two groups at 1280px, without changing that rule.
 The Activity bar and Command Center open Settings over the current workbench. The normal
 entry opens Appearance. The title strip's Update button opens Updates after a
 failed download. Manage sets… opens [Highlight sets](#highlight-sets-2020), the Assistant's setup
-action opens Assistant, and Browse official plugins opens the [Official source](#plugin-settings-2125).
+action opens Assistant. **Manage plugins** is a shortcut between Saving & recovery and Assistant.
+Its arrow indicates that it closes Settings and opens the [Plugins task tab](#plugin-settings-2125). It is never a current category.
 Opening an already open Settings changes its category in place. Window-level loading, file operations
 and a pending continuation disable entry. Tab-owned Save and Source work still allow Settings
 diagnostics, with restart controlled by the pending-work guard.
@@ -2217,8 +2218,8 @@ Settings opens only through an explicit entry in the current window. Errors from
 operations use the shared notification controls within the modal focus boundary.
 
 Korean reference captures:
-[1440 light](assets/settings-modal-2410/ko-1440-light.png),
-[1440 dark](assets/settings-modal-2410/ko-1440-dark.png),
+[1440 light](assets/plugin-browse-2943/shortcut-1440-light.png),
+[1440 dark](assets/plugin-browse-2943/shortcut-1440-dark.png),
 [1920 light](assets/settings-modal-2410/ko-1920-light.png),
 [640 light](assets/settings-modal-2410/ko-640-light.png),
 [640 dark](assets/settings-modal-2410/ko-640-dark.png),
@@ -2229,9 +2230,9 @@ Korean reference captures:
 [cleared dark](assets/timeseries-cache-2719/cleared-ko-1440-dark.png),
 [cache tooltip](assets/timeseries-cache-2719/tooltip-ko-1440-dark.png).
 
-### Plugin settings (#2125)
+## Plugin settings (#2125)
 
-The Plugins category header uses the settings Info Tooltip to explain that plugins run with
+The Plugins task header uses the shared screen Info Tooltip to explain that plugins run with
 the Host OS permissions. Hover or keyboard focus reveals the explanation. First-time enablement
 shows the OS permissions warning and the update trust policy in the trust confirmation dialog.
 
@@ -2241,22 +2242,28 @@ Both read `pluginSdkVersion` from `GET /api/host-capabilities`. When the connect
 absent, the version label and value are omitted.
 [About capture](assets/settings-about-updates-2795/about-none-1440-light.png).
 
-플러그인 설정 본문은 **설치된 플러그인**, **공식 배포처**, **기타 배포처** 탭으로 나뉜다.
+작업 막대의 **플러그인**, 명령 센터와 설정의 **플러그인 관리** 바로가기는 창에 하나인 작업 탭을 연다. 처음 열면 설치 목록을 보인다. 파일 미리보기의 **공식 플러그인 둘러보기**는 공식 배포처로, 업데이트 알림은 설치 목록으로 이동한다. 탐색기와 나란히 볼 수 있고, 파일이나 다른 작업 탭을 열어도 선택한 하위 탭·검색어·항목·스크롤·입력 초안이 유지된다. 플러그인 탭을 닫기 전에 입력 중인 일반 설정에서 포커스를 빼 자동 저장을 요청한다. 저장하지 않은 비밀값 초안은 버린다. 업무 흐름과 같이 그룹 이동과 닫은 탭 다시 열기를 지원하며 창을 새로 고치면 자동 복원하지 않는다.
+
+본문은 **설치된 플러그인**, **공식 배포처**, **기타 배포처** 탭으로 나뉜다.
 설치된 플러그인과 두 배포처 목록은 이름 앞에 플러그인 아이콘을 16px로 그린다. [작업 막대](#activity-bar-671--1817)처럼 글자색 한 가지로 그리며, 화면이 없는 플러그인도 신분증의 아이콘 이름을 쓴다. 배포처 목록은 목록 자료의 아이콘 이름만 쓰므로 그림 파일 아이콘은 기본 아이콘(`LayoutDashboard`)으로 보인다. 신뢰하지 않은 플러그인의 그림, 설치본이 바뀌었거나 읽을 수 없는 플러그인도 기본 아이콘이다. 아이콘은 장식이며 접근성 이름에 넣지 않는다.
-설치된 플러그인 탭에서 켜기·끄기와 설정, 업데이트 확인·적용, 다시 설치와 제거를 한다.
-행의 버전 아래 설명에는 공식 배포처, 배포처 이름 또는 주소, GitHub 출처, 로컬 폴더를 표시한다.
+설치된 플러그인과 공식 배포처는 왼쪽 목록과 오른쪽 상세를 공유하며 각각 스크롤한다. 설명은 목록에서 두 줄까지 보인다. 이름·설명·알려진 확장자로 검색하며 확장자의 첫 점은 생략할 수 있다. 검색칸과 목록에서 위아래 방향키로 항목을 바꾼다. 탭의 폭이 좁으면 목록에서 선택하면 상세가 열리고 [목록으로] 돌아간다. 폭을 바꾸거나 다른 항목·탭을 보아도 등록별 입력과 저장 대기를 유지한다.
+
+상세는 설치 전에 소개·확대할 수 있는 캡처·할 수 있는 일·알아 둘 점·사용 방법을 보여 준다. 소개가 없으면 설명을 쓰고, 사용 방법을 모르면 생략한다. 조회 실패 시 설치할 수 있고 재시도할 수 있다. 공식 배포처의 설치와 출처 전환, 설치본의 제거는 상세 안에서 확인한다. 필수 비밀값이 있는 항목은 처음에 폴더로 등록해 값을 저장한 뒤 켜도록 안내한다. 설치 직후 상단에 시작 방법을 강조한다. 설치본은 꺼짐·필수 비밀값·설정·파일 열기 경로를 안내하고 실제 실행 중인 기본 화면을 [열기]로 연다. 설정·비밀값·연결 확인과 신뢰·digest 정보도 상세에 둔다.
+
+설치 목록에서 켜기·끄기, 업데이트 확인·적용, 다시 설치를 한다. 단일 업데이트 알림은 해당 상세를 연다.
+행의 버전 옆에는 공식 배포처, 배포처 이름 또는 주소, GitHub 출처, 로컬 폴더를 표시한다.
 배포처 주소는 출처 이름의 hover로도 확인할 수 있다. 설치본이 없으면 [공식 플러그인 둘러보기]로 공식 탭에 간다.
 
 공식 배포처 탭은 [빌드의 배포처](plugin-stage1-v1.md#빌드에-포함하는-기본-배포처)가 있을 때 표시한다.
 이 탭에서 해당 카탈로그를 새로고침하고 개별 플러그인을 설치·업데이트·다시 설치하거나 그 배포처의 것으로 받는다.
-기타 배포처 탭의 [다른 방식으로 추가]는 로컬 폴더와 GitHub에서 직접 등록하는 메뉴다. Desktop의 [플러그인 폴더 열기]도 이 탭에 둔다.
+기타 배포처 탭의 [다른 방식으로 추가]는 로컬 폴더와 GitHub에서 직접 등록하는 메뉴다. [폴더 등록 오류](assets/plugin-error-row-1909/after-add-error-1440-light.png)는 폴더 선택 창 안에 표시한다. Desktop의 [플러그인 폴더 열기]도 이 탭에 둔다.
 
 기타 배포처 탭의 [배포처 추가…]에서 조직이 제공한 웹 주소 또는 폴더 경로를 붙여넣거나 입력란 옆 [선택…]으로 Host의 공용 폴더 선택 창(FolderDialog의 선택 전용)을 열어 고른다. 이 창은 Host가 볼 수 있는 폴더를 열린 폴더 범위와 무관하게 탐색하며, Desktop과 브라우저가 같은 Host 요청을 쓰므로 둘 다 제공한다. 연결된 네트워크 드라이브는 시작 위치의 드라이브로 보이고 UNC 주소는 경로 편집으로 입력한다. 고른 경로는 입력란에 채워지고 [추가]로 확인한다. 주소를 저장할 때 실행 권한을 안내하고,
 [설치]를 누르면 해당 등록에 대한 신뢰 확인을 한 번 연다. 취소하면 원래 [설치] 단추로 돌아온다.
 배포처 선택 목록과 설치 목록은 목록 파일의 이름을 사용하고, 이름이 생략된 곳에서는 주소를 표시한다.
 기타 배포처의 주소 선택 상자 오른쪽에는 [배포처 추가…], [새로고침], [제거…]를 둔다. 공식 배포처가 구성되어 있고 쓰기 가능한 폴더 배포처를 선택하면 [공식 배포처에서 가져오기…]도 표시한다. 폭이 부족하면 버튼 묶음은 선택 상자 아래로 내려간다.
-공식·기타 배포처 탭에서 이름 또는 선택 상자 아래에 현재 배포처의 전체 주소와 [배포처 주소 복사], 종류(폴더·웹)를 표시한다.
-기타 배포처에는 쓰기 상태(확인 중·쓰기 가능·읽기 전용)도 표시하며, [배포처 쓰기 상태 설명]의 hover와 키보드 focus에서 올리기와 배포 제거 가능 여부를 안내한다. 웹 배포처는 항상 읽기 전용이다. [폴더 배포처 화면](assets/plugin-source-info-2272/folder-1440-light.png) · [웹 배포처 화면](assets/plugin-source-info-2272/web-1440-light.png).
+공식 배포처는 상세 아래에 주소와 [배포처 주소 복사]를 둔다. 기타 배포처는 선택 상자 아래에 전체 주소와 [배포처 주소 복사], 종류(폴더·웹)를 표시한다.
+기타 배포처에는 쓰기 상태(확인 중·쓰기 가능·읽기 전용)도 표시하며, [배포처 쓰기 상태 설명]의 hover와 키보드 focus에서 올리기와 배포 제거 가능 여부를 안내한다. 웹 배포처는 항상 읽기 전용이다.
 [제거…]는 설치본이 계속 작동하고 배포처를 다시 추가하면 업데이트를 받을 수 있음을 알리는 확인창을 연다. 취소하면 [제거…]로, 제거하면 남은 배포처의 선택 상자로 돌아간다. 마지막 배포처를 제거하면 빈 상태의 [배포처 추가…]로 돌아간다. 제거 뒤 설치 목록에는 배포처 제거됨을 표시한다.
 
 기타 배포처에서 걸러내기는 이름과 설명에 적용한다. 배포처 없음·빈 목록·일치 결과 없음은 각각 표시한다.
@@ -2266,28 +2273,22 @@ absent, the version label and value are omitted.
 
 [가져오기 대화상자 밝은 테마](assets/plugin-mirror-2279/dialog-1440-light.png) · [어두운 테마](assets/plugin-mirror-2279/dialog-1440-dark.png)
 
-[팀 배포처 밝은 테마](assets/plugin-mirror-2279/list-1440-light.png) · [어두운 테마](assets/plugin-mirror-2279/list-1440-dark.png) · [1920px](assets/plugin-mirror-2279/list-1920-dark.png) · [640px 한국어](assets/plugin-mirror-2279/list-640-dark-ko.png)
-
 쓰기 확인을 통과한 기타 폴더 배포처의 목록에 있는 항목에는 같은 행에 [배포 제거…]를 둔다. 배포처 [제거…]와 같은 DangerConfirmation을 쓴다. 「플러그인 배포를 제거할까요?」 확인창에서 [배포 제거]로 확인한다. 확인창은 플러그인 이름과 함께 이미 설치한 사람은 계속 쓸 수 있지만 이 배포처에서 업데이트하거나 다시 설치할 수 없다고 안내한다. 확인하면 배포 목록에서 항목이 빠지고 설치본이 있는 행은 [배포처에 없음]으로 바뀐다. 정리하지 못한 꾸러미 수는 알림 센터에 표시한다.
-다른 출처로 설치된 플러그인과 호환되는 배포처 항목의 내용이 다르거나 확인되지 않으면 [배포처 것으로 받기]를 표시한다. [올리기]가 함께 보이는 줄에서는 받는 단추를 먼저 둔다. 설치와 같은 공용 Dialog에서 새 출처를 신뢰할지 확인하고, 설정·데이터가 유지되며 이후 업데이트를 선택한 배포처에서 받는다고 안내한다. 전환이 끝난 줄은 [설치됨]을 표시하고 다음 변경부터 [업데이트]를 제공한다. 설치된 플러그인 탭에도 새 출처를 표시한다.
+다른 출처로 설치된 플러그인과 호환되는 배포처 항목의 내용이 다르거나 확인되지 않으면 [배포처 것으로 받기]를 표시한다. [올리기]가 함께 보이는 줄에서는 받는 단추를 먼저 둔다. 기타 배포처는 설치와 같은 공용 Dialog에서 새 출처를 신뢰할지 확인하고, 설정·데이터가 유지되며 이후 업데이트를 선택한 배포처에서 받는다고 안내한다. 전환이 끝난 줄은 [설치됨]을 표시하고 다음 변경부터 [업데이트]를 제공한다. 설치된 플러그인 탭에도 새 출처를 표시한다.
 설치·전환·업데이트·게시 실행 중에는 적용 단추를 비활성화하고 Host가 기록한 단계를 보여 준다.
-탭을 바꾸거나 설정을 닫았다 다시 열면 Host의 진행 정보를 다시 읽는다.
+탭을 바꾸거나 플러그인 탭을 닫았다 다시 열면 Host의 진행 정보를 다시 읽는다.
 실패한 단계와 사용자가 할 수 있는 조치는 해당 행이나 입력 곁에 표시한다.
 화살표로 탭을 이동하고 Tab으로 배포처 선택과 목록 안의 조작에 접근한다.
 
 | 기준 화면 | 1440px 한국어 밝음 | 1440px 한국어 어두움 |
 | --- | --- | --- |
-| 설치된 플러그인 | [보기](assets/plugin-list-icons-2813/after-installed-1440-light.png) | [보기](assets/plugin-list-icons-2813/after-installed-1440-dark.png) |
-| 공식 배포처 | [보기](assets/plugin-list-icons-2813/after-official-1440-light.png) | [보기](assets/plugin-list-icons-2813/after-official-1440-dark.png) |
-| 기타 배포처 | [보기](assets/plugin-list-icons-2813/after-other-1440-light.png) | [보기](assets/plugin-list-icons-2813/after-other-1440-dark.png) |
+| 설치된 플러그인 | [보기](assets/plugin-browse-2943/installed-1440-light.png) | [보기](assets/plugin-browse-2943/installed-1440-dark.png) |
+| 공식 배포처 | [보기](assets/plugin-browse-2943/official-1440-light.png) | [보기](assets/plugin-browse-2943/official-1440-dark.png) |
+| 기타 배포처 | [보기](assets/plugin-browse-2943/other-1440-light.png) | [보기](assets/plugin-browse-2943/other-1440-dark.png) |
 
-캡처는 지어낸 플러그인과 배포처를 사용한다. [640px 설치 목록](assets/plugin-list-icons-2813/after-installed-640-light.png)
-[1920×1080 한국어 밝음](assets/plugin-list-icons-2813/after-official-1920-light.png) · [640px 한국어 어두움](assets/plugin-list-icons-2813/after-official-640-dark.png)
+격리한 시험 배포처에 공식 플러그인과 합성 항목을 게시한 화면이다. [설치 직후](assets/plugin-browse-2943/can-1440-light.png) · [설정 입력](assets/plugin-browse-2943/setup-1440-light.png) · [소개가 없는 경우](assets/plugin-browse-2943/simple-1440-light.png) · [비서 패널](assets/plugin-browse-2943/with-assistant-1440-light.png) · [640px 목록](assets/plugin-browse-2943/list-640-dark.png) · [640px 상세](assets/plugin-browse-2943/detail-640-dark.png) · [1920×1080](assets/plugin-browse-2943/official-1920-light.png)
 
-[배포처 제거 확인](assets/plugin-sources-2198/confirm-1440-light.png) · [640px 기타 배포처](assets/plugin-list-icons-2813/after-other-640-dark.png)
-
-배포 제거 화면은 1440px 영문 밝은 테마의 [목록 행](assets/plugin-unpublish-2245/row-1440-light.png)과 [확인창](assets/plugin-unpublish-2245/confirm-1440-light.png)을 기준으로 한다.
-[1920×1080 목록 행](assets/plugin-unpublish-2245/row-1920-light.png) · 640px 한국어 어두운 테마의 [목록 행](assets/plugin-unpublish-2245/row-640-dark-ko.png)과 [확인창](assets/plugin-unpublish-2245/confirm-640-dark-ko.png)
+[배포처 제거 확인](assets/plugin-sources-2198/confirm-1440-light.png) · [640px 기타 배포처](assets/plugin-browse-2943/other-640-dark.png)
 
 ## Assistant roster (#2344 / #2351)
 
@@ -2382,7 +2383,7 @@ it overlays the document beside the Activity bar, from the title strip to the bo
 existing width, surface and shadow. The document keeps all space beside the 72px Activity bar (568px at
 the minimum 640px window); Explorer expansion consumes no extra document width.
 
-File activation (including PDF), task navigation (Workflows and plugin screens), outside pointer and Escape dismiss the
+File activation (including PDF), task navigation (Workflows, Plugins and plugin screens), outside pointer and Escape dismiss the
 overlay; Escape inside Explorer returns focus to the Activity bar Explorer item (inside the Assistant roster,
 to the Assistant item), and an Activity bar item used to dismiss it keeps its focus. Activity bar pointer use is not outside. A subsequently activated document or outside
 control may take focus through its normal action. Portalled menus, dialogs and the

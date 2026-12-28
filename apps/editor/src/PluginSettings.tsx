@@ -1,3 +1,4 @@
+import { flushSync } from "react-dom";
 import { useNotifications } from "./components/ui/notification-center.tsx";
 import { GITHUB_LOGIN_HINT, GITHUB_RATE_LIMIT, GITHUB_RETRY_AFTER, GITHUB_RETRY_LATER } from "../shared/github-source-error.ts";
 import type { PluginApplyProgress } from "../shared/plugin-apply-progress.ts";
@@ -6,7 +7,9 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigge
 import { PluginApplySteps as ApplySteps } from "./PluginApplySteps.tsx";
 import { PluginSources } from "./PluginSources.tsx";
 import { pluginSourceError, usePluginSources } from "./plugin-source-registry.ts";
-import { EmptyState } from "./components/ui/screen-parts.tsx";
+import { hostConnection } from "./host-client.ts";
+import { ScreenFrame } from "./components/ui/task-header.tsx";
+import { EmptyState, ScreenLayout } from "./components/ui/screen-parts.tsx";
 import { Row } from "./components/ui/row.tsx";
 import { Status } from "./components/ui/status.tsx";
 import { DangerConfirmation } from "./components/ui/danger-confirmation.tsx";
@@ -14,7 +17,8 @@ import { PluginSettingsError } from "../shared/plugin-settings-error.ts";
 import { PluginArtifactChangedError } from "../shared/plugin-artifact-error.ts";
 import type { DesktopBridge } from "../shared/desktop-bridge.ts";
 import { PLUGIN_MANIFEST_MISSING, PLUGIN_SOURCE_READD_REQUIRED, PLUGIN_SOURCE_UNAVAILABLE } from "../shared/plugin-registration-error.ts";
-import { PluginHeading } from "./PluginHeading.tsx";
+import { PluginBrowser } from "./PluginBrowser.tsx";
+import type { PluginNavigation } from "./PluginAbout.tsx";
 import { FolderDialog } from "./shell/FolderDialog.tsx";
 import { i18n } from "./i18n.ts";
 import { FieldError } from "./ui/primitives.tsx";
@@ -22,7 +26,7 @@ import { Tooltip, TooltipTrigger, TooltipContent } from "./components/ui/tooltip
 import { useEffect, useId, useRef, useState, type RefObject } from "react";
 import { PLUGIN_REGISTRATION_CHANGED, healthCheckResultSchema, parseGitHubSource, type GitHubTrack, type HealthCheckResult } from "@litzio/plugin-sdk";
 import { ChoiceGroup } from "./components/ui/choice-group.tsx";
-import { ChevronDown, Info, Settings } from "lucide-react";
+import { ChevronDown, Info } from "lucide-react";
 import { useHostClient } from "./host-context.tsx";
 import { Button } from "./components/ui/button.tsx";
 import { Input } from "./components/ui/input.tsx";
@@ -37,20 +41,26 @@ const ACTIVATION_HINTS = {
 } as const satisfies Record<NonNullable<Plugin["activationFailure"]>, string>;
 type RowAction = "enable" | "disable" | "reload" | "update" | "restart";
 
-export function PluginSettings({ desktop, browseOfficialPlugins }: {
+export function PluginSettings({ desktop, navigation }: {
+  navigation: PluginNavigation;
   desktop?: DesktopBridge;
-  /** Opens on the official source. */
-  browseOfficialPlugins?: boolean;
 }) {
-  const { plugins, error, change, applyProgress } = usePlugins(true, true), [choosing, setChoosing] = useState(false), [problem, setProblem] = useState(""), [pending, setBusy] = useState(false), [selected, setSelected] = useState<string>(), [trust, setTrust] = useState<Plugin>();
-  const [removing, setRemoving] = useState(false), [checking, setChecking] = useState<string | true>(), [fromGitHub, setFromGitHub] = useState(false);
+  const { plugins, error, change, applyProgress } = usePlugins(true, true), [choosing, setChoosing] = useState(false), [problem, setProblem] = useState(""), [pending, setBusy] = useState(false), [trust, setTrust] = useState<Plugin>();
+  const [removing, setRemoving] = useState<string>(), [checking, setChecking] = useState<string | true>(), [fromGitHub, setFromGitHub] = useState(false);
   const [addingFromGitHub, setAddingFromGitHub] = useState(false);
   const [listProblem, setListProblem] = useState("");
   const [openingFolder, setOpeningFolder] = useState(false);
   const [folderProblem, setFolderProblem] = useState(false);
   const [rowProblems, setRowProblems] = useState(new Map<string, { action: RowAction; message: string }>());
   const [reinstalling, setReinstalling] = useState<string>();
-  const [tab, setTab] = useState(browseOfficialPlugins ? "official" : "installed");
+  const host = hostConnection.get();
+  const sdk = host.state === "connected" ? host.capabilities?.pluginSdkVersion : undefined;
+  const [tab, setTab] = useState<string>(navigation.destination?.tab ?? "installed");
+  const [destination, setDestination] = useState(navigation.destination);
+  if (destination !== navigation.destination) {
+    setDestination(navigation.destination);
+    setTab(navigation.destination?.tab ?? "installed");
+  }
   const registry = usePluginSources();
   const official = registry.sources?.find(source => source.official);
   const installedTab = useRef<HTMLButtonElement>(null);
@@ -58,35 +68,31 @@ export function PluginSettings({ desktop, browseOfficialPlugins }: {
   const removeButton = useRef<HTMLButtonElement>(null);
   const addButton = useRef<HTMLButtonElement>(null);
   const client = useHostClient();
-  const current = plugins.find(p => p.id === selected);
   const sourceFor = (plugin: Plugin) => {
     const id = plugin.source?.kind === "catalog" ? plugin.source.sourceId : undefined;
     return registry.sources?.find(source => source.sourceId === id);
   };
   const wasSourceRemoved = (plugin: Plugin) => plugin.source?.kind === "catalog" && !!registry.sources && !sourceFor(plugin);
   const activeApply = applyProgress.find(progress => progress.finishedAt === undefined);
-  const busy = pending || addingFromGitHub || !!activeApply;
+  const [batch, setBatch] = useState(false);
+  const busy = pending || addingFromGitHub || !!activeApply || batch;
   const registerApply = applyProgress.find(progress => progress.action === "register");
   const updateApply = (id: string) => {
     const progress = applyProgress.find(item => item.action === "update" && item.target === id);
     return progress && (progress.finishedAt === undefined || progress.error) ? progress : undefined;
   };
-  const currentApply = current && updateApply(current.id);
-  const currentRowProblem = current && rowProblems.get(current.registrationId ?? current.id);
   const dialogError = useId();
-  const dialogProblem = problem || (!currentApply && currentRowProblem?.action === "update" ? currentRowProblem.message : "");
-  const canUpdateCurrent = current?.update?.available && !wasSourceRemoved(current) && (current.source?.kind !== "catalog" || !current.update.error);
-  const describeUpdate = !removing && dialogProblem && !problem && canUpdateCurrent;
+  const canUpdate = (plugin: Plugin) => plugin.update?.available && !wasSourceRemoved(plugin) && (plugin.source?.kind !== "catalog" || !plugin.update.error);
+  const updates = plugins.filter(canUpdate);
   const listError = error || listProblem;
   useNotifications([
     ...(folderProblem ? [{ id: "plugin-folder", severity: "error" as const, message: i18n.t("Could not open the plugin folder.") }] : []),
     ...(listError ? [{ id: `plugin-list:${listError}`, severity: "error" as const,
       message: githubErrorText(listError).text, render: () => <GitHubError message={listError} /> }] : []),
   ]);
-  // Another window or the CLI can remove the plugin whose dialog is open; leave that dialog in the same render.
-  if (!busy && !error && (selected && !plugins.some(plugin => plugin.id === selected) || trust && !plugins.some(plugin => plugin.id === trust.id))) {
-    setSelected(undefined); setTrust(undefined); setRemoving(false);
-    setListProblem(i18n.t("The selected plugin is no longer available."));
+  const missing = () => setListProblem(i18n.t("The selected plugin is no longer available."));
+  if (!busy && !error && trust && !plugins.some(plugin => plugin.id === trust.id)) {
+    setTrust(undefined); missing();
   }
   const run = async (action: string, args: Record<string, unknown>, report = setListProblem) => {
     setBusy(true);
@@ -167,93 +173,122 @@ export function PluginSettings({ desktop, browseOfficialPlugins }: {
       applyProgress={applyProgress} active={activeApply?.action === "register" ? activeApply : undefined}
       add={async (source, track, requestId) => { await change("register", { source, track }, requestId); }} />
   </>;
-  const installed = <section className="settings-group" aria-label={i18n.t("Plugins")}>
+  const enable = (plugin: Plugin) => { if (!plugin.trusted) setTrust(plugin); else void runRow(plugin, "enable"); };
+  const toggle = (plugin: Plugin) => <Switch aria-label={i18n.t("Enable {{name}}", { name: plugin.name ?? plugin.id })}
+    checked={plugin.enabled || Boolean(plugin.activation)} disabled={busy} onCheckedChange={checked => checked ? enable(plugin) : void runRow(plugin, "disable")} />;
+  const toolbar = <>
     {plugins.length ? <div className="settings-actions plugin-actions">
       <Button size="sm" variant="outline" disabled={busy} onClick={async () => { setChecking(true); await run("check-updates", {}); setChecking(undefined); }}>{i18n.t(checking === true ? "Checking…" : "Check for updates")}</Button>
-      {/* Every status here and in the plugin dialog comes from the Host's last check (plugin.update). */}
+      {updates.length > 1 && <Button size="sm" variant="outline" disabled={busy} onClick={async () => {
+        setBatch(true);
+        try { for (const plugin of updates) await runRow(plugin, "update"); }
+        finally { setBatch(false); }
+      }}>{i18n.t("Update all ({{count}})", { count: updates.length })}</Button>}
       {!checking && plugins.every(plugin => plugin.update && !plugin.update.available && !plugin.update.error) ? <PluginState tone="ok" label={i18n.t("Up to date")} /> : null}
     </div> : null}
-    {!plugins.length && !error ? <EmptyState title={i18n.t("No plugins installed")}
+  </>;
+  const empty = !error ? <EmptyState title={i18n.t("No plugins installed")}
       action={official ? <Button size="sm" onClick={() => {
         setTab("official");
         officialTab.current?.focus();
-      }}>{i18n.t("Browse official plugins")}</Button> : undefined} /> : null}
-    {plugins.map(plugin => {
-      const progress = updateApply(plugin.id);
-      const rowFailure = rowProblems.get(plugin.registrationId ?? plugin.id);
-      const rowProblem = progress && rowFailure?.action !== "reload" ? undefined : rowFailure;
-      const hasError = !!(rowProblem || plugin.error || plugin.activationFailure);
-      const reinstallHint = plugin.artifactChanged ? i18n.t(ARTIFACT_CHANGED_HINT) : undefined;
-      const kind = plugin.activationFailure;
-      const processHint = !reinstallHint && kind === "processExit" ? i18n.t(ACTIVATION_HINTS[kind]) : undefined;
-      const genericActivationHint = kind === "other" && (plugin.activationFailedAtStartup || !plugin.error) ? i18n.t(ACTIVATION_HINTS.other) : undefined;
-      const rowDetail = rowProblem && !((rowProblem.action === "enable" || rowProblem.action === "restart") && processHint) ? githubErrorText(rowProblem.message) : undefined;
-      const detail = rowDetail ? [rowDetail.text, rowDetail.hint].filter(Boolean).join(" ") : reinstallHint ?? processHint ?? genericActivationHint ??
-        (plugin.error === PLUGIN_SOURCE_READD_REQUIRED ? i18n.t(PLUGIN_SOURCE_READD_REQUIRED) : plugin.error);
-      const activation = plugin.activation;
-      const version = plugin.artifactChanged ? undefined : plugin.version ? i18n.t("Version {{version}}", { version: plugin.version }) : i18n.t("No version");
-      const catalog = plugin.source?.kind === "catalog" ? plugin.source.sourceId : undefined;
-      const origin = sourceFor(plugin);
-      const sourceRemoved = wasSourceRemoved(plugin);
-      return <section key={plugin.id} aria-label={plugin.name ?? plugin.id}>
-        <Row label={<PluginHeading client={client} plugin={plugin.id} name={plugin.name ?? plugin.id} icon={plugin.iconName} digest={plugin.iconDigest} />} description={<>{origin ? <>{version ? version + " · " : null}<span title={origin.path}>{origin.official ? i18n.t("Official source") : origin.name ?? origin.path}</span>{plugin.description ? " · " + plugin.description : null}</> : [version, sourceLabel(plugin), plugin.description].filter(Boolean).join(" · ")}
-          {plugin.source?.kind === "local" && plugin.hasRepository ? <div>{i18n.t("Updates come from the original folder. To follow GitHub, add the plugin from GitHub.")}</div> : null}
-          {progress ? <PluginApplySteps progress={progress} /> : sourceRemoved ? <div><PluginSourceRemoved /></div> : <PluginUpdateState plugin={plugin} />}</>}>
-          {plugin.artifactChanged ? <Button size="sm" variant="outline" disabled={busy} onClick={() => void runRow(plugin, "reload")}>{i18n.t(reinstalling === plugin.id ? "Reinstalling…" : "Reinstall")}</Button> : null}
-          {plugin.update?.available && !sourceRemoved && (!catalog || !plugin.update.error) ? <Button size="sm" variant="outline" disabled={busy} aria-label={i18n.t("Update {{name}}", { name: plugin.name ?? plugin.id })} onClick={() => void runRow(plugin, "update")}>{i18n.t("Update")}</Button> : null}
-          {activation === "slow" ? <Button size="sm" variant="outline" disabled={busy} onClick={() => void runRow(plugin, "restart")}>{i18n.t("Restart")}</Button> : null}
-          {activation ? <PluginState tone={activation === "slow" ? "warning" : "progress"} label={i18n.t(activation === "slow" ? "Not responding" : "Loading")}
-            detail={i18n.t(activation === "slow" ? "The plugin is taking longer than expected. You can wait or restart it." : "Plugin features become available when loading finishes.")} /> :
-          <PluginState tone={hasError ? "error" : plugin.enabled && !plugin.running ? "warning" : plugin.running ? "ok" : "neutral"} label={i18n.t(hasError ? "Plugin error" : plugin.enabled && !plugin.running ? "Plugin unavailable" : plugin.running ? "Running" : "Installed")} detail={detail} />}
-          <Tooltip><TooltipTrigger render={<Button size="icon-sm" variant="ghost" aria-label={i18n.t("{{name}} settings", { name: plugin.name ?? plugin.id })} onClick={() => { setProblem(""); setSelected(plugin.id); }} />}><Settings aria-hidden="true" /></TooltipTrigger><TooltipContent>{i18n.t("Settings")}</TooltipContent></Tooltip>
-          <Switch aria-label={i18n.t("Enable {{name}}", { name: plugin.name ?? plugin.id })} checked={plugin.enabled || Boolean(activation)} disabled={busy} onCheckedChange={checked => { if (checked && !plugin.trusted) setTrust(plugin); else void runRow(plugin, checked ? "enable" : "disable"); }} />
-        </Row>
-      </section>;
-    })}
-    <Dialog open={!!trust} onOpenChange={open => { if (!open && !busy) setTrust(undefined); }}><DialogContent className="plugin-settings-dialog"><DialogHeader><DialogTitle>{i18n.t("Trust and enable {{name}}?", { name: trust?.name ?? trust?.id ?? "" })}</DialogTitle><DialogDescription>{i18n.t("This plugin runs with the Host OS permissions. Updates will not ask for trust again.")}</DialogDescription></DialogHeader><div className="settings-actions"><Button disabled={busy} onClick={() => { if (trust) void runRow(trust, "enable", true); }}>{i18n.t("Trust and enable")}</Button><Button disabled={busy} variant="outline" onClick={() => setTrust(undefined)}>{i18n.t("Cancel")}</Button></div></DialogContent></Dialog>
-    <Dialog open={!!current} onOpenChange={open => { if (!open && (!pending || currentApply && !currentApply.finishedAt)) setSelected(undefined); }}>
-      <DialogContent className="plugin-settings-dialog" preserveOutsideFocus finalFocus={installedTab}>
-        <DialogHeader>
-          <DialogTitle>{current?.name ?? current?.id}</DialogTitle>
-          <DialogDescription>{current?.description}</DialogDescription>
-        </DialogHeader>
-        {current && !removing && dialogProblem ? <FieldError id={dialogError} side="top"><GitHubError message={dialogProblem} /></FieldError> : null}
-        {current ? <ConnectionSettings key={current.id} plugin={current} change={change} busy={busy} /> : null}
-        {current ? <div className="settings-actions plugin-actions">
-          {currentApply ? <PluginApplySteps progress={currentApply} /> : wasSourceRemoved(current) ? <PluginSourceRemoved /> : checking !== current.id ? <PluginUpdateState plugin={current} upToDate /> : null}
-          {canUpdateCurrent ? <Button size="sm" variant="outline" disabled={busy} aria-describedby={describeUpdate ? dialogError : undefined} onClick={() => { setProblem(""); void runRow(current, "update"); }}>{i18n.t("Update")}</Button> : null}
-          <Button size="sm" variant="outline" disabled={busy || wasSourceRemoved(current)} aria-describedby={!removing && dialogProblem && !describeUpdate ? dialogError : undefined} onClick={async () => { setChecking(current.id); await run("check-updates", { id: current.id }, setProblem); setChecking(undefined); }}>{i18n.t(checking === current.id ? "Checking…" : "Check for updates")}</Button>
-          <Button ref={removeButton} size="sm" variant="destructive" disabled={busy} onClick={() => { setProblem(""); setRemoving(true); }}>{i18n.t("Remove")}</Button>
-        </div> : null}
-        <details><summary>{i18n.t("Details")}</summary><p className="settings-description">{i18n.t(current?.trusted ? "Trusted plugin" : "Trust required")}</p><p className="settings-status" style={{ overflowWrap: "anywhere" }}>{current?.digest}</p></details>
-      </DialogContent>
-    </Dialog>
-    {removing && current ? <DangerConfirmation
-      title={i18n.t("Remove {{name}}?", { name: current.name ?? current.id })}
-      description={i18n.t("The plugin will be disabled and its settings, secrets, and data folder deleted. Its source folder stays on disk. Adding it again requires trust confirmation.")}
-      action={i18n.t("Remove")} pending={busy} error={problem} returnFocus={removeButton}
-      onClose={() => setRemoving(false)} onConfirm={async () => {
-        setBusy(true); setProblem("");
-        try { await change("unregister", { id: current.id }); setRemoving(false); setSelected(undefined); }
-        catch (e) { setProblem(String(e)); }
-        finally { setBusy(false); }
-      }} /> : null}
-  </section>;
-  return <Tabs.Root value={tab === "official" && !official ? "installed" : tab} onValueChange={setTab} className="plugin-settings-tabs">
+      }}>{i18n.t("Browse official plugins")}</Button> : undefined} /> : null;
+  const controls = (plugin: Plugin) => {
+    const progress = updateApply(plugin.id);
+    const rowFailure = rowProblems.get(plugin.registrationId ?? plugin.id);
+    const rowProblem = progress && rowFailure?.action !== "reload" ? undefined : rowFailure;
+    const hasError = !!(rowProblem || plugin.error || plugin.activationFailure);
+    const reinstallHint = plugin.artifactChanged ? i18n.t(ARTIFACT_CHANGED_HINT) : undefined;
+    const kind = plugin.activationFailure;
+    const processHint = !reinstallHint && kind === "processExit" ? i18n.t(ACTIVATION_HINTS[kind]) : undefined;
+    const genericActivationHint = kind === "other" && (plugin.activationFailedAtStartup || !plugin.error) ? i18n.t(ACTIVATION_HINTS.other) : undefined;
+    const rowDetail = rowProblem && !((rowProblem.action === "enable" || rowProblem.action === "restart") && processHint) ? githubErrorText(rowProblem.message) : undefined;
+    const detail = rowDetail ? [rowDetail.text, rowDetail.hint].filter(Boolean).join(" ") : reinstallHint ?? processHint ?? genericActivationHint ??
+      (plugin.error === PLUGIN_SOURCE_READD_REQUIRED ? i18n.t(PLUGIN_SOURCE_READD_REQUIRED) : plugin.error);
+    const activation = plugin.activation;
+    const version = plugin.artifactChanged ? undefined : plugin.version ? i18n.t("Version {{version}}", { version: plugin.version }) : i18n.t("No version");
+    const origin = sourceFor(plugin);
+    const sourceRemoved = wasSourceRemoved(plugin);
+    return <div className="plugin-row-state">
+      <div className="settings-description type-helper">
+        {version ? version + " · " : null}{origin ? <span title={origin.path}>{origin.official ? i18n.t("Official source") : origin.name ?? origin.path}</span> : sourceLabel(plugin)}
+      </div>
+        {(progress || sourceRemoved || plugin.update?.available || plugin.update?.error) && <div className="plugin-update-state">
+          {progress ? <PluginApplySteps progress={progress} /> : sourceRemoved ? <PluginSourceRemoved /> : <PluginUpdateState plugin={plugin} />}
+        </div>}
+        {plugin.artifactChanged ? <Button size="sm" variant="outline" disabled={busy} onClick={() => void runRow(plugin, "reload")}>{i18n.t(reinstalling === plugin.id ? "Reinstalling…" : "Reinstall")}</Button> : null}
+        {canUpdate(plugin) ? <Button size="sm" variant="outline" disabled={busy} aria-label={i18n.t("Update {{name}}", { name: plugin.name ?? plugin.id })} onClick={() => void runRow(plugin, "update")}>{i18n.t("Update")}</Button> : null}
+        {activation === "slow" ? <Button size="sm" variant="outline" disabled={busy} onClick={() => void runRow(plugin, "restart")}>{i18n.t("Restart")}</Button> : null}
+        {activation ? <PluginState tone={activation === "slow" ? "warning" : "progress"} label={i18n.t(activation === "slow" ? "Not responding" : "Loading")}
+          detail={i18n.t(activation === "slow" ? "The plugin is taking longer than expected. You can wait or restart it." : "Plugin features become available when loading finishes.")} /> :
+        <PluginState tone={hasError ? "error" : plugin.enabled && !plugin.running ? "warning" : plugin.running ? "ok" : "neutral"} label={i18n.t(hasError ? "Plugin error" : plugin.enabled && !plugin.running ? "Plugin unavailable" : plugin.running ? "Running" : "Installed")} detail={detail} />}
+    </div>;
+  };
+  const footer = (current: Plugin) => {
+    const currentApply = updateApply(current.id);
+    const failure = rowProblems.get(current.registrationId ?? current.id);
+    const dialogProblem = problem || (!currentApply && failure ? failure.message : "");
+    const removingCurrent = removing === (current.registrationId ?? current.id);
+    const canUpdateCurrent = canUpdate(current);
+    const describeUpdate = dialogProblem && failure?.action === "update" && !problem && canUpdateCurrent;
+    const cancel = () => { flushSync(() => { setRemoving(undefined); setProblem(""); }); removeButton.current?.focus(); };
+    return <footer key={current.id}>
+      {current.source?.kind === "local" && current.hasRepository && <p className="type-helper">{i18n.t("Updates come from the original folder. To follow GitHub, add the plugin from GitHub.")}</p>}
+      {current.artifactChanged && <Button size="sm" variant="outline" disabled={busy} onClick={() => void runRow(current, "reload")}>{i18n.t(reinstalling === current.id ? "Reinstalling…" : "Reinstall")}</Button>}
+      {dialogProblem && <FieldError id={dialogError} side="top"><GitHubError message={dialogProblem} /></FieldError>}
+      {removingCurrent ? <section className="plugin-confirm" aria-label={i18n.t("Remove {{name}}?", { name: current.name ?? current.id })}
+        onKeyDown={event => { if (event.key === "Escape") { event.stopPropagation(); if (!busy) cancel(); } }}>
+        <h4 className="type-item-name">{i18n.t("Remove {{name}}?", { name: current.name ?? current.id })}</h4>
+        <p>{i18n.t("The plugin will be disabled and its settings, secrets, and data folder deleted. Its source folder stays on disk. Adding it again requires trust confirmation.")}</p>
+        <div className="settings-actions">
+          <Button autoFocus variant="outline" size="sm" disabled={busy} onClick={cancel}>{i18n.t("Cancel")}</Button>
+          <Button variant="destructive" size="sm" disabled={busy} aria-describedby={problem ? dialogError : undefined} onClick={async () => {
+            setBusy(true); setProblem("");
+            try { await change("unregister", { id: current.id }); setRemoving(undefined); installedTab.current?.focus(); }
+            catch (e) { setProblem(String(e)); }
+            finally { setBusy(false); }
+          }}>{i18n.t("Remove")}</Button>
+        </div>
+      </section> : <div className="settings-actions plugin-actions">
+        {currentApply ? <PluginApplySteps progress={currentApply} /> : wasSourceRemoved(current) ? <PluginSourceRemoved /> : checking !== current.id ? <PluginUpdateState plugin={current} upToDate /> : null}
+        {canUpdateCurrent && <Button size="sm" variant="outline" disabled={busy} aria-describedby={describeUpdate ? dialogError : undefined} onClick={() => { setProblem(""); void runRow(current, "update"); }}>{i18n.t("Update")}</Button>}
+        <Button size="sm" variant="outline" disabled={busy || wasSourceRemoved(current)} aria-describedby={dialogProblem && !describeUpdate ? dialogError : undefined} onClick={async () => { setChecking(current.id); await run("check-updates", { id: current.id }, setProblem); setChecking(undefined); }}>{i18n.t(checking === current.id ? "Checking…" : "Check for updates")}</Button>
+        <Button ref={removeButton} size="sm" variant="destructive" disabled={busy} onClick={() => { setProblem(""); setRemoving(current.registrationId ?? current.id); }}>{i18n.t("Remove")}</Button>
+      </div>}
+      <details><summary>{i18n.t("Details")}</summary><p className="settings-description">{i18n.t(current.trusted ? "Trusted plugin" : "Trust required")}</p><p className="settings-status">{current.digest}</p></details>
+    </footer>;
+  };
+  const browsing = tab === "official" && !!official;
+  return <section className="task-surface plugin-manager" aria-label={i18n.t("Plugins")}>
+    <ScreenFrame title={i18n.t("Plugins")}>
+    <ScreenLayout fillHeight details={sdk ? i18n.t("Plugin SDK {{version}}", { version: sdk }) : undefined}
+      description={i18n.t("Plugins run on this Host with its OS permissions. Enable only code you trust.")}>
+    <Tabs.Root value={tab === "official" && !official ? "installed" : tab} onValueChange={value => { setTab(value); setRemoving(undefined); setProblem(""); }} className="plugin-settings-tabs">
     <Tabs.List className="plugin-settings-tab-list" aria-label={i18n.t("Plugins")}>
       <Tabs.Tab value="installed" render={<Button ref={installedTab} size="sm" variant="ghost" />}>{i18n.t("Installed plugins")}</Tabs.Tab>
       {official ? <Tabs.Tab value="official" render={<Button ref={officialTab} size="sm" variant="ghost" />}>{i18n.t("Official source")}</Tabs.Tab> : null}
       <Tabs.Tab value="sources" render={<Button size="sm" variant="ghost" />}>{i18n.t("Other sources")}</Tabs.Tab>
     </Tabs.List>
-    <Tabs.Panel value="installed" keepMounted>{installed}</Tabs.Panel>
-    {official ? <Tabs.Panel value="official" keepMounted>
-      <PluginSources {...sourceProps} official active={tab === "official"} />
-    </Tabs.Panel> : null}
-    <Tabs.Panel value="sources" keepMounted>
+    <Tabs.Panel value={browsing ? "official" : "installed"} keepMounted className="plugin-browser-panel">
+      <PluginBrowser {...sourceProps} setBusy={setBusy} active={tab !== "sources"} source={browsing ? official : undefined}
+        onSelectionChange={() => { setRemoving(undefined); setProblem(""); }} toolbar={toolbar} empty={empty} controls={controls} toggle={toggle} navigation={navigation}
+        enable={plugin => <Button variant="outline" size="sm" disabled={busy} onClick={() => enable(plugin)}>{i18n.t("Turn on")}</Button>}
+        footer={footer} settings={current => plugins.map(plugin => {
+          if (!plugin.healthCheck && !plugin.secrets?.declarations.length && !Object.keys(plugin.settingsSchema?.properties ?? {}).length) return null;
+          return <div key={plugin.registrationId ?? plugin.id} hidden={plugin !== current} className="plugin-fields">
+            <h4 className="type-item-name">{i18n.t("Settings")}</h4>
+            <ConnectionSettings plugin={plugin} change={change} busy={busy} />
+          </div>;
+        })} />
+    </Tabs.Panel>
+    <Dialog open={!!trust} onOpenChange={open => { if (!open && !busy) setTrust(undefined); }}><DialogContent className="plugin-settings-dialog"><DialogHeader><DialogTitle>{i18n.t("Trust and enable {{name}}?", { name: trust?.name ?? trust?.id ?? "" })}</DialogTitle><DialogDescription>{i18n.t("This plugin runs with the Host OS permissions. Updates will not ask for trust again.")}</DialogDescription></DialogHeader><div className="settings-actions"><Button disabled={busy} onClick={() => { if (trust) void runRow(trust, "enable", true); }}>{i18n.t("Trust and enable")}</Button><Button disabled={busy} variant="outline" onClick={() => setTrust(undefined)}>{i18n.t("Cancel")}</Button></div></DialogContent></Dialog>
+    <Tabs.Panel value="sources" keepMounted className="plugin-other-sources">
       <div className="plugin-direct-actions">{directAdd}</div>
       <PluginSources {...sourceProps} active={tab === "sources"} />
     </Tabs.Panel>
-  </Tabs.Root>;
+    </Tabs.Root>
+    </ScreenLayout>
+    </ScreenFrame>
+  </section>;
 }
 function PluginSourceRemoved() {
   return <PluginState tone="warning" label={i18n.t("Source removed")} detail={i18n.t("Installed plugins keep working. Add this source again to get updates.")} />;
@@ -458,7 +493,7 @@ function githubErrorText(message: string) {
   return { text: `${i18n.t(GITHUB_RATE_LIMIT)} ${instruction}`, hint: hasHint ? i18n.t(GITHUB_LOGIN_HINT) : undefined };
 }
 function PluginDetail({ children }: { children: string }) {
-  return <Tooltip><TooltipTrigger render={<Button type="button" size="icon-sm" variant="ghost" aria-label={i18n.t("Plugin status details")} aria-description={children} />}><Info aria-hidden="true" /></TooltipTrigger><TooltipContent>{children}</TooltipContent></Tooltip>;
+  return <Tooltip><TooltipTrigger render={<Button type="button" size="icon-sm" variant="ghost" aria-label={i18n.t("Plugin status details")} aria-description={children} />}><Info aria-hidden="true" /></TooltipTrigger><TooltipContent side="bottom">{children}</TooltipContent></Tooltip>;
 }
 function GitHubError({ message }: { message: string }) {
   const { text, hint } = githubErrorText(message);
@@ -467,7 +502,7 @@ function GitHubError({ message }: { message: string }) {
 function PluginState({ tone, label, detail }: { tone: "ok" | "error" | "warning" | "neutral" | "progress"; label: string; detail?: string }) {
   return <span className="plugin-status" role="status"><Status variant="plain" tone={tone} label={label} />{detail ? <PluginDetail>{detail}</PluginDetail> : null}</span>;
 }
-/** Dialog-owned drafts of one plugin, keyed by its id; Host remains the owner of saved settings. */
+/** Drafts stay mounted per registration while browsing; Host remains the owner of saved settings. */
 function ConnectionSettings({ plugin, change, busy }: { plugin: Plugin; change: (action: string, args: Record<string, unknown>) => Promise<unknown>; busy: boolean }) {
   const prefix = useId();
   const [draft, setDraft] = useState(plugin.settings ?? {});
@@ -545,7 +580,7 @@ function ConnectionSettings({ plugin, change, busy }: { plugin: Plugin; change: 
       const common = { id, "aria-invalid": !!state?.error, "aria-describedby": state?.error ? `${id}-error` : state?.status ? `${id}-status` : undefined };
       const feedback = state?.status ? <span id={`${id}-status`} role="status">{i18n.t(state.status)}</span> : undefined;
       return <div key={key}>
-        <FieldError id={`${id}-error`}>{state?.error ? i18n.t("Save failed") + ": " + state.error : null}</FieldError>
+        <FieldError inline id={`${id}-error`}>{state?.error ? i18n.t("Save failed") + ": " + state.error : null}</FieldError>
         {field.type === "boolean" ? <SettingsSwitch label={<SettingLabel title={field.title ?? key} description={field.description} />} description={feedback} disabled={busy} checked={draft[key] === true}
           invalid={!!state?.error} describedBy={state?.error ? `${id}-error` : undefined} onChange={value => { dirty.current.add(key); edits.current[key] = (edits.current[key] ?? 0) + 1; setDraft(d => ({ ...d, [key]: value })); save(key, value); }} /> :
           ["string", "number", "integer"].includes(field.type ?? "") ? <Row label={<label htmlFor={id}><SettingLabel title={field.title ?? key} description={field.description} /></label>} description={feedback}>
@@ -582,7 +617,7 @@ function PluginSecrets({ plugin, busy, change }: { plugin?: Plugin; busy: boolea
       }}>
         <Row label={<label htmlFor={id}><SettingLabel title={secret.title} description={secret.description} /></label>} description={<>
           <span id={`${id}-status`} role="status"><Status variant="plain" tone={secret.error ? "error" : secret.configured ? "ok" : "neutral"} label={i18n.t(secret.error ? "Unavailable or damaged" : secret.configured ? "Configured" : "Not configured")} /></span>{secret.error ? <PluginDetail>{i18n.t("Unable to read this secret. Delete or replace it.")}</PluginDetail> : null}
-          <FieldError id={`${id}-error`}>{problem}</FieldError>
+          <FieldError inline id={`${id}-error`}>{problem}</FieldError>
         </>}><Input id={id} type="password" aria-invalid={!!problem} aria-describedby={problem ? `${id}-status ${id}-error` : `${id}-status`} autoComplete="new-password" disabled={!supported || busy || saving} value={values[secret.id] ?? ""} onChange={e => setValues(v => ({ ...v, [secret.id]: e.target.value }))} /></Row>
         <div className="settings-actions"><Button type="submit" size="sm" variant="outline" disabled={!supported || busy || saving || !values[secret.id]}>{i18n.t("Save secret")}</Button>
         <Button type="button" size="sm" variant="destructive" disabled={!supported || busy || saving || !secret.configured && !secret.error} onClick={event => { deleteButton.current = event.currentTarget; setDeleteProblem(""); setDeleting({ id: secret.id, title: secret.title }); }}>{i18n.t("Delete secret")}</Button></div>

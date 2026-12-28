@@ -73,14 +73,18 @@ async (page, { closeSettingsDialog, expect, screenshots }) => {
     expect(layout.hidden).toBeGreaterThan(0);
     // Keyboard order skips hidden entries: More follows the last shown entry. Workflows stays above the separator.
     const assistant = bar.locator('[data-activity-id="assistant"]');
+    const plugins = bar.getByRole('button', {name:'Plugins', exact:true});
     const workflows = bar.getByRole('button', {name:'Workflows', exact:true});
-    await expect(bar.locator('.activity-bar-group:has([data-activity-id=assistant])').getByRole('button')).toHaveText(['Explorer', 'Assistant', 'Workflows']);
+    await expect(bar.locator('.activity-bar-group:has([data-activity-id=assistant])').getByRole('button')).toHaveText(['Explorer', 'Assistant', 'Workflows', 'Plugins']);
     await bar.getByRole('button', {name:/^(Collapse|Expand) Explorer$/}).focus();
     await page.keyboard.press('ArrowDown');
     await expect(assistant).toBeFocused();
     await page.keyboard.press('ArrowDown');
     await expect(workflows).toBeFocused();
     await expect(workflows).toHaveAttribute('tabindex', '0');
+    await page.keyboard.press('ArrowDown');
+    await expect(plugins).toBeFocused();
+    await expect(plugins).toHaveAttribute('tabindex', '0');
     for (const name of names.slice(0, layout.shown)) {
       await page.keyboard.press('ArrowDown');
       await expect(bar.getByRole('button', {name, exact:true})).toBeFocused();
@@ -141,6 +145,8 @@ async (page, { closeSettingsDialog, expect, screenshots }) => {
       await page.keyboard.press('ArrowDown');
       await expect(workflows).toBeFocused();
       await page.keyboard.press('ArrowDown');
+      await expect(plugins).toBeFocused();
+      await page.keyboard.press('ArrowDown');
       await expect(more).toBeFocused();
       const reach = await more.evaluate(node => {
         const item = node.getBoundingClientRect(), group = node.closest('.activity-bar').getBoundingClientRect();
@@ -183,6 +189,8 @@ async (page, { closeSettingsDialog, expect, screenshots }) => {
     await assistant.focus();
     await page.keyboard.press('ArrowDown');
     await expect(workflows).toBeFocused();
+    await page.keyboard.press('ArrowDown');
+    await expect(plugins).toBeFocused();
     await page.keyboard.press('ArrowDown');
     await expect(firstScreen).toBeFocused();
     await expect(tooltip).toHaveText(names[0]);
