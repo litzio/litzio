@@ -6,7 +6,7 @@ export function writeSeriesReader(directory: string, id: string, simple = false)
     properties: Object.fromEntries(keys.map(key => [key, { type: "string" }])) });
   const status = strings("id", "state", "message");
   const manifest = { id, name: simple ? "Recorder" : "Stream", entry: "host.js",
-    timeseriesReaders: [{ operation: "read", extensions: simple ? [".wave", ".shared"] : [".test.bin", ".shared"], definitionExtension: simple ? undefined : ".def" }],
+    timeseriesReaders: [{ operation: "read", extensions: simple ? [".wave", ".shared"] : [".test.bin", ".shared", ".csv"], definitionExtension: simple ? undefined : ".def" }],
     operations: [
       { id: "read", title: simple ? "Waveforms" : "Samples", inputSchema: strings("id", "path", ...simple ? [] : ["definition"]), outputSchema: strings("id"),
         status: { operation: "poll", input: { id: "id" } } },
@@ -32,7 +32,7 @@ export function writeSeriesReader(directory: string, id: string, simple = false)
           await context.appendTimeseries(id,{group:199,rows:[[5],[6]]});
           return;
         }
-        if (input === "wave") {
+        if (input === "wave" || path.endsWith(".csv")) {
           groups[0].signals = [{name:"Voltage",kind:"analog",unit:"V"},{name:"Supply",kind:"analog",unit:"V"},
             {name:"Mode",kind:"step",unit:"",valueNames:[
               {value:1,name:"은하 모의 시험대 반복 운전 안정성 확인 시험 01 구간 · 저속 회전"},

@@ -560,6 +560,10 @@ test("timeseries readers stream independent groups through the CLI and remember 
   ]);
   assert.equal((await lookup()).definition, canonicalDefinition);
   assert.equal((await lookup(other)).candidate, canonicalDefinition);
+  const remembered = (path: string) => run("readers", { path, rememberedOnly: true });
+  assert.deepEqual((await remembered(file)).readers, [reader]);
+  assert.deepEqual((await remembered(other)).readers, []);
+  assert.equal((await run("readers", { path: file, rememberedOnly: "true" }, 1)).code, "request");
   assert.equal((await run("info", target, 1)).code, "definition");
   const outside = path.join(fixtures, "outside.def");
   writeFileSync(outside, "2");
@@ -582,6 +586,7 @@ test("timeseries readers stream independent groups through the CLI and remember 
   assert.equal((await run("measure", request)).groups[0].data[0].mean, 15);
   await run("definition", { ...target, mode: "delete" });
   assert.equal((await lookup(other)).candidate, undefined);
+  assert.deepEqual((await remembered(file)).readers, []);
   await run("definition", { ...target, definition, mode: "save" });
   assert.equal((await lookup()).definition, canonicalDefinition);
   const graphs = [{ signals: ["a", "b"] }];
@@ -636,6 +641,7 @@ test("timeseries readers stream independent groups through the CLI and remember 
   assert.deepEqual((await listing).candidates.map((item: { name: string }) => item.name), ["fixture.held/start", "table"]);
 
   await plugins.host!.invoke("disable", { id });
+  assert.deepEqual((await remembered(file)).readers, []);
   assert.equal((await run("info", request, 1)).code, "reader");
   await plugins.close();
   assert.deepEqual((await run("readers", { path: file })).readers, [], "a closing Host still answers");

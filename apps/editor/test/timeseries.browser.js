@@ -9,7 +9,17 @@ async (page, { expect, openFolderPicker }) => {
   await page.getByTestId("folder-path").fill(folder);
   await page.getByTestId("folder-open").click();
   await tree("Notes.csv").click();
-  await expect(page.getByRole("dialog", { name: "Notes.csv" })).toContainText("File information");
+  const notes = page.getByRole("dialog", { name: "Notes.csv" });
+  await expect(notes).toContainText("File information");
+  await expect(notes.getByText("Cannot read this file as a regular CSV because no row with column names was found. You may need a plugin that can read this format.", { exact: true })).toBeVisible();
+  await expect(button("Browse official plugins")).toBeVisible();
+  await expect(button("Reading settings")).toHaveCount(0);
+  await page.keyboard.press("Escape");
+  await tree("Range.csv").press("Enter");
+  const range = page.getByRole("dialog", { name: "Range.csv" });
+  await expect(range.getByText("Cannot read as a regular CSV. 3행 시간축 열 'Elapsed'의 값이 안전한 수 범위를 넘습니다.", { exact: true })).toBeVisible();
+  await button("Reading settings").click();
+  await expect(page.getByRole("dialog", { name: "Reading settings" })).toContainText("1e20");
   await page.keyboard.press("Escape");
   await tree("Test.csv").click();
   const canvas = page.getByLabel("Graph 1", { exact: true }).filter({ visible: true });

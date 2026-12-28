@@ -32,8 +32,8 @@ export type Info = {
 };
 export type Source = { client: HostClient; path: string; reader?: string; definition?: string } & Reading;
 export type Reader = { operation: string; title: string; pluginName: string; depth: number; definitionExtension?: string };
-export async function readers(source: Source): Promise<Reader[]> {
-  return (await request(source, { action: "readers", path: source.path })).readers;
+export async function readers(source: Source, rememberedOnly = false): Promise<Reader[]> {
+  return (await request(source, { action: "readers", path: source.path, ...(rememberedOnly && { rememberedOnly }) })).readers;
 }
 
 export function memory(source: Source, mode: "get" | "delete"): Promise<{ definition?: string; candidate?: string; reason?: string }> {
@@ -64,7 +64,7 @@ async function request({ client }: Source, body: object, signal?: AbortSignal) {
   client.assertCurrent();
   if (!response.ok) {
     const fallback = result.code === "csv" || result.code === "time" ? "" : response.statusText;
-    throw new QueryError(result.code, result.error ?? fallback, result.candidates?.length ? result : undefined);
+    throw new QueryError(result.code, result.error ?? fallback, result.preview && result.candidates ? result : undefined);
   }
   return result;
 }
@@ -88,7 +88,7 @@ export async function inspect(source: Source, preview = false): Promise<Info | P
   try {
     return await request(source, { action: "info", path: source.path, preview });
   } catch (error) {
-    if (error instanceof QueryError && error.code === "settings" && error.details) return error.details;
+    if (error instanceof QueryError && error.code === "settings" && error.details?.candidates.length) return error.details;
     throw error;
   }
 }

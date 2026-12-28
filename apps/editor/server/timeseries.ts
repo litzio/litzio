@@ -1,4 +1,4 @@
-import { definitions } from "./timeseries-definition.ts";
+import { definitions, rememberedReaders } from "./timeseries-definition.ts";
 import { fileActionMatchDepth } from "../shared/plugin-file-actions.ts";
 import { readerGroups, query, type Query } from "./timeseries-query.ts";
 import { accessPath, canonicalFilePath, type FileAccess } from "./file-access.ts";
@@ -124,7 +124,12 @@ export async function executeTimeseries(input: unknown, access: FileAccess, cach
         operation += ".readers";
         if (!("path" in input) || typeof input.path !== "string" || !input.path.trim()) throw new SeriesError("request", "파일 이름을 지정하세요.");
         const file = input.path;
-        const readers = (await matching(file)).map(({ declaration }) => ({
+        const rememberedOnly = "rememberedOnly" in input ? input.rememberedOnly : false;
+        if (typeof rememberedOnly !== "boolean") throw new SeriesError("request", "정의 파일 기억 옵션을 확인하세요.");
+        const saved = rememberedOnly ? rememberedReaders(cache.directory, resolve(file)) : undefined;
+        const candidates = saved?.size === 0 ? [] : await matching(file);
+        const readers = candidates.filter(({ declaration }) => !saved ||
+          declaration.definitionExtension && saved.has(declaration.operation)).map(({ declaration }) => ({
           ...declaration, depth: fileActionMatchDepth(declaration, file),
         }));
         return { receipt: { operation, outcome: "success", path: file }, readers };

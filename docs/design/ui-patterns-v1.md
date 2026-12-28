@@ -228,6 +228,7 @@ ContextMenu 항목 실행 뒤 닫힐 때 focus가 메뉴 안이나 body에 남�
 
 - **목적·사용/비사용:** 파일·복구·파괴 작업은 대상과 결과를 확인한다. metadata의 Done/바깥 적용을 이식하거나 기기 설정을 문서 Save에 묶지 않는다.
 - **사용처:** U22 앱 설정, U23 파일/폴더 picker·새 이름, U24 미저장·삭제·저장/복구 비교, U25 미리보기·단축키·참고문헌 연결.
+- **CSV 열기 (U25)** [시계열 뷰어 계약과 캡처](timeseries-viewer-v1.md#열기와-수명)에 따라 해석기 선택과 파일 정보 Dialog에 거절 이유와 가능한 동작을 함께 둔다. `timeseries`와 `timeseries-readers`에서 머리 줄 후보에 따른 읽기 설정 진입을 확인한다.
 - **키보드 경계 (#831):** 공용 Dialog는 native Undo/Redo가 modal 밖 입력·초안으로 이동하거나 수정하는 것을 차단한다. modal 안 입력의 자체 Undo/Redo는 유지하고, Escape는 활성 modal만 닫아 바깥 미적용 초안을 보존한다. 명령 센터도 같은 경계를 쓴다. 비모달 알림 센터의 문서 history는 유지한다. [현재 Undo 계약](document-editing-v1.md#shared-history-and-editing-boundaries).
 
 설정의 초점·초안 보존·저장 범위와 [기준 캡처](editor-ux-shell-v1.md#settings-modal-2410)는 Shell 계약을 따른다. 설정 동작의 오류는 모달 안에서 공용 알림 부품으로 표시한다. 파일·폴더 삭제는 [Shell 계약](editor-ux-shell-v1.md#child-folder-trash-1401), 앱 초기화는 [초기화 계약](app-reset-v1.md)을 따른다. 실행 계정은 [Shell 계약](editor-ux-shell-v1.md#활성-host-실행-계정-1199)이 소유한다.

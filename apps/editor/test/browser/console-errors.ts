@@ -73,7 +73,8 @@ const missingFolderSearch = "?" + new URLSearchParams({
 const pluginFolder = path.join(REPOSITORY_ROOT, "tmp", "http-host-a", "fixture");
 const EXPECTED_CONSOLE_ERRORS: Record<string, ExpectedConsoleErrorRule[]> = {
   "timeseries-presets": [{ status: 400, pathname: "/api/timeseries", minimum: 3, maximum: 3, description: "two ambiguous opens and one explicit reading preview return settings" }],
-  "timeseries": [{ status: 400, pathname: "/api/timeseries", minimum: 2, maximum: 2, description: "text CSV falls back to file information and a partial interval cannot be measured" }],
+  "timeseries": [{ status: 400, pathname: "/api/timeseries", minimum: 4, maximum: 4, description: "missing headers, unsafe time, its settings preview and a partial measurement" }],
+  "timeseries-readers": [{ status: 400, pathname: "/api/timeseries", minimum: 3, maximum: 3, description: "missing headers, unsafe time and its settings preview with a matching reader" }],
   "html-preview": [
     { text: "The frame attempting navigation of the top-level window is sandboxed", pathname: "", minimum: 0, maximum: 1, description: "preview navigation cannot move the app" },
     { text: "A bad HTTP response code (404) was received when fetching the script.", pathname: "", minimum: 0, maximum: 1, description: "service worker registration script is denied" },
