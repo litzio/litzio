@@ -45,7 +45,13 @@ export function explorerRegistration(): { command: string | null; icon: string |
   return JSON.parse(execFileSync("powershell.exe", ["-NoProfile", "-Command", `
     [Console]::OutputEncoding = [Text.UTF8Encoding]::new($false)
     $root = [Microsoft.Win32.Registry]::CurrentUser.OpenSubKey('Software\\Classes')
-    function Read-Default($key) { $k = $root.OpenSubKey($key); if ($k) { $k.GetValue('') } }
+    $ErrorActionPreference = 'Stop'
+    function Read-Default($key) {
+      $k = $root.OpenSubKey($key)
+      # Windows PowerShell serializes no pipeline output in a hashtable as {}, not null.
+      if (!$k) { return $null }
+      try { return $k.GetValue('') } finally { $k.Dispose() }
+    }
     @{
       command = Read-Default 'SystemFileAssociations\\${fixtureType}\\shell\\${fixtureVerb}\\command'
       icon = Read-Default '${fixtureVerb}\\DefaultIcon'
