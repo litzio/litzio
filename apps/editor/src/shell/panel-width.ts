@@ -11,10 +11,13 @@ export function useRememberedSize(name: string, max = Infinity, persist = true) 
     try { const value = Number(localStorage.getItem(key)); return Number.isFinite(value) && value > 0 && value <= max ? value : undefined; }
     catch { return undefined; }
   });
-  const remember = (value: number) => {
+  const remember = (value: number | undefined) => {
     setWidth(value);
     if (!persist) return;
-    try { localStorage.setItem(key, String(value)); } catch { /* Live width remains usable. */ }
+    try {
+      if (value === undefined) localStorage.removeItem(key);
+      else localStorage.setItem(key, String(value));
+    } catch { /* Live width remains usable. */ }
   };
   return [width, remember] as const;
 }

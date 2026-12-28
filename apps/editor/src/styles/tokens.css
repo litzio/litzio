@@ -111,8 +111,11 @@
   --layout-activity-bar-width: 4.5rem;
   /* The same bar with its names hidden in Settings: a 40px icon item between --space-1 insets. */
   --layout-activity-bar-width-icons: 3rem;
-  /* Expanded sidebar: its width, and its width at window widths of 1024px and below. */
-  --layout-sidebar-width: 15rem;
+  /* Activity bar More popover, independent of the Sidebar. */
+  --layout-activity-more-width: 15rem;
+  /* The overlay takes the full default. Docked, keep room for two groups beside Outline at 1440px. */
+  --layout-sidebar-overlay-width: 20rem;
+  --layout-sidebar-width: clamp(15rem, 100vw - 75rem, var(--layout-sidebar-overlay-width));
   /* Explorer and Assistant reuse the existing Assistant docking boundary. */
   --layout-navigation-overlay-breakpoint: 1100px;
   /* Explorer resize floor and viewport-relative ceiling. The shell also reserves document space. */
@@ -121,6 +124,7 @@
   /* Document panel resizing bounds in px. */
   --layout-document-panel-min-width: 240px;
   --layout-document-panel-max-width: 280px;
+  /* Settings category rail. */
   --layout-sidebar-width-narrow: 12.5rem;
   /* Inline document settings: aligned field labels and separation from the title. In a narrow
    * document column the label column gives way, down to the narrow width, so a select keeps its

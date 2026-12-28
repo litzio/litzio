@@ -4,7 +4,7 @@ import { assistantWidth } from "./AssistantPanel.tsx";
 import { usePanelMotion } from "./panel-motion.ts";
 
 // Below the docking width of styles.css the Document panel starts closed and overlays the
-// document; at and above it the panel docks. Independent of the narrow sidebar (64rem).
+// document; at and above it the panel docks. Independent of the Sidebar overlay boundary.
 export const SPLIT_GROUP_MIN_WIDTH = 432;
 export const SPLIT_DIVIDER_WIDTH = 1;
 
