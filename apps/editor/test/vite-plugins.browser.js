@@ -1,11 +1,12 @@
-async (page, { closeSettingsDialog, expect, pluginFixture, screenshots, openFolderPicker, brand }) => {
+async (page, { expect, pluginFixture, screenshots, openFolderPicker, brand }) => {
+  const closeManager = async () => {
+    await page.getByRole("button", { name: /^(Close Plugins|플러그인 닫기)$/ }).click();
+    await expect(page.locator("#panel-plugins")).toHaveCount(0);
+  };
   // The window starts observing its screens every 2 s when it loads. An interval registered
   // before the clock keeps running on real time, so the paused read counts below would race it.
   await page.clock.install();
   await page.reload();
-  const settingsEntry = page.getByRole("button", { name: "Settings", exact: true });
-  const settingsModal = page.getByTestId("settings-dialog");
-  await settingsEntry.click();
   const originalViewport = page.viewportSize();
   await page.setViewportSize({ width: 1440, height: 900 });
   const origin = await page.evaluate(() => location.origin);
@@ -46,7 +47,7 @@ async (page, { closeSettingsDialog, expect, pluginFixture, screenshots, openFold
   await expect(installedScreen).toHaveCount(0);
   await expect(installedPlugin).toHaveCount(0);
 
-  await closeSettingsDialog(page);
+  await closeManager();
 
   // This scenario uses a real Host; preceding scenarios can remember mocked threads.
   const forgetConversation = () => page.evaluate(key => localStorage.removeItem(key), brand.storagePrefix + ".assistantConversation.v2");
@@ -62,10 +63,9 @@ async (page, { closeSettingsDialog, expect, pluginFixture, screenshots, openFold
   await expect(stop).toBeVisible();
   await expect.poll(async () => (await (await page.request.get(origin + "/api/plugins", { headers })).json()).plugins.some(plugin => plugin.id === "fixture.vite" && plugin.enabled)).toBe(true);
   await expect(installedScreen).toBeVisible();
-  await settingsEntry.click();
-  await settingsModal.getByRole("button", { name: "Plugins", exact: true }).click();
+  await activityBar.getByRole("button", { name: "Plugins", exact: true }).click();
   await expect(installedPlugin).toBeVisible();
-  await closeSettingsDialog(page);
+  await closeManager();
   await expect(stop).toBeVisible(); // The fake provider leaves the turn running.
   await installedScreen.click();
   const workspace = page.getByTestId("view-workspace");
@@ -236,7 +236,6 @@ async (page, { closeSettingsDialog, expect, pluginFixture, screenshots, openFold
   await page.getByRole("button", { name: "Close Workflows", exact: true }).click();
   await page.setViewportSize(originalViewport);
   await page.reload();
-  await page.getByRole("button", { name: "Settings", exact: true }).click();
   await page.getByRole("button", { name: "Plugins", exact: true }).click();
   await page.getByRole("tab", { name: "Other sources", exact: true }).click();
   await page.getByRole("button", { name: "More ways to add", exact: true }).click();
@@ -297,7 +296,8 @@ async (page, { closeSettingsDialog, expect, pluginFixture, screenshots, openFold
   await expect(toggle).toBeEnabled();
   await expect(external.getByRole("switch")).toBeChecked();
   await expect(external.getByText(/^Version 0\.1\.0 · Local folder/)).toBeVisible();
-  await expect(external.getByText("Updates come from the original folder. To follow GitHub, add the plugin from GitHub.")).toBeVisible();
+  await external.getByRole("button", { name: "Vite fixture", exact: true }).click();
+  await expect(page.getByRole("article", { name: "Vite fixture" }).getByText("Updates come from the original folder. To follow GitHub, add the plugin from GitHub.")).toBeVisible();
   const openGitHub = async () => {
     await page.getByRole("tab", { name: "Other sources", exact: true }).click();
     await page.getByRole("button", { name: "More ways to add", exact: true }).click();
@@ -439,12 +439,12 @@ async (page, { closeSettingsDialog, expect, pluginFixture, screenshots, openFold
   await expect(remote.getByText("Version 0.2.0 · GitHub litzio-fixtures/plugins/plugins/beta · Branch", { exact: true })).toBeVisible();
   await expect(remote.getByRole("switch", { name: "Enable Beta fixture", exact: true })).not.toBeChecked();
   // The list check, the row and the plugin dialog all show the Host's one result.
-  const checkAll = page.getByRole("button", { name: "Check for updates", exact: true });
+  const checkAll = page.locator(".plugin-list").getByRole("button", { name: "Check for updates", exact: true });
   await checkAll.click();
   await expect(remote.getByRole("status").filter({ hasText: "Update available" })).toBeVisible();
   // One plugin's settings check only that plugin and can apply its update in place.
-  await remote.getByRole("button", { name: "Beta fixture settings", exact: true }).click();
-  const betaSettings = page.getByRole("dialog", { name: "Beta fixture", exact: true });
+  await remote.getByRole("button", { name: "Beta fixture", exact: true }).click();
+  const betaSettings = page.getByRole("article", { name: "Beta fixture", exact: true });
   await expect(betaSettings.getByRole("status").filter({ hasText: "Update available" })).toBeVisible();
   await betaSettings.getByRole("button", { name: "Check for updates", exact: true }).click();
   await expect(betaSettings.getByRole("status").filter({ hasText: "Update available" })).toBeVisible();
@@ -464,7 +464,7 @@ async (page, { closeSettingsDialog, expect, pluginFixture, screenshots, openFold
     await page.evaluate(async()=>{const {i18n}=await import('/src/i18n.ts');await i18n.changeLanguage('ko');});
     await page.setViewportSize({width:1440,height:1100});
     await page.mouse.move(0,0);
-    await betaSettings.screenshot({path:'docs/design/assets/plugin-github-install-1750/plugin-check-1440-light.png'});
+    await betaSettings.screenshot({path:'tmp/shots/plugin-check-1440-light.png'});
     await page.evaluate(async()=>{const {i18n}=await import('/src/i18n.ts');await i18n.changeLanguage('en');});
   }
   const captureApply = async (stage, translated) => {
@@ -486,17 +486,18 @@ async (page, { closeSettingsDialog, expect, pluginFixture, screenshots, openFold
     await page.setViewportSize(viewport);
     await switchTheme("en", "light");
   };
+  const leaveBeta = () => alpha.getByRole("button", { name: "Alpha fixture", exact: true }).click();
   const stageIn = target => target.locator('[aria-current="step"]');
   if (pluginFixture.githubOrigin) {
-    await page.keyboard.press("Escape");
+    await leaveBeta();
     const normalHeight = (await remote.boundingBox()).height;
     await captureApply("before");
-    const settings = remote.getByRole("button", { name: "Beta fixture settings", exact: true });
+    const settings = remote.getByRole("button", { name: "Beta fixture", exact: true });
     await settings.click();
     try {
       await betaSettings.getByRole("button", { name: "Update", exact: true }).click();
       await expect(stageIn(betaSettings)).toContainText("Download");
-      await page.keyboard.press("Escape");
+      await leaveBeta();
       await expect(betaSettings).toHaveCount(0);
       await expect(stageIn(remote)).toContainText("Download");
       await expect(remote.getByText(/kB \/ .*kB/)).toBeVisible();
@@ -506,7 +507,7 @@ async (page, { closeSettingsDialog, expect, pluginFixture, screenshots, openFold
       await expect(stageIn(betaSettings)).toContainText("Download");
       await releaseApplyStage("download");
       await expect(stageIn(betaSettings)).toContainText("Install dependencies");
-      await page.keyboard.press("Escape");
+      await leaveBeta();
       await expect(stageIn(remote)).toContainText("Install dependencies");
       await captureApply("dependencies", "의존성 설치");
       await releaseApplyStage("dependencies");
@@ -524,22 +525,22 @@ async (page, { closeSettingsDialog, expect, pluginFixture, screenshots, openFold
   await expect(stageIn(betaSettings)).toHaveCount(0);
   await betaSettings.getByRole("button", { name: "Check for updates", exact: true }).click();
   await expect(betaSettings.getByRole("status").filter({ hasText: "Up to date" })).toBeVisible();
-  await page.keyboard.press("Escape");
+  await leaveBeta();
   await expect(betaSettings).toHaveCount(0);
   await expect(remote.getByText(/^Version 0\.3\.0 · GitHub/)).toBeVisible();
-  const listUpToDate = page.getByRole("status").filter({ hasText: /^Up to date$/ });
+  const listUpToDate = page.locator(".plugin-list").getByRole("status").filter({ hasText: /^Up to date$/ });
   await checkAll.click();
   await expect(listUpToDate).toBeVisible();
-  await remote.getByRole("button", { name: "Beta fixture settings", exact: true }).click();
+  await remote.getByRole("button", { name: "Beta fixture", exact: true }).click();
   await expect(betaSettings.getByRole("status").filter({ hasText: "Up to date" })).toBeVisible();
   await betaSettings.getByRole("button", { name: "Check for updates", exact: true }).click();
   await expect(betaSettings.getByRole("status").filter({ hasText: "Up to date" })).toBeVisible();
-  await page.keyboard.press("Escape");
+  await leaveBeta();
   await expect(listUpToDate).toBeVisible();
-  await expect(external.getByRole("button", { name: "Vite fixture", exact: true })).toHaveCount(0);
+  await expect(external.getByRole("button", { name: "Vite fixture", exact: true })).toHaveAttribute("aria-current", "false");
   await expect(page.getByRole("button", { name: /^Open view ·/ })).toHaveCount(0);
-  await external.getByRole("button", { name: "Vite fixture settings", exact: true }).click();
-  const dialog = page.getByRole("dialog");
+  await external.getByRole("button", { name: "Vite fixture", exact: true }).click();
+  const dialog = page.getByRole("article", { name: "Vite fixture", exact: true });
   const switchRow = dialog.getByRole('switch', {name:'Simulate failure',exact:true}).locator('xpath=ancestor::*[contains(concat(" ", normalize-space(@class), " "), " settings-row ")]');
   await expect(switchRow).toBeVisible();
   expect(await switchRow.evaluate(row => row.querySelector('[role="switch"]').getBoundingClientRect().right === row.getBoundingClientRect().right)).toBe(true);
@@ -552,21 +553,21 @@ async (page, { closeSettingsDialog, expect, pluginFixture, screenshots, openFold
     for(const [width,theme] of [[1440,'light'],[1440,'dark'],[640,'light']]) {
       await page.setViewportSize({width,height:1100});
       await page.evaluate(async theme=>{const {applyTheme}=await import('/src/theme.ts');await applyTheme(theme,false);},theme);
-      await dialog.screenshot({path:`docs/design/assets/settings-parts-1685/after-plugin-settings-${width}-${theme}.png`});
+      await dialog.screenshot({path:`tmp/shots/after-plugin-settings-${width}-${theme}.png`});
     }
-    await page.keyboard.press('Escape'); await expect(dialog).toHaveCount(0);
+    await dialog.getByRole('button', { name: '목록으로' }).click(); await expect(dialog).toBeHidden();
     for(const [width,theme] of [[1440,'light'],[1440,'dark'],[640,'light']]) {
       await page.setViewportSize({width,height:1100});
       await page.evaluate(async theme=>{const {applyTheme}=await import('/src/theme.ts');await applyTheme(theme,false);},theme);
       await page.mouse.move(0,0);
       await expect(page.locator('[data-slot=tooltip-content][data-open]')).toHaveCount(0);
-      await page.getByTestId('settings-dialog').screenshot({path:`docs/design/assets/settings-parts-1685/plugin-list-${width}-${theme}.png`});
+      await page.locator("#panel-plugins").screenshot({path:`tmp/shots/plugin-list-${width}-${theme}.png`});
     }
     await page.setViewportSize({width:1440,height:1100});
     await page.evaluate(async()=>{const {applyTheme}=await import('/src/theme.ts');await applyTheme('light',false);});
     await page.mouse.move(0,0);
-    await page.getByTestId('settings-dialog').screenshot({path:'docs/design/assets/plugin-github-install-1750/after-1440-light.png'});
-    await external.getByRole('button',{name:'Vite fixture 설정',exact:true}).click();
+    await page.locator("#panel-plugins").screenshot({path:'tmp/shots/github-install-1440-light.png'});
+    await external.getByRole('button',{name:'Vite fixture',exact:true}).click();
     await page.evaluate(async()=>{const {i18n}=await import('/src/i18n.ts');await i18n.changeLanguage('en');});
     await page.setViewportSize({width:1440,height:1000});
     await page.evaluate(async()=>{const {applyTheme}=await import('/src/theme.ts');await applyTheme('light',false);});
@@ -593,6 +594,10 @@ async (page, { closeSettingsDialog, expect, pluginFixture, screenshots, openFold
   await limit.fill("2");
   await limit.press("Tab");
   await expect.poll(() => saves.at(-1)?.limit).toBe(2);
+  await leaveBeta();
+  await external.getByRole("button", { name: "Vite fixture", exact: true }).click();
+  await expect(limit).toHaveValue("2");
+  await expect(limit).toHaveAccessibleDescription("Saving…");
   await limit.focus();
   await limit.press("Tab");
   await limit.fill("1");
@@ -709,13 +714,13 @@ async (page, { closeSettingsDialog, expect, pluginFixture, screenshots, openFold
     releaseCheck();
     await page.unrouteAll({ behavior: "wait" });
   }
-  await page.keyboard.press("Escape");
+  await leaveBeta();
   await toggle.click();
-  await external.getByRole("button", { name: "Vite fixture settings", exact: true }).click();
+  await external.getByRole("button", { name: "Vite fixture", exact: true }).click();
   await expect(check).toBeDisabled();
   await check.locator("..").hover();
   await expect(page.locator('[data-slot="tooltip-content"][data-open]')).toHaveText("Plugin disabled");
-  await page.keyboard.press("Escape");
+  await leaveBeta();
   await toggle.click();
   await expect(external.getByRole("switch")).toBeChecked();
   await expect(external.getByRole("status")).toHaveText("Running");
@@ -726,11 +731,10 @@ async (page, { closeSettingsDialog, expect, pluginFixture, screenshots, openFold
       await page.setViewportSize({ width, height: 900 });
       await page.evaluate(width => { localStorage.setItem("litzio.uiLanguage", width === 640 ? "ko" : "en"); localStorage.setItem("litzio.theme", width === 640 ? "dark" : "light"); }, width);
       await page.reload();
-      await page.getByRole("button", { name: width === 640 ? "설정" : "Settings", exact: true }).click();
       await page.getByRole("button", { name: width === 640 ? "플러그인" : "Plugins", exact: true }).click();
-      await expect(page.getByRole("heading", { name: "Vite fixture", exact: true })).toBeVisible();
+      await expect(external.getByRole("button", { name: "Vite fixture", exact: true })).toBeVisible();
       await page.screenshot({ path: `tmp/plugin-settings-1334/after-${width}.png`, mask: [page.locator(".activity-bar-status")] });
-      await page.getByRole("button", { name: width === 640 ? "Vite fixture 설정" : "Vite fixture settings", exact: true }).click();
+      await external.getByRole("button", { name: "Vite fixture", exact: true }).click();
       await page.getByRole("button", { name: width === 640 ? "연결 확인" : "Check connection", exact: true }).click();
       await expect(page.getByRole("dialog").getByText("연결하지 못했습니다. 저장된 서버 주소와 자격 증명을 확인한 뒤 다시 시도하세요.", { exact: true })).toBeVisible();
       expect(await page.getByRole("dialog").evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
@@ -747,7 +751,6 @@ async (page, { closeSettingsDialog, expect, pluginFixture, screenshots, openFold
     }
     await page.evaluate(() => { localStorage.setItem("litzio.uiLanguage", "en"); localStorage.setItem("litzio.theme", "light"); });
     await page.reload();
-    await page.getByRole("button", { name: "Settings", exact: true }).click();
     await page.getByRole("button", { name: "Plugins", exact: true }).click();
   }
   if (screenshots) {
@@ -755,28 +758,26 @@ async (page, { closeSettingsDialog, expect, pluginFixture, screenshots, openFold
       await page.setViewportSize({ width, height: 900 });
       await page.evaluate(() => { localStorage.setItem("litzio.uiLanguage", "ko"); localStorage.setItem("litzio.theme", "dark"); });
       await page.reload();
-      await page.getByRole("button", { name: "설정", exact: true }).click();
       await page.getByRole("button", { name: "플러그인", exact: true }).click();
-      await page.getByRole("button", { name: "Vite fixture 설정", exact: true }).click();
+      await external.getByRole("button", { name: "Vite fixture", exact: true }).click();
       await page.screenshot({ path: `tmp/remove-plugin-1413/settings-${width}.png`, mask: [page.locator(".activity-bar-status")] });
-      await page.getByRole("dialog").getByRole("button", { name: "제거", exact: true }).click();
+      await page.getByRole("article").getByRole("button", { name: "제거", exact: true }).click();
       await page.screenshot({ path: `tmp/remove-plugin-1413/confirm-${width}.png`, mask: [page.locator(".activity-bar-status")] });
       await page.getByRole("button", { name: "취소", exact: true }).click();
       await page.keyboard.press("Escape");
     }
     await page.evaluate(() => { localStorage.setItem("litzio.uiLanguage", "en"); });
     await page.reload();
-    await page.getByRole("button", { name: "Settings", exact: true }).click();
     await page.getByRole("button", { name: "Plugins", exact: true }).click();
   }
-  await external.getByRole("button", { name: "Vite fixture settings", exact: true }).click();
+  await external.getByRole("button", { name: "Vite fixture", exact: true }).click();
   await dialog.getByRole("button", { name: "Remove", exact: true }).click();
-  const confirmation = page.getByRole("dialog", { name: "Remove Vite fixture?", exact: true });
+  const confirmation = page.getByRole("region", { name: "Remove Vite fixture?", exact: true });
   await expect(confirmation.getByRole("button", { name: "Cancel", exact: true })).toBeFocused();
   await confirmation.getByRole("button", { name: "Cancel", exact: true }).click();
-  await page.keyboard.press("Escape");
+  await expect(dialog.getByRole("button", { name: "Remove", exact: true })).toBeFocused();
   await expect(toggle).toBeChecked();
-  await external.getByRole("button", { name: "Vite fixture settings", exact: true }).click();
+  await external.getByRole("button", { name: "Vite fixture", exact: true }).click();
   await dialog.getByRole("button", { name: "Remove", exact: true }).click();
   await confirmation.getByRole("button", { name: "Remove", exact: true }).click();
   await expect(external).toHaveCount(0);

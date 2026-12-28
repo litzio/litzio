@@ -85,14 +85,14 @@ async (page, { expectChildErrors, closeSettingsDialog, openDocument, screenshots
   check(documentReads === 0 && writes.length === 0, `File preview must never open/save a document or choose/copy an image (document reads: ${documentReads}, mutations: ${writes.join(', ')})`);
   check(leaks === 0 && !(await page.evaluate(() => window.__previewExecuted)), 'SVG executed or requested an external resource');
   await activateRow('archive.zip');
-  await dialog().getByRole('button', { name: 'Browse official plugins', exact: true }).click();
+  await activate(dialog().getByRole('button', { name: 'Browse official plugins', exact: true }));
   await expect(page.getByRole('tab', { name: 'Official source', exact: true })).toHaveAttribute('aria-selected', 'true');
-  // Only this opening starts there; coming back from another category shows the installed plugins.
-  await page.getByRole('button', { name: 'Saving & recovery', exact: true }).click();
-  await page.getByRole('button', { name: 'Plugins', exact: true }).click();
+  // The file prompt targets the official source. A fresh tab starts at installed plugins.
+  await page.getByRole('tab', { name: 'Plugins', exact: true }).press('Delete');
+  await activate(page.getByRole('button', { name: 'Plugins', exact: true }));
   await expect(page.getByRole('tab', { name: 'Installed plugins', exact: true })).toHaveAttribute('aria-selected', 'true');
-  await page.keyboard.press('Escape');
-  await expect(page.getByTestId('settings-dialog')).toHaveCount(0);
+  await page.getByRole('tab', { name: 'Plugins', exact: true }).press('Delete');
+  await expect(page.locator('#panel-plugins')).toHaveCount(0);
   const direct = await page.context().newPage();
   try {
     const svgUrl = `${origin}/api/file-preview?root=${encodeURIComponent(root)}&path=${encodeURIComponent(root + sep + 'active.svg')}`;

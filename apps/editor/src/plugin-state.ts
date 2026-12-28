@@ -5,8 +5,8 @@ import type { MissingPluginBundleReason, PluginApplyProgress } from "../shared/p
 import { useEffect, useRef, useState } from "react";
 import { useHostClient } from "./host-context.tsx";
 import type { PluginStatus } from "@litzio/plugin-sdk";
-type SecretStatus = { supported: boolean; declarations: { id: string; title: string; description?: string; configured: boolean; error?: string }[] };
-export type Plugin = { hasRepository?: true; installationId?: string; catalogSha256?: string; registrationId?: string; iconDigest?: string; iconName?: string; healthCheck?: string; secrets?: SecretStatus; id: string; name?: string; version?: string | null; description?: string; digest?: string; trusted?: boolean; enabled: boolean; running: boolean; error?: string; artifactChanged?: true; activation?: PluginActivation; activationFailure?: PluginActivationFailure; activationFailedAtStartup?: true; update?: { currentVersion: string | null; sourceVersion: string | null; available: boolean; track?: "release" | "branch"; error?: string; code?: string }; source?: { kind: "catalog"; sourceId: string } | { kind: "local" } | { kind: "github"; url: string; path?: string; track?: "release" | "branch" }; status?: PluginStatus | null; settings?: Record<string, unknown>; settingsSchema?: { properties?: Record<string, { type?: string; title?: string; description?: string }> } };
+type SecretStatus = { supported: boolean; declarations: { id: string; title: string; description?: string; required: boolean; configured: boolean; error?: string }[] };
+export type Plugin = { extensions?: string[]; hasRepository?: true; installationId?: string; catalogSha256?: string; registrationId?: string; iconDigest?: string; iconName?: string; healthCheck?: string; secrets?: SecretStatus; id: string; name?: string; version?: string | null; description?: string; digest?: string; trusted?: boolean; enabled: boolean; running: boolean; error?: string; artifactChanged?: true; activation?: PluginActivation; activationFailure?: PluginActivationFailure; activationFailedAtStartup?: true; update?: { currentVersion: string | null; sourceVersion: string | null; available: boolean; track?: "release" | "branch"; error?: string; code?: string }; source?: { kind: "catalog"; sourceId: string } | { kind: "local" } | { kind: "github"; url: string; path?: string; track?: "release" | "branch" }; status?: PluginStatus | null; settings?: Record<string, unknown>; settingsSchema?: { properties?: Record<string, { type?: string; title?: string; description?: string }> } };
 
 export { newBrowserUuid as newPluginObservationId } from "./browser-uuid.ts";
 
@@ -76,6 +76,7 @@ export function usePlugins(active = true, observeApply = false) {
       if (Array.isArray(value.plugins)) window.dispatchEvent(new CustomEvent("plugins-changed", { detail: { client, plugins: value.plugins } }));
       else window.dispatchEvent(new Event("plugins-changed"));
       if (value.receipt?.outcome === "failure" && action !== "check-updates") throw new PluginSourceError(value.code, value.error, value.reason);
+      if (action === "install" && value.receipt?.outcome !== "success") throw new PluginSourceError();
       return value as { unreferencedBundles?: number };
     } finally {
       if (writingSettings) --settingsWrites.current;

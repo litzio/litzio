@@ -8,7 +8,7 @@ export function serveOfficialCatalog(base, directory) {
     const url = String(input);
     if (!base || !url.startsWith(base)) return fetch(input, options);
     const file = url.slice(base.length);
-    if (!/^(?:plugins\.json|[a-z0-9.-]+\.litzio-plugin\.tgz)$/.test(file)) return new Response(null, { status: 404 });
+    if (!/^(?:plugins(?:\.extensions)?\.json|[a-z0-9.-]+\.(?:litzio-plugin\.tgz|about\.json))$/.test(file)) return new Response(null, { status: 404 });
     try {
       const bytes = await readFile(path.join(directory, file), { signal: options?.signal ?? undefined });
       return new Response(new Uint8Array(bytes), { headers: { "Content-Length": String(bytes.length) } });

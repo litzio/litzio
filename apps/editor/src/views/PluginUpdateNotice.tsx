@@ -9,7 +9,7 @@ const seenKey = (id: string) => `${brand.storagePrefix}.seenPluginUpdate.${id}`;
 export function PluginUpdateNotice({ updates, viewing, onOpen }: {
   updates: PluginUpdate[];
   viewing: boolean;
-  onOpen(): void;
+  onOpen(id?: string): void;
 }) {
   const { t } = useTranslation();
   const [session, setSession] = useState(new Map<string, string>());
@@ -37,7 +37,7 @@ export function PluginUpdateNotice({ updates, viewing, onOpen }: {
     message: unseen.length > 1 ? t("{{count}} plugin updates available", { count: unseen.length })
       : first.version ? t("Update available: {{name}} {{version}}", { name: first.name, version: first.version })
       : t("Update available: {{name}}", { name: first.name }),
-    actionLabel: t("Plugin settings"),
-    reveal: onOpen,
+    actionLabel: t("Manage plugins"),
+    reveal: () => onOpen(unseen.length === 1 ? first.id : undefined),
   }] : []} />;
 }

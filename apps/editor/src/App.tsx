@@ -110,19 +110,21 @@ import { CommandCenter, type CommandCenterMode } from "./shell/CommandCenter.tsx
 import { activityLine } from "./shell/AssistantHistory.tsx";
 import { KeyboardShortcutsDialog } from "./shell/KeyboardShortcutsDialog.tsx";
 import type { CommandCenterItem } from "./shell/command-center.ts";
-import { ChevronsDown, ChevronsUp, CaseSensitive, MessageSquare, MessagesSquare, Maximize, Minimize, Monitor, Bookmark, Quote, Columns3, Copy, FileDiff, FileText, FolderOpen, Highlighter, Keyboard, PanelLeft, PanelRight, PanelRightOpen, ArrowLeftRight, RotateCcw, RotateCw, Save, Search, Settings2, SlidersHorizontal, SquareCode, StretchHorizontal, Workflow, X } from "lucide-react";
+import { ChevronsDown, ChevronsUp, CaseSensitive, MessageSquare, MessagesSquare, Maximize, Minimize, Monitor, Bookmark, Quote, Columns3, Copy, FileDiff, FileText, FolderOpen, Highlighter, Keyboard, PanelLeft, PanelRight, PanelRightOpen, ArrowLeftRight, RotateCcw, RotateCw, Save, Search, Settings2, SlidersHorizontal, SquareCode, StretchHorizontal, Blocks, Workflow, X } from "lucide-react";
 import type {
   EditorFileResponse,
   DocumentStartResponse,
   FolderEntry,
   FolderResponse,
 } from "../shared/document-protocol.ts";
+import type { PluginDestination } from "./PluginAbout.tsx";
 import type { RestartCheck } from "../shared/desktop-bridge.ts";
 import { Button } from "@/components/ui/button.tsx";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog.tsx";
 
 const SeriesViewer = lazy(() => import("./timeseries/Viewer.tsx"));
 const PdfViewer = lazy(() => import("./shell/PdfViewer.tsx").then(module => ({ default: module.PdfViewer })));
+const PluginManager = lazy(() => import("./PluginSettings.tsx").then(module => ({ default: module.PluginSettings })));
 const WorkflowScreen = lazy(() => import("./workflows/WorkflowScreen.tsx").then(module => ({ default: module.WorkflowScreen })));
 const SaveCompare = lazy(() => import("./shell/SaveCompare.tsx"));
 
@@ -140,7 +142,7 @@ type ClosedTab =
   | { kind: "file"; path: string; series?: boolean }
   | ({ kind: "screen" } & ScreenTarget)
   | { kind: "conversation"; entry: AssistantConversationInfo; draft?: string }
-  | { kind: "workflows" };
+  | { kind: "workflows" | "plugins" };
 
 const CLOSED_TAB_LIMIT = 10;
 
@@ -241,7 +243,7 @@ function EditorApp() {
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [settingsCategory, setSettingsCategory] = useState<SettingsCategory>("appearance");
   const [assistantSettingsProvider, setAssistantSettingsProvider] = useState<AiProvider>();
-  const [browseOfficialPlugins, setBrowseOfficialPlugins] = useState(false);
+  const [pluginDestination, setPluginDestination] = useState<PluginDestination>();
   const shortcutsReturnFocus = useRef<HTMLElement | null>(null);
   const [commandFileFocus, setCommandFileFocus] = useState<string | { id: string; section?: string; checking?: boolean } | null>(null);
   const resume = typeof commandFileFocus === "string" ? null : commandFileFocus;
@@ -515,8 +517,14 @@ function EditorApp() {
     return false;
   }
 
-  const workflowGroup = navigation.groups.find(group => group.tabs.includes("workflows"));
-  const workflowsFocused = activeId === "workflows";
+  const builtInTasks = [
+    { id: "workflows", label: i18n.t("Workflows"), icon: <Workflow aria-hidden="true" /> },
+    { id: "plugins", label: i18n.t("Plugins"), icon: <Blocks aria-hidden="true" /> },
+  ] as const;
+  const openTasks = builtInTasks.flatMap(task => {
+    const group = navigation.groups.find(group => group.tabs.includes(task.id));
+    return group ? [{ ...task, group }] : [];
+  });
   const activeViewTab = viewTabs.find(tab => tab.id === activeId);
   const activeViewPath = activeViewTab?.fileTarget?.path ?? activeViewTab?.series?.path ?? activeViewTab?.pdf ?? activeViewTab?.html;
   const screenFiles = [...new Set(viewTabs.flatMap(tab => tab.fileTarget ? [tab.fileTarget.path] : []))];
@@ -531,7 +539,7 @@ function EditorApp() {
       fallback={(() => { const Icon = viewScreenIcon(tab.screen.icon); return <Icon aria-hidden="true" />; })()} /> : undefined,
     title: screenTabTitle(tab),
   })),
-    ...(workflowGroup ? [{ id: "workflows", path: "workflows", title: i18n.t("Workflows"), icon: <Workflow aria-hidden="true" /> }] : [])];
+    ...openTasks.map(({ id, label, icon }) => ({ id, path: id, title: label, icon }))];
   const narrow = useSyncExternalStore(narrowWindow.subscribe, narrowWindow.get, narrowWindow.get);
   const [mainWidth, setMainWidth] = useState(0);
   // Docked panels can leave a narrow tab row even when the window is wide.
@@ -543,7 +551,8 @@ function EditorApp() {
     const visible = focusOnly ? activeId === tab.id : navigation.groups.some(group => group.active === tab.id);
     return visible && tab.screen ? [tab.screen.plugin] : [];
   });
-  const workflowsVisible = focusOnly ? workflowsFocused : workflowGroup?.active === "workflows";
+  const taskVisible = (id: string) => focusOnly ? activeId === id : navigation.groups.some(group => group.active === id);
+  const workflowsVisible = taskVisible("workflows");
   const workflowClient = getHostClient();
   const workflowData = useWorkflowRuns(workflowClient, hostConnection.get().state === "connected" && (!detached || workflowsVisible), workflowsVisible);
   const splitWidth = mainWidth - SPLIT_DIVIDER_WIDTH;
@@ -1702,8 +1711,9 @@ function EditorApp() {
       if (closed) rememberClosedTab({ kind: "conversation", ...closed });
       navigate({ type: "close", id }); focusAfterClose.current = true; return true;
     }
-    if (id === "workflows") {
+    if (id === "workflows" || id === "plugins") {
       if (busy || continuation) return false;
+      if (id === "plugins") setPluginDestination(undefined);
       rememberClosedTab({ kind: id });
       navigate({ type: "close", id }); focusAfterClose.current = true; return true;
     }
@@ -1739,12 +1749,11 @@ function EditorApp() {
   const updateReturnFocus = useRef<HTMLElement | null>(null);
   const settingsReturnFocus = useRef<HTMLElement | null>(null);
   /** `assistantProvider` opens Assistant settings on that provider's diagnostics, without checking the other providers. */
-  function openSettings(category: SettingsCategory, returnFocus: HTMLElement | null, options?: { highlightUpdate?: boolean; officialPlugins?: boolean; assistantProvider?: AiProvider }): void {
+  function openSettings(category: SettingsCategory, returnFocus: HTMLElement | null, options?: { highlightUpdate?: boolean; assistantProvider?: AiProvider }): void {
     if (operationRef.current || settingsDisabled) return;
     if (!settingsOpen) settingsReturnFocus.current = returnFocus;
     setSettingsCategory(category);
     setHighlightUpdate(options?.highlightUpdate ?? false);
-    setBrowseOfficialPlugins(options?.officialPlugins ?? false);
     setAssistantSettingsProvider(options?.assistantProvider);
     setSettingsOpen(true);
     viewSettingsCategory(category);
@@ -1857,12 +1866,13 @@ function EditorApp() {
       return messageOf(cause);
     } finally { guard?.signal.removeEventListener("abort", abort); opens.finish(request); }
   }
-  function openWorkflows(): void {
+  function openTask(id: "workflows" | "plugins", destination?: PluginDestination): void {
     if (busy || continuation) return;
     if (sidebarOverlay) closeSidebar();
     if (assistantOverlay) setAssistantOpen(false);
     focusAfterClose.current = true;
-    placeTab("workflows", workflowGroup?.id ?? navigation.focused);
+    if (destination) setPluginDestination(destination);
+    placeTab(id, openTasks.find(task => task.id === id)?.group.id ?? navigation.focused);
   }
   async function reopenScreen(target: ScreenTarget, restore = false): Promise<void> {
     const screen = screens.find(screen => screen.plugin === target.plugin && screen.id === target.screenId);
@@ -1934,7 +1944,7 @@ function EditorApp() {
           closedTabs.current.push(tab);
           setError({ key: "Wait for the current operation to finish." });
         }
-      } else if (tab.kind === "workflows") openWorkflows();
+      } else openTask(tab.kind);
     } catch (cause) {
       setError(messageOf(cause));
     } finally {
@@ -2459,7 +2469,7 @@ function EditorApp() {
   const inlineInsertionDisabled = !document || documentBusy || view !== "visual" ||
     !editorRef.current?.canInsertInline() || commandReturnFocus.current !== editorRef.current?.getFocusTarget();
   const historyDisabled = !document || documentBusy || view !== "visual";
-  const showStart = tabs.length === 0 && !workflowGroup && !viewTabs.length && !assistant.tabs.open.length && start !== null;
+  const showStart = tabs.length === 0 && !openTasks.length && !viewTabs.length && !assistant.tabs.open.length && start !== null;
   const recoveryVisible = showStart || (settingsOpen && settingsCategory === "recovery");
   useEffect(() => {
     // A burst during a read needs only one more snapshot after that read.
@@ -2559,7 +2569,9 @@ function EditorApp() {
       },
     })),
     { id: "workflows", kind: "command", label: i18n.t("Workflows"), icon: Workflow, takesFocus: true,
-      disabled: busy || Boolean(continuation), keywords: ["workflow", "업무 흐름"], run: openWorkflows },
+      disabled: busy || Boolean(continuation), keywords: ["workflow", "업무 흐름"], run: () => openTask("workflows") },
+    { id: "plugins", kind: "command", label: i18n.t("Plugins"), icon: Blocks, takesFocus: true,
+      disabled: busy || Boolean(continuation), keywords: ["plugins", "플러그인"], run: () => openTask("plugins") },
     { id: "new-document", kind: "command", label: i18n.t("New document…"), icon: FileText, takesFocus: true,
       disabled: busy || Boolean(continuation), keywords: ["new document", "new file", "새 문서", "새 파일"],
       run: () => newDocument(commandReturnFocus.current) },
@@ -2648,7 +2660,7 @@ function EditorApp() {
       run: () => { shortcutsReturnFocus.current = commandReturnFocus.current; setShortcutsOpen(true); } },
   ];
 
-  const workflowItem: ActivityItem = { id: "workflows", label: i18n.t("Workflows"), icon: <Workflow aria-hidden="true" />, active: workflowsFocused, run: openWorkflows };
+  const pinnedItems: ActivityItem[] = builtInTasks.map(task => ({ ...task, active: activeId === task.id, run: () => openTask(task.id) }));
   const mainScreens = screens
     .filter((screen, index, all) => screen.primary && all.findIndex(s => s.primary && s.plugin === screen.plugin) === index);
   const activityItems = mainScreens.map(screen => ({ badge: pluginBadges?.[screen.plugin], plugin: screen.plugin, id: `screen-${screen.plugin}`, label: screen.title, loading: Boolean(screen.activation), active: activeId === screenTabId(screen), run: () => openScreen(screen),
@@ -2697,7 +2709,7 @@ function EditorApp() {
       style={{ "--assistant-width": assistantSize ? `${assistantSize}px` : undefined, "--sidebar-width": sidebarSize ? `${sidebarSize}px` : undefined, "--document-panel-width": documentPanelSize ? `${documentPanelSize}px` : undefined, "--split-ratio": splitRatio, "--split-min-width": `${SPLIT_GROUP_MIN_WIDTH}px`, "--split-divider-width": `${SPLIT_DIVIDER_WIDTH}px` } as React.CSSProperties} data-desktop={Boolean(desktop) || undefined} data-detached={detached || undefined} className={`app-shell${fullscreen ? " app-shell--fullscreen" : ""}${!detached && assistantOpen ? " app-shell--assistant" : ""}${!detached && sidebarOverlay ? " app-shell--navigation-overlay" : ""}${sidebarOpen ? "" : " app-shell--collapsed"}${documentPanelShown ? "" : " app-shell--panel-closed"}${documentWidth === "wide" ? " app-shell--wide" : ""}${showSplit ? " app-shell--split" : ""}${splitLeftFocus ? " app-shell--split-left-focus" : ""}${splitLeftDockedPanel ? " app-shell--split-left-panel" : ""}`}>
       {!detached && <><ActivityBar explorerOpen={sidebarOpen && sidebarView === "explorer"} explorerRef={sidebarToggle} onExplorer={() => toggleSidebarView("explorer")}
         assistant={assistantAvailable ? { open: sidebarOpen && sidebarView === "assistant", status: assistant.status, onToggle: () => toggleSidebarView("assistant"), ref: assistantToggle } : undefined}
-        pinnedItem={workflowItem} items={activityItems} itemsDisabled={busy || Boolean(continuation)}
+        pinnedItems={pinnedItems} items={activityItems} itemsDisabled={busy || Boolean(continuation)}
         theme={theme} onThemeChange={changeTheme}
         settingsActive={settingsOpen} settingsDisabled={settingsDisabled}
         notificationSlot={notificationSlot}
@@ -2938,24 +2950,26 @@ function EditorApp() {
               onFocus={() => { focusDocument(tab.id); props.onFocus(); }}
               onUnavailable={(id, message) => { assistant.tabs.close(id); navigate({ type: "close", id }); setError(message); }} />;
           })}
-          {workflowGroup ? <div className="shell-tab" role="tabpanel" tabIndex={-1} id="panel-workflows" aria-labelledby="tab-workflows"
-            hidden={!workflowsVisible} inert={!workflowsVisible}
-            data-document-tab="workflows" data-active={workflowsFocused ? "true" : "false"} data-group-index={navigation.groups.indexOf(workflowGroup)}
-            onFocusCapture={() => focusDocument("workflows")} onPointerDownCapture={() => focusDocument("workflows")}>
-            <Suspense fallback={null}><WorkflowScreen client={workflowClient} data={workflowData}
+          {openTasks.map(({ id, group }) => <div key={id} className="shell-tab" role="tabpanel" tabIndex={-1} id={`panel-${id}`} aria-labelledby={`tab-${id}`}
+            hidden={!taskVisible(id)} inert={!taskVisible(id)}
+            data-document-tab={id} data-active={activeId === id ? "true" : "false"} data-group-index={navigation.groups.indexOf(group)}
+            onFocusCapture={() => focusDocument(id)} onPointerDownCapture={() => focusDocument(id)}>
+            <Suspense fallback={null}>{id === "plugins" ? <PluginManager desktop={desktop} navigation={{
+              destination: pluginDestination, screens, open: screen => { if (screens.includes(screen)) openScreen(screen); },
+            }} /> : <WorkflowScreen client={workflowClient} data={workflowData}
               active={workflowsVisible}
               openOutput={path => {
                 const existing = openedTab(tabs, path) ?? viewTabs.find(tab => tab.pdf === path || tab.html === path);
                 const owner = existing && navigation.groups.find(group => group.tabs.includes(existing.id));
                 const target = owner?.id ?? (canSplit && !fullscreen
-                  ? navigation.groups.find(group => group.id !== workflowGroup.id)?.id ?? rightGroup
-                  : workflowGroup.id);
+                  ? navigation.groups.find(other => other.id !== group.id)?.id ?? rightGroup
+                  : group.id);
                 void openFolderDocument(path, target, undefined, workflowClient).catch(cause => setError(messageOf(cause)));
               }}
                 openConversation={assistantAvailable ? (id, control) =>
                   assistant.openConversation(assistant.list.entries?.find(entry => entry.id === id) ?? { id }, control) : undefined}
-              openAssistant={assistantAvailable ? control => { assistantReturn.current = control; chooseAssistantOpen(true); } : undefined} /></Suspense>
-          </div> : null}
+              openAssistant={assistantAvailable ? control => { assistantReturn.current = control; chooseAssistantOpen(true); } : undefined} />}</Suspense>
+          </div>)}
         </main>
       </div>
 
@@ -2980,9 +2994,15 @@ function EditorApp() {
         onAssistantSaved={assistant.settingsSaved} assistantProviderRevision={assistant.providerRevision} assistantProvider={assistantSettingsProvider}
         theme={theme} themeProblem={themeProblem} onThemeChange={changeTheme}
         category={settingsCategory}
-        browseOfficialPlugins={browseOfficialPlugins}
+        onPlugins={() => {
+          if (busy || continuation) return;
+          if (settingsCategory === "assistant") assistant.recheckProviders();
+          settingsReturnFocus.current = null;
+          setSettingsOpen(false);
+          openTask("plugins");
+        }}
         highlightUpdate={highlightUpdate}
-        onCategoryChange={category => { setSettingsCategory(category); setHighlightUpdate(false); setBrowseOfficialPlugins(false); setAssistantSettingsProvider(undefined); viewSettingsCategory(category); }}
+        onCategoryChange={category => { setSettingsCategory(category); setHighlightUpdate(false); setAssistantSettingsProvider(undefined); viewSettingsCategory(category); }}
         recoveryCount={recoveryRecords.length}
         recoveryProblem={recoveryProblem}
         onClearRecovery={() => deleteRecovery()}
@@ -2998,7 +3018,7 @@ function EditorApp() {
       {fileOpenDialog ? <FileOpenDialogs dialog={fileOpenDialog} screens={screens} disabled={busy || Boolean(continuation)}
         onOpenPluginFile={openChosenFile} onBrowseOfficialPlugins={() => {
           if (operationRef.current || settingsDisabled) return;
-          openSettings("plugins", fileOpenDialog.returnFocus, { officialPlugins: true });
+          openTask("plugins", { tab: "official" });
           setFileOpenDialog(undefined);
         }} onClose={() => setFileOpenDialog(undefined)} /> : null}
       {undoConfirmation ? <DangerConfirmation title={i18n.t("Undo change?")} description={i18n.t("Restore “{{name}}” and discard unsaved changes and recovery records?", { name: undoConfirmation.name })}
@@ -3010,8 +3030,8 @@ function EditorApp() {
       <NotificationSource items={deletions.failures().map(({ id, name, message }) => ({ id: `delete-${id}`, testId: "delete-error",
         severity: "error" as const, context: name, message, dismissLabel: i18n.t("Dismiss error") }))} />
       <NotificationSource items={updateProblem ? [{ id: `desktop-update:${updateProblem}`, severity: "error", message: updateProblem }] : []} />
-      {!detached && <PluginUpdateNotice updates={pluginUpdates} viewing={settingsOpen && settingsCategory === "plugins"}
-        onOpen={() => openSettings("plugins", notifications.current?.querySelector<HTMLButtonElement>(".notification-center > button") ?? null)} />}
+      {!detached && <PluginUpdateNotice updates={pluginUpdates} viewing={taskVisible("plugins")}
+        onOpen={id => openTask("plugins", { tab: "installed", id })} />}
       <PluginNotificationSource initial={initialNotifications} items={detached ? [] : pluginNotifications} screens={screens} onOpen={(screen, id) => {
         if (screenCatalog?.client && hostConnection.getScreenClient() === screenCatalog.client &&
             hostConnection.get().state === "connected") {
@@ -3020,7 +3040,7 @@ function EditorApp() {
       }} />
       {assistant.notifications.map(({ conversationId, item }) => <NotificationSource key={conversationId} items={[item]} />)}
       <WorkflowNotifications runs={detached ? undefined : workflowData.runs} problem={workflowData.problem}
-        saveNotice={workflowData.saveNotice} open={openWorkflows} />
+        saveNotice={workflowData.saveNotice} open={() => openTask("workflows")} />
       <NotificationSource items={themeProblem && !settingsOpen ? [{ id: "theme-storage", severity: "error", message: i18n.t("Theme could not be saved. This choice applies until you close this page.") }] : []} />
       <DocumentCharacterCountDialog ref={characterCountDialog} />
       <CommandCenter mode={commandMode} items={commandItems}

@@ -87,9 +87,11 @@ const allowance: Record<string, number> = {
   "CommandMenu.tsx": 1,
   "DocumentEditor.tsx": 13,
   "DocumentFindBar.tsx": 3,
+  // 선택한 판의 소개를 Host에서 읽고 탭이나 선택이 바뀌면 이전 응답의 구독을 끝낸다.
+  "PluginAbout.tsx": 1,
   "PluginIcon.tsx": 1,
   "PluginSettings.tsx": 3,
-  "PluginSources.tsx": 6,
+  "PluginSources.tsx": 5,
   "ReadingPreview.tsx": 1,
   "SelectionToolbar.tsx": 3,
   "TextDocumentTab.tsx": 1,
@@ -104,7 +106,8 @@ const allowance: Record<string, number> = {
   "node-views/label-target-view.tsx": 1,
   "node-views/shared.ts": 3,
   "node-views/table-view.tsx": 1,
-  "plugin-source-registry.ts": 1,
+  // PluginSources에서 옮긴 카탈로그 조회는 배포처나 탭이 바뀔 때 이전 Host 요청을 취소한다.
+  "plugin-source-registry.ts": 2,
   "plugin-state.ts": 2,
   "shell/AssistantComposer.tsx": 2,
   "shell/AssistantConversationTab.tsx": 4,

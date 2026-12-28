@@ -100,7 +100,7 @@ placeholder는 예시·빈 값 표시이며 label·필수 조건을 대신하지
 - **현재 생명주기:** 새 경고·오류와 자동 펼침 동작이 지정된 알림은 초점을 옮기지 않고 목록을 펼친다. 원인별 안정적인 ID를 쓰며 샘플 준비·복구 저장소 등 독립 원인을 합치지 않는다. 토글의 이름·툴팁은 “알림” / “Notifications”이며, 접근성 설명은 알림이 있으면 최고 심각도·개수, 없으면 “알림: 없음” / “Notifications: none”을 포함하고, 새 항목은 펼침과 독립된 polite live region에서 한 번 알린다. 접은 목록은 항목 제거·안내 추가로 다시 펼쳐지지 않는다. 마지막 알림이 없어지면 자동으로 접으며, 사용자가 마지막 항목을 닫으면 알림 버튼으로 focus를 돌린다(#986). 같은 종류가 둘 이상이면 접힌 묶음으로 모으고 한 항목이면 기존 행을 유지한다(#1005; 아래 기준). 일회 안내는 기존 5초 수명과 Undo를 유지한다. 원인 제거 시 항목을 없애고, 닫은 원인은 탭 전환·무관한 편집에서 숨김을 유지하다가 제거 후 재발하면 다시 표시한다. 탭을 닫으면 그 탭의 원인도 제거한다. 알림·접힘·숨김은 창 메모리에만 두고 문서·복구 기록에 쓰지 않는다. 저장 실패는 기존 계약대로 다음 성공한 Save가 해소하며, 편집 후 위치가 낡으면 재저장을 안내한다. Core/Host의 저장 허용·거부를 재판정하지 않는다.
 - **남기는 문맥 표시:** 미적용 초안은 탭 줄의 저장 버튼 왼쪽에 `미적용 초안` / `Unapplied draft` 상태로 표시한다. 1440px에서는 글자, 640px 및 compact 그룹에서는 아이콘만 보인다. hover·keyboard focus 시 기존 Save/Source 안내 전문을 보여 주며 접근성 이름에도 짧은 이름과 전문을 포함한다. 읽기·편집·소스 모두 같은 문서의 상태를 표시하고 기존 미저장 점과 구분한다. 일회 안내·알림 센터 항목·초안 위치 이동 동작으로 만들지 않는다. 표시·해제 시 문서 좌표와 native scroll이 변하지 않으며 초안이 없는 평소에도 문서 위 빈 공간을 확보하지 않는다. 입력칸 오류는 해당 컨트롤의 말풍선, Mermaid **초안** 미리보기 오류는 미리보기의 자리를 사용한다. 파일 선택의 이름 오류와 Settings 선택값 저장 오류는 해당 컨트롤의 말풍선에, 폴더 목록의 불러오기 실패는 목록 자리에 표시한다. 강조 세트 가져오기 실패는 창 알림 센터에 표시한다. 열린 Source/Recovery 비교 등의 읽기 실패는 그 화면 상태를 설명하는 P12 문맥 정보여서 화면 안에 둔다. 참고문헌 completeness는 ADR-0008 동결 범위를 유지한다. 블록의 짧은 미리보기 불가 표시는 위치 표식이며 상세 실패를 중복 출력하지 않는다. 폼 입력칸 연결은 아래 현재 기준을 따른다.
 - **Desktop 연결 실패:** 작업 막대 서비스 버튼의 표시가 모양까지 바뀌고, 카드의 **다시 연결**이 실패하면 닫았던 연결 알림도 다시 열어 그 **다시 연결**에 초점을 둔다. 원문은 상세 정보에 접는다. [Desktop 연결 계약](desktop-distribution-v1.md#shared-daemon-desktop)의 무응답 확인을 통과한 경우만 **강제로 다시 시작**을 표시하며 공용 위험 확인 창의 취소에 먼저 초점을 둔다.
-- **플러그인 새 버전:** 기본 창의 종에 설치 가능한 새 내용을 정보 알림 한 건으로 모은다. 목록을 자동으로 펼치지 않는다. [플러그인 설정]으로 설정을 열면 기존 행에서 [업데이트]를 누를 수 있다. 플러그인 분류가 열린 동안 확인한 내용 식별자를 이 브라우저에 플러그인별로 기억해 알림을 내리고, 같은 버전이라도 내용이 바뀌면 다시 알린다. [알림 한 건](../reviews/assets/plugin-updates-2581/light-one.png) · [여러 플러그인](../reviews/assets/plugin-updates-2581/dark-many.png) · [설치된 플러그인](../reviews/assets/plugin-updates-2581/light-settings.png).
+- **플러그인 새 버전:** 기본 창의 종에 설치 가능한 새 내용을 정보 알림 한 건으로 모은다. 목록을 자동으로 펼치지 않는다. [플러그인 관리]로 설치 목록을 열면 한 건일 때는 해당 상세가 선택된다. 플러그인 작업 탭이 보이는 동안 확인한 내용 식별자를 이 브라우저에 플러그인별로 기억해 알림을 내리고, 같은 버전이라도 내용이 바뀌면 다시 알린다. [알림 한 건](../reviews/assets/plugin-updates-2581/light-one.png) · [여러 플러그인](../reviews/assets/plugin-updates-2581/dark-many.png) · [설치된 플러그인](assets/plugin-browse-2943/installed-1440-light.png).
 - **Desktop 새 버전:** 알림 센터에 등록하지 않고 제목 줄의 [업데이트]로 알린다. 그 버튼으로 시작한 업데이트가 거절된 때만 이유를 오류 알림 한 건으로 표시한다. [Desktop 업데이트 계약](desktop-distribution-v1.md#update-lifecycle-and-work-protection).
 - **플러그인 화면:** 화면의 작업 알림은 [`ui.Notifications`](plugin-screens-v1.md#화면-알림-2056)로 등록한다. 입력과 대화상자 오류는 `ui.FieldError`, 대상의 로딩·연결·읽기 상태는 `ui.InPlaceStatus`를 쓴다. [화면 계약](plugin-screens-v1.md#피드백의-세-자리-2206)을 따른다. 알림 카드에 화면 제목을 표시하고 해당 소스가 내려갈 때 정리한다. 새 거절은 이전 거절을 목록에서 빼고 새 ID로 올려, 이전 카드를 닫은 뒤에도 표시한다.
 - **플러그인 정보 카드 (#2543, #2545):** 화면과 처리 코드의 새 `info`는 창 가운데에 폭이 일정한 카드 한 장으로 탭 줄 아래에서 내려왔다가 5초 뒤 위로 사라진다. 배경은 연한 강조색, 테두리는 강조색이며 목록에 경고·오류가 있어도 같다. 왼쪽 강조색 동그라미에는 소식을 보낸 플러그인의 아이콘을 작업 막대와 같은 한 가지 색 모양으로 표시한다. 대표 화면이 없어 아이콘을 알 수 없는 플러그인과 여러 플러그인의 묶음에는 종을 표시한다. 아이콘은 장식이며 접근성 이름을 더하지 않는다. 위에는 출처를 보조 글씨로, 아래에는 최신 문구를 본문 글씨로 두 줄까지 표시한다. 긴 출처와 두 줄을 넘는 문구는 말줄임하고, 포인터를 올리거나 키보드 초점을 주면 Tooltip에 전문을 표시한다. 초점을 옮기지 않고 기존 polite 영역으로 문구를 한 번 알린다. 시간이 지나도 종의 개수와 목록에는 남고, ✕를 누르면 카드에 모인 항목을 모두 목록에서도 숨긴다. 같은 원인 ID의 갱신과 첫 연결·재연결 때 이미 있던 알림은 카드를 띄우지 않는다.
@@ -224,7 +224,7 @@ ContextMenu 항목 실행 뒤 닫힐 때 focus가 메뉴 안이나 body에 남�
 
 - **현재 기준:** 기존 [UnsavedChangesDialog](../../apps/editor/src/shell/UnsavedChangesDialog.tsx), [DangerConfirmation](../../apps/editor/src/components/ui/danger-confirmation.tsx), 파일 dialog·비교 화면을 유지한다. 제목→대상→설명/문제→명시적 동사 action, 안전한 취소·focus 복귀, busy 중 중복 실행 방지가 기준이다. 앱 설정은 분류 목록과 상세 내용이 있는 큰 공용 Dialog다. file preview·단축키는 읽기 dialog다. U24의 문서·플러그인 미저장 확인은 [확인할 탭 수에 따른 위치](editor-layout-rules-v1.md#tab-close-confirmation-2551)를 쓴다. 업데이트 전 [모두 저장 확인](desktop-distribution-v1.md#save-before-updating-770)은 여러 탭이 대상이므로 창 가운데의 공용 Dialog를 쓴다.
 
-- **닫힘 전환 중 포커스:** 글자 수·단축키·참고문헌 연결, 폴더 열기·이미지 선택·새 문서·새 폴더·플러그인용 새 파일, 문서 열기 거절·다시 불러오기·미저장 확인, 비서 모델 목록·파일 첨부, 복구 기록 삭제 확인과 플러그인 설정·추가·배포처 대화상자는 닫히는 동안 바깥 클릭으로 옮긴 포커스를 유지한다. 바깥으로 포커스를 옮기지 않고 취소하면 각 창의 기존 복귀 위치로 돌아간다. 문서 생성이나 파일 선택 결과가 포커스를 넘기는 경우 각 작업의 인계 규칙을 따른다.
+- **닫힘 전환 중 포커스:** 글자 수·단축키·참고문헌 연결, 폴더 열기·이미지 선택·새 문서·새 폴더·플러그인용 새 파일, 문서 열기 거절·다시 불러오기·미저장 확인, 비서 모델 목록·파일 첨부, 복구 기록 삭제 확인과 플러그인 추가·배포처 대화상자는 닫히는 동안 바깥 클릭으로 옮긴 포커스를 유지한다. 바깥으로 포커스를 옮기지 않고 취소하면 각 창의 기존 복귀 위치로 돌아간다. 문서 생성이나 파일 선택 결과가 포커스를 넘기는 경우 각 작업의 인계 규칙을 따른다.
 
 - **목적·사용/비사용:** 파일·복구·파괴 작업은 대상과 결과를 확인한다. metadata의 Done/바깥 적용을 이식하거나 기기 설정을 문서 Save에 묶지 않는다.
 - **사용처:** U22 앱 설정, U23 파일/폴더 picker·새 이름, U24 미저장·삭제·저장/복구 비교, U25 미리보기·단축키·참고문헌 연결.
@@ -243,21 +243,19 @@ ContextMenu 항목 실행 뒤 닫힐 때 focus가 메뉴 안이나 body에 남�
 
 ### 플러그인 설정
 
-플러그인 화면 머리의 Info Tooltip은 hover와 키보드 focus로 실행 권한을 안내한다. SDK 표시와 최초 활성화의 신뢰 확인은 [Editor UX Shell](editor-ux-shell-v1.md#plugin-settings-2125)을 따른다.
+플러그인 관리 탭의 TaskHeader와 ScreenLayout은 SDK 버전과 Info Tooltip을 표시한다. 이 Tooltip은 hover와 키보드 focus로 실행 권한을 안내한다. SDK 표시와 최초 활성화의 신뢰 확인은 [Editor UX Shell](editor-ux-shell-v1.md#plugin-settings-2125)을 따른다.
 
-플러그인 목록은 공통 상태 점/톤과 톱니·스위치 배치를 사용하며 꺼진 플러그인도 정보·설정에 진입한다. 화면 진입은 작업 막대이며 설정에 화면 이동 버튼이나 “동작 · 이름” 합성 라벨을 두지 않는다.
+공식 배포처와 설치된 플러그인은 [목록과 상세](editor-ux-shell-v1.md#plugin-settings-2125)를 공유한다. 목록의 ghost Button에는 아이콘·이름·두 줄까지의 설명이 있고 현재 항목은 선택 바탕·앞쪽 표시·`aria-current`로 구별한다. 설치 목록의 Switch와 행 동작은 각각 Tab으로 접근한다. 설치·출처 전환과 플러그인 제거는 상세 안에서 확인하며 취소에 첫 포커스를 두고 취소하면 원래 단추로 돌아간다. 제거는 삭제 범위를 알리고 destructive Button을 쓴다.
 
-목록은 이름 앞에 [플러그인 아이콘](editor-ux-shell-v1.md#plugin-settings-2125)을, 이름 아래에 버전·출처·설명을 표시한다. 설치된 플러그인 탭 머리의 보조 버튼 [업데이트 확인]은 모든 등록의 출처를 확인한다. 새 내용이 있는 행은 버전 아래에 경고 Status plain(버전이 다르면 “새 버전 있음”, 같거나 없으면 “새 내용 있음”)과 설치·원본 버전 Tooltip을, 오른쪽 동작 맨 앞에 보조 버튼 [업데이트]를 둔다. 확인 실패는 오류 Status와 사유 Tooltip이다. 모두 최신이면 확인 버튼 옆에 정상 Status “최신 버전”을 보인다. 목록 머리와 설정 대화 상자의 동작 줄은 상태와 단추의 세로 중심을 맞춘다. 설정 창은 이름·설명 → schema 선언 순서의 일반 설정 → secret → 연결 확인 → 제거 → 접힌 상세(신뢰·digest) 순서다. 일반 설정과 secret의 title은 label, description은 hover/keyboard-focus Tooltip이다. 목록의 실행 중·설치됨·오류·사용 불가는 Status plain으로 표시하고 켜짐은 기존 스위치로 조작한다. 폭은 settings-content-width와 viewport 양쪽 16px 여백을 사용한다.
+설치 목록의 [업데이트 확인]은 전체 등록을, 상세에서는 해당 등록만 확인한다. 새 내용이 있는 행은 경고 Status plain과 설치·원본 버전 Tooltip, [업데이트]를 보인다. 적용할 항목이 여러 개면 목록 위에 [모두 업데이트]가 나온다. 확인 실패는 오류 Status와 사유 Tooltip이다. 모두 최신이면 확인 버튼 옆에 정상 Status를 보인다. 목록 머리와 상세 동작 줄은 상태와 단추의 세로 중심을 맞춘다. 일반 설정과 비밀값의 title은 label, description은 Tooltip이다.
 
 행의 스위치나 동작이 실패하면 해당 행의 오류 Status plain과 자세히 보기 Tooltip에 표시한다. 설치본이 바뀐 행은 식별자와 복구에 사용하는 출처를 표시하고, 오른쪽 동작 맨 앞의 보조 버튼 [다시 설치]로 Host의 reload를 요청한다. 대기 중인 버튼에는 “다시 설치 중…”을 표시한다. 폴더 경로 입력과 GitHub 주소 찾기의 오류는 입력 곁에 둔다. 고른 폴더의 추가가 거절되면 폴더 대화 상자 안에 오류를 표시하고 입력 경로를 유지한다. 목록 읽기와 전체 업데이트 확인 등 목록 공통 요청이 실패하거나 해당 행이나 열린 대화 상자가 없는 실패는 알림 센터에 한 번 표시한다.
 
-기준 화면은 [설치본 불일치 행](assets/plugin-error-row-1909/after-1440-light.png), [추가 실패](assets/plugin-error-row-1909/after-add-error-1440-light.png), [공식 배포처 목록](assets/plugin-list-icons-2813/after-official-1440-dark.png), [설정 대화 상자](assets/plugin-error-row-1909/after-alignment-dialog-1440-dark-ko.png)다.
-
-자동 또는 직접 켜는 동안 행은 진행 Status “불러오는 중”을 표시한다. Host가 30초 경과를 알리면 경고 Status “응답이 늦음”과 보조 버튼 [다시 시작]을 표시한다. 상태의 설명은 자세히 보기 Tooltip에 둔다. 실패하면 “플러그인 오류”와 [실패 종류](plugin-stage1-v1.md#수명과-공용-작업)에 맞는 Tooltip을 표시한다. 준비 전 프로세스 종료에는 정해진 안내를, 그 밖의 실패에는 구체적인 사유가 있으면 그 사유를 표시한다. 기준 화면은 [불러오는 중](assets/plugin-startup-1918/loading-1440-light.png), [응답이 늦음](assets/plugin-startup-1918/slow-1440-light.png), [한국어 어두움](assets/plugin-startup-1918/slow-1440-dark-ko.png)이다.
+자동 또는 직접 켜는 동안 행은 진행 Status “불러오는 중”을 표시한다. Host가 30초 경과를 알리면 경고 Status “응답이 늦음”과 보조 버튼 [다시 시작]을 표시한다. 상태의 설명은 자세히 보기 Tooltip에 둔다. 실패하면 “플러그인 오류”와 [실패 종류](plugin-stage1-v1.md#수명과-공용-작업)에 맞는 Tooltip을 표시한다. 준비 전 프로세스 종료에는 정해진 안내를, 그 밖의 실패에는 구체적인 사유가 있으면 그 사유를 표시한다.
 
 GitHub에서 추가하거나 업데이트를 적용하는 동안 해당 작업 위치에 단계 순서를 한 줄로 표시한다. 완료는 체크, 현재는 진행 아이콘, 남은 단계는 원, 건너뛴 단계는 짧은 선, 실패는 ×로 구분한다. 현재 단계는 이름과 함께 받은 용량 또는 경과 시간을 표시한다. 실패하면 같은 단계와 이유를 유지하며 추가 설명은 기존 자세히 보기 Tooltip으로 제공한다. GitHub 추가 대화 상자는 대기·진행·설치·실패를 항목별로 보여 주고, 작업이 끝나면 실패한 항목과 이유를 남긴다. 대화 상자를 닫았다 다시 열어도 진행 중인 단계를 읽는다. 업데이트 목록 행에서는 기존 새 버전 상태 자리를 사용한다.
 
-일반 설정은 Dialog 안의 Row·Input·SettingsSwitch·FieldError를 사용한다. 필드별 저장 중·저장됨·실패를 가까이에 표시하고 실패 시 초안을 보존한다. 연결 확인은 순차 저장 완료 뒤 저장값으로 실행하며 저장 실패·꺼짐·미실행이면 막고 이유를 Tooltip으로 보인다. secret은 password Input에 명시적으로 저장한 뒤 비우며 값을 재조회하거나 비서에 입력하지 않는다. 목록 갱신은 picker 초안·focus를 초기화하지 않으며 선택한 등록이 외부에서 제거될 때만 Dialog를 닫고 알림 센터에 표시한다.
+일반 설정은 상세 안의 Row·Input·SettingsSwitch·FieldError를 사용한다. 필드별 저장 중·저장됨·실패를 가까이에 표시하고 실패 시 초안을 보존한다. 연결 확인은 순차 저장 완료 뒤 저장값으로 실행하며 저장 실패·꺼짐·미실행이면 막고 이유를 Tooltip으로 보인다. secret은 password Input에 명시적으로 저장한 뒤 비우며 값을 재조회하거나 비서에 입력하지 않는다. 목록 갱신은 picker 초안·focus를 초기화하지 않으며 선택한 등록이 외부에서 제거되면 선택을 해제하고 알림 센터에 표시한다.
 
 첫 켜기 확인의 registrationId·신뢰 수명과 secret 저장은 [플러그인 계약](plugin-stage1-v1.md#수명과-공용-작업), [설정·비밀값 계약](plugin-stage1-v1.md#설정비밀값비서-지침)이 소유한다. PluginIcon은 탭·설정 목록의 장식용 16px 아이콘을 공유하고 비율을 contain하며 기존 화면 아이콘으로 fallback한다. 어느 자리에서나 그림의 모양을 그 자리의 글자색 한 가지로 칠하고(mask), 투명한 부분이 없는 그림은 manifest의 아이콘 이름(없으면 기본 아이콘)으로 보인다. 형식·크기·Host 전달은 [신분증 계약](plugin-stage1-v1.md#신분증), 화면 부품은 [화면 계약](plugin-screens-v1.md#화면-부품)이 소유한다.
 
@@ -345,7 +343,7 @@ fixture 공급자로 한국어의 1440px 밝음·어두움과 640px 밝음을 �
 
 ### 설정의 묶음과 줄
 
-설정 범주와 플러그인 설정 창은 Row·Section·Status plain을 사용한다. 이름은 왼쪽 선,
+설정 범주와 플러그인 상세의 입력은 Row·Section·Status plain을 사용한다. 이름은 왼쪽 선,
 값과 컨트롤은 내용 폭(행 폭의 60% 이내)으로 오른쪽 끝 선에 맞추며 좁은 부모에서는 이름 아래로 내려간다. 선택·텍스트 입력 컨트롤은 기존 공용 폭을 유지한다. 단일 항목에는
 묶음을 만들지 않는다. 업데이트는 묶음 없이 버전·현재 상태·동작과 릴리스 채널 줄을 둔다.
 정보는 사용자(이름·부서·직책·이메일·시작 화면 인사말), 로컬 백그라운드 서비스(상태·주소·실행 계정·로그 폴더·상세),
@@ -355,13 +353,7 @@ fixture 공급자로 한국어의 1440px 밝음·어두움과 640px 밝음을 �
 비서는 AI 공급자·기본값·공통 작업 환경으로 묶고 적용 시점은 기본값 묶음 설명,
 대화 없는 작업 범위는 AI 기본 언어 줄 설명에 둔다. 복구 보존·제외 범위는 상시 남긴다.
 
-한국어 전후 캡처(합성 Desktop bridge, 실제 AI 호출 없음):
-
-| 화면 | 1440 밝음 | 1440 어두움 | 640 밝음 |
-| --- | --- | --- | --- |
-| 플러그인 설정 창 | [전](assets/settings-parts-1685/before-plugin-settings-1440-light.png) / [후](assets/settings-parts-1685/after-plugin-settings-1440-light.png) | [전](assets/settings-parts-1685/before-plugin-settings-1440-dark.png) / [후](assets/settings-parts-1685/after-plugin-settings-1440-dark.png) | [전](assets/settings-parts-1685/before-plugin-settings-640-light.png) / [후](assets/settings-parts-1685/after-plugin-settings-640-light.png) |
-
-플러그인 목록은 기존 Row의 이름 아래 설명 자리에 설치본 버전을 먼저 표시한다. 이어지는 설명과 오른쪽 Status·설정·스위치는 같은 Row 안에 둔다. [한국어 1440px 밝음 기준 화면](assets/plugin-installed-copy-1750/after-1440-light.png). 업데이트 확인 결과와 [업데이트]가 있는 행: [한국어 1440px 밝음](assets/plugin-local-update-1750/after-1440-light.png). 출처는 버전 다음에 공식 배포처, 배포처 이름 또는 주소, `로컬 폴더`, `GitHub <저장소/폴더> · 릴리스|브랜치`로 보인다. 기타 배포처 탭의 [다른 방식으로 추가] → [GitHub에서 추가…]는 주소 입력, 플러그인 체크 목록과 공통 추적을 담은 Dialog를 연다. 등록된 항목은 체크할 수 없고 설치됨 상태를 표시한다. [한국어 1440px 선택](assets/plugin-github-multi-2190/selected-1440-light.png), [진행 중](assets/plugin-github-multi-2190/progress-1440-light.png), [실패 결과](assets/plugin-github-multi-2190/failed-1440-light.png), [어두움](assets/plugin-github-multi-2190/selected-1440-dark.png). 행 ⚙ 설정 대화 상자의 [업데이트 확인]은 그 플러그인만 확인하고 결과와 [업데이트]를 [제거] 왼쪽에 둔다: [한국어 1440px 밝음](assets/plugin-github-install-1750/plugin-check-1440-light.png). 원본 폴더로 등록한 플러그인의 매니페스트에 `repository`가 있으면 출처 아래에 업데이트 기준과 GitHub에서 추가하는 방법을 같은 설명 글씨로 표시한다. 1440px [밝은 화면](../reviews/assets/folder-update-2887/after-light-1440.png) · [어두운 화면](../reviews/assets/folder-update-2887/after-dark-1440.png).
+설치 목록에서 출처는 버전 다음에 공식 배포처, 배포처 이름 또는 주소, `로컬 폴더`, `GitHub <저장소/폴더> · 릴리스|브랜치`로 보인다. 기타 배포처 탭의 [다른 방식으로 추가] → [GitHub에서 추가…]는 주소 입력, 플러그인 체크 목록과 공통 추적을 담은 Dialog를 연다. 등록된 항목은 체크할 수 없고 설치됨 상태를 표시한다. [한국어 1440px 선택](assets/plugin-github-multi-2190/selected-1440-light.png), [진행 중](assets/plugin-github-multi-2190/progress-1440-light.png), [실패 결과](assets/plugin-github-multi-2190/failed-1440-light.png), [어두움](assets/plugin-github-multi-2190/selected-1440-dark.png). 원본 폴더로 등록한 플러그인의 매니페스트에 `repository`가 있으면 상세에서 업데이트 기준과 GitHub에서 추가하는 방법을 안내한다.
 
 GitHub 요청 한도에 도달하면 추가 Dialog의 FieldError가 재시도 시각을 표시하고, 업데이트 확인의 Status는 기존 Tooltip에 시각을 표시한다. 비로그인 요청의 로그인 안내는 Info Tooltip에서 hover와 키보드 focus로 볼 수 있다.
 
