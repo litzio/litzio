@@ -3793,7 +3793,13 @@ test("web sources follow file redirects and apply verified bundles through the H
   assert.deepEqual(mirrored.importedIds, [id]);
   assert.equal(mirrored.unreferencedBundles, 0);
   assert.deepEqual(JSON.parse(readFileSync(importedAbout, "utf8")), details.about);
-  assert.deepEqual(JSON.parse(readFileSync(path.join(mirrorTarget, "plugins.extensions.json"), "utf8")).plugins[0].extensions, [".web.test"]);
+  const mirrorIndex = path.join(mirrorTarget, "plugins.extensions.json");
+  const indexed = () => JSON.parse(readFileSync(mirrorIndex, "utf8")).plugins;
+  assert.deepEqual(indexed(), [{ file: second.file, extensions: [".web.test"] }, { file: unrelated.file }]);
+  await invoke("source-add", { source: mirrorTarget });
+  const [known, unknown] = (await invoke("source-show", { source: mirrorTarget })).plugins;
+  assert.deepEqual(known.extensions, [".web.test"]);
+  assert.equal(Object.hasOwn(unknown, "extensions"), false);
   assert.deepEqual(readFileSync(path.join(mirrorTarget, second.file)), officialBytes);
   assert.deepEqual(JSON.parse(readFileSync(teamIndex, "utf8")), { ...teamCatalog, plugins: [listed.plugins[0], unrelated] });
   assert.ok(!existsSync(path.join(mirrorTarget, first.file)));
@@ -3805,9 +3811,14 @@ test("web sources follow file redirects and apply verified bundles through the H
   fs.unlinkSync(importedAbout);
   assert.equal((await mirror(mirrorTarget, "all")).receipt.outcome, "success");
   assert.equal(existsSync(importedAbout), false);
+  assert.deepEqual(indexed()[0].extensions, [".web.test"], "the same bundle keeps its known extensions");
+  fs.unlinkSync(mirrorIndex);
+  assert.equal((await mirror(mirrorTarget, [id])).receipt.outcome, "success");
+  assert.deepEqual(indexed()[0], { file: second.file });
   writeFileSync(officialAbout, aboutBytes);
   assert.equal((await mirror(mirrorTarget, [id])).receipt.outcome, "success");
   assert.deepEqual(readFileSync(importedAbout), aboutBytes);
+  assert.deepEqual(indexed()[0].extensions, [".web.test"]);
 
   const check = (await invoke("check-updates", { id })).updates[0];
   assert.equal(check.available, true);
@@ -4370,13 +4381,49 @@ test("GitHub publication accepts committed native binaries and guides missing bu
   assert.equal(installed.entry.sha256, inferred.entry.sha256, "the newer branch head must never substitute for the applied commit");
 });
 
-test("a stalled source read returns within the Host deadline while the OS call is still pending", async () => {
-  const { catalogDeadline } = await import("../server/plugins/plugin-catalog.ts");
+test("a stalled source read returns within the Host deadline while the OS call is still pending", async t => {
+  const { catalogDeadline, readCatalog } = await import("../server/plugins/plugin-catalog.ts");
   let finish!: (value: string) => void;
   const pending = new Promise<string>(resolve => { finish = resolve; });
   await assert.rejects(catalogDeadline(pending, 5), { code: "source_timeout" });
   finish("late");
   assert.equal(await pending, "late");
+
+  const source = testDirectory(t, "litzio-stalled-source-");
+  writeFileSync(path.join(source, "plugins.json"), JSON.stringify({ formatVersion: 1, plugins: [] }));
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  // AbortSignal.timeout normally uses an internal clock outside the fake timers.
+  t.mock.method(AbortSignal, "timeout", (ms: number) => {
+    const controller = new AbortController();
+    setTimeout(() => controller.abort(), ms);
+    return controller.signal;
+  });
+  const streams = t.mock.method(fs, "createReadStream");
+  const stalled = Promise.withResolvers<() => void>();
+  const read = fs.read;
+  const fault = t.mock.method(fs, "read", (...args: Parameters<typeof read>) => {
+    stalled.resolve(() => read(...args));
+  });
+  syncBuiltinESMExports();
+  try {
+    const result = readCatalog(source).then(() => "success", error => error.code);
+    const release = await stalled.promise;
+    const stream = streams.mock.calls[0]!.result!;
+    const closed = new Promise<void>(resolve => stream.once("close", resolve));
+    try {
+      t.mock.timers.tick(15_000);
+      assert.equal(await Promise.race([result, new Promise(resolve => setImmediate(resolve, "pending"))]), "source_timeout");
+      assert.ok(stream.destroyed);
+    } finally {
+      fault.mock.restore();
+      release();
+      await closed;
+      assert.ok(stream.closed);
+    }
+  } finally {
+    streams.mock.restore();
+    syncBuiltinESMExports();
+  }
 });
 
 test("folder source readers see a complete catalog while a new bundle is being published", async t => {
@@ -4396,6 +4443,7 @@ test("folder source readers see a complete catalog while a new bundle is being p
   const first = await publishBundle(source, prepare("first"), plugin, {});
   const before = fs.readdirSync(source).sort();
   const index = path.join(source, "plugins.extensions.json");
+  assert.deepEqual(JSON.parse(readFileSync(index, "utf8")).plugins[0].extensions, []);
   fs.unlinkSync(index);
   mkdirSync(index);
   await assert.rejects(publishBundle(source, prepare("failed"), plugin, {}));

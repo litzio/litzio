@@ -111,11 +111,12 @@ export async function catalogDirectory(directory: string, access: FileAccess) {
 }
 
 async function readSourceText(directory: string, name: string, limit: number, cancellation?: AbortSignal) {
-  const timeout = AbortSignal.timeout(15_000);
+  const milliseconds = name === extensionsName ? 5_000 : 15_000;
+  const timeout = AbortSignal.timeout(milliseconds);
   const signal = cancellation ? AbortSignal.any([timeout, cancellation]) : timeout;
   const tooLarge = new CatalogError("invalid_catalog", name + " exceeds the size limit.");
   const missing = new CatalogError("catalog_missing", name + " was not found at the plugin source.");
-  try {
+  async function read() {
     let stream: Readable;
     if (isWebSource(directory)) {
       const response = await fetchSource(directory, name, signal, missing);
@@ -126,7 +127,8 @@ async function readSourceText(directory: string, name: string, limit: number, ca
       stream = Readable.fromWeb(response.body as Parameters<typeof Readable.fromWeb>[0]);
     } else {
       const file = path.join(directory, name);
-      const info = await catalogDeadline(lstat(file));
+      const info = await lstat(file);
+      signal.throwIfAborted();
       if (!info.isFile()) throw new CatalogError("invalid_catalog", name + " must be a regular file.");
       if (info.size > limit) throw tooLarge;
       stream = createReadStream(file, { signal });
@@ -140,6 +142,10 @@ async function readSourceText(directory: string, name: string, limit: number, ca
     }
     try { return new TextDecoder("utf-8", { fatal: name !== indexName }).decode(Buffer.concat(chunks)); }
     catch { throw new CatalogError("invalid_catalog", name + " must contain UTF-8 text."); }
+  }
+  try {
+    // Aborting a file stream closes it only after any in-flight OS read returns.
+    return isWebSource(directory) ? await read() : await catalogDeadline(read(), milliseconds);
   } catch (error) {
     if (signal.aborted) throw new CatalogError("source_timeout", "The plugin source did not respond. Check the connection.");
     if (codeOf(error) === "ENOENT") throw missing;
@@ -174,7 +180,7 @@ export async function readSourceAbout(directory: string, entry: CatalogEntry) {
 
 const extensionsSchema = z.object({
   formatVersion: z.literal(1),
-  plugins: z.array(z.object({ file: z.string(), extensions: z.array(extension) })),
+  plugins: z.array(z.object({ file: z.string(), extensions: z.array(extension).optional() })),
 });
 
 export async function readExtensions(directory: string, catalog: Catalog) {
@@ -359,7 +365,6 @@ async function publishFiles(directory: string, catalog: Catalog, next: Catalog, 
       const created = await writePublishedBundle(directory, entry, temporary => changes.copy(entry, temporary));
       if (created && !referenced.has(entry.file)) newUnreferencedFiles.push(entry.file);
       const about = await changes.about(entry);
-      if (!about) extensions.delete(entry.file);
       if (about) {
         const name = aboutName(entry.file);
         await replaceJson(directory, name, about, aboutLimit);
@@ -372,7 +377,7 @@ async function publishFiles(directory: string, catalog: Catalog, next: Catalog, 
       // Rebuild missing rows when upgrading or repairing an old folder source.
       const known = extensions.get(entry.file);
       const about = known ? null : await readSourceAbout(directory, entry).catch(() => null);
-      plugins.push({ file: entry.file, extensions: known ?? (about ? pluginExtensions(about.usage) : []) });
+      plugins.push({ file: entry.file, extensions: known ?? (about ? pluginExtensions(about.usage) : undefined) });
     }
     await replaceJson(directory, extensionsName, { formatVersion: 1, plugins }, extensionsLimit);
     if (next !== catalog) await replaceJson(directory, indexName, next, catalogLimit);

@@ -1526,7 +1526,8 @@ export class PluginHost {
           const extensions = await readExtensions(directory, catalog);
           const plugins = catalog.plugins.map(entry => {
             const issue = compatibility(entry, this.productVersion);
-            return { ...entry, ...(extensions && { extensions: extensions.get(entry.file) }), compatible: !issue, ...(issue ? { code: issue.code, error: issue.message } : {}) };
+            const known = extensions?.get(entry.file);
+            return { ...entry, ...(known && { extensions: known }), compatible: !issue, ...(issue ? { code: issue.code, error: issue.message } : {}) };
           });
           return { sourceId, name: catalog.name, ...(official ? { official } : {}), formatVersion: catalog.formatVersion, plugins, receipt: receipt("success") };
         } catch (error) { return catalogFailure(error); }
