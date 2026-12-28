@@ -506,6 +506,14 @@ async (page, { expect, screenshots, brand, closeSettingsDialog }) => {
   copilotRun = { provider: 'copilot', action: 'login', status: 'failed', startedAt: 1, finishedAt: 2, output: '' };
   answer(loggedOut);
   await checkAgain();
+  // A sign-in that the CLI's first run kept from starting says why; it does not check the provider again by itself.
+  await line.getByTestId('assistant-cli-login').click();
+  await expect(line.getByTestId('assistant-cli-login-waiting')).toBeVisible();
+  const signInChecks = checks;
+  copilotRun = { ...copilotRun, status: 'failed', finishedAt: Date.now(), deviceCode: undefined, firstRunTimedOut: true, error: 'The CLI did not answer in time, so its version could not be read. Run diagnostics again.' };
+  await expect(page.getByTestId('assistant-cli-update-result').filter({ hasText: '로그인하지 못했습니다. CLI가 제때 응답하지 않아' })).toBeVisible();
+  await expect(line).toContainText('로그인 필요');
+  expect(checks).toBe(signInChecks);
   await line.getByTestId('assistant-cli-login-terminal').click();
   await expect(line).toContainText('터미널에서 로그인을 마치고 돌아오면 다시 확인합니다.');
   const seen = checks;
@@ -580,4 +588,38 @@ async (page, { expect, screenshots, brand, closeSettingsDialog }) => {
   await expect(dialog.getByText('연결됨', { exact: true })).toBeVisible();
   await expect(login).toHaveCount(0);
   await closeSettingsDialog(page);
+
+  // #2938: the last conversation waits for the same first run. When that used up its limit, only [Check again] reopens it.
+  const last = { id: 'first-run', provider: 'copilot', title: '첫 실행 대화', folders: [], createdAt: 1, updatedAt: 1 };
+  let resumes = 0, resumed;
+  await page.route('**/api/assistant/conversations*', async route => {
+    const body = route.request().method() === 'POST' ? route.request().postDataJSON() : undefined;
+    if (body?.action !== 'resume') return route.fulfill({ json: route.request().url().includes('id=') ? { ...last, turns: [] } : route.request().url().includes('notice=') ? null : [last] });
+    resumes++;
+    if (held) await held;
+    return resumed ? route.fulfill({ json: resumed }) : route.fulfill({ status: 400, json: { error: timedOut.error, firstRunTimedOut: true } });
+  });
+  await page.evaluate(([key, id]) => localStorage.setItem(key, id), [brand.storagePrefix + '.assistantConversation.v2', last.id]);
+  copilotRun = { provider: 'copilot', status: 'idle', output: '', preparing: true };
+  hold();
+  await page.reload();
+  if (!await panel.isVisible()) await page.keyboard.press('Control+Shift+Y');
+  await expect(panel.getByText(preparing, { exact: true })).toBeVisible();
+  const checked = checks;
+  release();
+  await expect(panel.getByText('응답 지연', { exact: true })).toBeVisible();
+  await expect(page.getByText('이전 대화를 다시 열지 못했습니다. Copilot CLI가 제때 응답하지 않았습니다.', { exact: true })).toBeVisible();
+  await firstRunShot('panel-reopen-slow', page);
+  const reopen = panel.getByRole('button', { name: '다시 확인', exact: true });
+  await expect(reopen).toBeVisible();
+  expect([resumes, checks]).toEqual([1, checked]);
+  copilotRun = { provider: 'copilot', status: 'idle', output: '' };
+  resumed = { ...last, model: 'auto', reasoningEffort: 'low', permissionMode: 'read-only', turns: [] };
+  await reopen.click();
+  await expect(reopen).toHaveCount(0);
+  // The conversation is open again: its provider can no longer change.
+  await expect(panel.getByRole('button', { name: 'AI 공급자 설정', exact: true })).toBeDisabled();
+  await expect(panel.getByRole('button', { name: '권한 모드 설정', exact: true })).toHaveText('읽기 전용');
+  expect(resumes).toBe(2);
+  await page.evaluate(key => localStorage.removeItem(key), brand.storagePrefix + '.assistantConversation.v2');
 }

@@ -39,12 +39,11 @@ export class CopilotFirstRun {
     const file = findExecutable("copilot", this.candidates()) ?? this.candidates()[Symbol.iterator]().next().value;
     if (!file || this.ready === identity(file)) return undefined;
     this.ready = undefined;
-    return this.share(() => {
+    return this.share(async () => {
       const run = this.current!;
-      return run.version ??= installedCli(this.candidates(), { deadline: run.startedAt + this.timeoutMs, signal: this.closing.signal }).then(result => {
-        if (!result.problem && this.current === run) this.checked = identity(result.path!);
-        return result;
-      });
+      const result = await (run.version ??= installedCli(this.candidates(), { deadline: run.startedAt + this.timeoutMs, signal: this.closing.signal }));
+      if (!result.problem && this.current === run) this.checked = identity(result.path!);
+      return result;
     });
   }
   /** What is left for a request that gets the CLI ready; undefined, the usual limit, once it has been ready. */
@@ -54,8 +53,11 @@ export class CopilotFirstRun {
   }
   /** The CLI answered a session request, if only to ask for a sign-in. */
   answered() { this.ready ??= this.checked; }
-  /** Updated, installed or signed in: the executable may be the same file and still have a new version to unpack. */
-  reset() { this.ready = this.checked = this.current = undefined; }
+  /**
+   * Updated, installed or signed in: the executable may be the same file and still have a new version to unpack.
+   * `sameVersion`: only the account may be new, so a first run in progress goes on for everyone.
+   */
+  reset(sameVersion = false) { this.ready = this.checked = undefined; if (!sameVersion) this.current = undefined; }
   /** The first run has taken longer than a usual version check may. */
   get preparing() { return !this.ready && !!this.current?.version && performance.now() - this.current.startedAt > FIRST_RUN_SHOWN_MS; }
   /** Host shutdown does not wait for a first run: it ends it. */

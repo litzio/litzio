@@ -85,6 +85,12 @@ export class ProviderUpdates {
   private get installs() { return (this.options.platform ?? process.platform) === "win32"; }
   /** The executable every run uses: the same search and the same broken candidates as the connections. */
   private executable(provider: ProviderCli) { return findExecutable(provider, this.candidates(provider)); }
+  /** The CLI's first run before `state`'s own run: once it used up its limit, nothing asks the CLI again by itself. */
+  private async firstRun(state: ProviderUpdate) {
+    const installed = await this.options.firstRun?.(state.provider);
+    if (installed?.problem === "slow") state.firstRunTimedOut = true;
+    return installed;
+  }
   /** Every candidate judged again, as part of the CLI's first run until it has been ready. */
   private async installed(provider: ProviderCli) { return await this.options.firstRun?.(provider) ?? await installedCli(this.candidates(provider)); }
   /**
@@ -184,14 +190,14 @@ export class ProviderUpdates {
   private async command(state: ProviderUpdate): Promise<{ bin: string; args: string[] } | undefined> {
     if (state.action === "install") {
       // Only a missing or broken CLI is installed: a slow one is there, and VS Code's launcher answering with a version has a CLI behind it.
-      const { problem } = await this.installed(state.provider);
+      const { problem } = await this.firstRun(state) ?? await installedCli(this.candidates(state.provider));
       if (problem === "policy") { state.error = POLICY; return; }
       if (problem !== "missing" && problem !== "broken") { state.error = `The ${state.provider} CLI is already installed on the Host.`; return; }
       const winget = (this.options.installer ?? (() => findExecutable("winget")))();
       if (!winget) { state.error = "winget was not found on the Host."; return; }
       return { bin: winget, args: wingetArgs(state.provider) };
     }
-    if ((await this.options.firstRun?.(state.provider))?.problem === "slow") { state.error = CLI_SLOW; return; }
+    if ((await this.firstRun(state))?.problem === "slow") { state.error = CLI_SLOW; return; }
     const bin = this.executable(state.provider);
     if (!bin) { state.error = "The CLI was not found on the Host."; return; }
     if (state.action === "login") return { bin, args: ["login", "--device-code"] };

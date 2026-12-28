@@ -1685,6 +1685,8 @@ export async function runCliAsync(args: string[]): Promise<number> {
         if (check || run.status !== "running") break;
         await new Promise(resolve => setTimeout(resolve, 1000)); run = await call(route);
       }
+      // The run never started because the CLI did not answer: the diagnostics would only wait as long again.
+      if (!check && run.firstRunTimedOut) { process.stdout.write(JSON.stringify({ provider: args[2], [operation.slice("provider-".length)]: run }) + "\n"); return 1; }
       const diagnostics = await call("/api/assistant/diagnostics");
       const { path, version, versionStatus, latestVersion, updateUnavailable } = diagnostics;
       const result = operation === "provider-login" ? { connected: diagnostics.connected, loginRequired: diagnostics.account === null } : { path, version, versionStatus, latestVersion, updateUnavailable };

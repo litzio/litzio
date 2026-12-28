@@ -60,8 +60,11 @@ export function providerReads<T>(read: (provider: AiProvider, force: boolean) =>
       } else replacement = refresh(provider);
       void replacement.catch(() => {}).finally(() => invalidating.delete(provider));
     },
-    /** A newer check elsewhere says otherwise: the last result is not reused; a read in progress still lands. */
-    drop(provider: AiProvider) { latest.delete(provider); },
+    /**
+     * A newer check elsewhere says otherwise: a healthy last result is not reused; a read in progress still lands. One
+     * that is not healthy stays for those still reading it (`current`), who would otherwise start another check.
+     */
+    drop(provider: AiProvider) { const previous = latest.get(provider); if (previous && healthy(previous.value)) latest.delete(provider); },
     /** Settings changed what a read means: earlier reads are neither reused nor cached; the next read starts anew. */
     forget(provider: AiProvider) { latest.delete(provider); pending.delete(provider); },
   };

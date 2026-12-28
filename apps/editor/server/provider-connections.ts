@@ -89,16 +89,20 @@ export class ProviderConnections {
       if (succeeded && cli === "copilot") this.firstRun.reset();
       if (relaunch) for (const provider of providers) this.updated.add(provider);
       // Each connection relaunches when it alone is idle; a busy one defers only itself.
-      const relaunched = relaunch ? await Promise.all(providers.map(provider => this.relaunchUpdated(provider))) : [];
+      const relaunched = relaunch ? await Promise.all(providers.map(provider => this.relaunchUpdated(provider).catch(() => true))) : [];
       reread();
       return relaunched.includes(false);
     }, request);
   }
-  /** Gets the Copilot CLI ready. A CLI that asks for a sign-in is ready too. */
-  private getReady<T>(read: () => Promise<T>): Promise<T> {
+  /**
+   * Gets the Copilot CLI ready. A CLI that asks for a sign-in is ready too. `running`: read over this provider's own
+   * connection, which says nothing about a new version or account while its relaunch is still to come.
+   */
+  private getReady<T>(read: () => Promise<T>, running?: AiProvider): Promise<T> {
+    const answered = () => { if (!running || !this.updated.has(running)) this.firstRun.answered(); };
     return this.firstRun.share(async () => {
-      try { const value = await read(); this.firstRun.answered(); return value; }
-      catch (error) { if ((error as { providerCode?: unknown }).providerCode === ACP_AUTH_REQUIRED) this.firstRun.answered(); throw error; }
+      try { const value = await read(); answered(); return value; }
+      catch (error) { if ((error as { providerCode?: unknown }).providerCode === ACP_AUTH_REQUIRED) answered(); throw error; }
     });
   }
   /** Opens the CLI's own sign-in in a terminal. The Host does not see it end, so checks launch the connection anew. */
@@ -115,15 +119,18 @@ export class ProviderConnections {
   }
   /**
    * After an update, the next idle moment launches the new executable; an admitted turn or a send on its way is never
-   * interrupted. A send that arrives while the relaunch runs waits for it.
+   * interrupted. A send that arrives while the relaunch runs waits for it. Rejects only when the first run this
+   * connection was waiting for used up its limit: launching it again would wait as long again.
    */
   async relaunchUpdated(provider: AiProvider, busy = this.providerBusy(provider)): Promise<boolean> {
     await this.relaunching.get(provider);
     if (!this.updated.has(provider) || busy) return false;
     this.updated.delete(provider);
-    if (providerCli(provider) === "copilot") this.firstRun.reset();
+    // An update, installation or sign-in here reset the first run when it succeeded. The end of a sign-in in a terminal
+    // is not seen: each connection launched for it may be the new account's first.
+    if (provider === "copilot" && this.terminalSignIns.has(provider)) this.firstRun.reset(true);
     // An unconfirmed stop fails only callers waiting on it; the next request launches anew.
-    const relaunch = (providerEngine(provider) === "acp" ? this.acp(provider).restart() : this.client.restart()).catch(() => {}).finally(() => this.relaunching.delete(provider));
+    const relaunch = (providerEngine(provider) === "acp" ? this.acp(provider).restart() : this.client.restart()).catch(error => { if (error.firstRunTimedOut) throw error; }).finally(() => this.relaunching.delete(provider));
     this.relaunching.set(provider, relaunch);
     await relaunch;
     return true;
@@ -230,7 +237,7 @@ export class ProviderConnections {
       acp.prepare(launchEffort, local && {
         url: ollamaUrl, model: local.model, supportsVision: local.supportsVision,
       });
-      const session = await this.getReady(() => acp.catalog(read === "fresh" || panel?.force, panel?.prepare));
+      const session = await this.getReady(() => acp.catalog(read === "fresh" || panel?.force, panel?.prepare), provider);
       if (models) return { provider, updatedAt: Date.now(), copilot: copilotOptions(session, true), models };
       return copilotModels(provider, session);
     }

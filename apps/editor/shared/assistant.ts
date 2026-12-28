@@ -153,6 +153,8 @@ export type ProviderUpdate = { provider: ProviderCli; action?: ProviderCliAction
   output: string; outputTruncated?: boolean;
   /** The CLI has been getting ready for its first run for longer than a usual check takes. */
   preparing?: true;
+  /** Failed before it started because the CLI's first run used up its limit; checking again by itself would wait as long again. */
+  firstRunTimedOut?: true;
   /** A turn was in progress: the running connection is kept and replaced at the next idle send. */
   deferred?: boolean;
   /** Address and one-time code only while signing in. */

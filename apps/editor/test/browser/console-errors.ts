@@ -114,7 +114,8 @@ const EXPECTED_CONSOLE_ERRORS: Record<string, ExpectedConsoleErrorRule[]> = {
     { status: 503, pathname: "/api/assistant/models", search: "?provider=copilot&cache=prefer", minimum: 3, maximum: 14,
       description: "Copilot failures during provider selection, installation, sign-in, retry and terminal checks" },
     { status: 503, pathname: "/api/assistant/models", search: "?provider=copilot&cache=healthy", minimum: 0, maximum: 1, description: "settings opens the unavailable Copilot model list" },
-    { status: 503, pathname: "/api/assistant/provider-login", search: "?provider=copilot", minimum: 1, maximum: 1, description: "one failed read of a running sign-in does not end the follow (#2763)" }],
+    { status: 503, pathname: "/api/assistant/provider-login", search: "?provider=copilot", minimum: 1, maximum: 1, description: "one failed read of a running sign-in does not end the follow (#2763)" },
+    { status: 400, pathname: "/api/assistant/conversations", minimum: 1, maximum: 1, description: "a reopened conversation used up the CLI's first run" }],
   "assistant-question": [{ status: 400, pathname: "/api/assistant/conversations", minimum: 1, maximum: 1, description: "a roster answer the Host refuses shows its reason at the row" }],
   "assistant": [
     { status: 503, pathname: "/api/assistant/diagnostics", search: "?provider=codex&summary=account-usage", minimum: 1, description: "usage tooltip failure remains local and does not block chat" },

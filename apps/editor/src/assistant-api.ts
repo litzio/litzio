@@ -37,7 +37,7 @@ export function createAssistantRequest(client: HostClient) {
     if (new TextEncoder().encode(text).byteLength > ASSISTANT_TRANSPORT_LIMITS.responseBytes) throw new Error("Assistant response exceeds byte limit.");
     const data = JSON.parse(text);
     if (!response.ok) {
-      throw new Error(data.error ?? response.statusText);
+      throw Object.assign(new Error(data.error ?? response.statusText), data.firstRunTimedOut ? { firstRunTimedOut: true } : {});
     }
     return data;
   }

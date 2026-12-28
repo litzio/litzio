@@ -345,10 +345,10 @@ export function AssistantSettings({ onSaved, providerReadRevision, provider: tar
         else if (provider === savedProvider || opened.current.has(provider)) void check(provider, true);
       }
     };
-    /** A finished run: the Host forgot its providers' checks. */
+    /** A finished run: the Host forgot its providers' checks. One the CLI's first run kept from starting changed nothing. */
     const cliFinished = (cli: ProviderCli) => (run: ProviderUpdate) => {
       closeTerminalNote(cli);
-      recheckCli(cli, run.action !== "update" && run.status !== "failed");
+      if (!run.firstRunTimedOut) recheckCli(cli, run.action !== "update" && run.status !== "failed");
     };
     const copilotRun = useCliUpdate("copilot", request, cliFinished("copilot"));
     const codexRun = useCliUpdate("codex", request, cliFinished("codex"));
@@ -356,7 +356,7 @@ export function AssistantSettings({ onSaved, providerReadRevision, provider: tar
     const cliUpdate = cliRuns[providerCli(inspecting)];
     const afterSignIn = (provider: AiProvider) => signInEnded(provider, cliRuns[providerCli(provider)].update, terminalOpened === provider);
     const terminalState = terminalOpened && phases[terminalOpened] === "full" ? connections[terminalOpened] : undefined;
-    useTerminalReturn(!!terminalState && !providerHealthy(terminalState) && cliRuns[terminalOpened!].update?.status !== "running", () => recheckCli(terminalOpened!, true));
+    useTerminalReturn(!!terminalState && !providerHealthy(terminalState) && !terminalState.timedOut && cliRuns[terminalOpened!].update?.status !== "running", () => recheckCli(terminalOpened!, true));
     // The list reports the Codex line's own steps; a Codex update's result stays in the diagnostics it ran from.
     const listResult = (cli: ProviderCli) => cli === "codex" && (cliRuns.codex.update?.action ?? "update") === "update" ? undefined : cliRuns[cli].update;
     useNotifications(problem ? [{ id: `assistant-settings:${problem}`, message: problem, severity: "error" }] : []);

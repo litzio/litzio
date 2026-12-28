@@ -39,7 +39,8 @@ export function createAssistantHost(access: FileAccess = LOCAL_FILE_ACCESS, sett
     // Let resume choose the process and supply its catalog. A failed restore still needs a provider check.
     const restoring = conversations?.pendingRestore(selected);
     const read = async () => {
-      if (restoring) await restoring.catch(() => {});
+      // One that used up the CLI's first run is the check: the provider would only wait as long again.
+      if (restoring) await restoring.catch(error => { if (error.firstRunTimedOut) throw error; });
       if (closed) throw new Error("The Assistant Host is closing.");
       return providerConnection().models(selected, { settings: settings(), force, prepare: () => history().prepareSession(selected) });
     };
@@ -138,8 +139,11 @@ export function createAssistantHost(access: FileAccess = LOCAL_FILE_ACCESS, sett
   };
   const startCli = (selected: ProviderCli, request: ProviderCliRequest) =>
     providerConnection().updateCli(selected, () => {
+      const { firstRunTimedOut } = providerConnection().updates.state(selected);
       // A sign-in concerns the account's own provider; Ollama runs the Copilot CLI without one.
       for (const value of AI_PROVIDERS) if (request.action === "login" ? value === selected : providerCli(value) === selected) {
+        // The run never started because the CLI did not answer: only a person's own check asks it again.
+        if (firstRunTimedOut) { readReadiness.drop(value); readDiagnostics.drop(value); continue; }
         readModels.forget(value);
         readReadiness.forget(value);
         readDiagnostics.invalidate(value);

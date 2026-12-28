@@ -59,14 +59,15 @@ export function AssistantProviderSetup({ client, provider, status, reason, onSet
 }) {
   const request = useMemo(() => cliRequest(client), [client]);
   const cli = providerCli(provider);
-  const run = useCliUpdate(cli, request, onRecheck);
+  const run = useCliUpdate(cli, request, finished => { if (!finished.firstRunTimedOut) onRecheck(); });
   const [terminalOpened, setTerminalOpened] = useState(false), [problem, setProblem] = useState("");
   const terminal = () => void request(ASSISTANT.providerLoginRoute, "POST", { provider: cli, terminal: true })
     .then(() => setTerminalOpened(true), (error: Error) => setProblem(error.message));
   const running = run.update?.status === "running";
   const step = setupStep(status ?? {}, signInEnded(provider, run.update, terminalOpened));
   const checking = step.tone === "progress";
-  useTerminalReturn(terminalOpened && !checking && !running, onRecheck);
+  // A first run that used up its limit waits for [Check again].
+  useTerminalReturn(terminalOpened && !checking && !running && status?.readiness?.updateUnavailable !== "slow", onRecheck);
   const detail = i18n.t(reason, { defaultValue: reason });
   return <InPlaceStatus className="assistant-provider-status" data-testid="assistant-provider-setup">
     {attached ? null : <span className="type-item-name">{providerLabel(provider)}</span>}

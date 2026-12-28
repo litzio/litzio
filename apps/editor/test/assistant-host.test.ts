@@ -816,7 +816,7 @@ function firstRunHost(t: import("node:test").TestContext, limits: { timeoutMs?: 
     readiness: () => host.invoke("assistantDiagnostics", { provider: "copilot", summary: "readiness" }),
     diagnostics: () => host.invoke("assistantDiagnostics", { provider: "copilot" }),
     preparing: () => host.invoke("assistantProviderUpdate", { provider: "copilot" }).then(run => run.preparing),
-    send: (submissionId: string) => host.invoke("assistantConversation", { action: "send", submissionId, provider: "copilot", model: "auto", reasoningEffort: "medium", message: "COMPLETE THIS TURN", folders: [] }),
+    send: (submissionId: string, message = "COMPLETE THIS TURN", id?: string) => host.invoke("assistantConversation", { action: "send", submissionId, provider: "copilot", model: "auto", reasoningEffort: "medium", message, folders: [], ...(id ? { id } : {}) }),
     run: async (operation: string) => { await host.invoke(operation, { provider: "copilot" }); assert.equal((await settled(agent, "copilot")).status, "succeeded"); },
   };
 }
@@ -842,6 +842,23 @@ test("a Copilot CLI installed outside the app finishes its slow first run once f
   cli.slow(0, 0); cli.copilot.write({ unpackMs: 2_500 });
   await cli.run("startProviderUpdate");
   assert.deepEqual([(await cli.readiness()).connected, cli.copilot.read().updates], [true, 1]);
+  // A turn keeps its connection through an update. The send after it joins the new version's first run, begun by the
+  // diagnostics, instead of starting another beside it.
+  const { conversation } = (await cli.send("held", "Wait for approval"));
+  const versions = cli.versions();
+  await cli.run("startProviderUpdate");
+  assert.equal(cli.agent.updates.state("copilot").deferred, true);
+  for (const deadline = Date.now() + 10_000; cli.versions() === versions;) {
+    if (Date.now() > deadline) assert.fail("The new version's first run did not start.");
+    await new Promise(resolve => setTimeout(resolve, 20));
+  }
+  await cli.host.invoke("assistantConversation", { action: "interrupt", id: conversation.id });
+  for (const deadline = Date.now() + 10_000; (await cli.host.invoke("assistantConversations", { id: conversation.id })).turns.at(-1).status === "inProgress";) {
+    if (Date.now() > deadline) assert.fail("The turn did not stop.");
+    await new Promise(resolve => setTimeout(resolve, 20));
+  }
+  assert.equal((await cli.send("after-update", undefined, conversation.id)).submission.status, "accepted");
+  assert.equal(cli.versions(), versions + 1);
 });
 
 test("the Copilot CLI's first session after an installation and a sign-in waits longer, until it has been ready once", async t => {
@@ -871,6 +888,55 @@ test("a first run that never answers ends within its one limit, and only a new c
   const again = await timed(cli.readiness());
   assert.deepEqual([again.value.timedOut, again.value.updateUnavailable, cli.versions(), cli.launches()], [true, "slow", 2, 1]);
   assert.ok(again.ms > 2_500 && again.ms < 4_800, `${again.ms} ms`);
+});
+
+test("once a first run used up its limit, nothing that follows by itself asks the CLI again", async t => {
+  const cli = firstRunHost(t, { firstRunTimeoutMs: 3_000 }, true);
+  cli.signedIn();
+  const { conversation } = await cli.send("kept");
+  const server = createServer((req, res) => { void handleDocumentRequest(req, res, () => { res.statusCode = 404; res.end(); }, null, Infinity, undefined, undefined, { assistant: cli.host }); });
+  await listenForFetch(server);
+  t.after(async () => { server.closeAllConnections(); await new Promise<void>(resolve => server.close(() => resolve())); });
+  const origin = `http://127.0.0.1:${(server.address() as import("node:net").AddressInfo).port}`;
+  /** What `read` costs a CLI that has not been ready since the Host started, with what follows it by itself. */
+  const costs = async <T>(read: () => Promise<T>) => {
+    await cli.agent.copilot.restart(); cli.agent.firstRun.reset();
+    const before = [cli.versions(), cli.launches()], value = await read();
+    await new Promise(resolve => setTimeout(resolve, 700));
+    return { value, versions: cli.versions() - before[0]!, launches: cli.launches() - before[1]! };
+  };
+  // The version answers and the connection does not: a check that joined the reopening ends with it.
+  cli.slow(99, 60_000);
+  t.mock.method(cli.agent.updates, "openLoginTerminal", async (provider: string) => ({ provider, terminalOpened: true }));
+  const reopened = await costs(() => Promise.all([
+    fetch(`${origin}/api/assistant/conversations`, { method: "POST", headers: { "Content-Type": "application/json", Connection: "close" }, body: JSON.stringify({ action: "resume", id: conversation.id }) })
+      .then(async response => ({ status: response.status, ...await response.json() as object })),
+    new Promise(resolve => setTimeout(resolve, 200)).then(cli.readiness),
+    // A connection to be launched anew for a terminal sign-in is still in that first run: nor is it launched after it.
+    new Promise(resolve => setTimeout(resolve, 400)).then(async () => {
+      await cli.host.invoke("startProviderLogin", { provider: "copilot", terminal: true });
+      await assert.rejects(cli.agent.beforeAccountCheck("copilot"), { firstRunTimedOut: true });
+    }),
+  ]));
+  assert.deepEqual(reopened.value[0], { status: 400, error: "Copilot ACP request timed out.", firstRunTimedOut: true });
+  assert.deepEqual([reopened.value[1].updateUnavailable, reopened.versions, reopened.launches], ["slow", 1, 1]);
+  cli.copilot.write({ unpackMs: 60_000 });
+  // Settings reads its diagnostics part by part while the panel's check runs out of the same time.
+  const part = (summary: string, cache?: string) => cli.host.invoke("assistantDiagnostics", { provider: "copilot", summary, ...(cache ? { cache } : {}) });
+  const parts = await costs(async () => {
+    await Promise.all([part("installation"), cli.readiness()]);
+    return Promise.all([part("connection", "current"), cli.host.invoke("assistantDiagnostics", { provider: "copilot", cache: "current" })]);
+  });
+  assert.deepEqual([...parts.value.map(value => value.updateUnavailable), parts.versions], ["slow", "slow", 1]);
+  // A sign-in or an update that could not start says why, on the Host and in the CLI that follows it.
+  for (const action of ["login", "update"]) {
+    const output: string[] = [];
+    const stdout = t.mock.method(process.stdout, "write", ((value: string) => { output.push(value); return true; }) as typeof process.stdout.write);
+    const run = await costs(() => runCliAsync(["assistant", `provider-${action}`, "copilot", "--host", origin])).finally(() => stdout.mock.restore());
+    const { provider, [action]: result, ...rest } = JSON.parse(output.find(line => line.startsWith('{"provider"'))!);
+    assert.deepEqual([run.value, run.versions, run.launches, provider, result.status, result.firstRunTimedOut, rest], [1, 1, 0, "copilot", "failed", true, {}]);
+    assert.match(result.error, /did not answer in time/);
+  }
 });
 
 test("closing the Host ends the Copilot CLI's first run", async t => {
