@@ -142,7 +142,18 @@ test("NSIS removal cleans owned CLI entries, preserves user files and survives o
           liveProcess = live.process();
           const page = await live.firstWindow();
           const received = page.getByTestId("fixture-path");
-          await expect(received).toHaveText(files[0]!, { timeout: 30_000 });
+          try {
+            await expect(received).toHaveText(files[0]!, { timeout: 30_000 });
+          } catch (error) {
+            // Distinguish argument loss, a missing registration and a failed screen on this disposable installation.
+            const argument = await live.evaluate(() => process.argv.find(value => value.startsWith("--open-plugin-file=")));
+            const record = desktopRecord(channel, version);
+            const catalog = await daemonRpc(record, "/api/plugin-screens", { action: "screens", screenCode: false });
+            const linked = await daemonRpc(record, "/api/linked-file?" + new URLSearchParams({ path: files[0]! }));
+            console.error(JSON.stringify({ argument, screens: catalog.screens, state: catalog.fileActionsState,
+              linked, registration: explorerRegistration(), window: (await page.locator("body").innerText()).slice(-1200) }));
+            throw error;
+          }
           const command = `"${integration.executable}" "--open-plugin-file=fixture.explorer:open:%1"`;
           await expect.poll(explorerRegistration, { timeout: 30_000 }).toMatchObject({ association: fixtureVerb, open: command, command });
           icon = /^"(.+\.ico)",0$/.exec(explorerRegistration().icon!)![1]!;
