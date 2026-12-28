@@ -356,7 +356,7 @@
     line-height: var(--line-height-meta);
   }
 }
-.series-readout .series-name {
+.series-readout > div > .series-name {
   max-width: 20rem;
   margin-right: auto;
 }
@@ -419,6 +419,18 @@
   overflow: hidden;
   visibility: hidden;
   white-space: pre;
+}
+.series-value-name {
+  display: inline-flex;
+  vertical-align: bottom;
+  text-align: left;
+  color: var(--id-color-text-muted);
+  gap: var(--space-1);
+  margin-left: var(--space-1);
+  width: clamp(6rem, 11cqw, 12rem);
+}
+.series-readout .series-value-name {
+  width: min(14rem, 24cqw);
 }
 /* The values scroll behind the names. */
 .series-table th:first-child {

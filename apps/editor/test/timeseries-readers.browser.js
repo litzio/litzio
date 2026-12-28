@@ -71,6 +71,38 @@ async (page, { expect, openFolderPicker, screenshots, pluginFixture }) => {
   try {
     await tree("Scope.wave").dblclick();
     await draw();
+    await mode.check();
+    const slow = "은하 모의 시험대 반복 운전 안정성 확인 시험 01 구간 · 저속 회전";
+    const fast = "은하 모의 시험대 반복 운전 안정성 확인 시험 02 구간 · 고속 회전";
+    const values = page.getByRole("row", { name: /Mode/ }).getByRole("cell");
+    await expect(values.first()).toHaveAccessibleName("1 · " + slow);
+    await expect(values.nth(1)).toHaveAccessibleName("2 · " + fast);
+    await expect(values.first().getByTitle(slow)).toBeVisible();
+    // The difference, minimum and maximum coincide with named values.
+    await expect(values).toHaveText(["1 · " + slow, "2 · " + fast, "1", "1.574468", "1.650274", "1", "2"]);
+    await hover(0, 7.4);
+    const readings = page.locator(".series-readout > div");
+    await expect(readings.filter({ hasText: "Mode" })).toHaveText("Mode≈ 1 · " + slow);
+    await hover(0, 8);
+    await expect(readings.filter({ hasText: "Gate" })).toHaveText("Gate≈ 0");
+    if (screenshots) {
+      await button("Collapse Explorer").click();
+      await page.evaluate(async () => (await import("/src/i18n.ts")).i18n.changeLanguage("ko"));
+      for (const [width, theme] of [[1920, "light"], [1440, "light"], [1440, "dark"], [640, "dark"]]) {
+        await page.setViewportSize({ width, height: width === 1920 ? 1080 : 900 });
+        await page.evaluate(async theme => (await import("/src/theme.ts")).applyTheme(theme), theme);
+        await page.evaluate(() => document.fonts.ready.then(() => {}));
+        await hover(0, 7.4);
+        await expect(page.locator(".series-readout")).toContainText(slow);
+        await page.screenshot({ path: "tmp/reader-shots/after-" + width + "-" + theme + ".png", animations: "disabled",
+          style: "[data-brand-dark] + span { visibility: hidden }" });
+      }
+      await page.setViewportSize({ width: 1920, height: 1080 });
+      await page.evaluate(async () => (await import("/src/i18n.ts")).i18n.changeLanguage("en"));
+      await page.evaluate(async () => (await import("/src/theme.ts")).applyTheme("light"));
+      await button("Expand Explorer").click();
+    }
+    await mode.uncheck();
     if (screenshots) {
       await gate.uncheck();
       await page.getByRole("checkbox", { name: "Supply" }).check();
@@ -108,8 +140,7 @@ async (page, { expect, openFolderPicker, screenshots, pluginFixture }) => {
     expect(new Set(edges).size).toBe(1);
     // Gate falls at 1.5 s. Just before that the drawn value is still 1, though the next sample is nearer.
     await hover(0, 1.4);
-    const readings = page.locator(".series-readout > div");
-    await expect(readings.filter({ hasText: "Gate" })).toHaveText("Gate≈ 1");
+    await expect(readings.filter({ hasText: "Gate" })).toHaveText("Gate≈ 1 · 열림");
     await expect(readings.filter({ hasText: "Voltage" })).toHaveText(/≈ -?[\d.]+ V$/);
     await page.mouse.move(1, 1);
     // Gate has no unit, so the shared axis has none. It steps 13 times while Voltage stays sloped.
@@ -136,7 +167,7 @@ async (page, { expect, openFolderPicker, screenshots, pluginFixture }) => {
       return { joins, slopes, fitted: !labels.includes("-1") };
     }).toEqual({ joins: 0, slopes: 1, fitted: true });
     await hover(0, 10);
-    await expect(readings.filter({ hasText: "Gate" })).toHaveText("Gate≈ 1");
+    await expect(readings.filter({ hasText: "Gate" })).toHaveText("Gate≈ 1 · 열림");
     await expect(readings.filter({ hasText: "Voltage" })).toHaveText(/≈ 2\.99\d* V$/);
     await page.mouse.move(1, 1);
     await button("Fit time axis").click();
@@ -151,7 +182,7 @@ async (page, { expect, openFolderPicker, screenshots, pluginFixture }) => {
     await button("Apply").click();
     await expect(gate).toBeChecked();
     const restored = page.getByRole("row", { name: /Gate/ }).getByRole("cell");
-    await expect(restored.first()).toHaveText("1");
+    await expect(restored.first()).toHaveText("1 · 열림");
     await expect(restored.last()).toHaveText("1");
     await expect(page.getByText("Power stage", { exact: true })).toBeVisible();
     await expect(page.getByText("Group 2", { exact: true })).toBeVisible();
