@@ -347,6 +347,28 @@ daemon은 시작 15초 뒤 배포처와 GitHub를 따르는 등록만 자동 확
 
 화면 코드 없는 `screens` 조회의 `updates`에는 설치 가능한 새 내용의 ID, 이름, 버전과 내용 식별자(꾸러미 SHA-256 또는 Git tree SHA)를 메모리에서 제공한다. [알림 센터](ui-patterns-v1.md#p07-입력-오류와-알림-센터)는 이 정보로 새 버전을 알린다.
 
+### 플러그인 소개와 사용 방법
+
+제작자는 `litzio-plugin.json` 옆에 선택 파일 `litzio-intro.json`을 두어 사용자가 할 수 있는 일을 안내한다. 개발자용 설명은 README에 둔다. 소개 파일은 64 KiB 이하의 UTF-8 JSON이다.
+
+```json
+{
+  "formatVersion": 1,
+  "summary": "측정 기록을 시간순으로 비교합니다.",
+  "images": [{ "file": "intro/overview.webp", "caption": "두 신호를 나란히 표시한 모습" }],
+  "features": ["선택한 구간의 최댓값을 찾습니다."],
+  "notes": ["측정 단위는 원본에 있는 값을 따릅니다."]
+}
+```
+
+`summary`는 필수이고 `features`는 1~6개, `notes`는 0~4개다. 각 문장은 최대 200자이며 비어 있지 않은 한 줄 평문으로 쓴다. 마크다운과 HTML을 해석하지 않는다. `images`는 0~4개이고 각 `caption`은 필수로 최대 100자다. 그림은 플러그인 폴더 안에서 `/`로 구분한 상대 경로를 쓴다. 링크는 허용하지 않는다. 확장자와 내용이 일치하는 PNG, JPEG, WebP만 허용하며 한 장 300 KiB, 합계 1 MiB 이하다. `plugins validate`와 게시는 소개 오류의 파일과 위치를 `invalid_intro`로 알린다. 설치·켜기·실행에는 소개 검사를 요구하지 않는다. 설치본의 잘못된 소개는 없는 것으로 처리한다. 패키지 자체의 경로·링크 검사 규칙은 그대로 적용한다.
+
+공용 작업 `plugins.about`은 `POST /api/plugins`에 `{action:"about",id,source?,sha256?}`로 요청한다. `source`는 배포처 ID나 등록한 주소다. 선택한 목록의 `sha256`도 보내면 현재 판과 다를 때 `source_changed`를 반환한다. 배포처에서는 목록과 해당 소개 파일만 요청하고 꾸러미를 내려받거나 플러그인을 실행하지 않는다. `source`와 해시를 생략하면 꺼진 플러그인도 Host 설치본에서 읽으며 네트워크에 접속하지 않는다. 결과에는 `id`, `about`, receipt와 함께 배포처의 `sourceId`·`sha256` 또는 설치본의 `installationId`가 있다. CLI는 `plugins about <id> [--source <배포처 ID 또는 주소>] --host <origin> [--json]`이며 그림의 `base64`는 출력에서 뺀다.
+
+- `about`은 `{formatVersion:1,id,usage,intro}`다. 예전 배포처에 해당 파일이 없으면 `about: null`로 성공한다. 접근·통신 실패와 손상된 파일은 오류 코드와 실패 receipt로 구분한다.
+- `usage`는 신분증에서 추린 `screens[{id,title,primary}]`, `fileActions[{id,label,extensions,screenId,openByDefault}]`, `timeseriesReaders[{operation,title,extensions,definitionExtension?}]`, `settings[{id,title,description?}]`, `secrets[{id,title,description?,required}]`다. 설정값·기본값과 비밀값은 싣지 않는다.
+- `intro`는 소개가 없으면 `null`이고 있으면 `{summary,features,notes,images:[{caption,mime,base64}]}`다. 배포처의 정보는 표시 전용이다. 화면 열기·설정·실행 권한의 근거로 쓰지 않는다.
+
 ### 플러그인 배포처 (Plugin sources)
 
 Host는 폴더(Windows UNC 포함) 또는 HTTP(S) 폴더 주소의 `plugins.json`과 꾸러미를 읽는다. 웹 주소 끝에 `/`가 없으면 붙이고, 파일 다운로드 시 HTTP 리디렉트를 따른다. 웹 배포처는 읽기 전용이며 쓰기 확인, [올리기], [배포 제거…]를 제공하지 않는다. 웹 주소에 대한 `plugins publish --to`, `plugins unpublish --from`, `plugins mirror --to`, `plugins sources create`는 `source_read_only`를 반환한다.
@@ -365,7 +387,11 @@ UTF-8 목록 `plugins.json`은 `{formatVersion:1,name?,plugins:[{id,name,descrip
 
 `plugins mirror <ID...> --to <배포처 ID 또는 폴더>` 또는 `plugins mirror --all --to <배포처 ID 또는 폴더>`는 빌드의 공식 배포처에서 고른 꾸러미를 기타 폴더 배포처로 가져온다. 공용 작업 `plugins.mirror`의 입력은 `{to,ids}`이며, `ids`는 ID 목록 또는 `"all"`이다. 공식 배포처를 대상으로 지정하면 `source_official`을 반환한다. 적용 시점의 공식 목록을 사용하고, 새 파일은 기존 꾸러미 다운로드·SHA-256 확인 경로로 바이트 그대로 복사한다. 같은 해시의 정상 파일은 재사용한다. 플랫폼과 최소 버전 조건은 항목에 그대로 보존한다. 설치와 재포장은 수행하지 않는다. 선택한 꾸러미를 모두 준비한 뒤 공식 목록의 항목 값으로 대상 목록을 한 번 교체하며, 대상 이름과 선택하지 않은 항목을 보존한다. 목록 교체를 시도하기 전에 실패하면 이번 요청에서 새로 배치했고 기존 목록이 참조하지 않는 파일만 정리한다. 목록 교체를 확인할 수 없으면 새 파일을 보존한다. 결과는 `entries`, `importedIds`, 선택적인 `sourceName`, `unreferencedBundles`와 receipt다.
 
-목록이 갱신되면 게시와 공식 꾸러미 가져오기에서는 새 목록이 가리키지 않는 대상 ID의 꾸러미를 정리하고, 배포 제거에서는 그 ID의 꾸러미를 모두 정리한다. 같은 ID의 꾸러미 이름과 일치하는 최상위 일반 파일만 대상으로 한다. 삭제에 실패해도 작업은 성공으로 보고하고 정리하지 못한 대상 파일 수를 `unreferencedBundles`에 반환한다.
+게시는 꾸러미 옆에 `about`을 담은 `<id>--<sha256>.about.json`과 배포처 전체의 `plugins.extensions.json`을 목록 교체 전에 임시 형제 파일로 준비해 각각 교체한다. 같은 꾸러미를 다시 게시해도 두 파일을 만든다. 공식 꾸러미 가져오기도 소개 파일이 있는 경우 함께 가져와 검증하고 대상 목록의 확장자 색인을 만든다. 파일이 없는 예전 배포처도 가져올 수 있다. 읽을 때 두 보조 파일에서 모르는 필드는 무시하고 그림의 바이트와 형식을 검사한다. 목록은 8 MiB, 소개 파일은 2 MiB, 색인은 512 KiB를 초과하면 읽기를 중단한다.
+
+색인은 `{formatVersion:1,plugins:[{file,extensions}]}`로 꾸러미 파일명마다 열 수 있는 확장자를 중복 없이 담는다. `source-show`는 색인을 한 번만 읽는다. 목록과 파일명 집합이 일치하면 각 항목에 `extensions`를 붙인다. 색인이 없거나 읽을 수 없거나 목록과 다르면 생략하고 이름과 설명으로만 검색할 수 있다. 설치본의 `plugins list`는 신분증에서 같은 방식으로 `extensions`를 구한다.
+
+목록이 갱신되면 게시와 공식 꾸러미 가져오기에서는 새 목록이 가리키지 않는 대상 ID의 꾸러미와 소개 파일을 정리하고, 배포 제거에서는 그 ID의 꾸러미와 소개 파일을 모두 정리하며 색인에서도 뺀다. 같은 ID와 해시 형식의 두 파일명에 일치하는 최상위 일반 파일만 대상으로 한다. 삭제에 실패해도 작업은 성공으로 보고하고 정리하지 못한 대상 파일 수를 `unreferencedBundles`에 반환한다.
 
 `plugins sources publications <폴더 배포처 ID 또는 경로> --host <origin> [--json]`은 Host에 등록된 폴더 배포처의 ID 또는 절대 경로를 받아 설치본별 게시 상태(`publications`)와 receipt, 대상 Host(`target`)를 JSON으로 출력한다. 카탈로그 설치본은 빈 객체, 원본을 확인할 수 없는 설치본은 `available: false`다. 원본이 있으면 `available: true`와 `env`를, 게시 기록이 있으면 `sha256`과 `originChanged`도 반환한다. 등록되지 않은 ID는 `source_not_added`, 등록된 웹 배포처는 `source_read_only`로 거절한다. 쓰기 가능 여부를 검사하거나 게시하지 않는다.
 

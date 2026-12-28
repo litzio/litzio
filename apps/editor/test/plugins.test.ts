@@ -4,6 +4,7 @@ import { PLUGIN_CLI_SOURCE, PLUGIN_CLI_OPERATION, verifyPluginCli } from "../../
 import { listenForFetch } from "../../../test/helpers/fetch-server.ts";
 import { availableHostCli, hostCli } from "../server/host-cli.ts";
 import {writeCodePluginManifest} from "../../../test/helpers/code-plugin.ts";
+import { writeSeriesReader } from "../../../test/helpers/series-reader.ts";
 import fs from "node:fs";
 import { createServer } from "node:http";
 import { once } from "node:events";
@@ -3545,6 +3546,43 @@ test("creating a folder source as the first request keeps the configured default
   } finally { await host.close(); }
 });
 
+test("introduction diagnostics identify the field without blocking installation or execution", async t => {
+  const root = testDirectory(t, "litzio-intro-");
+  const host = new PluginHost(path.join(root, "state.json"));
+  t.after(() => host.close());
+  const id = "fixture.intro", directory = lifecycleFixture(root, id), to = path.join(root, "published");
+  mkdirSync(to);
+  const intro = path.join(directory, "litzio-intro.json");
+  const write = (file: string) => writeFileSync(intro, JSON.stringify({
+    formatVersion: 1, summary: "Summary", features: ["Feature"], images: [{ file, caption: "Caption" }],
+  }));
+  const validate = () => host.invoke("validate", { directory }) as Promise<any>;
+  writeFileSync(intro, '{\n  "summary":\n}');
+  assert.equal((await validate()).errors[0].line, 3);
+  writeFileSync(intro, JSON.stringify({ formatVersion: 1, summary: "s".repeat(201), features: ["Feature"] }));
+  assert.equal((await validate()).errors[0].path, "summary");
+  const outside = path.join(root, "outside");
+  mkdirSync(outside);
+  const png = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aFYQAAAAASUVORK5CYII=", "base64");
+  writeFileSync(path.join(outside, "image.png"), png);
+  symlinkSync(outside, path.join(directory, "link"), process.platform === "win32" ? "junction" : "dir");
+  write("link/image.png");
+  const problem = (await validate()).errors[0];
+  assert.deepEqual([problem.file, problem.path, problem.code], ["litzio-intro.json", "images[0].file", "invalid_intro"]);
+  assert.equal((await host.invoke("publish", { input: directory, to }) as any).code, "invalid_intro");
+  fs.unlinkSync(path.join(directory, "link"));
+  write("../outside/image.png");
+  assert.equal((await validate()).valid, false);
+  write("fake.webp");
+  writeFileSync(path.join(directory, "fake.webp"), png);
+  const failed = await host.invoke("publish", { input: directory, to }) as any;
+  assert.match(failed.error, /litzio-intro.json images\[0\].file/);
+  assert.deepEqual(fs.readdirSync(to), []);
+  assert.equal((await host.invoke("install", { directory }) as any).receipt.outcome, "success");
+  assert.equal((await host.list())[0]!.running, true);
+  assert.equal((await host.invoke("about", { id }) as any).about.intro, null);
+});
+
 test("web sources follow file redirects and apply verified bundles through the Host", async t => {
   const root = mkdtempSync(path.join(os.tmpdir(), "litzio-web-catalog-"));
   const directory = path.join(root, "plugin");
@@ -3553,12 +3591,14 @@ test("web sources follow file redirects and apply verified bundles through the H
   mkdirSync(source);
   const id = "fixture.web-catalog";
   let hold: ((response: import("node:http").ServerResponse) => void) | undefined;
+  let serveAbout: typeof hold;
   const warnings: string[] = [];
   const routes: string[] = [];
   const server = createServer((request, response) => {
     const route = request.url ?? "";
     routes.push(route);
     if (hold && route === "/assets/plugins.json") return hold(response);
+    if (serveAbout && route.startsWith("/assets/") && route.endsWith(".about.json")) return serveAbout(response);
     const file = route.split("/").at(-1)!;
     if (route.startsWith("/latest/download/")) {
       response.writeHead(302, { Location: "/tag/download/" + file }).end();
@@ -3589,7 +3629,8 @@ test("web sources follow file redirects and apply verified bundles through the H
   const url = origin + "/latest/download";
   const invoke = async (action: string, args?: Parameters<PluginHost["invoke"]>[1]) => await host.invoke(action, args) as any;
   const publish = async (version: string, minHostVersion?: string, pluginId = id) => {
-    writeCodePluginManifest(directory, { id: pluginId, name: "Web fixture", version, entry: "host.mjs", screen: "screen.jsx" });
+    writeCodePluginManifest(directory, { id: pluginId, name: "Web fixture", version, entry: "host.mjs", screen: "screen.jsx",
+      fileActions: [{ id: "open", label: "Open", extensions: [".web.test"] }] });
     writeFileSync(path.join(directory, "host.mjs"), "export function activate() { return {operations:{},status:()=>({available:true,message:'Web fixture ready'}),dispose(){}}; }");
     const result = await invoke("publish", { input: directory, to: source, sourceName: "Web source", minHostVersion });
     assert.equal(result.receipt.outcome, "success", JSON.stringify(result));
@@ -3603,7 +3644,27 @@ test("web sources follow file redirects and apply verified bundles through the H
   assert.equal(added.name, "Web source");
   assert.equal((await invoke("source-add", { source: url + "/" })).source.sourceId, added.sourceId);
   assert.deepEqual((await invoke("source-list")).sources, [added]);
-  assert.equal((await invoke("source-show", { source: url })).plugins[0].sha256, first.sha256);
+  const startShow = routes.length;
+  const shown = await invoke("source-show", { source: url });
+  assert.equal(shown.plugins[0].sha256, first.sha256);
+  assert.deepEqual(shown.plugins[0].extensions, [".web.test"]);
+  assert.deepEqual(routes.slice(startShow).filter(route => route.startsWith("/assets/")), ["/assets/plugins.json", "/assets/plugins.extensions.json"]);
+  const about = () => invoke("about", { source: added.sourceId, id });
+  const firstAbout = path.join(source, id + "--" + first.sha256 + ".about.json");
+  const details = await about();
+  assert.equal(details.about.intro, null);
+  assert.deepEqual(details.about.usage.fileActions[0].extensions, [".web.test"]);
+  assert.ok(!routes.some(route => route.endsWith(".tgz")));
+  serveAbout = response => { response.writeHead(503).end(); };
+  assert.equal((await about()).code, "source_unavailable");
+  // No Content-Length and no end: the client must stop reading at the limit.
+  serveAbout = response => { response.writeHead(200); response.write(Buffer.alloc(2 * 1024 ** 2 + 1)); };
+  assert.equal((await about()).code, "invalid_catalog");
+  serveAbout = undefined;
+  fs.unlinkSync(firstAbout);
+  fs.unlinkSync(path.join(source, "plugins.extensions.json"));
+  assert.equal((await about()).about, null);
+  assert.equal((await invoke("source-show", { source: url })).plugins[0].extensions, undefined);
   assert.equal((await invoke("source-add", { source: origin + "/missing" })).code, "catalog_missing");
   const requests = routes.length;
   assert.equal((await invoke("source-writable", { source: added.sourceId })).writable, false);
@@ -3622,6 +3683,9 @@ test("web sources follow file redirects and apply verified bundles through the H
   assert.equal(installed.receipt.outcome, "success", JSON.stringify(installed));
   assert.deepEqual(routes.slice(-3), ["/latest/download/" + first.file, "/tag/download/" + first.file, "/assets/" + first.file]);
   assert.deepEqual(host.applyProgress()[0]!.download, { received: bytes.length, total: bytes.length });
+  const afterInstall = routes.length;
+  assert.deepEqual((await invoke("about", { id })).about, details.about);
+  assert.equal(routes.length, afterInstall);
   assert.equal((await invoke("publish", { installed: id, to: added.sourceId })).code, "source_read_only");
 
   const officialSettings = path.join(root, "official", "settings.json");
@@ -3705,6 +3769,8 @@ test("web sources follow file redirects and apply verified bundles through the H
   assert.equal(batchFailure.receipt.outcome, "failure");
   assert.equal(readFileSync(teamIndex, "utf8"), JSON.stringify(teamCatalog));
   assert.equal(existsSync(importedFile), false, "the failed batch must remove its newly copied bundle");
+  const importedAbout = path.join(mirrorTarget, id + "--" + second.sha256 + ".about.json");
+  assert.equal(existsSync(importedAbout), false);
   assert.deepEqual(readFileSync(path.join(mirrorTarget, first.file)), bytes);
   assert.deepEqual(readFileSync(path.join(mirrorTarget, unrelated.file)), bytes);
 
@@ -3726,11 +3792,22 @@ test("web sources follow file redirects and apply verified bundles through the H
   assert.equal(mirrored.receipt.outcome, "success", JSON.stringify(mirrored));
   assert.deepEqual(mirrored.importedIds, [id]);
   assert.equal(mirrored.unreferencedBundles, 0);
+  assert.deepEqual(JSON.parse(readFileSync(importedAbout, "utf8")), details.about);
+  assert.deepEqual(JSON.parse(readFileSync(path.join(mirrorTarget, "plugins.extensions.json"), "utf8")).plugins[0].extensions, [".web.test"]);
   assert.deepEqual(readFileSync(path.join(mirrorTarget, second.file)), officialBytes);
   assert.deepEqual(JSON.parse(readFileSync(teamIndex, "utf8")), { ...teamCatalog, plugins: [listed.plugins[0], unrelated] });
   assert.ok(!existsSync(path.join(mirrorTarget, first.file)));
   assert.deepEqual(readFileSync(path.join(mirrorTarget, unrelated.file)), bytes);
   writeFileSync(path.join(source, "plugins.json"), JSON.stringify({ ...listed, plugins: [second] }));
+  const officialAbout = path.join(source, path.basename(importedAbout));
+  const aboutBytes = readFileSync(officialAbout);
+  fs.unlinkSync(officialAbout);
+  fs.unlinkSync(importedAbout);
+  assert.equal((await mirror(mirrorTarget, "all")).receipt.outcome, "success");
+  assert.equal(existsSync(importedAbout), false);
+  writeFileSync(officialAbout, aboutBytes);
+  assert.equal((await mirror(mirrorTarget, [id])).receipt.outcome, "success");
+  assert.deepEqual(readFileSync(importedAbout), aboutBytes);
 
   const check = (await invoke("check-updates", { id })).updates[0];
   assert.equal(check.available, true);
@@ -3805,7 +3882,18 @@ test("folder sources publish and apply immutable bundles while retaining the run
   const screen = path.join(directory, "screen.jsx");
   const writeScreen = (label: string) => writeFileSync(screen, `export default function Screen(){return <p>${label}</p>;}`);
   writeScreen("SCREEN_FIRST");
-  writeFileSync(path.join(directory, "litzio-plugin.json"), JSON.stringify({ id, name: "Catalog fixture", version: "1", entry: "host.mjs", screen: "screen.jsx" }));
+  writeCodePluginManifest(directory, { id, name: "Catalog fixture", version: "1", entry: "host.mjs", screen: "screen.jsx",
+    fileActions: [{ id: "open", label: "Inspect", extensions: [".trace"], openByDefault: true }],
+    secrets: [{ id: "token", title: "Token", scope: "connection", required: false }],
+    settingsSchema: { type: "object", properties: { folder: { title: "Folder", type: "string", default: "private" } } },
+  });
+  const base64 = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aFYQAAAAASUVORK5CYII=";
+  mkdirSync(path.join(directory, "intro"));
+  writeFileSync(path.join(directory, "intro", "trace.png"), Buffer.from(base64, "base64"));
+  writeFileSync(path.join(directory, "litzio-intro.json"), JSON.stringify({
+    formatVersion: 1, summary: "<b>Trace</b>", features: ["Inspect traces"], notes: [],
+    images: [{ file: "intro/trace.png", caption: "Example" }],
+  }));
   const writeHost = (message: string, fail = false) => {
     writeFileSync(path.join(directory, "host.mjs"), 'export function activate() {' +
       (fail ? 'throw new Error("candidate failed");' : '') +
@@ -3822,6 +3910,11 @@ test("folder sources publish and apply immutable bundles while retaining the run
   const originalBundle = readFileSync(path.join(directory, "screen.bundle.js"));
   const first = await publish();
   assert.equal(first.receipt.outcome, "success", JSON.stringify(first));
+  const aboutName = (sha256: string) => id + "--" + sha256 + ".about.json";
+  const aboutFile = path.join(source, aboutName(first.entry.sha256));
+  fs.unlinkSync(aboutFile);
+  assert.equal((await publish()).changed, false);
+  assert.ok(existsSync(aboutFile));
   const staleBundle = (plugin: string, digit: string) => path.join(source, plugin + "--" + digit.repeat(64) + ".litzio-plugin.tgz");
   const stale = staleBundle(id, "a");
   const foreign = staleBundle(id + "-other", "b");
@@ -3842,10 +3935,36 @@ test("folder sources publish and apply immutable bundles while retaining the run
   assert.equal(saved.source.name, "Team plugins");
   assert.equal((await show(sourceId)).name, "Team plugins");
   assert.equal((await show(sourceId)).plugins[0].compatible, true);
+  assert.deepEqual((await show(sourceId)).plugins[0].extensions, [".trace"]);
+  const extensionsIndex = path.join(source, "plugins.extensions.json");
+  const savedIndex = readFileSync(extensionsIndex);
+  writeFileSync(extensionsIndex, JSON.stringify({ formatVersion: 1, plugins: [{ file: "old", extensions: [".old"] }] }));
+  assert.equal((await show(sourceId)).plugins[0].extensions, undefined);
+  writeFileSync(extensionsIndex, savedIndex);
+  const about = () => receiver.invoke("about", { id, source: sourceId }) as Promise<any>;
+  const data = JSON.parse(readFileSync(aboutFile, "utf8"));
+  data.usage.screens[0].future = true;
+  writeFileSync(aboutFile, JSON.stringify(data));
+  const display = (await about()).about;
+  assert.deepEqual(display.usage.screens, [{ id: "main", title: "Catalog fixture", primary: true }]);
+  assert.deepEqual(display.usage.settings, [{ id: "folder", title: "Folder" }]);
+  assert.deepEqual(display.usage.secrets, [{ id: "token", title: "Token", required: false }]);
+  assert.equal(display.intro.summary, "<b>Trace</b>");
+  assert.deepEqual(display.intro.images, [{ caption: "Example", mime: "image/png", base64 }]);
+  data.intro.images[0].mime = "image/webp";
+  writeFileSync(aboutFile, JSON.stringify(data));
+  assert.equal((await about()).code, "invalid_catalog");
   assert.equal((await receiver.invoke("install", { id, source, sha256: "0".repeat(64) }) as any).code, "source_changed");
+  assert.equal((await receiver.invoke("about", { id, source, sha256: "0".repeat(64) }) as any).code, "source_changed");
+  fs.unlinkSync(aboutFile);
+  fs.unlinkSync(extensionsIndex);
+  assert.equal((await about()).about, null);
+  assert.equal((await show(sourceId)).plugins[0].extensions, undefined);
   const installed = await receiver.invoke("install", { id, source }) as any;
   assert.equal(installed.receipt.outcome, "success", JSON.stringify(installed));
   const initial = await readInstalled();
+  assert.deepEqual((await receiver.invoke("about", { id }) as any).about, display);
+  assert.deepEqual(initial.extensions, [".trace"]);
   const firstScreen = readScreen();
   assert.match(firstScreen.code!, /SCREEN_FIRST/);
   assert.deepEqual(initial.source, { kind: "catalog", sourceId });
@@ -3910,7 +4029,7 @@ test("folder sources publish and apply immutable bundles while retaining the run
   assert.equal(candidate.receipt.outcome, "success", "publish validates without starting the candidate");
   assert.deepEqual(fs.readdirSync(source, { withFileTypes: true })
     .filter(item => item.isFile() && item.name.startsWith(id + "--") && item.name !== path.basename(unrelated))
-    .map(item => item.name), [candidate.entry.file]);
+    .map(item => item.name).sort(), [candidate.entry.file, aboutName(candidate.entry.sha256)].sort());
   for (const file of [foreign, unrelated, nestedBundle]) assert.equal(readFileSync(file, "utf8"), "fixture");
   assert.equal((await apply("update")).receipt.outcome, "failure");
   assert.equal((await readInstalled()).status?.message, "second");
@@ -3948,8 +4067,14 @@ test("folder sources publish and apply immutable bundles while retaining the run
   assert.equal((await status()).publications[id].available, false);
   assert.equal((await publishRegistered()).code, "publish_origin_unavailable");
   const otherId = id + "-other";
-  const other = await publisher.invoke("publish", { input: lifecycleFixture(root, otherId), to: source }) as typeof first;
+  const reader = path.join(root, otherId);
+  mkdirSync(reader);
+  writeSeriesReader(reader, otherId);
+  const other = await publisher.invoke("publish", { input: reader, to: source }) as typeof first;
   assert.equal(other.receipt.outcome, "success", JSON.stringify(other));
+  const usage = (await receiver.invoke("about", { source: sourceId, id: otherId }) as any).about.usage;
+  assert.deepEqual(usage.screens, []);
+  assert.deepEqual(usage.timeseriesReaders, [{ operation: "read", title: "Samples", extensions: [".test.bin", ".shared", ".csv"], definitionExtension: ".def" }]);
   writeFileSync(staleBundle(otherId, "b"), "other plugin's previous bundle");
   writeFileSync(stale, "a previous bundle from this plugin");
   const current = (await show(sourceId)).plugins.find((entry: { id: string }) => entry.id === id);
@@ -3962,7 +4087,9 @@ test("folder sources publish and apply immutable bundles while retaining the run
   assert.equal(removed.entry.id, id);
   assert.equal(removed.unreferencedBundles, 0);
   assert.deepEqual((await show(sourceId)).plugins.map((entry: { id: string }) => entry.id), [otherId]);
+  assert.deepEqual((await show(sourceId)).plugins[0].extensions, [".test.bin", ".shared", ".csv"]);
   assert.equal(existsSync(path.join(source, current.file)), false);
+  assert.equal(existsSync(path.join(source, aboutName(current.sha256))), false);
   assert.equal(existsSync(stale), false);
   assert.equal(readFileSync(staleBundle(otherId, "b"), "utf8"), "other plugin's previous bundle");
   assert.equal((await receiver.invoke("install", { id: otherId, source }) as any).receipt.outcome, "success");
@@ -4166,7 +4293,8 @@ test("folder publication detects native files by extension and header throughout
   const { publishBundle } = await import("../server/plugins/plugin-catalog.ts");
   const root = mkdtempSync(path.join(os.tmpdir(), "litzio-bundle-native-"));
   t.after(() => rmSync(root, { recursive: true, force: true }));
-  const plugin = { id: "fixture.native-bundle", name: "Native fixture", version: null };
+  const plugin = { id: "fixture.native-bundle", name: "Native fixture", version: null,
+    intro: null, usage: { screens: [], settings: [], secrets: [], fileActions: [], timeseriesReaders: [] } };
   const platform = process.platform + "-" + process.arch;
   const peHeader = Buffer.alloc(68);
   peHeader.write("MZ");
@@ -4257,7 +4385,8 @@ test("folder source readers see a complete catalog while a new bundle is being p
   t.after(() => rmSync(root, { recursive: true, force: true }));
   const source = path.join(root, "source");
   fs.mkdirSync(source);
-  const plugin = { id: "fixture.catalog-read", name: "Catalog read fixture", version: "1" };
+  const plugin = { id: "fixture.catalog-read", name: "Catalog read fixture", version: "1",
+    intro: null, usage: { screens: [], settings: [], secrets: [], fileActions: [], timeseriesReaders: [] } };
   const prepare = (name: string) => {
     const directory = path.join(root, name);
     fs.mkdirSync(path.join(directory, "plugin"), { recursive: true });
@@ -4265,6 +4394,14 @@ test("folder source readers see a complete catalog while a new bundle is being p
     return directory;
   };
   const first = await publishBundle(source, prepare("first"), plugin, {});
+  const before = fs.readdirSync(source).sort();
+  const index = path.join(source, "plugins.extensions.json");
+  fs.unlinkSync(index);
+  mkdirSync(index);
+  await assert.rejects(publishBundle(source, prepare("failed"), plugin, {}));
+  assert.deepEqual(fs.readdirSync(source).sort(), before);
+  assert.equal((await readCatalog(source)).plugins[0]?.sha256, first.entry.sha256);
+  rmdirSync(index);
   let whileCopying: Promise<Awaited<ReturnType<typeof readCatalog>>> | undefined;
   const second = await publishBundle(source, prepare("second"), plugin, {}, undefined, bytes => {
     if (bytes === 0) whileCopying = readCatalog(source);

@@ -17,6 +17,7 @@ export const PLUGINS_USAGE = "plugins " + [
   "sources publications <source-id-or-folder>",
   "sources remove <source-id-folder-or-url>",
   "sources show <source-id-folder-or-url>",
+  "about <id> [--source <source-id-folder-or-url>]",
   "install <id> --source <source-id-folder-or-url> [--sha256 <hash>] [--replace]",
   "publish <directory> --to <folder> [--platform <target>] [--min-sdk <version>] [--min-host <version>] [--source-name <name>]",
   "publish <github-url> --to <folder> [--platform <target>] [--track release|branch] [--min-sdk <version>] [--min-host <version>] [--source-name <name>]",

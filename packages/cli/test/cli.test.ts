@@ -4262,6 +4262,10 @@ test("plugin CLI exposes official source results and publication removal receipt
     { args: ["sources", "list"], body: { action: "source-list" }, result: { sources: [source] }, exit: 0 },
     { args: ["sources", "show", source.sourceId], body: { action: "source-show", source: source.sourceId },
       result: { sourceId: source.sourceId, official: true, plugins: [] }, exit: 0 },
+    { args: ["about", "local.example"], body: { action: "about", id: "local.example" },
+      result: { about: { intro: { images: [{ caption: "Example", mime: "image/png" }] } } }, exit: 0 },
+    { args: ["about", "local.example", "--source", source.sourceId], body: { action: "about", id: "local.example", source: source.sourceId },
+      result: { about: null }, exit: 0 },
     { args: ["sources", "publications", "C:/shared/plugins"], body: { action: "source-publications", source: "C:/shared/plugins" },
       result: { publications: { local: { available: true, sha256: "saved", originChanged: true }, missing: { available: false }, catalog: {} } }, exit: 0 },
     { args: ["sources", "publications", source.sourceId], body: { action: "source-publications", source: source.sourceId },
@@ -4283,6 +4287,9 @@ test("plugin CLI exposes official source results and publication removal receipt
       assert.equal(url.pathname, "/api/plugins");
       assert.equal(new Headers(init!.headers).get(DAEMON_INSTANCE_HEADER), "instance");
       assert.deepEqual(JSON.parse(init!.body as string), body);
+      if (body.action === "about" && !body.source) {
+        return Response.json({ ...reply, about: { intro: { images: [{ caption: "Example", mime: "image/png", base64: "hidden" }] } } });
+      }
       return Response.json(reply);
     });
     try {
@@ -4357,6 +4364,7 @@ test("plugin CLI forwards management requests and refuses malformed arguments be
   for (const [args, reason] of [
     [["plugins", "list", "--json"], /Specify --json only once/],
     [["plugins", "sources", "publications", "--unknown"], usage],
+    [["plugins", "about", "local.example", "--source"], usage],
     [["plugins"], usage], [["plugins", "list", "extra"], usage], [["plugins", "constructor", "x"], usage], [["plugins", "secret-delete", "local.example"], usage],
     [["plugins", "settings", "local.example", "--input", settings], usage], [["operation", "list"], usage],
     [["plugins", "check-screen", "local.example", "--screen"], usage],

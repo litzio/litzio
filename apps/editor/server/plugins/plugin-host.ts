@@ -14,7 +14,8 @@ import { readTimeseriesPresets } from "@litzio/plugin-sdk/node";
 import { readPluginIcon } from "./plugin-icon.ts";
 import { artifactDigestAsync } from "./artifact-digest.mjs";
 import { canonicalRecordedPath, copyPluginFiles, includeSourceFile, InstalledArtifacts } from "./installed-artifacts.ts";
-import { CatalogError, assertWritableSource, bundleRequirements, catalogDirectory, catalogError, catalogWritable, isWebSource, mirrorBundles, normalizeSourceAddress, pluginId, publishBundle, readCatalog, sha256, sourceName, stageBundle, unpublishBundle, type CatalogEntry } from "./plugin-catalog.ts";
+import { CatalogError, assertWritableSource, bundleRequirements, catalogDirectory, catalogError, catalogWritable, isWebSource, mirrorBundles, normalizeSourceAddress, pluginId, publishBundle, readCatalog, readExtensions, readSourceAbout, sha256, sourceName, stageBundle, unpublishBundle, type CatalogEntry } from "./plugin-catalog.ts";
+import { IntroError, pluginExtensions, pluginUsage, readPluginIntro } from "./plugin-about.ts";
 import { compatibility, PluginSources } from "./plugin-sources.ts";
 import { readPluginRegistrations, type GitHubRegistration, type InstalledPlugin, type PluginRegistration } from "./plugin-registrations.ts";
 import { GitHubSource, GitHubSourceError, type GitHubLocation, type GitHubTarget } from "./github-source.ts";
@@ -53,6 +54,8 @@ const publishInput = z.union([
 const catalogInstallInput = z.strictObject({ id: pluginId, source: z.string().min(1), sha256: sha256.optional(), replace: z.boolean().optional() });
 const sourceLocatorInput = z.strictObject({ source: z.string().min(1) });
 const unpublishInput = sourceLocatorInput.extend({ id: pluginId, sha256: sha256.optional() });
+const aboutInput = z.strictObject({ id: pluginId, source: z.string().min(1).optional(), sha256: sha256.optional() })
+  .refine(input => !input.sha256 || !!input.source, "A bundle hash requires a plugin source.");
 const mirrorInput = z.strictObject({ to: z.string().min(1), ids: z.union([z.literal("all"), z.array(pluginId).min(1)]) });
 const sourceCreateInput = sourceLocatorInput.extend({ name: sourceName });
 
@@ -71,6 +74,7 @@ function publicOperation(pluginId: string, op: PluginManifest["contributes"]["op
     ...op.status && { status: pair(op.status) }, ...op.cancel && { cancel: pair(op.cancel) } };
 }
 function validationDiagnostics(error: unknown, file: string, syntaxKind = "JSON syntax error"): ValidationDiagnostic[] {
+  if (error instanceof IntroError) return [{ file: "litzio-intro.json", line: error.line, column: error.column, kind: "Invalid plugin introduction", path: error.field, message: error.message, code: "invalid_intro" }];
   if (error instanceof PluginPublicError && error.code === "screen_bundle_collision") return [{ file, line: null, column: null, kind: "Manifest schema violation", message: error.message, code: error.code }];
   if (error instanceof CatalogError) return [{ file: "Plugin source", line: null, column: null, kind: "Plugin source operation failed", path: "source", message: error.message, code: error.code }];
   if (error instanceof MissingPluginManifestError) return [{ file, line: null, column: null, kind: "Artifact or SDK/schema validation failed", message: error.message }];
@@ -509,7 +513,7 @@ export class PluginHost {
         const activation = running ? undefined : this.activation(id)?.state;
         const failure = activation ? undefined : this.errors.get(id);
         return { id, registrationId: r.registrationId, name: m.name, description: m.description, version: m.version ?? null, installed: true, trusted, enabled, running,
-          operations: m.contributes.operations.map(op => publicOperation(id, op)),
+          operations: m.contributes.operations.map(op => publicOperation(id, op)), extensions: pluginExtensions(m.contributes),
           iconDigest: m.icon && trusted ? digest : undefined, iconName: m.iconName, healthCheck: m.contributes.healthCheck, secrets, settings, settingsSchema: m.settingsSchema, status: running ? observed : null,
           activation, error: failure?.error, activationFailure: failure?.activationFailure, activationFailedAtStartup: failure?.activationFailedAtStartup, digest, update, source: sourceSummary(r), hasRepository: r.sourceDirectory && m.repository ? true : undefined, catalogSha256: r.catalog?.entry.sha256, installationId: r.installationId };
       } catch (e) {
@@ -821,6 +825,8 @@ export class PluginHost {
         const source = origin && "directory" in origin ? origin.directory : this.artifactDirectory(locator!, creationScope);
         if (inside(source, destination) || inside(source, stage)) throw new CatalogError("source_overlap", "Keep the plugin folder separate from the publishing folder and Host staging.");
         this.precheckSourceManifest(source);
+        // Check before copying, which would lose hard-link information.
+        await readPluginIntro(source);
         await copyPluginFiles(source, directory);
       }
       directory = canonicalFilePath(directory);
@@ -850,6 +856,7 @@ export class PluginHost {
       if (errors.length) throw new CatalogError("invalid_plugin", "Plugin source validation failed. Run plugins validate on the prepared plugin folder.");
       preparation = "write the plugin bundle and source list";
       const result = await publishBundle(destination, stage, {
+        usage: pluginUsage(manifest), intro: await readPluginIntro(directory),
         id: manifest.id, name: manifest.name, description: manifest.description, version: manifest.version ?? null,
         icon: manifest.iconName ?? manifest.contributes.screens[0]?.icon,
       }, requirements, sourceName, (sent, total) => {
@@ -864,6 +871,7 @@ export class PluginHost {
       }
       return result;
     } catch (error) {
+      if (error instanceof IntroError) throw new CatalogError("invalid_intro", error.message);
       if (error instanceof GitHubSourceError || error instanceof MissingPluginManifestError) throw new CatalogError("invalid_publish_input", error.message);
       const value = error as { code?: string; name?: string; message?: string };
       const errno = value?.code && /^E[A-Z0-9]+$/.test(value.code) ? value.code : undefined;
@@ -1413,13 +1421,14 @@ export class PluginHost {
     if (action === "invoke") return this.invokeOperation(args.operation!, args.input);
     if (action === "screen-storage" || action === "storage-show" || action === "storage-clear") return this.invokeStorage(action, args);
     const publishing = action === "publish" ? publishInput.parse(args) : undefined;
+    const about = action === "about" ? aboutInput.parse(args) : undefined;
     const mirroring = action === "mirror" ? mirrorInput.parse(args) : undefined;
     const unpublishing = action === "unpublish" ? unpublishInput.parse(args) : undefined;
     const catalogInstall = action === "install" && args.id !== undefined && args.source !== undefined ? catalogInstallInput.parse(args) : undefined;
     const creatingSource = action === "source-create" ? sourceCreateInput.parse(args) : undefined;
     const sourceLocator = ["source-add", "source-remove", "source-show", "source-writable", "source-publications"].includes(action) ? sourceLocatorInput.parse(args).source : creatingSource?.source;
     if (action === "source-list") z.strictObject({}).parse(args);
-    else if (!publishing && !mirroring && !unpublishing && !catalogInstall && !sourceLocator) pluginManagementSchema.parse({ action, ...args });
+    else if (!about && !publishing && !mirroring && !unpublishing && !catalogInstall && !sourceLocator) pluginManagementSchema.parse({ action, ...args });
     if (action === "list") return this.list().then(plugins => ({ plugins, pluginSdkVersion: SDK_VERSION }));
     const github = this.github.forOperation();
     if (action === "source-plugins") return github.find(args.source!).then(found => ({ ...found,
@@ -1462,7 +1471,7 @@ export class PluginHost {
     let finishEnable: (() => Promise<unknown>) | undefined;
     // Registration and catalog reads use atomically replaced files. A reopened
     // Settings tab can render the row while application still owns the queue.
-    const readingSource = ["source-list", "source-show", "source-writable", "source-publications"].includes(action);
+    const readingSource = ["about", "source-list", "source-show", "source-writable", "source-publications"].includes(action);
     const run = (readingSource ? Promise.resolve() : this.serial).then(async () => {
       if (this.closed) throw new Error("Plugin Host is closing");
       if (interruptId) {
@@ -1482,6 +1491,23 @@ export class PluginHost {
         const issue = catalogError(error, fallback);
         return { code: issue.code, error: issue.message, ...(issue.reason ? { reason: issue.reason } : {}), receipt: receipt("failure", issue) };
       };
+      if (about) {
+        try {
+          if (about.source) {
+            const { directory, sourceId } = await this.sources.open(about.source);
+            const entry = (await readCatalog(directory)).plugins.find(item => item.id === about.id);
+            if (!entry) throw new CatalogError("plugin_not_listed", "The plugin is no longer listed by this source.");
+            if (about.sha256 && about.sha256 !== entry.sha256) throw new CatalogError("source_changed", "The selected plugin bundle changed. Check the source list again.");
+            return { id, sourceId, sha256: entry.sha256, about: await readSourceAbout(directory, entry), receipt: receipt("success") };
+          }
+          const record = this.record(id);
+          if (!("installationId" in record)) throw new CatalogError("invalid_plugin", PLUGIN_SOURCE_READD_REQUIRED);
+          const { manifest, digest } = await this.installedArtifact(id, record);
+          if (manifest.id !== id || digest !== record.digest) throw new CatalogError("artifact_changed", "Artifact changed; reload the plugin");
+          const intro = await readPluginIntro(this.installedDirectory(record)).catch(() => null);
+          return { id, installationId: record.installationId, about: { formatVersion: 1, id, usage: pluginUsage(manifest), intro }, receipt: receipt("success") };
+        } catch (error) { return catalogFailure(error, "Unable to read the plugin description."); }
+      }
       if (action === "source-list" || sourceLocator) {
         try {
           if (action === "source-list") return { sources: await this.sources.list(), receipt: receipt("success") };
@@ -1497,9 +1523,10 @@ export class PluginHost {
           if (action === "source-publications") assertWritableSource(directory);
           const catalog = await readCatalog(directory);
           if (action === "source-publications") return { publications: await this.publicationStatus(sourceId, catalog.plugins), receipt: receipt("success") };
+          const extensions = await readExtensions(directory, catalog);
           const plugins = catalog.plugins.map(entry => {
             const issue = compatibility(entry, this.productVersion);
-            return { ...entry, compatible: !issue, ...(issue ? { code: issue.code, error: issue.message } : {}) };
+            return { ...entry, ...(extensions && { extensions: extensions.get(entry.file) }), compatible: !issue, ...(issue ? { code: issue.code, error: issue.message } : {}) };
           });
           return { sourceId, name: catalog.name, ...(official ? { official } : {}), formatVersion: catalog.formatVersion, plugins, receipt: receipt("success") };
         } catch (error) { return catalogFailure(error); }
@@ -1599,6 +1626,7 @@ export class PluginHost {
         let file = "artifact directory";
         try {
           const directory = this.artifactDirectory(args.directory!);
+          await readPluginIntro(directory);
           const a = await this.artifact(directory, current => { file = current; }); manifestId = a.manifest.id;
           file = a.manifest.entry;
           errors.push(...validateHostEntry(a));
