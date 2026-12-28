@@ -6,6 +6,7 @@ import { Readable, Transform, Writable } from "node:stream";
 import { pipeline } from "node:stream/promises";
 import { c, x } from "tar";
 import { z } from "zod";
+import { portablePath } from "./plugin-path.ts";
 import { FileAccessError, type FileAccess } from "../file-access.ts";
 import type { MissingPluginBundleReason } from "../../shared/plugin-apply-progress.ts";
 
@@ -217,12 +218,6 @@ async function transfer(input: string | ((signal: AbortSignal) => Promise<Readab
     throw controller.signal.aborted ? timeout : catalogError(error,
       typeof input === "string" ? undefined : "Could not download the plugin bundle. Check the source connection.");
   } finally { clearTimeout(timer!); }
-}
-
-function portablePath(name: string) {
-  return name.split("/").every(part => part && part !== "." && part !== ".." &&
-    !/[\\:*?"<>|\x00-\x1f]|[. ]$/.test(part) &&
-    !/^(?:con|prn|aux|nul|com[1-9¹²³]|lpt[1-9¹²³])(?:\.|$)/i.test(part));
 }
 
 async function nativeFile(file: string, size: number) {
