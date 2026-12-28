@@ -10,35 +10,156 @@ async (page, { expect, screenshots, pluginFixture, openPath }) => {
     return result;
   };
   if (screenshots) {
+    // The capture tour never contacts a public source. All names, artwork and progress are fixtures.
+    const ok = { receipt: { outcome: "success" } };
+    const official = { sourceId: "official", path: "https://plugins.example.test/", official: true };
+    const team = { sourceId: "team", path: "https://team.example.test/", name: "분석팀 배포처" };
+    const entries = [
+      ["계측 기록", "센서별 측정값을 그래프로 비교합니다.", "ChartLine"],
+      ["기록 비교", "두 측정 기록의 차이를 확인합니다.", "ChartSpline"],
+      ["실험 일정", "연구실의 장비 예약 일정을 확인합니다.", "CalendarDays"],
+      ["단위 변환", "표 안의 길이와 무게 단위를 바꿉니다.", "Ruler"],
+      ["보고서 대조", "두 판의 문단과 표를 비교합니다.", "Files"],
+      ["사진 정리", "사진을 촬영 날짜별로 묶습니다.", "Images"],
+      ["시료 목록", "시료의 수량과 보관 위치를 기록합니다.", "Boxes"],
+      ["열 분포", "지점별 온도 변화를 한눈에 봅니다.", "Thermometer"],
+      ["장비 점검", "교정 기록과 다음 점검일을 확인합니다.", "Wrench"],
+      ["측정 요약", "측정 파일에서 구간별 통계를 구합니다.", "ChartColumn"],
+      ["실험 노트", "실험 조건과 관찰 결과를 기록합니다.", "Notebook"],
+      ["도표 목록", "문서의 그림과 표에 번호를 붙입니다.", "List"],
+      ["자료 검토", "공유 자료의 검토 의견을 모읍니다.", "ClipboardCheck"],
+    ].map(([name, description, icon], i) => ({ id: "sample.p" + i, name, description, icon, compatible: true,
+      sha256: String(i).padStart(64, "0"), version: i === 1 ? "0.4.2" : "1.2.0" }));
+    const catalog = entries.slice(0, -2);
+    const local = (e, i) => ({ ...e, iconName: e.icon, installationId: e.id, registrationId: e.id, catalogSha256: e.sha256,
+      trusted: true, enabled: i !== 1 && i !== 5, running: i !== 1 && i !== 5, source: { kind: "catalog", sourceId: "official" } });
+    const installed = entries.slice(1, 10).map((e, index) => local(e, index + 1));
+    Object.assign(installed[0], { version: "0.4.1", catalogSha256: "old", update: { available: true, currentVersion: "0.4.1", sourceVersion: "0.4.2" } });
+    Object.assign(installed[1], { healthCheck: "ping", settingsSchema: { properties: { url: { title: "예약 서버 주소", type: "string" } } },
+      secrets: { supported: true, declarations: [{ id: "token", title: "접근 토큰", configured: false, required: true }] } });
+    Object.assign(installed[2], { source: { kind: "local" } });
+    const chart = await page.evaluate(() => {
+      const canvas = document.createElement("canvas");
+      canvas.width = 960; canvas.height = 520;
+      const c = canvas.getContext("2d");
+      c.fillStyle = "#f6f8fb"; c.fillRect(0, 0, 960, 520);
+      c.fillStyle = "#182b44"; c.font = "bold 26px sans-serif"; c.fillText("온도 기록   /   6월 12일", 42, 56);
+      c.font = "20px sans-serif";
+      for (let i = 0; i < 6; i++) {
+        c.fillStyle = "#5d6b82"; c.fillText((50 - 5 * i) + " °C", 30, 127 + i * 63);
+        c.fillText((10 + i) + ":00", 80 + i * 156, 481);
+        c.fillStyle = "#dbe2ed"; c.fillRect(106, 120 + i * 63, 792, 2);
+      }
+      ["#3461c8", "#008971"].forEach((color, j) => {
+        c.strokeStyle = c.fillStyle = color; c.lineWidth = 5;
+        c.fillText("●  " + (j ? "출구" : "입구"), 670 + j * 120, 56);
+        c.beginPath();
+        for (let n = 0; n <= 780; n++) c.lineTo(106 + n, 300 + 104 * j - 123 * Math.sin(n / 285) + 18 * Math.sin(n / 33 + j) + 7 * Math.cos(n / 10));
+        c.stroke();
+      });
+      return canvas.toDataURL().split(",")[1];
+    });
+    const intro = {
+      summary: "측정 파일을 열어 두 센서의 온도 변화를 같은 시간축에서 비교합니다.",
+      images: [{ caption: "입구와 출구의 온도 변화", mime: "image/png", base64: chart }],
+      features: ["여러 센서의 기록을 겹쳐서 비교합니다.", "그래프에서 구간을 지정해 평균과 최댓값을 구합니다.", "선택한 구간을 표로 복사합니다."],
+      notes: ["첫 번째 열에 측정 시각이 있는 CSV 파일을 사용하세요.", "원본 파일은 바뀌지 않습니다."],
+    };
+    let release, progress;
+    await page.route("**/api/plugin-screens", route => route.fulfill({ json: { screens: installed.filter(p => p.running && ["sample.p0", "sample.p2"].includes(p.id))
+      .map(p => ({ plugin: p.id, title: p.name, icon: p.icon, id: "main", primary: true, entry: "screen.jsx" })) } }));
+    await page.route("**/api/plugins**", async route => {
+      const data = route.request().postDataJSON() ?? {};
+      const send = value => route.fulfill({ json: { ...ok, ...value } });
+      if (data.action === "source-list") return send({ sources: [official, team] });
+      if (data.action === "source-show") return send(data.source === "team" ? { plugins: entries.slice(-2), name: team.name } : { plugins: catalog });
+      if (data.action === "about") {
+        const e = entries.find(e => e.id === data.id);
+        const guide = e === entries[0] || e === entries[1] ? intro : { summary: e.description, features: [e === entries[1] ? "표제와 본문을 함께 검색합니다." : "예약 현황을 주간 달력에서 확인합니다."], notes: [], images: [] };
+        return send({ id: e.id, sha256: data.sha256, sourceId: data.source, installationId: e.id,
+          about: { id: e.id, intro: e === entries[3] ? null : guide,
+            usage: { screens: e === entries[3] ? [] : [{ primary: true, title: e.name }], fileActions: [], settings: [], secrets: [], timeseriesReaders: [] } } });
+      }
+      if (data.action === "install") {
+        progress = { action: "install", target: data.id, requestId: route.request().url().split("observationId=")[1],
+          sourceId: "official", stages: ["checking", "downloading"], willRestart: true, stageStartedAt: Date.now(), download: { received: 320000, total: 800000 } };
+        await new Promise(resolve => { release = resolve; });
+        installed.push(local(entries[0], 0)); progress = undefined;
+      }
+      return send({ plugins: installed, applyProgress: progress ? [progress] : [] });
+    });
     await page.setViewportSize({ width: 1440, height: 900 });
     await openPath(page, pluginFixture.document);
-    await page.evaluate(() => localStorage.setItem("litzio.uiLanguage", "ko"));
+    await page.evaluate(() => { localStorage.setItem("litzio.uiLanguage", "ko"); localStorage.setItem("litzio.theme", "light"); });
     await page.reload();
-    await expect(page.getByTestId("sidebar").getByTestId("folder")).toBeVisible();
-    await page.getByRole("button", { name: "플러그인", exact: true }).click();
-    const capture = async name => {
+    const bar = page.getByTestId("activity-bar").getByRole("button", { name: "플러그인", exact: true });
+    const capture = async (name, width = 1440, height = 900) => {
+      await page.setViewportSize({ width, height });
       await page.mouse.move(0, 0);
-      await page.screenshot({ path: `tmp/shots/fixture-${name}.png`,
-        mask: [page.locator(".activity-bar-status, .document-path, .sidebar-folder-name, .document-start-folder-path")],
-        maskColor: await page.getByTestId("activity-bar").evaluate(bar => getComputedStyle(bar).backgroundColor) });
+      for (const theme of ["light", "dark"]) {
+        await page.evaluate(async theme => {
+          localStorage.setItem("litzio.theme", theme);
+          window.dispatchEvent(new StorageEvent("storage", { key: "litzio.theme", storageArea: localStorage }));
+          await document.fonts.ready;
+          await Promise.all([...document.images].map(img => img.decode().catch(() => {})));
+        }, theme);
+        await expect(page.locator("html")).toHaveAttribute("data-theme", theme);
+        await page.screenshot({ path: `tmp/shots/${name}-${width}-${theme}.png`, animations: "disabled",
+          mask: [page.locator(".activity-bar-status, .document-path, .sidebar-folder-name, .document-start-folder-path")],
+          maskColor: await page.getByTestId("activity-bar").evaluate(bar => getComputedStyle(bar).backgroundColor) });
+      }
     };
-    await capture("installed-1440-light");
-    await page.getByRole("tab", { name: "공식 배포처", exact: true }).click();
-    await expect(page.getByRole("region", { name: "문서 가져오기", exact: true })).toBeVisible();
-    await capture("official-1440-light");
-    await page.setViewportSize({ width: 1920, height: 1080 });
-    await capture("official-1920-light");
+    await page.getByTestId("activity-bar").getByRole("button", { name: "설정", exact: true }).click();
+    await expect(page.getByTestId("settings-dialog").getByRole("button", { name: "플러그인 관리" })).toBeVisible();
+    await capture("shortcut");
+    await page.keyboard.press("Escape");
+    await bar.click();
+    const sidebar = page.locator("#sidebar-plugins");
+    const pick = name => sidebar.getByRole("button", { name, exact: true }).click();
+    const panel = page.locator("#panel-plugins");
+    await expect(sidebar.getByText("계측 기록", { exact: true })).toBeVisible();
+    await capture("list");
+    await pick("계측 기록");
+    await expect(panel.locator("figure")).toBeVisible();
+    await capture("official");
+    await panel.getByRole("button", { name: /설치/ }).click();
+    await expect(page.getByRole("dialog")).toBeVisible();
+    await capture("ask");
+    await page.getByRole("button", { name: "믿고 설치" }).click();
+    try {
+      await expect(panel.locator(".plugin-apply-metric")).toBeVisible();
+      await capture("progress");
+    } finally { release?.(); }
+    await expect(panel.getByRole("button", { name: "열기", exact: true })).toBeVisible();
+    await capture("done");
+    await capture("done", 1920, 1080);
     await page.setViewportSize({ width: 1440, height: 900 });
-    await page.evaluate(() => { document.documentElement.dataset.theme = "dark"; });
-    await capture("official-1440-dark");
-    await page.setViewportSize({ width: 1920, height: 1080 });
-    await capture("official-1920-dark");
+    await panel.getByRole("button", { name: "더 보기" }).click();
+    await page.getByRole("menuitem", { name: "제거…" }).click();
+    await expect(page.getByRole("dialog")).toBeVisible();
+    await capture("remove");
+    await page.keyboard.press("Escape");
+    await pick("실험 일정");
+    await expect(panel.locator('input[type="password"]')).toBeVisible();
+    await capture("setup");
+    await pick("더 보기");
+    await page.getByRole("menuitem", { name: "배포처 관리" }).click();
+    await expect(page.locator("#panel-plugin-sources select")).toBeVisible();
+    await capture("sources");
+    await pick("기록 비교");
+    await expect(panel.getByText(/새 버전 0.4.2/)).toBeVisible();
+    await capture("update", 2560, 1392);
+    await pick("단위 변환");
+    await expect(panel.getByText("따로 열리는 화면", { exact: false })).toBeVisible();
+    await capture("simple", 2560, 1392);
     await page.setViewportSize({ width: 640, height: 900 });
-    await capture("official-640-dark");
-    await page.setViewportSize({ width: 1440, height: 900 });
-    await page.evaluate(() => { document.documentElement.dataset.theme = "light"; });
-    await page.getByRole("tab", { name: "기타 배포처", exact: true }).click();
-    await capture("other-1440-light");
+    await bar.click();
+    await expect(sidebar).toBeVisible();
+    await capture("list", 640);
+    await pick("계측 기록");
+    await expect(sidebar).toBeHidden();
+    await expect(panel.locator("figure")).toBeVisible();
+    await capture("detail", 640);
     return;
   }
 
@@ -85,35 +206,28 @@ async (page, { expect, screenshots, pluginFixture, openPath }) => {
   await expect(shortcut).not.toHaveAttribute("aria-current", "page");
   await shortcut.click();
   await expect(page.getByTestId("settings-dialog")).toHaveCount(0);
-  const manager = page.getByRole("tab", { name: "Plugins", exact: true });
-  await expect(manager).toHaveAttribute("aria-selected", "true");
-  const installed = page.getByRole("tab", { name: "Installed plugins", exact: true });
-  const official = page.getByRole("tab", { name: "Official source", exact: true });
-  const other = page.getByRole("tab", { name: "Other sources", exact: true });
-  const add = page.getByRole("button", { name: "More ways to add", exact: true });
-  await expect(installed).toHaveAttribute("aria-selected", "true");
-  await expect(add).toBeHidden();
-  await page.getByRole("button", { name: "Browse official plugins", exact: true }).click();
-  await expect(official).toHaveAttribute("aria-selected", "true");
-  await expect(official).toBeFocused();
-  await page.keyboard.press("ArrowRight");
-  await expect(other).toBeFocused();
-  await other.press("Enter");
-  await expect(add).toBeVisible();
-  await official.click();
-  await expect(add).toBeHidden();
-  const panel = page.getByRole("tabpanel", { name: "Official source", exact: true });
-  await expect(panel.getByRole("button", { name: /Add source|Publish/ })).toHaveCount(0);
-  const heading = page.getByRole("heading", { name: "Official fixture", exact: true });
-  await expect(heading.locator("svg.lucide-wrench")).toBeVisible();
-  await expect(panel.getByText("How to use")).toBeVisible();
-  const search = panel.getByRole("searchbox", { name: "Find plugins" });
+  const panel = page.locator("#panel-plugins");
+  const sidebar = page.locator("#sidebar-plugins");
+  const bar = page.getByTestId("activity-bar");
+  const pick = name => sidebar.getByRole("button", { name, exact: true });
+  const manager = page.getByRole("tab", { name: /^Plugin: / });
+  const search = sidebar.getByRole("searchbox", { name: "Find plugins" });
+  await expect(search).toBeFocused();
+  await expect(manager).toHaveCount(0);
+  await expect(pick("Official fixture")).toBeVisible();
+  expect(reads).toBe(0);
+  await expect(sidebar.getByRole("switch")).toHaveCount(0);
   await search.fill(".BLF");
   await expect.poll(() => started).toBe(true);
-  await expect(panel.getByRole("region", { name: "Reader" })).toHaveCount(1);
-  await search.fill("");
+  await expect(pick("Reader")).toBeVisible();
   await search.press("ArrowDown");
   await expect(search).toBeFocused();
+  await expect(manager).toHaveCount(0);
+  await search.press("Enter");
+  await expect(manager).toHaveText("Plugin: Reader");
+  await search.fill("");
+  const old = pick("Old source");
+  await old.click();
   await expect(panel.getByText("Could not load plugin information.")).toBeVisible();
   await expect(panel.getByRole("button", { name: "Install Old source" })).toBeEnabled();
   await panel.getByRole("button", { name: "Retry" }).click();
@@ -123,10 +237,10 @@ async (page, { expect, screenshots, pluginFixture, openPath }) => {
   release();
   await (await late).finished();
   await expect(panel.getByText("<b>Read signals</b>")).toHaveCount(0);
-  const old = panel.getByRole("button", { name: "Old source", exact: true });
+
   await expect(panel.getByRole("article", { name: "Old source" })).toBeVisible();
   await old.press("ArrowDown");
-  await expect(panel.getByRole("button", { name: "Reader", exact: true })).toBeFocused();
+  await expect(pick("Reader")).toBeFocused();
   await expect(panel.getByText("<b>Read signals</b>")).toBeVisible();
   await expect(panel.getByText(/Click a .blf file/)).toBeVisible();
   await expect(panel.getByText(/Right-click a .csv file.*Time series viewer → Log/)).toBeVisible();
@@ -141,53 +255,87 @@ async (page, { expect, screenshots, pluginFixture, openPath }) => {
   await page.mouse.click(5, 5);
   await expect(image).toBeHidden();
   await search.fill("official");
-  await expect(heading).toBeVisible();
+  await search.press("ArrowDown");
+  const heading = panel.getByRole("heading", { name: "Official fixture", exact: true });
+  await expect(heading.locator("svg.lucide-wrench")).toBeVisible();
   await expect(panel.getByText("How to use")).toBeVisible();
   expect(reads).toBe(1);
   const trigger = panel.getByRole("button", { name: "Install Official fixture", exact: true });
+  const top = () => panel.locator(".plugin-body").evaluate(node => node.getBoundingClientRect().top);
+  const before = await top();
   await trigger.click();
-  const trust = panel.getByRole("region", { name: "Confirm installation" });
+  expect(await top()).toBe(before);
+  const trust = page.getByRole("dialog", { name: "Confirm installation" });
   await trust.getByRole("button", { name: "Cancel" }).click();
   await expect(trigger).toBeFocused();
   await trigger.click();
-  const [install] = await Promise.all([
+  let resume;
+  const wait = new Promise(resolve => { resume = resolve; });
+  await page.route("**/api/plugins?observationId=*", async route => { await wait; await route.continue(); });
+  const installing = Promise.all([
     page.waitForResponse(response => response.url().includes("/api/plugins?observationId=") &&
       response.request().method() === "POST" && response.request().postDataJSON()?.action === "install"),
     trust.getByRole("button", { name: "Trust and install", exact: true }).click(),
   ]);
+  try {
+    await expect(panel.getByText("Installing", { exact: true })).toBeVisible();
+    await expect(sidebar.getByText("Installing", { exact: true })).toBeVisible();
+    expect(await top()).toBe(before);
+  } finally { resume(); }
+  const [install] = await installing;
   const result = await install.json();
   expect(result.receipt?.outcome, JSON.stringify(result)).toBe("success");
-  await expect(panel.getByText("Installed", { exact: true })).toBeVisible();
   const start = panel.getByText("Installed. Here’s how to get started.");
   await expect(start).toBeVisible();
-  await page.getByTestId("activity-bar").getByRole("button", { name: "Workflows", exact: true }).click();
-  await expect(start).toBeHidden();
-  await page.getByTestId("activity-bar").getByRole("button", { name: "Plugins", exact: true }).click();
-  await expect(manager).toHaveCount(1);
-  await expect(search).toHaveValue("official");
+  expect(await top()).toBe(before);
+  await expect(pick("Official fixture")).toHaveCount(1);
+  await bar.getByRole("button", { name: "Expand Explorer" }).click();
   await expect(start).toBeVisible();
+  await bar.getByRole("button", { name: "Plugins", exact: true }).click();
+  await expect(search).toHaveValue("official");
+  await bar.getByRole("button", { name: "Workflows", exact: true }).click();
+  await expect(start).toBeHidden();
+  await pick("Official fixture").click({ button: "right" });
+  await page.getByRole("menuitem", { name: "Turn off" }).click();
+  await expect(sidebar.getByText("Off", { exact: true })).toBeVisible();
+  await expect(start).toBeHidden();
+  await pick("Official fixture").press("Shift+F10");
+  // The switch is already checked during activation. This step verifies a completed enable, not cancellation.
+  const enabled = page.waitForResponse(response => response.url().endsWith("/api/plugins") &&
+    response.request().method() === "POST" && response.request().postDataJSON()?.action === "enable");
+  await page.getByRole("menuitem", { name: "Turn on" }).click();
+  expect((await (await enabled).json()).receipt.outcome).toBe("success");
+  await expect(sidebar.getByText("Off", { exact: true })).toHaveCount(0);
+  await expect(start).toBeHidden();
   await page.getByRole("button", { name: "Close Workflows", exact: true }).click();
-  await installed.click();
-  await expect(page.getByRole("region", { name: "Official fixture", exact: true }).getByText(/Official source/)).toBeVisible();
+  await expect(manager).toHaveCount(1);
+  await expect(start).toBeVisible();
+  await expect(panel.getByText(/Official source/)).toBeVisible();
   await expect(heading.locator("svg.lucide-wrench")).toBeVisible();
-  const toggle = page.getByRole("switch", { name: "Enable Official fixture" });
+  const toggle = panel.getByRole("switch", { name: "Enable Official fixture" });
   await expect(toggle).toBeChecked();
   await toggle.click();
   await expect(toggle).not.toBeChecked();
   await toggle.click();
   await expect(toggle).toBeChecked();
   await expect(toggle).toBeEnabled();
-  await expect(page.getByRole("region", { name: "Official fixture", exact: true }).getByText("Running", { exact: true })).toBeVisible();
-  const settings = page.getByRole("article", { name: "Official fixture", exact: true });
-  await expect(settings.getByText("Get started")).toBeVisible();
-  await expect(settings.getByRole("button", { name: "Open", exact: true })).toHaveCount(0);
+  await expect(panel.getByRole("button", { name: "Open", exact: true })).toHaveCount(0);
+  await panel.getByRole("button", { name: "More", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Remove…" }).click();
+  const remove = page.getByRole("dialog", { name: "Remove Official fixture?" });
+  await expect(remove.getByRole("button", { name: "Cancel" })).toBeFocused();
+  await expect(toggle).toBeDisabled();
+  expect(await top()).toBe(before);
+  await remove.getByRole("button", { name: "Remove", exact: true }).click();
+  await expect(trigger).toBeEnabled();
+  await expect(page.getByText("The selected plugin is no longer available.", { exact: true })).toHaveCount(0);
   await page.unrouteAll({ behavior: "wait" });
-  await page.getByRole("button", { name: "Close Plugins", exact: true }).click();
+  await page.getByRole("button", { name: "Close Plugin: Official fixture", exact: true }).click();
   await expect(manager).toHaveCount(0);
-  await expect(page.getByTestId("activity-bar").getByRole("button", { name: /Official fixture/ })).toHaveCount(0);
+  await expect(bar.getByRole("button", { name: /Official fixture/ })).toHaveCount(0);
   await page.keyboard.press("Control+/");
   await page.getByRole("combobox").fill(">fixture.official");
   await expect(page.getByRole("option", { name: /fixture\.official/ })).toHaveCount(0);
   await page.keyboard.press("Escape");
-  await manage({ action: "unregister", id: "fixture.official" });
+
 }

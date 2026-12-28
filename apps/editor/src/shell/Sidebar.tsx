@@ -26,6 +26,7 @@ import type { SidebarView } from "./useShellLayout.ts";
 type SidebarProps = {
   /** The shown view; the Assistant roster renders itself into its slot, which exists only where the Assistant is available. */
   view?: SidebarView;
+  pluginSlot?: React.ReactNode;
   assistantRosterSlot?(node: HTMLDivElement | null): void;
   onCopyPath?(path: string): void;
   onAddToChat?(path: string, returnFocus: HTMLElement): void;
@@ -74,7 +75,7 @@ type SidebarProps = {
 /** Explorer or Assistant roster panel beside the Activity bar, which owns its open/collapse toggles. File navigation
  * stays mounted when collapsed or showing the roster. Outline remains independent on the right. */
 export function Sidebar({
-  view = "explorer", assistantRosterSlot, onCopyPath, onRenameFile, onDeleteItem, deletions, onDuplicateFile, pluginScreens, onOpenPluginFile, fileActionsDisabled, isFileDirty, onWidth, open, overlay, onClose, documentPath, onOpenFolder, onNewDocument, recent = [], onOpenRecent, onCreate,
+  view = "explorer", assistantRosterSlot, pluginSlot, onCopyPath, onRenameFile, onDeleteItem, deletions, onDuplicateFile, pluginScreens, onOpenPluginFile, fileActionsDisabled, isFileDirty, onWidth, open, overlay, onClose, documentPath, onOpenFolder, onNewDocument, recent = [], onOpenRecent, onCreate,
   folders = [], focusFolder, onFolderFocused, onToggleFolder, onExpandForCreation, onToggleSection, onOpenFile, onPreviewFile, seriesClient, onOpenSeries, onDragFile, fileDrop, onOpenRight, openRightDisabled, onCloseFolder, onRefreshFolder, onRevealFolder, onRevealFile, onAddToChat,
 }: SidebarProps) {
   useTranslation();
@@ -210,6 +211,7 @@ export function Sidebar({
         )}
         </section>
       </div>
+      <div className="plugin-slot" id="sidebar-plugins" hidden={!open || view !== "plugins"}>{pluginSlot}</div>
       {assistantRosterSlot ? <div className="assistant-roster-slot" id="sidebar-assistant" ref={assistantRosterSlot} hidden={!open || view !== "assistant"} /> : null}
       <ContextMenu actions={blankActions} trigger={<div ref={blankTrigger} className="contents" />} />
     </nav>

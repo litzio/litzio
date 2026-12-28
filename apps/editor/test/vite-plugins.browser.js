@@ -1,6 +1,6 @@
 async (page, { expect, pluginFixture, screenshots, openFolderPicker, brand }) => {
   const closeManager = async () => {
-    await page.getByRole("button", { name: /^(Close Plugins|플러그인 닫기)$/ }).click();
+    await page.getByRole("button", { name: "Expand Explorer", exact: true }).click();
     await expect(page.locator("#panel-plugins")).toHaveCount(0);
   };
   // The window starts observing its screens every 2 s when it loads. An interval registered
@@ -237,8 +237,7 @@ async (page, { expect, pluginFixture, screenshots, openFolderPicker, brand }) =>
   await page.setViewportSize(originalViewport);
   await page.reload();
   await page.getByRole("button", { name: "Plugins", exact: true }).click();
-  await page.getByRole("tab", { name: "Other sources", exact: true }).click();
-  await page.getByRole("button", { name: "More ways to add", exact: true }).click();
+  await page.locator("#sidebar-plugins").getByRole("button", { name: "More", exact: true }).click();
   await page.getByRole("menuitem", { name: "Add from local folder…", exact: true }).click();
   await page.getByRole("dialog").getByRole("button", { name: "Edit path", exact: true }).click();
   const input = page.getByTestId("folder-path");
@@ -285,22 +284,21 @@ async (page, { expect, pluginFixture, screenshots, openFolderPicker, brand }) =>
   await register.click();
   await expect(input).not.toBeVisible();
   await expect(page.getByRole("alert")).toHaveCount(0);
-  const installed = page.getByRole("tab", { name: "Installed plugins", exact: true });
-  await installed.click();
+  const vite = page.getByRole("article", { name: "Vite fixture", exact: true });
+  await installedPlugin.getByRole("button").click();
   const external = page.getByRole("region", { name: "Vite fixture", exact: true });
-  await expect(external.getByText(/^Version 0\.1\.0/)).toBeVisible();
-  const toggle = external.getByRole("switch", { name: "Enable Vite fixture", exact: true });
+  await expect(vite.getByText(/^Version 0\.1\.0/)).toBeVisible();
+  const toggle = vite.getByRole("switch", { name: "Enable Vite fixture", exact: true });
   await expect(toggle).toBeEnabled();
-  await external.getByRole("switch").click();
+  await toggle.click();
   await page.getByRole("dialog").getByRole("button", { name: "Trust and enable", exact: true }).click();
   await expect(toggle).toBeEnabled();
-  await expect(external.getByRole("switch")).toBeChecked();
-  await expect(external.getByText(/^Version 0\.1\.0 · Local folder/)).toBeVisible();
+  await expect(toggle).toBeChecked();
+  await expect(vite.getByText(/^Version 0\.1\.0 · Local folder/)).toBeVisible();
   await external.getByRole("button", { name: "Vite fixture", exact: true }).click();
   await expect(page.getByRole("article", { name: "Vite fixture" }).getByText("Updates come from the original folder. To follow GitHub, add the plugin from GitHub.")).toBeVisible();
   const openGitHub = async () => {
-    await page.getByRole("tab", { name: "Other sources", exact: true }).click();
-    await page.getByRole("button", { name: "More ways to add", exact: true }).click();
+    await page.locator("#sidebar-plugins").getByRole("button", { name: "More", exact: true }).click();
     await page.getByRole("menuitem", { name: "Add from GitHub…", exact: true }).click();
   };
   await openGitHub();
@@ -431,32 +429,38 @@ async (page, { expect, pluginFixture, screenshots, openFolderPicker, brand }) =>
   await captureGitHub("failed");
   await github.getByRole("button", { name: "Close", exact: true }).first().click();
   await expect(github).toHaveCount(0);
-  await installed.click();
   const alpha = page.getByRole("region", { name: "Alpha fixture", exact: true });
-  await expect(alpha.getByText("Version 1.0.0 · GitHub litzio-fixtures/plugins/plugins/alpha · Release", { exact: true })).toBeVisible();
-  await expect(alpha.getByRole("switch")).not.toBeChecked();
+  await alpha.getByRole("button").click();
+  const alphaDetail = page.getByRole("article", { name: "Alpha fixture", exact: true });
+  await expect(alphaDetail.getByText("Version 1.0.0 · GitHub litzio-fixtures/plugins/plugins/alpha · Release", { exact: true })).toBeVisible();
+  await expect(alphaDetail.getByRole("switch")).not.toBeChecked();
   const remote = page.getByRole("region", { name: "Beta fixture", exact: true });
-  await expect(remote.getByText("Version 0.2.0 · GitHub litzio-fixtures/plugins/plugins/beta · Branch", { exact: true })).toBeVisible();
-  await expect(remote.getByRole("switch", { name: "Enable Beta fixture", exact: true })).not.toBeChecked();
+  const betaSettings = page.getByRole("article", { name: "Beta fixture", exact: true });
+  const checkBeta = async () => {
+    await betaSettings.getByRole("button", { name: "More", exact: true }).click();
+    await page.getByRole("menuitem", { name: "Check this plugin for updates" }).click();
+  };
+  await remote.getByRole("button").click();
+  await expect(betaSettings.getByText("Version 0.2.0 · GitHub litzio-fixtures/plugins/plugins/beta · Branch", { exact: true })).toBeVisible();
+  await expect(betaSettings.getByRole("switch", { name: "Enable Beta fixture", exact: true })).not.toBeChecked();
   // The list check, the row and the plugin dialog all show the Host's one result.
   const checkAll = page.locator(".plugin-list").getByRole("button", { name: "Check for updates", exact: true });
   await checkAll.click();
-  await expect(remote.getByRole("status").filter({ hasText: "Update available" })).toBeVisible();
+  await expect(remote.getByRole("status").filter({ hasText: "New version" })).toBeVisible();
   // One plugin's settings check only that plugin and can apply its update in place.
   await remote.getByRole("button", { name: "Beta fixture", exact: true }).click();
-  const betaSettings = page.getByRole("article", { name: "Beta fixture", exact: true });
-  await expect(betaSettings.getByRole("status").filter({ hasText: "Update available" })).toBeVisible();
-  await betaSettings.getByRole("button", { name: "Check for updates", exact: true }).click();
-  await expect(betaSettings.getByRole("status").filter({ hasText: "Update available" })).toBeVisible();
+  await expect(betaSettings.getByRole("button", { name: "Update to 0.3.0", exact: true })).toBeVisible();
+  await checkBeta();
+  await expect(betaSettings.getByRole("button", { name: "Update to 0.3.0", exact: true })).toBeVisible();
   const updateRefusal = "Fixture update could not start.";
   const refuseUpdate = route => route.request().method() === "POST" && route.request().postDataJSON()?.action === "update"
     ? route.fulfill({ status: 503, json: { error: updateRefusal } }) : route.fallback();
   await page.route("**/api/plugins", refuseUpdate);
   try {
-    const update = betaSettings.getByRole("button", { name: "Update", exact: true });
+    const update = betaSettings.getByRole("button", { name: "Update to 0.3.0", exact: true });
     await update.click();
     await expect(update).toHaveAccessibleDescription(updateRefusal);
-    await expect(betaSettings.getByRole("button", { name: "Check for updates", exact: true })).not.toHaveAccessibleDescription(updateRefusal);
+    await expect(betaSettings.getByRole("button", { name: "More", exact: true })).not.toHaveAccessibleDescription(updateRefusal);
   } finally {
     await page.unroute("**/api/plugins", refuseUpdate);
   }
@@ -475,7 +479,7 @@ async (page, { expect, pluginFixture, screenshots, openFolderPicker, brand }) =>
       await page.setViewportSize({ width, height });
       for (const theme of ["light", "dark"]) {
         await switchTheme("ko", theme);
-        if (translated) await expect(remote.locator('[aria-current="step"]:visible')).toContainText(translated);
+        if (translated) await expect(betaSettings.locator('[aria-current="step"]:visible')).toContainText(translated);
         await page.screenshot({
           path: `tmp/plugin-apply-2099/${stage}-${width}-${theme}.png`,
           mask: [page.locator(".activity-bar-status, .document-path, .sidebar-folder-name, .document-start-folder-path")],
@@ -495,12 +499,13 @@ async (page, { expect, pluginFixture, screenshots, openFolderPicker, brand }) =>
     const settings = remote.getByRole("button", { name: "Beta fixture", exact: true });
     await settings.click();
     try {
-      await betaSettings.getByRole("button", { name: "Update", exact: true }).click();
+      await betaSettings.getByRole("button", { name: "Update to 0.3.0", exact: true }).click();
       await expect(stageIn(betaSettings)).toContainText("Download");
       await leaveBeta();
       await expect(betaSettings).toHaveCount(0);
-      await expect(stageIn(remote)).toContainText("Download");
-      await expect(remote.getByText(/kB \/ .*kB/)).toBeVisible();
+      await expect(remote.getByText("Updating", { exact: true })).toBeVisible();
+      await settings.click();
+      await expect(betaSettings.getByText(/kB \/ .*kB/)).toBeVisible();
       expect(Math.abs((await remote.boundingBox()).height - normalHeight)).toBeLessThanOrEqual(2);
       await captureApply("download", "내려받기");
       await settings.click();
@@ -508,32 +513,35 @@ async (page, { expect, pluginFixture, screenshots, openFolderPicker, brand }) =>
       await releaseApplyStage("download");
       await expect(stageIn(betaSettings)).toContainText("Install dependencies");
       await leaveBeta();
-      await expect(stageIn(remote)).toContainText("Install dependencies");
+      await expect(remote.getByText("Updating", { exact: true })).toBeVisible();
+      await settings.click();
+      await expect(stageIn(betaSettings)).toContainText("Install dependencies");
       await captureApply("dependencies", "의존성 설치");
       await releaseApplyStage("dependencies");
-      await expect(stageIn(remote)).toContainText("Install dependencies · Failed");
-      await expect(remote.getByText(/Package download failed \(E?404\)/)).toBeVisible();
+      await expect(stageIn(betaSettings)).toContainText("Install dependencies · Failed");
+      await expect(betaSettings.getByText(/Package download failed \(E?404\)/)).toBeVisible();
       await captureApply("failed", "의존성 설치");
-      await expect(remote.getByText(/^Version 0\.2\.0/)).toBeVisible();
+      await expect(betaSettings.getByText(/^Version 0\.2\.0/)).toBeVisible();
       await settings.click();
     } finally {
       await Promise.all([releaseApplyStage("download"), releaseApplyStage("dependencies")]);
     }
   }
-  await betaSettings.getByRole("button", { name: "Update", exact: true }).click();
-  await expect(betaSettings.getByRole("button", { name: "Update", exact: true })).toHaveCount(0);
+  await betaSettings.getByRole("button", { name: "Update to 0.3.0", exact: true }).click();
+  await expect(betaSettings.getByRole("button", { name: "Update to 0.3.0", exact: true })).toHaveCount(0);
   await expect(stageIn(betaSettings)).toHaveCount(0);
-  await betaSettings.getByRole("button", { name: "Check for updates", exact: true }).click();
+  await checkBeta();
   await expect(betaSettings.getByRole("status").filter({ hasText: "Up to date" })).toBeVisible();
   await leaveBeta();
   await expect(betaSettings).toHaveCount(0);
-  await expect(remote.getByText(/^Version 0\.3\.0 · GitHub/)).toBeVisible();
+  await remote.getByRole("button").click();
+  await expect(betaSettings.getByText(/^Version 0\.3\.0 · GitHub/)).toBeVisible();
   const listUpToDate = page.locator(".plugin-list").getByRole("status").filter({ hasText: /^Up to date$/ });
   await checkAll.click();
   await expect(listUpToDate).toBeVisible();
   await remote.getByRole("button", { name: "Beta fixture", exact: true }).click();
   await expect(betaSettings.getByRole("status").filter({ hasText: "Up to date" })).toBeVisible();
-  await betaSettings.getByRole("button", { name: "Check for updates", exact: true }).click();
+  await checkBeta();
   await expect(betaSettings.getByRole("status").filter({ hasText: "Up to date" })).toBeVisible();
   await leaveBeta();
   await expect(listUpToDate).toBeVisible();
@@ -555,13 +563,13 @@ async (page, { expect, pluginFixture, screenshots, openFolderPicker, brand }) =>
       await page.evaluate(async theme=>{const {applyTheme}=await import('/src/theme.ts');await applyTheme(theme,false);},theme);
       await dialog.screenshot({path:`tmp/shots/after-plugin-settings-${width}-${theme}.png`});
     }
-    await dialog.getByRole('button', { name: '목록으로' }).click(); await expect(dialog).toBeHidden();
+    await page.getByTestId("activity-bar").getByRole("button", { name: "플러그인", exact: true }).click();
     for(const [width,theme] of [[1440,'light'],[1440,'dark'],[640,'light']]) {
       await page.setViewportSize({width,height:1100});
       await page.evaluate(async theme=>{const {applyTheme}=await import('/src/theme.ts');await applyTheme(theme,false);},theme);
       await page.mouse.move(0,0);
       await expect(page.locator('[data-slot=tooltip-content][data-open]')).toHaveCount(0);
-      await page.locator("#panel-plugins").screenshot({path:`tmp/shots/plugin-list-${width}-${theme}.png`});
+      await page.locator("#sidebar-plugins").screenshot({path:`tmp/shots/plugin-list-${width}-${theme}.png`});
     }
     await page.setViewportSize({width:1440,height:1100});
     await page.evaluate(async()=>{const {applyTheme}=await import('/src/theme.ts');await applyTheme('light',false);});
@@ -715,15 +723,17 @@ async (page, { expect, pluginFixture, screenshots, openFolderPicker, brand }) =>
     await page.unrouteAll({ behavior: "wait" });
   }
   await leaveBeta();
+  await external.getByRole("button").click();
   await toggle.click();
   await external.getByRole("button", { name: "Vite fixture", exact: true }).click();
   await expect(check).toBeDisabled();
   await check.locator("..").hover();
   await expect(page.locator('[data-slot="tooltip-content"][data-open]')).toHaveText("Plugin disabled");
   await leaveBeta();
+  await external.getByRole("button").click();
   await toggle.click();
-  await expect(external.getByRole("switch")).toBeChecked();
-  await expect(external.getByRole("status")).toHaveText("Running");
+  await expect(toggle).toBeChecked();
+  await expect(vite.getByRole("button", { name: "Open", exact: true })).toBeVisible();
   const listing = await (await page.request.get(await page.evaluate(() => location.origin + "/api/plugins"), { headers: { Connection: "close" } })).json();
   expect(listing.plugins.find(p => p.id === "fixture.vite").status.message).toBe(pluginFixture.sdkVersion);
   if (screenshots) {
@@ -736,13 +746,13 @@ async (page, { expect, pluginFixture, screenshots, openFolderPicker, brand }) =>
       await page.screenshot({ path: `tmp/plugin-settings-1334/after-${width}.png`, mask: [page.locator(".activity-bar-status")] });
       await external.getByRole("button", { name: "Vite fixture", exact: true }).click();
       await page.getByRole("button", { name: width === 640 ? "연결 확인" : "Check connection", exact: true }).click();
-      await expect(page.getByRole("dialog").getByText("연결하지 못했습니다. 저장된 서버 주소와 자격 증명을 확인한 뒤 다시 시도하세요.", { exact: true })).toBeVisible();
-      expect(await page.getByRole("dialog").evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
-      await expect(page.getByRole("dialog").getByRole("textbox", { name: "Service URL", exact: true })).toHaveValue("https://fixture.example.test/service");
-      await expect(page.getByRole("dialog").locator('input[type="password"]')).toBeVisible();
+      await expect(dialog.getByText("연결하지 못했습니다. 저장된 서버 주소와 자격 증명을 확인한 뒤 다시 시도하세요.", { exact: true })).toBeVisible();
+      expect(await dialog.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
+      await expect(dialog.getByRole("textbox", { name: "Service URL", exact: true })).toHaveValue("https://fixture.example.test/service");
+      await expect(dialog.locator('input[type="password"]')).toBeVisible();
       await page.screenshot({ path: `tmp/plugin-settings-1334/detail-${width}.png`, mask: [page.locator(".activity-bar-status")] });
       if (width === 640) {
-        const url = page.getByRole("dialog").getByRole("textbox", { name: "Service URL", exact: true });
+        const url = dialog.getByRole("textbox", { name: "Service URL", exact: true });
         await url.fill(""); await url.press("Tab");
         await expect(page.getByText("저장 실패: 입력한 값이 너무 짧습니다. 더 길게 입력하세요.", { exact: true })).toBeVisible();
         await page.screenshot({ path: "tmp/plugin-settings-1407/error-640-ko.png", mask: [page.locator(".activity-bar-status")] });
@@ -761,7 +771,8 @@ async (page, { expect, pluginFixture, screenshots, openFolderPicker, brand }) =>
       await page.getByRole("button", { name: "플러그인", exact: true }).click();
       await external.getByRole("button", { name: "Vite fixture", exact: true }).click();
       await page.screenshot({ path: `tmp/remove-plugin-1413/settings-${width}.png`, mask: [page.locator(".activity-bar-status")] });
-      await page.getByRole("article").getByRole("button", { name: "제거", exact: true }).click();
+      await page.getByRole("article").getByRole("button", { name: "더 보기", exact: true }).click();
+      await page.getByRole("menuitem", { name: "제거…" }).click();
       await page.screenshot({ path: `tmp/remove-plugin-1413/confirm-${width}.png`, mask: [page.locator(".activity-bar-status")] });
       await page.getByRole("button", { name: "취소", exact: true }).click();
       await page.keyboard.press("Escape");
@@ -771,17 +782,20 @@ async (page, { expect, pluginFixture, screenshots, openFolderPicker, brand }) =>
     await page.getByRole("button", { name: "Plugins", exact: true }).click();
   }
   await external.getByRole("button", { name: "Vite fixture", exact: true }).click();
-  await dialog.getByRole("button", { name: "Remove", exact: true }).click();
-  const confirmation = page.getByRole("region", { name: "Remove Vite fixture?", exact: true });
+  await dialog.getByRole("button", { name: "More", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Remove…" }).click();
+  const confirmation = page.getByRole("dialog", { name: "Remove Vite fixture?", exact: true });
   await expect(confirmation.getByRole("button", { name: "Cancel", exact: true })).toBeFocused();
   await confirmation.getByRole("button", { name: "Cancel", exact: true }).click();
-  await expect(dialog.getByRole("button", { name: "Remove", exact: true })).toBeFocused();
+  await expect(dialog.getByRole("button", { name: "More", exact: true })).toBeFocused();
   await expect(toggle).toBeChecked();
   await external.getByRole("button", { name: "Vite fixture", exact: true }).click();
-  await dialog.getByRole("button", { name: "Remove", exact: true }).click();
+  await dialog.getByRole("button", { name: "More", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Remove…" }).click();
   await confirmation.getByRole("button", { name: "Remove", exact: true }).click();
   await expect(external).toHaveCount(0);
-  await expect(installed).toBeFocused();
+  await expect(page.locator("#panel-plugins")).toHaveCount(0);
+  await expect(page.getByText("The selected plugin is no longer available.", { exact: true })).toHaveCount(0);
   // The Host outlives this scenario, so leave it without the plugins installed from GitHub.
   for (const id of ["fixture.beta", "fixture.alpha"]) await managePlugin({ action: "unregister", id });
 }

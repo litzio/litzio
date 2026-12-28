@@ -12,6 +12,7 @@ export { newBrowserUuid as newPluginObservationId } from "./browser-uuid.ts";
 
 export function usePlugins(active = true, observeApply = false) {
   const client = useHostClient(), [plugins, setPlugins] = useState<Plugin[]>([]), [error, setError] = useState("");
+  const [loaded, setLoaded] = useState(false);
   const [applyProgress, setApplyProgress] = useState<PluginApplyProgress[]>([]);
   const latestRequest = useRef(0), refreshing = useRef(0);
   const settingsWrites = useRef(0);
@@ -24,13 +25,13 @@ export function usePlugins(active = true, observeApply = false) {
       // The settings response includes the list after the Host finishes restarting the plugin.
       if (request !== latestRequest.current || settingsWrites.current) return;
       if (!response.ok) throw new Error(value.error);
-      setPlugins(value.plugins); setError("");
+      setPlugins(value.plugins); setError(""); setLoaded(true);
     } catch (e) { if (request === latestRequest.current && !settingsWrites.current) setError(e instanceof Error ? e.message : String(e)); }
     finally { if (refreshing.current === request) refreshing.current = 0; }
   };
   useEffect(() => { if (!active) return; void refresh(); const listener = (event: Event) => {
     const result = (event as CustomEvent<{ client: typeof client; plugins: Plugin[] }>).detail;
-    if (result?.client === client) { ++latestRequest.current; setPlugins(result.plugins); setError(""); }
+    if (result?.client === client) { ++latestRequest.current; setPlugins(result.plugins); setError(""); setLoaded(true); }
     else void refresh();
   }; window.addEventListener("plugins-changed", listener);
     const observer = setInterval(() => { if (!refreshing.current && document.visibilityState === "visible") void refresh(); }, 2000);
@@ -60,7 +61,7 @@ export function usePlugins(active = true, observeApply = false) {
       window.removeEventListener("plugins-changed", observe);
     };
   }, [client, active, observeApply]);
-  return { plugins, error, applyProgress, async change(action: string, args: Record<string, unknown>, observationId?: string) {
+  return { plugins, loaded, error, applyProgress, async change(action: string, args: Record<string, unknown>, observationId?: string) {
     ++latestRequest.current;
     const writingSettings = action === "settings" && args.settings !== undefined;
     if (writingSettings) ++settingsWrites.current;
@@ -76,7 +77,7 @@ export function usePlugins(active = true, observeApply = false) {
       if (Array.isArray(value.plugins)) window.dispatchEvent(new CustomEvent("plugins-changed", { detail: { client, plugins: value.plugins } }));
       else window.dispatchEvent(new Event("plugins-changed"));
       if (value.receipt?.outcome === "failure" && action !== "check-updates") throw new PluginSourceError(value.code, value.error, value.reason);
-      if (action === "install" && value.receipt?.outcome !== "success") throw new PluginSourceError();
+      if ((action === "install" || action === "unregister") && (value.receipt?.outcome !== "success" || !Array.isArray(value.plugins))) throw new PluginSourceError();
       return value as { unreferencedBundles?: number };
     } finally {
       if (writingSettings) --settingsWrites.current;

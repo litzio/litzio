@@ -86,12 +86,10 @@ async (page, { expectChildErrors, closeSettingsDialog, openDocument, screenshots
   check(leaks === 0 && !(await page.evaluate(() => window.__previewExecuted)), 'SVG executed or requested an external resource');
   await activateRow('archive.zip');
   await activate(dialog().getByRole('button', { name: 'Browse official plugins', exact: true }));
-  await expect(page.getByRole('tab', { name: 'Official source', exact: true })).toHaveAttribute('aria-selected', 'true');
-  // The file prompt targets the official source. A fresh tab starts at installed plugins.
-  await page.getByRole('tab', { name: 'Plugins', exact: true }).press('Delete');
-  await activate(page.getByRole('button', { name: 'Plugins', exact: true }));
-  await expect(page.getByRole('tab', { name: 'Installed plugins', exact: true })).toHaveAttribute('aria-selected', 'true');
-  await page.getByRole('tab', { name: 'Plugins', exact: true }).press('Delete');
+  const official = page.locator('#sidebar-plugins').getByRole('button', { name: /^Official source/ });
+  await expect(official).toHaveAttribute('aria-expanded', 'true');
+  await expect(official).toBeInViewport();
+  await activate(page.getByRole('button', { name: 'Expand Explorer', exact: true }));
   await expect(page.locator('#panel-plugins')).toHaveCount(0);
   const direct = await page.context().newPage();
   try {

@@ -591,16 +591,15 @@ In the same non-maximized Windows window with Assistant open: [normal](assets/ta
 
 ## Plugin source folder (#1928)
 
-Plugins → Other sources offers **Open plugin folder** / **플러그인 폴더 열기** at the end of the
-existing action row when the Desktop bridge provides the action. The small outline button
-explains on hover and keyboard focus that removed plugins' sources stay in this folder.
-The button is disabled while opening and offers retry through the same button after a localized error.
+The Plugins sidebar’s More menu offers **Open plugin folder** / **플러그인 폴더 열기** when the Desktop bridge provides the action.
+Its tooltip explains on hover and keyboard focus that removed plugins' sources stay in this folder.
+The item is disabled while opening and offers retry through the same menu after a localized error.
 
 Main asks the connected local daemon for its source directory, resolved by the same
 Host path rules as plugin authoring (`LITZIO_PLUGINS` in the assistant environment).
 The no-argument IPC uses the trusted main-frame check, and Main checks that the response
 belongs to the connected instance, creates the source directory if absent, and opens
-it through the OS file explorer. The browser has no button for this action.
+it through the OS file explorer. The browser has no menu item for this action.
 
 ## Signed-in user (#2795)
 
