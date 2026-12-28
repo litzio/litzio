@@ -408,7 +408,7 @@ async (page, { expect, screenshots, brand, closeSettingsDialog }) => {
   const loggedOut = { path: 'C:\\Example\\bin\\copilot.exe', version: '1.0.124', connected: false, account: null, terminalLogin: true, error: 'Authentication required', versionStatus: 'current' };
   const usable = { path: loggedOut.path, version: '1.0.124', connected: true, versionStatus: 'current' };
   const timedOut = { path: null, version: null, connected: false, timedOut: true, error: 'Copilot ACP request timed out.' };
-  let readiness, held, release, checks = 0, failRead = false;
+  let readiness, held, release, checks = 0, completeReads = 0, failRead = false;
   // The next answers: the readiness, and the diagnostics when they differ. `hold` keeps every check waiting until `release`.
   const answer = (value, details = value) => { readiness = value; copilot = details; };
   const hold = () => { held = new Promise(resolve => { release = () => { held = undefined; resolve(); }; }); };
@@ -416,6 +416,7 @@ async (page, { expect, screenshots, brand, closeSettingsDialog }) => {
     const url = route.request().url();
     if (!url.includes('provider=copilot')) return route.fallback();
     if (url.includes('summary=readiness')) checks++;
+    else if (!url.includes('summary=')) completeReads++;
     if (held) await held;
     return route.fulfill({ json: { provider: 'copilot', checkedAt: 1793590000000, ...(url.includes('summary=readiness') ? readiness : copilot) } });
   });
@@ -429,13 +430,14 @@ async (page, { expect, screenshots, brand, closeSettingsDialog }) => {
   const finish = () => { copilotRun = { ...copilotRun, status: 'succeeded', exitCode: 0, finishedAt: Date.now(), deviceCode: undefined }; };
   const checkAgain = async () => { await chooseProvider('Codex'); await chooseProvider('GitHub Copilot'); };
   const back = () => page.evaluate(() => { window.dispatchEvent(new Event('focus')); document.dispatchEvent(new Event('visibilitychange')); });
-  const firstShot = async (name, element) => {
+  const firstRunShot = (name, element) => firstShot(name, element, '2938');
+  const firstShot = async (name, element, issue = '2763') => {
     if (!screenshots) return;
     await page.mouse.move(0, 999);
     await expect(page.locator('[data-slot=tooltip-content][data-open]')).toHaveCount(0);
     for (const theme of ['light', 'dark']) {
       await page.evaluate(value => { document.documentElement.dataset.theme = value; document.documentElement.style.colorScheme = value; }, theme);
-      await element.screenshot({ path: `tmp/2763/${name}-1440-${theme}-ko.png` });
+      await element.screenshot({ path: `tmp/${issue}/${name}-1440-${theme}-ko.png` });
     }
     await page.evaluate(() => { document.documentElement.dataset.theme = 'light'; document.documentElement.style.colorScheme = 'light'; });
   };
@@ -479,6 +481,27 @@ async (page, { expect, screenshots, brand, closeSettingsDialog }) => {
   answer(usable); release();
   await expect(line).toHaveCount(0);
 
+  // #2938: while the Host gets the CLI ready for its first run, the check says so in place of its usual line. A first run
+  // that used up its limit is the answer: the diagnostics do not wait for it again until the person asks.
+  const preparing = 'Copilot 처음 실행 준비 중… 몇 분 걸릴 수 있습니다.', firstRunOver = { ...timedOut, updateUnavailable: 'slow' };
+  copilotRun = { provider: 'copilot', status: 'idle', output: '', preparing: true };
+  hold(); await checkAgain();
+  await expect(line).toContainText(preparing);
+  await expect(line.getByRole('button')).toHaveText(['진단']);
+  await firstRunShot('panel-first-run', panel);
+  const complete = completeReads;
+  answer(firstRunOver); release();
+  await expect(line).toContainText('응답 지연');
+  await expect(line.getByRole('button')).toHaveText(['다시 확인', '진단']);
+  expect(completeReads).toBe(complete);
+  hold();
+  await line.getByRole('button', { name: '다시 확인', exact: true }).click();
+  await expect(line).toContainText('확인 중…');
+  await expect(line).toContainText(preparing);
+  copilotRun = { provider: 'copilot', status: 'idle', output: '' };
+  answer(usable); release();
+  await expect(line).toHaveCount(0);
+
   // The terminal: coming back checks once at a time, until the account is there.
   copilotRun = { provider: 'copilot', action: 'login', status: 'failed', startedAt: 1, finishedAt: 2, output: '' };
   answer(loggedOut);
@@ -508,6 +531,30 @@ async (page, { expect, screenshots, brand, closeSettingsDialog }) => {
   const again = dialog.getByRole('button', { name: '다시 확인', exact: true });
   await expect(again).toBeVisible();
   await firstShot('list-slow', dialog);
+  copilotRun = { provider: 'copilot', status: 'idle', output: '', preparing: true };
+  hold();
+  await again.click();
+  await expect(dialog.getByText(preparing, { exact: true })).toBeVisible();
+  await firstRunShot('list-first-run', dialog);
+  if (screenshots) {
+    await page.setViewportSize({ width: 640, height: 900 });
+    await dialog.screenshot({ path: 'tmp/2938/list-first-run-640-light-ko.png' });
+    await page.setViewportSize({ width: 1440, height: 900 });
+  }
+  answer(firstRunOver); release();
+  await expect(again).toBeVisible();
+  await dialog.getByRole('button', { name: '진단', exact: true }).nth(1).click();
+  await expect(dialog.getByText('응답 지연', { exact: true }).first()).toBeVisible();
+  hold();
+  await dialog.getByRole('button', { name: '← 비서' }).click();
+  await dialog.getByRole('button', { name: '진단', exact: true }).nth(1).click();
+  await expect(dialog.getByText(preparing, { exact: true })).toHaveCount(1);
+  await firstRunShot('diagnostics-first-run', dialog);
+  copilotRun = { provider: 'copilot', status: 'idle', output: '' };
+  release();
+  await expect(dialog.getByText('응답 지연', { exact: true }).first()).toBeVisible();
+  await dialog.getByRole('button', { name: '← 비서' }).click();
+  await expect(again).toBeVisible();
   answer(loggedOut);
   await again.click();
   await login.click();

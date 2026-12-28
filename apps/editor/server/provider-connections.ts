@@ -8,6 +8,7 @@ import { CodexAppServer } from "./codex-app-server.ts";
 import { codexSignIn } from "./codex-login.ts";
 import { ProviderUpdates, type ProviderCliRequest, type ProviderSignIn } from "./provider-updates.ts";
 import { copilotModels, ollamaModel, ollamaModels } from "./acp-models.ts";
+import { CopilotFirstRun, firstRunTimedOut } from "./copilot-first-run.ts";
 import { COPILOT_EFFORTS, CopilotAcp, copilotOptions, type CopilotOllama } from "./copilot-acp.ts";
 import { AI_PROVIDERS, providerCli, providerEngine } from "./provider-engine.ts";
 import { PLUGIN_AUTHORING_SKILL_FILE, PLUGIN_AUTHORING_SKILL_NAME } from "./plugins/authoring-skill.ts";
@@ -26,10 +27,6 @@ export function assistantDirectory() {
 }
 /** ACP's error code for a request that needs a signed-in account. */
 export const ACP_AUTH_REQUIRED = -32000;
-/** Adjustable: how long the Copilot CLI may take to get ready after it was installed or signed in here, until it first does. */
-const FIRST_RUN_TIMEOUT_MS = 60_000;
-/** Adjustable: checks repeated by themselves when that first run exceeds even the longer limit. */
-const FIRST_RUN_RETRIES = 1;
 /** The diagnostics in progress, part by part. */
 export type DiagnosticsParts = Record<"installation" | "connection", Promise<AssistantDiagnostics>>;
 /** Provider connections share the official Assistant Host's daemon lifetime. */
@@ -55,22 +52,24 @@ export class ProviderConnections {
   readonly updates: ProviderUpdates;
   /** Providers whose CLI was updated and whose connection has not launched it yet. */
   private updated = new Set<AiProvider>();
-  /** The Copilot CLI was installed or signed in here and has not been ready since: the longer limit and the retries left. */
-  private firstRun?: { timeoutMs: number; retries: number };
+  /** The Copilot CLI's first run, one for both of its connections, the diagnostics and the runs in `updates`. */
+  readonly firstRun: CopilotFirstRun;
   /** CLIs whose sign-in a person opened in a terminal: a process launched before it may not see the account. */
   private terminalSignIns = new Set<AiProvider>();
   private relaunching = new Map<AiProvider, Promise<void>>();
-  constructor(readonly cwd = assistantDirectory(), options?: ConstructorParameters<typeof CodexAppServer>[1], private copilotOptions?: ConstructorParameters<typeof CopilotAcp>[1] & { firstRunTimeoutMs?: number }, run: HostRun = {}, hostOrigin?: () => string | undefined) {
-    this.client = new CodexAppServer(cwd, { ...options, env: () => assistantCliEnvironment(cwd, hostCli(run), options?.env?.() ?? process.env, hostOrigin?.()), log: this.processLog, busy: () => this.providerBusy("codex") }); const acpEnv = () => assistantCliEnvironment(cwd, hostCli(run), copilotOptions?.env?.() ?? process.env, hostOrigin?.()), launchTimeoutMs = () => this.firstRun?.timeoutMs;
-    this.copilot = new CopilotAcp(cwd, { ...copilotOptions, launchTimeoutMs, env: acpEnv, log: this.processLog, busy: () => this.providerBusy("copilot") });
-    this.ollama = new CopilotAcp(cwd, { ...copilotOptions, launchTimeoutMs, env: acpEnv, local: true, log: this.processLog, busy: () => this.providerBusy("ollama") });
+  constructor(readonly cwd = assistantDirectory(), options?: ConstructorParameters<typeof CodexAppServer>[1], copilotOptions?: ConstructorParameters<typeof CopilotAcp>[1] & { firstRunTimeoutMs?: number }, run: HostRun = {}, hostOrigin?: () => string | undefined) {
+    this.client = new CodexAppServer(cwd, { ...options, env: () => assistantCliEnvironment(cwd, hostCli(run), options?.env?.() ?? process.env, hostOrigin?.()), log: this.processLog, busy: () => this.providerBusy("codex") }); const acpEnv = () => assistantCliEnvironment(cwd, hostCli(run), copilotOptions?.env?.() ?? process.env, hostOrigin?.()), firstRun = this.firstRun = new CopilotFirstRun(() => this.copilot.candidates(), copilotOptions?.firstRunTimeoutMs);
+    this.copilot = new CopilotAcp(cwd, { ...copilotOptions, firstRun, env: acpEnv, log: this.processLog, busy: () => this.providerBusy("copilot") });
+    this.ollama = new CopilotAcp(cwd, { ...copilotOptions, firstRun, env: acpEnv, local: true, log: this.processLog, busy: () => this.providerBusy("ollama") });
     this.client.on("notification", method => {
       // Rate-limit notifications carry only one bucket. Refetch the full snapshot.
       if (method === "account/updated" || method === "account/rateLimits/updated") this.invalidateUsage();
     });
     this.client.on("disconnected", () => this.invalidateUsage());
-    this.updates = new ProviderUpdates(cli => cli === "copilot" ? this.copilot.candidates() : this.client.candidates(), { signIn: this.signIns });
+    this.updates = new ProviderUpdates(cli => cli === "copilot" ? this.copilot.candidates() : this.client.candidates(), this.updateOptions);
   }
+  /** What `updates` needs from the connections. */
+  readonly updateOptions: ConstructorParameters<typeof ProviderUpdates>[1] = { signIn: this.signIns, firstRun: async cli => cli === "copilot" ? this.firstRun.version() : undefined };
   /** The ACP connection a provider's conversations use. */
   acp(provider: AiProvider): CopilotAcp {
     if (providerEngine(provider) !== "acp") throw new Error(`AI provider ${provider} has no ACP connection.`);
@@ -87,7 +86,7 @@ export class ProviderConnections {
       // Codex signed in over its running app-server, which already holds the account: nothing to launch again.
       const relaunch = succeeded && !(cli === "codex" && request.action === "login");
       if (cli === "codex" && request.action === "login") this.invalidateUsage();
-      if (succeeded && cli === "copilot" && request.action !== "update") this.firstRun = { timeoutMs: this.copilotOptions?.firstRunTimeoutMs ?? FIRST_RUN_TIMEOUT_MS, retries: FIRST_RUN_RETRIES };
+      if (succeeded && cli === "copilot") this.firstRun.reset();
       if (relaunch) for (const provider of providers) this.updated.add(provider);
       // Each connection relaunches when it alone is idle; a busy one defers only itself.
       const relaunched = relaunch ? await Promise.all(providers.map(provider => this.relaunchUpdated(provider))) : [];
@@ -95,14 +94,12 @@ export class ProviderConnections {
       return relaunched.includes(false);
     }, request);
   }
-  /** Gets the Copilot CLI ready; a first run that ran out of time is tried again by itself. */
-  private async getReady<T>(read: () => Promise<T>): Promise<T> {
-    try { const value = await read(); this.firstRun = undefined; return value; }
-    catch (error) {
-      if (!(error as { timedOut?: boolean }).timedOut || !this.firstRun?.retries) throw error;
-      this.firstRun.retries--;
-      return this.getReady(read);
-    }
+  /** Gets the Copilot CLI ready. A CLI that asks for a sign-in is ready too. */
+  private getReady<T>(read: () => Promise<T>): Promise<T> {
+    return this.firstRun.share(async () => {
+      try { const value = await read(); this.firstRun.answered(); return value; }
+      catch (error) { if ((error as { providerCode?: unknown }).providerCode === ACP_AUTH_REQUIRED) this.firstRun.answered(); throw error; }
+    });
   }
   /** Opens the CLI's own sign-in in a terminal. The Host does not see it end, so checks launch the connection anew. */
   async openLoginTerminal(cli: ProviderCli) {
@@ -124,6 +121,7 @@ export class ProviderConnections {
     await this.relaunching.get(provider);
     if (!this.updated.has(provider) || busy) return false;
     this.updated.delete(provider);
+    if (providerCli(provider) === "copilot") this.firstRun.reset();
     // An unconfirmed stop fails only callers waiting on it; the next request launches anew.
     const relaunch = (providerEngine(provider) === "acp" ? this.acp(provider).restart() : this.client.restart()).catch(() => {}).finally(() => this.relaunching.delete(provider));
     this.relaunching.set(provider, relaunch);
@@ -261,7 +259,7 @@ export class ProviderConnections {
    */
   async installation(provider: AiProvider = "codex"): Promise<AssistantDiagnostics> {
     this.environment();
-    return { provider, checkedAt: Date.now(), connected: false, ...await this.updates.installation(providerCli(provider), providerCli(provider) === "copilot" ? this.firstRun?.timeoutMs : undefined) };
+    return { provider, checkedAt: Date.now(), connected: false, ...await this.updates.installation(providerCli(provider)) };
   }
   /** The connection, account and server state on top of `installation`; the latest-release read stays out. */
   async connection(provider: AiProvider, installation: AssistantDiagnostics): Promise<AssistantDiagnostics> {
@@ -270,6 +268,8 @@ export class ProviderConnections {
     const result: AssistantDiagnostics = { provider, checkedAt: Date.now(), path, version, connected: false,
       ...(updateUnavailable ? { updateUnavailable, versionStatus, ...(installable ? { installable } : {}) } : {}),
       ...(storePowerShellOnly() ? { storePowerShellOnly: true } : {}) };
+    // The first run used up its limit: another process now would only wait as long again.
+    const unanswered = providerCli(provider) === "copilot" && installation.updateUnavailable === "slow" && this.firstRun.limit() !== undefined;
     const failed = (error: unknown) => {
       result.error = String((error as Error).message);
       if ((error as { timedOut?: boolean }).timedOut) result.timedOut = true;
@@ -282,6 +282,7 @@ export class ProviderConnections {
         ollama.models = models.length;
         if (!models.length) { ollama.unavailable = "no-models"; throw new Error(`No models are installed in Ollama at ${url}.`); }
         if (!acp.executable) { ollama.unavailable = "cli-missing"; throw new Error("Copilot CLI is unavailable on the Host."); }
+        if (unanswered) throw firstRunTimedOut();
         const { launch } = await this.ollamaCatalog(url, models);
         await this.getReady(() => acp.diagnose(launch, version)); result.connected = true;
       } catch (error) {
@@ -291,7 +292,7 @@ export class ProviderConnections {
       return result;
     }
     if (provider === "copilot") {
-      try { await this.getReady(() => this.copilot.diagnose(undefined, version)); result.connected = true; } catch (error) {
+      try { if (unanswered) throw firstRunTimedOut(); await this.getReady(() => this.copilot.diagnose(undefined, version)); result.connected = true; } catch (error) {
         failed(error);
         // ACP's auth_required: the CLI runs, but no GitHub account is signed in.
         if ((error as { providerCode?: unknown }).providerCode === ACP_AUTH_REQUIRED) {
@@ -320,8 +321,11 @@ export class ProviderConnections {
    * Ollama is usable when it is reachable, has a model and the Copilot CLI that runs it is installed; no GitHub sign-in.
    */
   async diagnostics(provider: AiProvider = "codex", observe?: (parts: DiagnosticsParts) => void): Promise<AssistantDiagnostics> {
-    const installation = this.installation(provider);
-    const parts = { installation, connection: installation.then(value => this.connection(provider, value)) };
+    let installation!: Promise<AssistantDiagnostics>;
+    const read = () => (installation = this.installation(provider)).then(value => this.connection(provider, value));
+    // Both parts wait within one first run of the CLI.
+    const connecting = providerCli(provider) === "copilot" ? this.firstRun.share(read) : read();
+    const parts = { installation, connection: connecting };
     void parts.connection.catch(() => {});
     observe?.(parts);
     const installed = await installation;
@@ -339,7 +343,7 @@ export class ProviderConnections {
     return servers;
   }
   async close() {
-    const results = await Promise.allSettled([this.client.close(), this.copilot.close(), this.ollama.close(), this.updates.close()]);
+    const results = await Promise.allSettled([this.client.close(), this.copilot.close(), this.ollama.close(), this.updates.close(), this.firstRun.close()]);
     this.processLog.flush();
     for (const result of results) if (result.status === "rejected") throw result.reason;
   }

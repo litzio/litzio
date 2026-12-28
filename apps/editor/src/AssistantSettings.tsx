@@ -3,7 +3,7 @@ import { Row, Section } from "./components/ui/row.tsx";
 import { Status } from "./components/ui/status.tsx";
 import { Tooltip, TooltipTrigger, TooltipContent } from "./components/ui/tooltip.tsx";
 import { AssistantAccount, AssistantRateLimits } from "./AssistantAccountUsage.tsx";
-import { CLI_PROBLEMS, CliActionButton, CliDeviceCode, CliUpdateResult, CliVersionStatus, signInEnded, useCliUpdate, useTerminalReturn } from "./AssistantCliUpdate.tsx";
+import { CLI_PROBLEMS, CliActionButton, CliDeviceCode, CliUpdateResult, CliVersionStatus, signInEnded, useCliUpdate, useFirstRunPreparing, useTerminalReturn } from "./AssistantCliUpdate.tsx";
 import { useHostClient } from "./host-context.tsx";
 import { saveFirstDefault } from "./assistant-api.ts";
 import { Fragment, useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from "react";
@@ -11,7 +11,7 @@ import { ChevronDown, ChevronRight } from "lucide-react";
 import { ASSISTANT, DEFAULT_OLLAMA_URL, PROVIDER_CLIS, checkedOllamaUrl, providerCli, providerEngine, providerHealthy, type AssistantSettings, type AiModels, type AssistantDiagnostics, type AssistantEnvironment, type AiProvider, type ProviderCli, type ProviderUpdate } from "../shared/assistant.ts";
 import { PROVIDER_CHOICES, providerDescription, providerLabel } from "./shell/AssistantHistory.tsx";
 import { latestAnswer, needsDetails, providerIssue, unavailableReason, type ProviderStatus } from "./shell/useAssistantProviderOptions.ts";
-import { AssistantProviderSetup, setupStep } from "./shell/AssistantProviderSetup.tsx";
+import { AssistantProviderSetup, FIRST_RUN, setupStep } from "./shell/AssistantProviderSetup.tsx";
 import "./assistant-settings.css";
 import { SettingsSelect } from "./components/ui/settings.tsx";
 import { FieldError, InPlaceStatus } from "./ui/primitives.tsx";
@@ -100,6 +100,9 @@ export function AssistantSettings({ onSaved, providerReadRevision, provider: tar
     /** The last list the Host has (`fresh`: read the provider again). */
     const loadModels = (provider: AiProvider, fresh = false) =>
       request<AiModels>(`${ASSISTANT.modelsRoute}?provider=${provider}${fresh ? "" : "&cache=healthy"}`).then(value => { if (alive.current) setModels(value); return value; });
+    const clearDiagnostics = (provider: AiProvider) => {
+      setConnections(current => ({ ...current, [provider]: undefined })); setPhases(current => ({ ...current, [provider]: undefined }));
+    };
     /**
      * The installation first, then the connection and the complete result, which also holds the latest-release read.
      * A healthy result the Host remembers answers at once (unless `fresh`); a check in progress is joined, not repeated.
@@ -107,6 +110,8 @@ export function AssistantSettings({ onSaved, providerReadRevision, provider: tar
     const loadDiagnostics = async (provider: AiProvider, fresh = false) => {
       const round = (diagnosticRounds.current[provider]?.round ?? 0) + 1;
       diagnosticRounds.current[provider] = { round };
+      // A result that ran out of time is no answer to keep on the screen while the provider is asked again.
+      if (connections[provider]?.timedOut) clearDiagnostics(provider);
       const apply = (value: AssistantDiagnostics) => {
         const state = diagnosticRounds.current[provider];
         const phase: DiagnosticsPhase = value.summary ?? "full";
@@ -215,8 +220,11 @@ export function AssistantSettings({ onSaved, providerReadRevision, provider: tar
       if (provider === current.provider) { save({ ...current }); return; }
       if (!provider) { save({ ...current, provider, model: "", reasoningEffort: "" }); return; }
       setSelectingProvider(true); setProblem("");
+      const models = get<AiModels>(ASSISTANT.modelsRoute, provider);
+      // Joins the model list's own check of the provider.
+      const readiness = request<AssistantDiagnostics>(`${ASSISTANT.diagnosticsRoute}?provider=${provider}&summary=readiness&cache=healthy`).catch(() => undefined);
       try {
-        const catalog = await get<AiModels>(ASSISTANT.modelsRoute, provider), first = catalog.models[0];
+        const catalog = await models, first = catalog.models[0];
         if (!first) throw new Error();
         if (!alive.current) return;
         save({ ...latest.current!, provider, model: first.model, reasoningEffort: first.defaultReasoningEffort });
@@ -224,8 +232,13 @@ export function AssistantSettings({ onSaved, providerReadRevision, provider: tar
       } catch {
         // A provider without a model list is not ready: its diagnostics show the next step; the default stays.
         if (!alive.current) return;
+        const answer = await readiness;
+        if (!alive.current) return;
         setInspecting(provider); setView("diagnostics");
-        void loadDiagnostics(provider, true).catch(report);
+        // The CLI used up its first run's limit: that is the answer, and [Run diagnostics] waits for it again.
+        if (answer?.updateUnavailable === "slow") {
+          setConnections(current => ({ ...current, [provider]: answer })); setPhases(current => ({ ...current, [provider]: "full" }));
+        } else void loadDiagnostics(provider, true).catch(report);
       }
       finally { if (alive.current) setSelectingProvider(false); }
     };
@@ -325,7 +338,7 @@ export function AssistantSettings({ onSaved, providerReadRevision, provider: tar
       for (const provider of PROVIDER_CHOICES) {
         if (providerCli(provider) !== cli) continue;
         if (view === "diagnostics" && inspecting === provider || provider === cli && connections[provider]) {
-          if (restart) { setConnections(current => ({ ...current, [provider]: undefined })); setPhases(current => ({ ...current, [provider]: undefined })); }
+          if (restart) clearDiagnostics(provider);
           void loadDiagnostics(provider, true).catch(report);
         }
         if (provider === choice && savedProvider === "") void confirmChoice(provider, true);
@@ -350,9 +363,16 @@ export function AssistantSettings({ onSaved, providerReadRevision, provider: tar
     const copilot = inspecting === "copilot", ollama = inspecting === "ollama";
     const ollamaModelCount = diagnostics?.ollama?.models ?? 0;
     const phase = phases[inspecting];
+    // The Copilot CLI's first run holds up every check of the providers that use it.
+    const firstRun = useFirstRunPreparing(request, view === "diagnostics" && providerCli(inspecting) === "copilot" && phase !== "full"
+      || selectingProvider || PROVIDER_CHOICES.some(provider => providerCli(provider) === "copilot" && checks[provider]?.checking));
+    const preparing = (provider: AiProvider) => firstRun && providerCli(provider) === "copilot";
     // Phases arrive in order: values the screen has not received yet read "Checking…", never "Unavailable".
     const installed = !!phase, linked = phase === "connection" || phase === "full", complete = phase === "full";
-    const pendingLabel = t("Checking…"), accountPending = afterSignIn(inspecting) ? t("Checking sign-in…") : pendingLabel;
+    const pendingLabel = t("Checking…");
+    // The first line still awaited says that the CLI is getting ready; the ones after it wait for that line.
+    const cliPending = preparing(inspecting) ? t(FIRST_RUN) : pendingLabel;
+    const accountPending = installed && preparing(inspecting) ? t(FIRST_RUN) : afterSignIn(inspecting) ? t("Checking sign-in…") : pendingLabel;
     const cliProblem = diagnostics?.version ? undefined : diagnostics?.updateUnavailable;
     const ollamaCliError = ollama && diagnostics && linked
       ? diagnostics.path === null ? t("Copilot CLI is not installed. Ollama runs through the Copilot CLI.")
@@ -373,10 +393,10 @@ export function AssistantSettings({ onSaved, providerReadRevision, provider: tar
     /** Nothing for a provider not checked: it is not reported unavailable. A missing CLI is neutral. */
     const status = (provider: AiProvider): { label: string; tone: "ok" | "progress" | "warning" | "error" | "neutral" } | undefined => {
       const value = checked(provider);
-      if (!value?.readiness) return value?.checking || !value && provider === settings?.provider ? { label: t("Checking…"), tone: "progress" }
+      if (!value?.readiness) return value?.checking || !value && provider === settings?.provider ? { label: t(preparing(provider) ? FIRST_RUN : "Checking…"), tone: "progress" }
         : value?.error ? { label: t("Unavailable"), tone: "error" } : undefined;
       if (providerHealthy(value.readiness)) return { label: t("Available"), tone: "ok" };
-      const step = setupStep(value, afterSignIn(provider));
+      const step = setupStep({ ...value, preparing: preparing(provider) }, afterSignIn(provider));
       return { label: t(step.label === "Install required" ? "Not installed" : step.label), tone: statusTone(step) };
     };
     const statusReason = (provider: AiProvider) => {
@@ -424,9 +444,9 @@ export function AssistantSettings({ onSaved, providerReadRevision, provider: tar
         <p className="type-helper">{t("Last checked")}: {date(diagnostics?.checkedAt)}</p>
         <div className="agent-diagnostics">
           {ollama ? <>{ollamaAddress}
-            {row(t("Connection"), !linked ? pendingLabel : ollamaModelCount > 0 ? i18n.t("Connected · Models: {{count}}", { count: ollamaModelCount }) : <DiagnosticStatus label={t(diagnostics?.timedOut ? "Slow to respond" : "Unavailable")} reason={diagnostics?.error ? unavailableReason(diagnostics) : undefined} tone={diagnostics?.timedOut ? "warning" : "error"} />)}
+            {row(t("Connection"), !linked ? installed ? accountPending : pendingLabel : ollamaModelCount > 0 ? i18n.t("Connected · Models: {{count}}", { count: ollamaModelCount }) : <DiagnosticStatus label={t(diagnostics?.timedOut ? "Slow to respond" : "Unavailable")} reason={diagnostics?.error ? unavailableReason(diagnostics) : undefined} tone={diagnostics?.timedOut ? "warning" : "error"} />)}
             {row(t("Runtime"), t("Runs through the Copilot CLI"))}</> : null}
-          {row(`${copilot || ollama ? "Copilot" : "Codex"} CLI`, <><DiagnosticStatus label={diagnostics?.version ?? (!installed ? pendingLabel : t(cliProblem === "broken" ? "Installation damaged" : cliProblem === "policy" ? "Blocked by policy" : cliProblem === "slow" ? "Slow to respond" : diagnostics?.path === null || cliProblem === "missing" ? "Not installed" : "Unavailable"))}
+          {row(`${copilot || ollama ? "Copilot" : "Codex"} CLI`, <><DiagnosticStatus label={diagnostics?.version ?? (!installed ? cliPending : t(cliProblem === "broken" ? "Installation damaged" : cliProblem === "policy" ? "Blocked by policy" : cliProblem === "slow" ? "Slow to respond" : diagnostics?.path === null || cliProblem === "missing" ? "Not installed" : "Unavailable"))}
             reason={ollamaCliError ?? (cliProblem && cliProblem !== "missing" && cliProblem !== "unsupported" ? t(CLI_PROBLEMS[cliProblem]) : undefined)} tone={cliProblem === "broken" || cliProblem === "slow" ? "warning" : "error"} />{complete ? <CliVersionStatus diagnostics={diagnostics} /> : null}
             {complete || diagnostics?.installable || cliUpdate.update?.status === "running" ? <CliActionButton terminal={terminal(providerCli(inspecting))} terminalOpened={terminalOpened === providerCli(inspecting)} provider={providerCli(inspecting)} diagnostics={diagnostics} run={cliUpdate.update} start={cliUpdate.start} cancel={cliUpdate.cancel} /> : null}</>)}
           {row(t("Location"), installed ? <code>{diagnostics?.path ?? "—"}</code> : pendingLabel)}
@@ -446,8 +466,8 @@ export function AssistantSettings({ onSaved, providerReadRevision, provider: tar
             {provider === choice ? null : <Button variant="outline" size="sm" data-choice={provider} aria-label={i18n.t("Select {{name}}", { name: providerLabel(provider) })} onClick={() => choose(provider)}>{t("Select")}</Button>}
           </Row>
           {provider === choice ? <div ref={chosenStepArea} tabIndex={-1} className="agent-first-setup-step" data-testid="assistant-first-setup-step">
-            {chosen?.checking && !chosen.readiness || chosenReady ? <Status variant="plain" tone="progress" label={t("Checking…")} /> : null}
-            {chosenStep ? <AssistantProviderSetup key={choice} attached client={client} provider={choice} status={{ provider: choice, readiness: chosen?.readiness, details: chosen?.details, checking: chosen?.checking }} reason={chosenReason}
+            {chosen?.checking && !chosen.readiness || chosenReady ? <Status variant="plain" tone="progress" label={t(preparing(provider) ? FIRST_RUN : "Checking…")} /> : null}
+            {chosenStep ? <AssistantProviderSetup key={choice} attached client={client} provider={choice} status={{ provider: choice, readiness: chosen?.readiness, details: chosen?.details, checking: chosen?.checking, preparing: preparing(choice) }} reason={chosenReason}
               onSettings={provider => { if (chosenStep.address) addressInput.current?.focus(); else openDiagnostics(provider); }} onRecheck={() => void confirmChoice(choice, true)} /> : null}
             {chosen?.error && !chosen.readiness ? <InPlaceStatus tone="error">{i18n.t(chosen.error, { defaultValue: chosen.error })}</InPlaceStatus> : null}
             {choice === "ollama" && chosenStep?.address ? <div className="agent-diagnostics">{ollamaAddress}</div> : null}
@@ -467,6 +487,7 @@ export function AssistantSettings({ onSaved, providerReadRevision, provider: tar
         <Section title={t("Defaults")} description={t("Changes apply to the next task.")}>
         <SettingsSelect label={t("Default provider")} value={settings?.provider ?? ""} disabled={!settings || selectingProvider}
           options={[{ value: "", label: t("Unspecified") }, ...PROVIDER_CHOICES.map(value => ({ value, label: providerLabel(value) }))]} onChange={value => void selectProvider(value as AssistantSettings["provider"])} />
+        {selectingProvider && firstRun ? <p role="status"><Status variant="plain" tone="progress" label={t(FIRST_RUN)} /></p> : null}
         {!!settings?.provider && <SettingsSelect label={t("Model")} value={settings?.model ?? ""} disabled={!defaultModels || !settings || selectingProvider} onChange={selectModel}
           options={[...(!model ? [{ value: settings?.model ?? "", label: settings?.model ?? t("Checking…") }] : []), ...(defaultModels?.models.map(item => ({ value: item.model, label: item.displayName })) ?? [])]} />}
         {!!settings?.provider && !hiddenEffort && <div title={settings && providerEngine(settings.provider) === "acp" && defaultModels?.copilot?.reasoningEffortSource === "cli" ? t("Copilot CLI reasoning effort is fixed for a conversation. Start a new conversation to change it.") : undefined}><SettingsSelect label={t("Reasoning effort")} value={ollamaDefaults && !valid ? model.defaultReasoningEffort : settings?.reasoningEffort ?? ""} disabled={!model || !settings || selectingProvider}

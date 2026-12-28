@@ -795,12 +795,12 @@ test("Copilot CLI installation and sign-in are Host runs shared by HTTP and the 
   assert.deepEqual([last.action, last.status, last.cancelled], ["login", "failed", true]);
 });
 
-/** A Host whose slow, signed-out Copilot CLI a fake winget installs. */
-function firstRunHost(t: import("node:test").TestContext, limits: { timeoutMs?: number; firstRunTimeoutMs?: number }) {
+/** A Host whose slow, signed-out Copilot CLI a fake winget installs, or is `installed` outside the app already. */
+function firstRunHost(t: import("node:test").TestContext, limits: { timeoutMs?: number; firstRunTimeoutMs?: number }, present = false) {
   const root = mkdtempSync(path.join(tmpdir(), "litzio-first-run-")), log = path.join(root, "rpc.jsonl");
   for (const folder of ["winget", "copilot", "bin"]) mkdirSync(path.join(root, folder));
   const copilot = fakeProviderCli(path.join(root, "copilot"), { version: "1.0.124", approved: true });
-  const installed = path.join(root, "bin", path.basename(copilot.bin));
+  const installed = present ? copilot.bin : path.join(root, "bin", path.basename(copilot.bin));
   const winget = fakeProviderCli(path.join(root, "winget"), { version: "1", installFrom: copilot.bin, installTo: installed });
   const agent = new ProviderConnections(path.join(root, "assistant"), undefined, { ...limits, bin: installed, args: copilot.args(fileURLToPath(new URL("./fixtures/copilot-acp.mjs", import.meta.url)), log, "--fixture-slow-launches", "--fixture-sign-in-file") });
   for (const acp of [agent.copilot, agent.ollama]) acp.candidates = () => existsSync(installed) ? [installed] : [];
@@ -810,13 +810,41 @@ function firstRunHost(t: import("node:test").TestContext, limits: { timeoutMs?: 
   return { agent, copilot, host,
     slow: (launches: number, ms: number) => writeFileSync(log + ".slow", JSON.stringify({ launches, ms })),
     signedIn: () => writeFileSync(log + ".signed-in", ""),
+    requests: (method: string) => readFileSync(log, "utf8").split("\n").filter(line => line.includes(`"method":"${method}"`)).length,
     launches: () => existsSync(log) ? readFileSync(log, "utf8").split("\n").filter(line => line.includes('"startedAt"')).length : 0,
+    versions: () => copilot.runs().filter(run => run === "--version").length,
     readiness: () => host.invoke("assistantDiagnostics", { provider: "copilot", summary: "readiness" }),
+    diagnostics: () => host.invoke("assistantDiagnostics", { provider: "copilot" }),
+    preparing: () => host.invoke("assistantProviderUpdate", { provider: "copilot" }).then(run => run.preparing),
+    send: (submissionId: string) => host.invoke("assistantConversation", { action: "send", submissionId, provider: "copilot", model: "auto", reasoningEffort: "medium", message: "COMPLETE THIS TURN", folders: [] }),
     run: async (operation: string) => { await host.invoke(operation, { provider: "copilot" }); assert.equal((await settled(agent, "copilot")).status, "succeeded"); },
   };
 }
 
-test("the Copilot CLI's first run after an installation and a sign-in waits longer, until it has been ready once", async t => {
+test("a Copilot CLI installed outside the app finishes its slow first run once for everyone, also after an update", async t => {
+  // #2938: the first run takes longer than both usual limits (5 seconds, here 1.5 for ACP) and starts over when ended.
+  const cli = firstRunHost(t, { timeoutMs: 1_500, firstRunTimeoutMs: 30_000 }, true);
+  cli.signedIn(); cli.copilot.write({ unpackMs: 6_500 });
+  const checks = Promise.all([cli.readiness(), cli.diagnostics(), cli.send("first-run")]);
+  await new Promise(resolve => setTimeout(resolve, 1_000));
+  assert.equal(await cli.preparing(), undefined, "not shown while a usual check could still answer");
+  await new Promise(resolve => setTimeout(resolve, 4_800));
+  assert.equal(await cli.preparing(), true);
+  const [ready, details, sent] = await checks;
+  assert.deepEqual([ready.connected, ready.error, details.connected, details.version, sent.submission.status], [true, undefined, true, "codex-cli 1.0.124", "accepted"]);
+  assert.deepEqual([cli.versions(), cli.launches(), cli.requests("session/prompt"), await cli.preparing()], [1, 2, 1, undefined], "one first run, then the connection and the diagnostics' own");
+  // Then the usual limit is back, without the version check and without another try.
+  cli.slow(99, 2_500);
+  await cli.agent.copilot.restart();
+  const before = cli.launches(), usual = await cli.readiness();
+  assert.deepEqual([usual.timedOut, usual.error, usual.updateUnavailable, cli.launches() - before, cli.versions()], [true, "Copilot ACP request timed out.", undefined, 1, 1]);
+  // An update leaves the same file behind with a new version to unpack.
+  cli.slow(0, 0); cli.copilot.write({ unpackMs: 2_500 });
+  await cli.run("startProviderUpdate");
+  assert.deepEqual([(await cli.readiness()).connected, cli.copilot.read().updates], [true, 1]);
+});
+
+test("the Copilot CLI's first session after an installation and a sign-in waits longer, until it has been ready once", async t => {
   const cli = firstRunHost(t, { timeoutMs: 1_500, firstRunTimeoutMs: 30_000 });
   // Every process answers later than the usual limit.
   cli.slow(99, 2_500);
@@ -827,21 +855,36 @@ test("the Copilot CLI's first run after an installation and a sign-in waits long
   await cli.run("startProviderLogin");
   const ready = await cli.readiness();
   assert.deepEqual([ready.connected, ready.error], [true, undefined]);
-  await cli.host.invoke("assistantDiagnostics", { provider: "copilot" });
-  // Then the usual limit is back, without another try.
-  await cli.agent.copilot.restart();
-  const before = cli.launches(), usual = await cli.readiness();
-  assert.deepEqual([usual.timedOut, usual.error, cli.launches() - before], [true, "Copilot ACP request timed out.", 1]);
 });
 
-test("a first run that never answers ends after one more try", async t => {
-  const cli = firstRunHost(t, { firstRunTimeoutMs: 3_000 });
-  // The version check has the first run's limit too: the usual 5 seconds would read this version.
-  cli.slow(99, 60_000); cli.copilot.write({ versionMs: 4_000 });
-  await cli.run("startProviderInstall");
-  const [silent, details] = await Promise.all([cli.readiness(), cli.host.invoke("assistantDiagnostics", { provider: "copilot" })]);
-  assert.deepEqual([silent.timedOut, details.timedOut, details.updateUnavailable], [true, true, "slow"]);
-  assert.equal(cli.launches(), 3, "the readiness and the diagnostics share the one more try");
+test("a first run that never answers ends within its one limit, and only a new check waits again", async t => {
+  const cli = firstRunHost(t, { firstRunTimeoutMs: 3_000 }, true);
+  cli.copilot.write({ unpackMs: 60_000 });
+  const timed = async <T>(read: Promise<T>) => { const started = performance.now(), value = await read; return { value, ms: performance.now() - started }; };
+  const { value: [silent, details, sent], ms } = await timed(Promise.all([cli.readiness(), cli.diagnostics(), cli.send("silent")]));
+  assert.deepEqual([silent.timedOut, silent.updateUnavailable, details.timedOut, details.updateUnavailable], [true, "slow", true, "slow"]);
+  assert.deepEqual([sent.submission.status, sent.submission.firstRunTimedOut], ["rejected", true]);
+  assert.ok(ms < 5_500, `${ms} ms`);
+  assert.deepEqual([cli.versions(), cli.launches()], [1, 0], "nothing is launched after it and nothing tries again by itself");
+  // The version answers and the connection does not: both together stay within the same limit.
+  cli.copilot.write({ unpackMs: 0, versionMs: 2_000 }); cli.slow(99, 60_000);
+  const again = await timed(cli.readiness());
+  assert.deepEqual([again.value.timedOut, again.value.updateUnavailable, cli.versions(), cli.launches()], [true, "slow", 2, 1]);
+  assert.ok(again.ms > 2_500 && again.ms < 4_800, `${again.ms} ms`);
+});
+
+test("closing the Host ends the Copilot CLI's first run", async t => {
+  const cli = firstRunHost(t, { firstRunTimeoutMs: 30_000 }, true);
+  cli.copilot.write({ unpackMs: 60_000 });
+  const check = cli.readiness();
+  for (const deadline = Date.now() + 10_000; !cli.copilot.unpacking();) {
+    if (Date.now() > deadline) assert.fail("The first run did not start.");
+    await new Promise(resolve => setTimeout(resolve, 20));
+  }
+  const started = performance.now();
+  await Promise.all([cli.host.close(), check]);
+  assert.ok(performance.now() - started < 5_000);
+  assert.throws(() => process.kill(cli.copilot.unpacking()!, 0), { code: "ESRCH" });
 });
 
 test("after a terminal sign-in the next check launches a signed-out connection anew and keeps one that signed in", async t => {
@@ -1255,12 +1298,12 @@ test("Settings check a provider once: a healthy result answers later entries wit
   // Two entries during the first check share it; the Copilot connection is its one process.
   const [first, joined] = await Promise.all([check(), check()]);
   assert.deepEqual([first.connected, first.error, joined.checkedAt], [true, undefined, first.checkedAt]);
-  assert.deepEqual(runs(), ["fixture"]);
+  assert.deepEqual(runs(), ["--version", "fixture"], "the CLI's first run on this Host, then the connection");
   // A later entry, however late, takes the healthy result: no CLI run and no provider request.
   const asked = requests();
   const clock = t.mock.method(Date, "now", () => first.checkedAt + 60_000);
   try { assert.equal((await check()).checkedAt, first.checkedAt); } finally { clock.mock.restore(); }
-  assert.deepEqual([runs().length, requests()], [1, asked]);
+  assert.deepEqual([runs().length, requests()], [2, asked]);
 
   // The diagnostics come in parts from one round: the installation, its connection, then the complete result.
   const installation = await diagnose("installation", "healthy");
@@ -1269,10 +1312,10 @@ test("Settings check a provider once: a healthy result answers later entries wit
   assert.deepEqual([connection.summary, connection.connected], ["connection", true]);
   assert.deepEqual([complete.summary, complete.connected, complete.versionStatus], [undefined, true, "current"]);
   // The version once, the separate probe connection, and the update command's help: three runs for the whole diagnostics.
-  assert.deepEqual(runs().slice(1).sort(), ["--help", "--version", "fixture"]);
+  assert.deepEqual(runs().slice(2).sort(), ["--help", "--version", "fixture"]);
   // Opening the diagnostics again takes that healthy result, whichever part is asked for.
   assert.equal((await diagnose("installation", "healthy")).checkedAt, complete.checkedAt);
-  assert.equal(runs().length, 4);
+  assert.equal(runs().length, 5);
 
   // Running the diagnostics again is a new check, and the next entry checks again too.
   await diagnose("installation");

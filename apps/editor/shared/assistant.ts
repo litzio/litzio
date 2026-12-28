@@ -127,7 +127,7 @@ export function providerHealthy(status: AssistantDiagnostics) {
 export type ProviderVersion = { versionStatus?: "current" | "available" | "unknown"; latestVersion?: string; latestCheckedAt?: number;
   /**
    * Why the CLI's own update command cannot run on this Host: no CLI (`missing`), every one found does not run
-   * (`broken`), VS Code's launcher refused by policy (`policy`), the version did not answer in time (`slow`), or no
+   * (`broken`), VS Code's launcher refused by policy (`policy`), the CLI did not answer in time (`slow`), or no
    * `update` command (`unsupported`).
    */
   updateUnavailable?: "missing" | "broken" | "policy" | "slow" | "unsupported";
@@ -151,6 +151,8 @@ export type ProviderUpdate = { provider: ProviderCli; action?: ProviderCliAction
   startedAt?: number; finishedAt?: number; exitCode?: number | null; timedOut?: boolean; error?: string;
   /** Combined stdout and stderr in arrival order; only the last part is kept beyond the limit. */
   output: string; outputTruncated?: boolean;
+  /** The CLI has been getting ready for its first run for longer than a usual check takes. */
+  preparing?: true;
   /** A turn was in progress: the running connection is kept and replaced at the next idle send. */
   deferred?: boolean;
   /** Address and one-time code only while signing in. */
@@ -165,5 +167,7 @@ export type AssistantAccountUsage = Pick<AssistantDiagnostics, "provider" | "che
 export type ProviderLogFailure = { available: false; reason: "unknown" | "missing" | "denied" | "unverified" | "launch" };
 
 /** Daemon-memory receipt; provider observation and RPC completion can arrive in either order. */
-export type AssistantSubmission = { id: string; status: "pending" | "accepted" | "rejected" | "unknown"; conversationId?: string; itemId?: string; error?: string };
+export type AssistantSubmission = { id: string; status: "pending" | "accepted" | "rejected" | "unknown"; conversationId?: string; itemId?: string; error?: string;
+  /** Rejected because the CLI's first run used up its limit; checking the provider again by itself would wait as long again. */
+  firstRunTimedOut?: true };
 export type AssistantSubmissionResult = { submission: AssistantSubmission; conversation?: AssistantConversation };

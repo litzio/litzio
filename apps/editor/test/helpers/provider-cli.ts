@@ -12,7 +12,9 @@ export type FakeCliState = { version: string; help?: boolean; update?: "ok" | "s
   /** `login` waits until `approved`. */
   login?: "fail"; approved?: boolean;
   /** `--version` answers after this long. */
-  versionMs?: number };
+  versionMs?: number;
+  /** The first run of each version takes this long, and starts over when it was ended midway. */
+  unpackMs?: number };
 
 /** An installed-CLI launcher (a .cmd on Windows) named `name`, whose behavior the returned state file controls. */
 export function fakeProviderCli(root: string, state: FakeCliState, name = "provider") {
@@ -36,6 +38,8 @@ export function fakeProviderCli(root: string, state: FakeCliState, name = "provi
     read,
     /** The CLI's runs so far, by first argument: `--version`, `--help`, a provider command or the fixture it starts. */
     runs: () => existsSync(`${file}.runs`) ? readFileSync(`${file}.runs`, "utf8").split("\n").filter(Boolean) : [],
+    /** The process unpacking the CLI, or the last one that did. */
+    unpacking: () => existsSync(`${file}.unpacking`) ? Number(readFileSync(`${file}.unpacking`, "utf8")) : undefined,
     write: (next: Partial<FakeCliState>) => {
       const updated = { ...read(), ...next };
       writeFileSync(file, JSON.stringify(updated));
@@ -46,7 +50,7 @@ export function fakeProviderCli(root: string, state: FakeCliState, name = "provi
 
 /** Replace the public release source; tests never reach GitHub. */
 export function useReleaseSource(connection: ProviderConnections, options: ConstructorParameters<typeof ProviderUpdates>[1]) {
-  Object.assign(connection, { updates: new ProviderUpdates(provider => provider === "copilot" ? connection.copilot.candidates() : connection.client.candidates(), { signIn: connection.signIns, ...options }) });
+  Object.assign(connection, { updates: new ProviderUpdates(provider => provider === "copilot" ? connection.copilot.candidates() : connection.client.candidates(), { ...connection.updateOptions, ...options }) });
 }
 
 export async function settled(connection: ProviderConnections, provider: ProviderCli) {

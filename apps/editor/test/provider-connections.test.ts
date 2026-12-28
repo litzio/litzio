@@ -2035,8 +2035,8 @@ test("a provider CLI that does not run is passed over for the next one; only whe
   assert.deepEqual(await installedCli([slow, good.bin], { timeoutMs: 300 }), { path: slow, version: null, problem: "slow" });
   assert.deepEqual([findExecutable("copilot", [slow, good.bin]), versions() - before], [slow, 0]);
 
-  // A conversation launches the first CLI at once; only when it ends before it is ready is it checked and passed over.
-  // Diagnostics agree, and a healthy first CLI costs no more processes than before.
+  // The Host's first use of the CLI is its version check, which passes over the broken file. Later a conversation launches
+  // the CLI at once, and diagnostics agree.
   const ended = npmWithoutPackage(path.join(root, "npm-2"));
   files = [ended, good.bin];
   const connection = new ProviderConnections(path.join(root, "assistant"), undefined, { candidates, args: good.args(acpFixture, path.join(root, "acp.jsonl")) });
@@ -2044,7 +2044,7 @@ test("a provider CLI that does not run is passed over for the next one; only whe
   useReleaseSource(connection, { latest: async () => "1.0.124" });
   let runs = good.runs().length;
   await connection.copilot.catalog();
-  assert.deepEqual(good.runs().slice(runs), [acpFixture], "the healthy CLI launched once, without a version check");
+  assert.deepEqual(good.runs().slice(runs), ["--version", acpFixture], "the healthy CLI launched once, after its first run");
   runs = good.runs().length;
   const diagnostics = await connection.diagnostics("copilot");
   assert.deepEqual([diagnostics.path, diagnostics.connected, good.runs().slice(runs).sort()], [good.bin, true, ["--help", "--version", acpFixture].sort()]);
@@ -2212,7 +2212,7 @@ test("Copilot unconfirmed termination of a retired process does not block the ne
   // stdout stays open, so its termination check fails after the stop deadline.
   await Promise.all([true, false].map(async hangInitialize => {
     const log = logs[hangInitialize ? 0 : 1]!;
-    const connection = new ProviderConnections(path.join(root, hangInitialize ? "initialize" : "stream"), undefined, { bin: process.execPath, args: [fixture, log, "--fixture-orphan-stdout-once", ...(hangInitialize ? ["--fixture-hang-initialize"] : [])], timeoutMs: 2000 });
+    const connection = new ProviderConnections(path.join(root, hangInitialize ? "initialize" : "stream"), undefined, { bin: process.execPath, args: [fixture, log, "--fixture-orphan-stdout-once", ...(hangInitialize ? ["--fixture-hang-initialize"] : [])], timeoutMs: 2000, firstRunTimeoutMs: 2000 });
     owners.push(connection); connection.environment();
     const acp = connection.copilot;
     if (!hangInitialize) {

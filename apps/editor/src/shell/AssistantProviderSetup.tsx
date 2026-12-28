@@ -20,12 +20,15 @@ function cliRequest(client: HostClient) {
   };
 }
 
+export const FIRST_RUN = "Preparing Copilot for its first run… This can take a few minutes." satisfies MessageKey;
+
 /**
  * What stops the provider, from the checks already made; the Host's own reason stays in the tooltip. While those are
- * checked again they no longer say what to do: only that it is being checked (`signIn`: after a sign-in).
+ * checked again they no longer say what to do: only that it is being checked (`signIn`: after a sign-in), or that the
+ * CLI is getting ready for its first run.
  */
-export function setupStep({ readiness, details, checking }: Partial<ProviderStatus>, signIn = false): { label: MessageKey; tone?: "progress" | "error"; action?: boolean; update?: boolean; address?: boolean; recheck?: boolean } {
-  const pending = { label: signIn ? "Checking sign-in…" : "Checking…", tone: "progress" } as const;
+export function setupStep({ readiness, details, checking, preparing }: Partial<ProviderStatus>, signIn = false): { label: MessageKey; tone?: "progress" | "error"; action?: boolean; update?: boolean; address?: boolean; recheck?: boolean } {
+  const pending = { label: preparing ? FIRST_RUN : signIn ? "Checking sign-in…" : "Checking…", tone: "progress" } as const;
   const unavailable = readiness?.ollama?.unavailable;
   if (unavailable === "unreachable") return { label: "Server connection required", address: true };
   if (unavailable === "no-models") return { label: "No models" };
@@ -34,11 +37,14 @@ export function setupStep({ readiness, details, checking }: Partial<ProviderStat
   // Every CLI found does not run: install again. VS Code's launcher refused by policy: nothing to do here.
   if (details?.updateUnavailable === "policy") return { label: "Blocked by policy", tone: "error" };
   if (details?.updateUnavailable === "broken") return { label: "Installation damaged", action: true };
+  // A CLI that did not answer in time is there, whatever else is known of it.
+  const slow = { label: "Slow to respond", recheck: true } as const;
+  if ((details ?? readiness)?.updateUnavailable === "slow") return slow;
   if (unavailable === "cli-missing" || details?.path === null || details?.updateUnavailable === "missing") return { label: "Install required", action: true };
   if (readiness && needsDetails(readiness) && details === undefined) return pending;
   if (/Codex .+ or later is required\./.test(details?.error ?? readiness?.error ?? "")) return { label: "Update required", action: true, update: true };
   // A check that ran out of time is slow, not refused.
-  if (readiness?.timedOut || details?.updateUnavailable === "slow") return { label: "Slow to respond", recheck: true };
+  if (readiness?.timedOut) return slow;
   return { label: "Unavailable", tone: "error" };
 }
 

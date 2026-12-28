@@ -5,6 +5,7 @@ import { ClientSideConnection, ndJsonStream, PROTOCOL_VERSION, type RequestPermi
 import type { AiCopilotOptions } from "../shared/assistant.ts";
 import { stopAgentProcess, stoppedByHost } from "./codex-app-server.ts";
 import { CLI_BROKEN, executableCandidates, failureReason, findExecutable, installedCli, launchEnded } from "./provider-executable.ts";
+import { firstRunTimedOut, type CopilotFirstRun } from "./copilot-first-run.ts";
 import { launch, modelToken, ollamaAddress, processLog, type Launch, type ProviderDaemonLog } from "./provider-daemon-log.ts";
 
 /** Concrete Copilot stdio connection, following Paseo's copilot --acp integration. */
@@ -29,10 +30,11 @@ export class CopilotAcp extends EventEmitter {
    * `local`: the Ollama connection, which only ever launches with an Ollama model (never the GitHub account).
    * `log`: the Host's daemon log; `busy`: whether a turn of this connection is in progress; `probe`: a diagnostic process,
    * with `installed` the version diagnostics already read (then the probe does not run `--version` again).
-   * `bin` or `candidates`: the executables to use instead of the Host's search. `launchTimeoutMs`: a longer limit for
-   * getting ready (initialize and the catalog's session) while it returns one; other requests keep `timeoutMs`.
+   * `bin` or `candidates`: the executables to use instead of the Host's search. `firstRun`: the first run this
+   * connection shares with the others of its CLI; until it is over, getting ready (initialize and the catalog's session)
+   * has its longer limit, and other requests keep `timeoutMs`.
    */
-  constructor(readonly cwd: string, private options: { bin?: string; candidates?: () => Iterable<string>; args?: string[]; timeoutMs?: number; env?: () => NodeJS.ProcessEnv; local?: boolean; log?: ProviderDaemonLog; busy?: () => boolean; probe?: boolean; installed?: string | null; launchTimeoutMs?: () => number | undefined } = {}) { super(); }
+  constructor(readonly cwd: string, private options: { bin?: string; candidates?: () => Iterable<string>; args?: string[]; timeoutMs?: number; env?: () => NodeJS.ProcessEnv; local?: boolean; log?: ProviderDaemonLog; busy?: () => boolean; probe?: boolean; installed?: string | null; firstRun?: CopilotFirstRun } = {}) { super(); }
   private get processLog() { return processLog(this.options.log, this.options.local ? "ollama" : "copilot", this.options.probe ? "probe" : "main"); }
   /** The Copilot CLIs this connection may run, in the Host's search order. */
   candidates(): Iterable<string> { return this.options.candidates?.() ?? (this.options.bin ? [this.options.bin] : executableCandidates("copilot")); }
@@ -42,7 +44,8 @@ export class CopilotAcp extends EventEmitter {
   async connect() {
     await this.stopping;
     if (this.closed) return Promise.reject(new Error("Copilot ACP is closed."));
-    return this.ready ??= this.initialize().catch(async error => { try { await this.stop(); } finally { this.ready = undefined; } throw error; });
+    const { firstRun } = this.options;
+    return this.ready ??= (firstRun ? firstRun.share(() => this.initialize()) : this.initialize()).catch(async error => { try { await this.stop(); } finally { this.ready = undefined; } throw error; });
   }
   private async initialize() {
     const state = launch(), log = this.processLog;
@@ -56,9 +59,10 @@ export class CopilotAcp extends EventEmitter {
   }
   /**
    * Launches the first usable candidate at once. Only when it ends before it is ready does its `--version` tell whether
-   * it is broken; then the next candidate is launched.
+   * it is broken; then the next candidate is launched. A CLI that has not been ready yet finishes its first run before it.
    */
   private async launch(state: Launch) {
+    if ((await this.options.firstRun?.version())?.problem === "slow") throw firstRunTimedOut();
     // A candidate launched once is not launched again in the same launch, even if a check meanwhile judged it again.
     const tried = new Set<string>();
     for (;;) {
@@ -122,7 +126,7 @@ export class CopilotAcp extends EventEmitter {
     child.once("close", (code, signal) => disconnected(`Copilot ACP exited (code ${code}, signal ${signal}).`));
     void connection.closed.then(() => disconnected(`Copilot ACP stream closed (code ${child.exitCode}, signal ${child.signalCode}).`));
     state.stage = "initialize";
-    const response = await this.call(() => connection.initialize({ protocolVersion: PROTOCOL_VERSION, clientCapabilities: {}, clientInfo: { name: "Litzio", version: "0.0.0" } }), false, this.options.launchTimeoutMs?.()).catch(async error => {
+    const response = await this.getReady(() => connection.initialize({ protocolVersion: PROTOCOL_VERSION, clientCapabilities: {}, clientInfo: { name: "Litzio", version: "0.0.0" } })).catch(async error => {
       // The CLI ended before it was ready (not slow, not its own error response): what it wrote last, or what to do next.
       if (error.timedOut || error.providerCode !== undefined) throw error;
       const text = await reason();
@@ -155,7 +159,13 @@ export class CopilotAcp extends EventEmitter {
   }
   /** The empty session a catalog is read from, within the limit for getting ready. */
   catalogSession(client: ClientSideConnection, mcpServers: Parameters<ClientSideConnection["newSession"]>[0]["mcpServers"]) {
-    return this.call(() => client.newSession({ cwd: this.cwd, mcpServers }), false, this.options.launchTimeoutMs?.());
+    return this.getReady(() => client.newSession({ cwd: this.cwd, mcpServers }));
+  }
+  /** A request that gets the CLI ready: what is left of its first run, then the usual limit. */
+  private async getReady<T>(operation: () => Promise<T>): Promise<T> {
+    const limit = this.options.firstRun?.limit();
+    try { return await this.call(operation, false, limit); }
+    catch (error) { throw limit !== undefined && (error as { timedOut?: boolean }).timedOut ? firstRunTimedOut() : error; }
   }
   /** A session being restored supplies its own catalog, including to concurrent panel reads. */
   restore(request: Parameters<ClientSideConnection["loadSession"]>[0]) {

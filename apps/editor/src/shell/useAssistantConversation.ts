@@ -106,7 +106,7 @@ export function useAssistantConversation({ request, open, skipInitialResume, con
   const applySubmission = (result: AssistantSubmissionResult, { updateConversation, reportFailure = false, manualLookup = false }:
     { updateConversation: boolean; reportFailure?: boolean; manualLookup?: boolean }) => {
     if (result.submission.status === "rejected") {
-      if (reportFailure) onProviderRecheck();
+      if (reportFailure && !result.submission.firstRunTimedOut) onProviderRecheck();
       if (reportFailure && result.submission.error) setProblem(result.submission.error);
     }
     setSubmissions(previous => {

@@ -93,6 +93,7 @@ export class AssistantConversations {
     }, error => {
       if (receipt.status !== "accepted") receipt.status = this.submissions.get(id)?.dispatched ? "unknown" : "rejected";
       receipt.error = (error as Error).message;
+      if ((error as { firstRunTimedOut?: boolean }).firstRunTimedOut) receipt.firstRunTimedOut = true;
     }).then(() => this.submission(id));
     this.submissions.set(id, { receipt, result, dispatched: false, windowId: typeof input.windowId === "string" ? input.windowId : undefined });
     return result;
@@ -603,6 +604,8 @@ export class AssistantConversations {
       }
       if (conversation && !conversation.turns.some(turn => turn.status === "inProgress")) this.scopes.delete(conversation.id);
       if (error instanceof AssistantModelUnavailable) throw error;
+      // The CLI's first run used up its limit: checking again by itself would wait as long again.
+      if ((error as { firstRunTimedOut?: boolean }).firstRunTimedOut) throw error;
       if (providerEngine(settings.provider) === "acp" && !steering && (attempt.stage !== "prepare" || providerCode !== undefined)) {
         this.recheck?.(settings.provider);
       }
