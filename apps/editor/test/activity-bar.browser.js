@@ -219,6 +219,16 @@ async (page, { closeSettingsDialog, expect, screenshots }) => {
     await expect(list.getByRole('button', {name:'Glossary · Error'}).locator('.activity-badge:empty')).toBeVisible();
     await expect(list.getByRole('button', {name:'Change history · 8'}).locator('.activity-badge')).toHaveText('8');
     await page.keyboard.press('Escape');
+    // Each view must keep the shell's docked width, including across the default-width breakpoint.
+    const sidebar = page.getByTestId("sidebar");
+    for (const [width, expected] of [[1440, 240], [1520, 320]]) {
+      await page.setViewportSize({ width, height: 900 });
+      for (const view of ["plugins", "assistant", "explorer"]) {
+        await bar.locator('[data-activity-id="' + view + '"]').click();
+        await expect(sidebar).toHaveAttribute("data-view", view);
+        await expect(sidebar).toHaveCSS("width", expected + "px");
+      }
+    }
   } finally {
     await page.evaluate(() => { for (const key of Object.keys(localStorage)) if (key.endsWith('.activityLabels') || key.endsWith('.activityOrder')) localStorage.removeItem(key); document.documentElement.dataset.activityLabels = 'shown'; });
     await page.unroute('**/api/plugin-screens');

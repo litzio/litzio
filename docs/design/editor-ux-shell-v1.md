@@ -2284,6 +2284,8 @@ Tab으로 배포처 선택과 목록 안의 조작에 접근한다.
 | 제거 확인 | [보기](assets/plugin-browse-2943/remove-1440-light.png) | [보기](assets/plugin-browse-2943/remove-1440-dark.png) |
 | 배포처 관리 | [보기](assets/plugin-browse-2943/sources-1440-light.png) | [보기](assets/plugin-browse-2943/sources-1440-dark.png) |
 
+[고정한 묶음 제목](assets/plugin-browse-2943/pinned-1440-light.png) · [소개 검색](assets/plugin-browse-2943/search-1440-dark.png) · [모두 업데이트](assets/plugin-browse-2943/batch-1440-light.png)
+
 합성 자료로 확인한 [640px 목록](assets/plugin-browse-2943/list-640-dark.png) · [640px 상세](assets/plugin-browse-2943/detail-640-dark.png) · [1920×1080](assets/plugin-browse-2943/done-1920-light.png) · [2560×1392 새 버전](assets/plugin-browse-2943/update-2560-dark.png) · [2560×1392 소개 없음](assets/plugin-browse-2943/simple-2560-light.png)
 
 ## Assistant roster (#2344 / #2351)
