@@ -1,5 +1,5 @@
 // Real Core-backed scratch fixture; run with pnpm browser:test layout-rules.
-async (page, { fullLayout = true, openFolderPicker, openPath, withBlockHover, expect, waitForExplorerLayout }) => {
+async (page, { fullLayout = true, brand, openFolderPicker, openPath, withBlockHover, expect, waitForExplorerLayout }) => {
   page.setDefaultTimeout(15000);
   await page.unrouteAll();
   const origin = page.url().split('/').slice(0,3).join('/');
@@ -244,14 +244,15 @@ async (page, { fullLayout = true, openFolderPicker, openPath, withBlockHover, ex
           // Explorer and Activity bar widths are adjustable values; collapsed Explorer takes no width.
           const token=name=>{const v=getComputedStyle(document.documentElement).getPropertyValue(name).trim();if(!v.endsWith('rem'))throw Error(`Unexpected ${name}: ${v}`);return parseFloat(v)*parseFloat(getComputedStyle(document.documentElement).fontSize);};
           const sidebarWidth=rect('.sidebar').width;
-          const expectedSidebar=collapsed?0:token(innerWidth<=1024?'--layout-sidebar-width-narrow':'--layout-sidebar-width');
+          // All docked cases in this matrix are at most 1440px. Overlays still reserve 440px.
+          const expectedSidebar=collapsed?0:innerWidth<1100?Math.min(token('--layout-sidebar-overlay-width'),innerWidth-440):240;
           const bar=rect('.activity-bar'),tabRow=rect('.document-tab-row'),barIcon=rect('.activity-bar [data-activity-id="explorer"] .activity-bar-icon');
           // The Activity bar stays at its width from the title strip down; its first icon is centered in the tab-row band.
           const barDelta=Math.max(Math.abs(bar.width-token('--layout-activity-bar-width')),Math.abs(bar.left),Math.abs(bar.top-tabRow.top),Math.abs(barIcon.top+barIcon.height/2-tabRow.top-tabRow.height/2));
           // Standard keeps its width while the remaining area allows it; with docked Outline beside the bar it fills that area.
           const expectedColumn=Math.min(token('--layout-content-width'),main.width);
           // The document panel starts open (docked) from the 1424px docking width and closed below it,
-          // independently of the 1024px narrow sidebar.
+          // independently of the Sidebar overlay.
           const panel=document.querySelector('.document-panel')?.getBoundingClientRect();
           const panelWidth=panel?Math.min(panel.right,innerWidth+1)-panel.left:0;
           const expectedPanel=innerWidth<1424?0:token('--layout-document-panel-width');
@@ -418,10 +419,22 @@ async (page, { fullLayout = true, openFolderPicker, openPath, withBlockHover, ex
     await resizePanel(1424);
     await expect(outlineToggle).toHaveAttribute('aria-pressed','true');
   }
-  // Session-only: reloading forgets explicit closure and restores the wide default.
+  // Unlike the Outline's open state, a chosen Sidebar width survives reload and changes of viewport.
+  const sidebarResize=page.getByRole('separator',{name:'Explorer width',exact:true});
+  await sidebarResize.press('ArrowRight');
+  await expect(sidebarResize).toHaveAttribute('aria-valuenow','260');
   await outlineToggle.click();
   await page.reload();
   await page.getByTestId('outline').waitFor();
+  await resizePanel(1520);
+  await expect(sidebarResize).toHaveAttribute('aria-valuenow','260');
+  await sidebarResize.dblclick();
+  await expect(sidebarResize).toHaveAttribute('aria-valuenow','320');
+  expect(await page.evaluate(prefix=>localStorage.getItem(prefix+'.sidebarWidth'),brand.storagePrefix)).toBeNull();
+  await resizePanel(1480);
+  await expect(sidebarResize).toHaveAttribute('aria-valuenow','280');
+  await resizePanel(1440);
+  await expect(sidebarResize).toHaveAttribute('aria-valuenow','240');
   results.push({dockedChoiceSurvivesResize:true,overlayDismissalPreservesDockedChoice:true,reloadRestoresDefault:true});
   // Editing shows the interaction-colored caret, not a frame around the whole document, whether
   // focus comes from a click or the keyboard.
@@ -538,5 +551,14 @@ async (page, { fullLayout = true, openFolderPicker, openPath, withBlockHover, ex
   }
   await language('en');
   results.push({headerMatrix});
+  // At 1440px the default Sidebar and docked Outline must still allow two document groups.
+  await page.setViewportSize({width:1440,height:900});
+  // The header matrix ended with the docked Outline explicitly closed.
+  await outlineToggle.click();
+  await page.getByTestId('outline').waitFor();
+  await expect(page.locator('.app-main')).toHaveCSS('width','872px');
+  await page.getByRole('treeitem',{name:'quiet-document-long.md',exact:true}).click({button:'right'});
+  await page.getByRole('menuitem',{name:'Open to the right',exact:true}).click();
+  await expect(page.locator('[data-editor-group]')).toHaveCount(2);
   return results;
 }

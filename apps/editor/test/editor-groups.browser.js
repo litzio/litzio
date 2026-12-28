@@ -20,7 +20,14 @@ async (page, { openPath, openDocument, waitForActivePath, activeDocument, expect
     await page.mouse.down();
     try {
       await page.mouse.move(x, y + 12, { steps: 4 });
-      const end = await target.boundingBox();
+      // Scrolling the source into view can clip the destination tab into the neighboring group.
+      // Aim within the visible part of the tab, where a user can actually drop.
+      const end = edge ? await target.boundingBox() : await target.evaluate(tab => {
+        const rect = tab.getBoundingClientRect(), list = tab.closest('[role="tablist"]').getBoundingClientRect();
+        const x = Math.max(rect.left, list.left), width = Math.min(rect.right, list.right) - x;
+        if (width <= 0) throw Error('Drop target is outside its tab list');
+        return { x, width, y: rect.y, height: rect.height };
+      });
       // Outside the former 64px strips but inside the outer thirds; 'center' joins the current group.
       const dropX = edge === 'right' ? end.x + end.width * 4 / 5 : edge === 'left' ? end.x + end.width / 5 :
         edge === 'center' ? end.x + end.width / 2 : end.x + end.width / 4;
