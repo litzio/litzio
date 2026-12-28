@@ -128,6 +128,8 @@ Host 신호도 같은 4 KiB JSON 규칙과 공개 오류 코드를 적용한다.
 
 ## 파일 동작으로 열기 (#2018)
 
+[Windows 파일 탐색기](desktop-distribution-v1.md#open-a-plugin-file-from-file-explorer-2940)에서 요청한 `openByDefault` 동작도 같은 `fileOpen`으로 전달한다. 코드 없는 화면 목록의 `fileActionsState`는 동작 목록을 판단할 수 있는지 나타낸다. 활성화·설정 재시작 중에는 `loading`, 플러그인 등록을 읽지 못했거나 종료 중이면 `unavailable`, 확인이 끝나면 `ready`다.
+
 파일 동작은 신분증의 `screenId`가 가리키는 화면을 직접 연다. 기본값은 대표 화면 `main`이며 SDK 0.45.0 이상에서는 같은 신분증의 추가 화면도 지정할 수 있다. [추가 화면을 직접 연 예](assets/plugin-file-action-screen-2389/1440-light.png).
 
 `/api/plugin-screens`에 보내는 `{action:"screens",screenCode:false}`의 `screens[]`에는 화면별 `fileActions`가 있다. 활성 설치본과 신뢰 후 켜는 중인 검증된 설치본의 선언을 제공한다. 준비 중에는 화면의 기존 `activation`을 쓴다. 끄거나 제거하면 동작을 목록에서 내리며, reload는 성공한 판을 반영한다. 같은 경로의 `{action:"file-actions",path}`는 CLI와 비서를 위한 Host 조회 작업이다. [실행 계약](plugin-stage1-v1.md#파일-동작-2018)을 따른다.

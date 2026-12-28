@@ -17,7 +17,7 @@ import * as detachedWindows from "../src/detached-windows.ts";
 import { daemonPort } from "../../editor/server/daemon-state.ts";
 import * as daemonLog from "../../editor/server/daemon-log.ts";
 import { loginSettings } from "../src/login-settings.ts";
-import { folderArguments } from "../src/first-document.ts";
+import { explorerArguments, isExplorerRequest } from "../src/first-document.ts";
 import { listFolder } from "../../editor/server/document-reader.ts";
 import { revealInExplorer } from "../src/explorer.ts";
 import { INSTALLATION_CLOSE_MESSAGE } from "../src/installation-lifecycle.ts";
@@ -76,7 +76,7 @@ async function start(options: { args?: string[]; loginWriteFails?: boolean; back
       reopened: 0, folderRequests: 0,
       send(channel: string, id: number) {
         if (channel === "desktop:reopened") this.reopened++;
-        if (channel === "desktop:open-folder-requested") this.folderRequests++;
+        if (channel === "desktop:explorer-request") this.folderRequests++;
         if (channel === "desktop:restart-check") restartAnswer?.({ sender: this, senderFrame: this.mainFrame }, id, options.restartAllowed === false ? { ok: false, reason: "Unsaved draft" } : { ok: true });
       },
     });
@@ -219,9 +219,10 @@ async function start(options: { args?: string[]; loginWriteFails?: boolean; back
       return { same: true };
     }, processStart: () => "fixture-parent", processStartAsync: async () => "fixture-parent" },
     "./login-settings.ts": { loginSettings },
+    "./explorer-files.ts": { explorerSync: () => async () => {} },
     "./explorer.ts": { revealInExplorer },
     "./screen-capture.ts": { capturePluginScreen: (target: Window, bounds: unknown) => ({ target, bounds }) },
-    "./first-document.ts": { firstDocument() {}, folderArguments },
+    "./first-document.ts": { firstDocument() {}, explorerArguments, isExplorerRequest },
     "./preferences.ts": { readPreferences: () => ({ channel: "beta", backgroundNoticeShown: options.backgroundNoticeShown ?? false }), writePreferences: (_file: string, value: unknown) => preferences.push(JSON.parse(JSON.stringify(value))) },
     "./installation-lifecycle.ts": { INSTALLATION_CLOSE_MESSAGE, installationPort() {}, checkInstallation() { if (options.installationError) throw new Error(options.installationError); } },
     "./updates.ts": { UpdateController: class { channel = "beta"; state = options.update ?? { phase: "idle" };
@@ -444,14 +445,14 @@ test("login keeps the live Editor hidden until an explicit open or quit", async 
 test("folder requests wait for the Editor, open once in order and reveal a hidden window", async () => {
   const folder = (name: string) => path.resolve("/launch", name);
   const h = await start({ packaged: true, args: ["--open-folder=first"] });
-  const next = () => h.invoke("desktop:next-open-folder", []);
-  const launch = (folders: unknown) => h.app.emit("second-instance", {}, ["--open-folder=ignored-argv"], "/elsewhere", { folders });
+  const next = () => h.invoke("desktop:next-explorer-request", []);
+  const launch = (folders: unknown) => h.app.emit("second-instance", {}, ["--open-folder=ignored-argv"], "/elsewhere", { requests: folders });
   // The process leaves the chosen folder so that Windows can still rename or delete it.
   assert.ok(h.directories.includes(`chdir ${path.dirname("/fake-app.exe")}`));
   launch([folder("second"), folder("third")]);
   launch(["relative", 7, null]);
   h.app.emit("second-instance", {}, [], "", undefined);
-  assert.throws(() => h.invoke("desktop:next-open-folder", [], false), /Untrusted sender/);
+  assert.throws(() => h.invoke("desktop:next-explorer-request", [], false), /Untrusted sender/);
   assert.deepEqual([next(), next(), next(), next()], [folder("first"), folder("second"), folder("third"), undefined]);
 
   h.window.close();
@@ -468,12 +469,20 @@ test("folder requests wait for the Editor, open once in order and reveal a hidde
   assert.equal(next(), undefined, "an exiting app opens nothing");
 
   const login = await start({ packaged: true, args: ["litzio-launch-at-login"] });
-  login.app.emit("second-instance", {}, [], "", { folders: [folder("login")] });
+  login.app.emit("second-instance", {}, [], "", { requests: [folder("login")] });
   assert.equal(login.window.isVisible(), true);
-  assert.equal(login.invoke("desktop:next-open-folder", []), folder("login"));
+  assert.equal(login.invoke("desktop:next-explorer-request", []), folder("login"));
 
-  const second = await start({ lock: false, args: ["--open-folder=from second"] });
-  assert.equal(JSON.stringify(second.lockData), JSON.stringify([{ folders: [folder("from second")] }]));
+  const file = { plugin: "fixture.sim", actionId: "read", path: folder("한글 & ^ %TEMP%.litzsim") };
+  const arg = `--open-plugin-file=fixture.sim:read:${file.path}`;
+  const first = await start({ packaged: true, args: [arg] });
+  const second = await start({ lock: false, args: ["--open-folder=from second", arg] });
+  assert.ok(first.directories.includes(`chdir ${path.dirname("/fake-app.exe")}`));
+  first.app.emit("second-instance", {}, [], "", second.lockData[0]);
+  const take = (ready: boolean) => first.invoke("desktop:next-explorer-request", [ready]);
+  assert.equal(take(false), undefined, "a loading plugin holds later folders in order");
+  assert.deepEqual([take(true), take(false), take(true), take(true)], [file, folder("from second"), file, undefined]);
+  assert.equal(JSON.stringify(second.lockData), JSON.stringify([{ requests: [folder("from second"), file] }]));
 });
 
 test("startup waits for paint and appearance in either order; later updates never reveal a hidden window", async () => {

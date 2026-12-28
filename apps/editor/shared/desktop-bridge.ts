@@ -74,6 +74,8 @@ export type SignedInUser = {
   initials?: { name?: string; surname?: string };
 };
 
+export type ExplorerRequest = string | { plugin: string; actionId: string; path: string };
+
 export type DesktopBridge = {
   capturePluginScreen?(bounds: ScreenBounds): Promise<import("./screen-check.ts").ScreenImage>;
   resetPlan?(): Promise<import("./app-reset.ts").AppResetPlan>;
@@ -88,9 +90,9 @@ export type DesktopBridge = {
   reportLateHealth?(): Promise<void>;
   checkDaemon(): Promise<void | { problem: string; ended: boolean }>;
   onReopen(listener: () => void): () => void;
-  /** Takes the oldest folder the OS file manager asked to open; main hands out each request once. */
-  nextOpenFolder?(): Promise<string | undefined>;
-  onOpenFolderRequested?(listener: () => void): () => void;
+  /** Folder paths and named plugin file requests share one queue. Leave an unready file at the front. */
+  nextExplorerRequest?(filesReady: boolean): Promise<ExplorerRequest | undefined>;
+  onExplorerRequest?(listener: () => void): () => void;
   daemonRestartTarget(): Promise<string | undefined>;
   reconnectDaemon(restartInstance?: string): Promise<HostConnection>;
   /** Explicit OS actions. Main validates the individual target for each call. */

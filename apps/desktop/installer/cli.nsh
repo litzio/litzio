@@ -1,5 +1,6 @@
 ; This include is generated next to the bundled helper. Capture its build-time directory
 ; here, before macro expansion inside electron-builder's installer/uninstaller templates.
+!define LITZIO_EXPLORER_SOURCE "${__FILEDIR__}\explorer-files.ps1"
 !define LITZIO_LIFECYCLE_SOURCE "${__FILEDIR__}\prepare-installation.cjs"
 
 ; File Explorer's menu on a folder and on the empty area inside one, for the current user.
@@ -300,6 +301,11 @@
     ; Only after the app is gone: a refused removal keeps a working menu. Failure is ignored.
     DeleteRegKey HKCU "${LITZIO_FOLDER_MENU}"
     DeleteRegKey HKCU "${LITZIO_FOLDER_BACKGROUND_MENU}"
+    InitPluginsDir
+    File "/oname=$PLUGINSDIR\explorer-files.ps1" "${LITZIO_EXPLORER_SOURCE}"
+    nsExec::ExecToStack /TIMEOUT=15000 '"$SYSDIR\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "$PLUGINSDIR\explorer-files.ps1" -AppId "@APP_ID@" -Remove -LogFolder "$APPDATA\@DATA_FOLDER@\logs"'
+    Pop $0
+    Pop $1
     ClearErrors
   ${endif}
 !macroend

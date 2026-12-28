@@ -1099,6 +1099,9 @@ The image picker remains independent. HTML and HTM dispatch to [read-only HTML t
 
 ### Plugin file actions (#2018)
 
+[Windows File Explorer](desktop-distribution-v1.md#open-a-plugin-file-from-file-explorer-2940) can also request a specific
+enabled default action. The primary window verifies the file and action, then uses the same file tab even outside the opened folders.
+
 An Explorer file's context menu and the owning file tab group's **File actions** menu show matching
 actions from enabled, trusted plugins. The file menu includes read-only PDF and time series viewer tabs when a plugin
 contributes a matching action. Both menus use the declared label and icon and disambiguate duplicate
