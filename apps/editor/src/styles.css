@@ -137,6 +137,7 @@ button {
 /* The Activity bar remains; Explorer expansion overlays beside it instead of narrowing the document. */
 .app-shell--navigation-overlay {
   --shell-sidebar: var(--layout-activity-bar-width);
+  --layout-sidebar-width: var(--layout-sidebar-overlay-width);
   --sidebar-docked-bar: 0px;
 }
 .app-shell .sidebar--overlay {
@@ -358,7 +359,7 @@ button {
 .user-card-actions > button { align-self: stretch; justify-content: flex-start; margin: 0; padding-inline: var(--space-2); font-weight: var(--font-weight-normal); }
 .user-card-section.user-card-foot { flex-direction: row; align-items: center; justify-content: space-between; padding: var(--space-2) var(--space-1) var(--space-2) var(--space-4); }
 .user-card-foot > button { margin: 0 0 0 auto; align-self: center; }
-.activity-more { width: var(--layout-sidebar-width); gap: var(--space-2); padding: var(--space-2); }
+.activity-more { width: var(--layout-activity-more-width); gap: var(--space-2); padding: var(--space-2); }
 .activity-more-list { display: flex; flex-direction: column; gap: var(--space-1); min-height: 0; margin: 0; padding: 0; list-style: none; overflow-y: auto; }
 .activity-more-item { width: 100%; justify-content: flex-start; font-weight: var(--font-weight-normal); }
 .activity-more-item .activity-bar-icon, .activity-more-item .activity-bar-icon > :is(svg, .plugin-icon) { width: var(--size-icon-slot); height: var(--size-icon-slot); }
@@ -3294,9 +3295,7 @@ body:has(.ui-portal [role="menu"]) :is(.app-titlebar, .top-bar) {
   .document-panel:not(.document-panel--overlay) { display: none; }
 }
 
-/* A narrow expanded sidebar stays usable without reserving empty desktop space. */
 @media (max-width: 64rem) {
-  .app-shell, .shell-notifications { --layout-sidebar-width: var(--layout-sidebar-width-narrow); }
   .document {
     --layout-document-inline-padding: var(--space-4);
     --layout-document-block-padding: var(--layout-document-block-padding-narrow);

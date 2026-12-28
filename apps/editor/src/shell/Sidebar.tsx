@@ -43,7 +43,7 @@ type SidebarProps = {
   overlay?: boolean;
   onClose?(): void;
   documentPath: string;
-  onWidth(value: number): void;
+  onWidth(value: number | undefined): void;
   /** Names the control the folder dialog returns focus to. */
   onOpenFolder(returnFocus: HTMLElement | null): void;
   onNewDocument?(returnFocus: HTMLElement): void;
@@ -143,7 +143,7 @@ export function Sidebar({
           event.preventDefault(); event.stopPropagation(); onClose?.();
         }
       }}>
-      {open && bounds ? <PanelResize label={i18n.t("Explorer width")} side="left" {...bounds} onWidth={onWidth} /> : null}
+      {open && bounds ? <PanelResize label={i18n.t("Explorer width")} side="left" {...bounds} onWidth={onWidth} onReset={() => onWidth(undefined)} /> : null}
       {view === "explorer" ? <PanelHeader title={i18n.t("Explorer")} /> : null}
       {/* Keep the tree mounted: collapse and the roster view retain scroll and keyboard position. */}
       <div ref={content} id="sidebar-files" className="sidebar-content" hidden={!open || view !== "explorer"} data-file-drop={fileDrop?.blank || undefined}
