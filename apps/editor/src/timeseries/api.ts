@@ -32,8 +32,8 @@ export type Info = {
 };
 export type Source = { client: HostClient; path: string; reader?: string; definition?: string } & Reading;
 export type Reader = { operation: string; title: string; pluginName: string; depth: number; definitionExtension?: string };
-export async function readers(source: Source, rememberedOnly?: boolean): Promise<Reader[]> {
-  return (await request(source, { action: "readers", path: source.path, rememberedOnly })).readers;
+export async function readers(source: Source, rememberedOnly = false): Promise<Reader[]> {
+  return (await request(source, { action: "readers", path: source.path, ...(rememberedOnly && { rememberedOnly }) })).readers;
 }
 
 export function memory(source: Source, mode: "get" | "delete"): Promise<{ definition?: string; candidate?: string; reason?: string }> {
