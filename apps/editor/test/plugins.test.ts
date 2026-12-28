@@ -193,6 +193,10 @@ test("local source update check compares applied source content and update keeps
   const directory = lifecycleFixture(root, id, code("first"));
   const manifestFile = path.join(directory, "litzio-plugin.json");
   const manifest = JSON.parse(readFileSync(manifestFile, "utf8"));
+  manifest.skills = [{ id: "read", directory: "skills/read" }];
+  mkdirSync(path.join(directory, "skills/read"), { recursive: true });
+  writeFileSync(path.join(directory, "skills/read/SKILL.md"), "---\nname: Read\ndescription: Read data\n---\n{{pluginDirectory}}");
+  const activeSkill = path.join(root, "assistant/.agents/skills/litzio-plugin-fixture--update---read/SKILL.md");
   const writeManifest = (version: string) => writeFileSync(manifestFile, JSON.stringify({ ...manifest, version, operations: [{ id: "read" }] }));
   writeManifest("0.1.0");
   // A distributed bundle is rebuilt inside the installed copy, so the running digest differs from the source digest.
@@ -205,6 +209,7 @@ test("local source update check compares applied source content and update keeps
     await host.invoke("register", { directory });
     const registrationId = (await host.list())[0]!.registrationId!;
     await host.invoke("enable", { id, registrationId, trust: true });
+    const firstCopy = registeredCopy(state, id);
     const record = () => JSON.parse(readFileSync(state, "utf8"))[id];
     assert.notEqual(record().digest, record().sourceDigest, "the installed copy holds a rebuilt bundle");
     assert.deepEqual(await check(), { id, currentVersion: "0.1.0", sourceVersion: "0.1.0", available: false, outcome: "success" });
@@ -219,6 +224,9 @@ test("local source update check compares applied source content and update keeps
     assert.equal(first.receipt.operation, "plugins.update"); assert.equal(second.receipt.outcome, "success");
     assert.equal(after.updates[0].available, false);
     assert.equal(await read(), "second");
+    const updatedCopy = registeredCopy(state, id);
+    assert.notEqual(updatedCopy, firstCopy);
+    assert.ok(readFileSync(activeSkill, "utf8").endsWith(`\n${canonicalFilePath(updatedCopy)}`));
     const listed = (await host.list())[0]!;
     assert.equal(listed.version, "0.2.0"); assert.equal(listed.registrationId, registrationId); assert.equal(listed.trusted, true);
     assert.equal(record().sourceDigest, artifactDigest(directory));
@@ -1801,7 +1809,7 @@ test("subprocess isolation, fresh artifact reload, trust failure recovery and cr
     const skillDirectory = path.join(directory, "skills", "review"); mkdirSync(path.join(skillDirectory, "references"), { recursive: true });
     const skillText = (body: string) => `---\nname: review\ndescription: Review a converted document\n---\n${body}\n`;
     writeFileSync(path.join(skillDirectory, "SKILL.md"), skillText("First procedure"));
-    writeFileSync(path.join(skillDirectory, "references", "evidence.md"), "Original evidence");
+    writeFileSync(path.join(skillDirectory, "references", "evidence.md"), "Original evidence {{pluginDirectory}}");
     connection.pluginAuthoring = true; connection.environment();
     const userSkill = path.join(skills, "user-skill"); mkdirSync(userSkill); writeFileSync(path.join(userSkill, "SKILL.md"), "User skill");
     const stale = path.join(skills, "litzio-plugin-removed---review"); mkdirSync(stale); writeFileSync(path.join(stale, "SKILL.md"), "Stale");
@@ -1827,8 +1835,9 @@ test("subprocess isolation, fresh artifact reload, trust failure recovery and cr
     assert.match((await host.list())[0]!.error!, /skill/i);
     assert.equal((await host.invokeOperation("fixture.reload.read", {})).result, "available");
     await host.invoke("reload", { id: "fixture.reload" });
-    assert.match(readFileSync(path.join(installedSkill, "SKILL.md"), "utf8"), /name: litzio-plugin-fixture--reload---review/);
-    assert.equal(readFileSync(path.join(installedSkill, "references", "evidence.md"), "utf8"), "Original evidence");
+    assert.deepEqual(readFileSync(path.join(installedSkill, "SKILL.md")),
+      Buffer.from(skillText("First procedure").replace("name: review", "name: litzio-plugin-fixture--reload---review")));
+    assert.equal(readFileSync(path.join(installedSkill, "references", "evidence.md"), "utf8"), "Original evidence {{pluginDirectory}}");
     assert.ok(connection.environment().skills.includes(path.basename(installedSkill)));
     const first = (await host.list())[0]!.status!.message;
     assert.notEqual(first.split(':')[1], String(process.pid));
@@ -3185,7 +3194,7 @@ test("large screen bundles over 16 MiB compile, validate and install minified an
 
 test("install uses the authoring ID, preserves the active copy on failure and refuses private CLI calls", async t => {
   const root = mkdtempSync(path.join(os.tmpdir(), "litzio-install-"));
-  const state = path.join(root, "state.json");
+  const state = path.join(root, "state-$&.json");
   const logs: string[] = [];
   const options = { authoringDirectory: path.join(root, "plugins"), log: (line: string) => logs.push(line) };
   let host = new PluginHost(state, options);
@@ -3204,7 +3213,10 @@ test("install uses the authoring ID, preserves the active copy on failure and re
     mkdirSync(skillSource, { recursive: true });
     const skillFile = path.join(skillSource, "SKILL.md");
     const activeSkill = path.join(root, "assistant", ".agents", "skills", "litzio-plugin-local--install---review", "SKILL.md");
-    const skill = (text: string) => `---\nname: Review\ndescription: Review measurements\n---\n${text}\n`;
+    const skill = (text: string, folder = "{{pluginDirectory}}") =>
+      `---\nname: Review\ndescription: Review {{pluginDirectory}}\n---\n${text}\n${folder}/bin/tool\n${folder}/data\n{{other}}\n`;
+    const installedText = (text: string, folder: string) =>
+      skill(text, canonicalFilePath(folder)).replace("name: Review", "name: litzio-plugin-local--install---review");
     writeFileSync(skillFile, skill("Original procedure"));
     writeFileSync(manifestFile,JSON.stringify({...manifest,icon:"icon.webp"}));
     writeFileSync(path.join(directory,"icon.webp"),Buffer.from("UklGRiIAAABXRUJQVlA4IBYAAAAwAQCdASoBAAEADsD+JaQAA3AAAAAA","base64"));
@@ -3229,6 +3241,7 @@ test("install uses the authoring ID, preserves the active copy on failure and re
     assert.equal((await host.list())[0]!.running, true);
     assert.equal((await host.list())[0]!.version, "0.1.0");
     const originalCopy = registeredCopy(state, id);
+    assert.equal(readFileSync(activeSkill, "utf8"), installedText("Original procedure", originalCopy));
     assert.equal(existsSync(path.join(originalCopy, ".git")), false);
     assert.equal(readFileSync(path.join(directory, "screen.bundle.js"), "utf8"), "// stale local bundle");
     const saved = JSON.parse(readFileSync(state, "utf8"))[id];
@@ -3256,6 +3269,10 @@ test("install uses the authoring ID, preserves the active copy on failure and re
     assert.equal((await host.invoke("reload",{id}) as any).receipt.outcome,"success");
     assert.deepEqual(await read(), [20, 30]);
     assert.equal(existsSync(originalCopy), false);
+    const reloadedCopy = registeredCopy(state, id);
+    assert.notEqual(reloadedCopy, originalCopy);
+    const reloadedText = installedText("Original procedure", reloadedCopy);
+    assert.equal(readFileSync(activeSkill, "utf8"), reloadedText);
     assert.equal((await host.icon(id,(await host.list())[0]!.digest!)).mime,"image/svg+xml");
     assert.notEqual(host.viewScreens()[0]!.codeRevision,first);
     assert.deepEqual((await host.invoke("screen-invoke",{plugin:id,operation:`${id}.measurements`,input:{}}) as any).result,[20,30]);
@@ -3284,7 +3301,7 @@ test("install uses the authoring ID, preserves the active copy on failure and re
     try { assert.equal((await host.invoke("install", { id }) as any).receipt.outcome, "failure"); }
     finally { failSkillCopy.mock.restore(); syncBuiltinESMExports(); }
     assert.deepEqual(await read(), [20, 30]);
-    assert.match(readFileSync(activeSkill, "utf8"), /Original procedure/);
+    assert.equal(readFileSync(activeSkill, "utf8"), reloadedText);
     assert.equal(readFileSync(state, "utf8"), beforeState);
     const rename = fs.renameSync;
     const failSave = t.mock.method(fs, "renameSync", ((from, to) => {
@@ -3295,10 +3312,10 @@ test("install uses the authoring ID, preserves the active copy on failure and re
     try { assert.equal((await host.invoke("install", { id }) as any).receipt.outcome, "failure"); }
     finally { failSave.mock.restore(); syncBuiltinESMExports(); }
     assert.deepEqual(await read(), [20, 30]);
-    assert.match(readFileSync(activeSkill, "utf8"), /Original procedure/);
+    assert.equal(readFileSync(activeSkill, "utf8"), reloadedText);
     assert.equal(readFileSync(state, "utf8"), beforeState);
     assert.equal((await executePluginTool(host,{action:"install",id},()=>{},scope)).activity.outcome,"success");
-    assert.match(readFileSync(activeSkill, "utf8"), /New procedure/);
+    assert.equal(readFileSync(activeSkill, "utf8"), installedText("New procedure", registeredCopy(state, id)));
     assert.deepEqual((await host.invoke("screen-invoke",{plugin:id,operation:`${id}.measurements`,input:{}}) as any).result,[40,50]);
     assert.notEqual(host.viewScreens().find(screen=>screen.plugin===id)!.codeRevision,beforeScreens.find(screen=>screen.plugin===id)!.codeRevision);
     assert.deepEqual(host.viewScreens().find(screen=>screen.plugin==="local.other"),beforeScreens.find(screen=>screen.plugin==="local.other"));

@@ -31,7 +31,8 @@ function skillEntry(directory: string, manifest: PluginManifest, skill: PluginMa
   let source: string;
   try { source = realpathSync(path.join(directory, skill.directory)); }
   catch { return fail("directory", "Expected an existing artifact-local skill directory."); }
-  const relative = path.relative(realpathSync(directory), source);
+  const pluginDirectory = realpathSync(directory);
+  const relative = path.relative(pluginDirectory, source);
   if (!relative || relative === ".." || relative.startsWith(`..${path.sep}`) || path.isAbsolute(relative)) fail("directory", "Expected a directory inside the artifact.");
   let text: string;
   try { text = readFileSync(path.join(source, "SKILL.md"), "utf8"); }
@@ -49,7 +50,8 @@ function skillEntry(directory: string, manifest: PluginManifest, skill: PluginMa
   if (name.length > 64) fail("skills.id", `Installed name '${name}' has ${name.length} characters; maximum is 64. Shorten the manifest plugin id or skills.id (litzio-plugin- + plugin id with dots replaced by -- + --- + skills.id).`);
   const displayName = `${manifest.name} · ${String(document.get("name")).trim()}`;
   document.set("name", name);
-  return { source, name, displayName, text: `---\n${document.toString()}---\n${text.slice(frontmatter[0].length)}` };
+  const body = text.slice(frontmatter[0].length).replaceAll("{{pluginDirectory}}", () => pluginDirectory);
+  return { source, name, displayName, text: `---\n${document.toString()}---\n${body}` };
 }
 
 /** Non-executing artifact validation; artifactDigest already refuses links/escapes. */

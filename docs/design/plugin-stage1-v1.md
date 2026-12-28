@@ -2,7 +2,7 @@
 
 - Status: Implemented
 - Authority: [ADR-0022](../adr/0022-plugin-screen-code.md), [ADR-0028 §4](../adr/0028-timeseries-open-paths.md#4-모든-플러그인에서-화면은-선택-사항이다), [AGENTS.md](../../AGENTS.md).
-- Last verified: 2026-12-28 SDK 단위 시험과 번들 버전 대조, Host의 시계열 값 이름 수락·거절, 브라우저에서 검사용 해석기의 신호 표시를 확인했다.
+- Last verified: 2026-12-29 SDK 0.65.0 단위 시험과 Host의 스킬 설치·업데이트·실패 시 경로 보존을 확인했다. Windows에서 합성 플러그인의 실행 파일을 스킬 폴더에 복사하지 않고 업데이트 전후에 실행했다.
 
 ## 현재 범위
 
@@ -61,6 +61,7 @@
 | 시계열 프리셋 | 0.49.0 | [시계열 프리셋](#시계열-프리셋-2455)을 제공하면 `--min-sdk 0.49.0` 이상으로 게시한다. |
 | 문서 보기의 저장 결과 블록 | 0.17.0 | `onSave`의 `blocks`와 타입 `ScreenDocumentSavedBlock`. [내용 편집](plugin-screens-v1.md#내용-편집)을 따른다. |
 | 문서 보기의 고친 결과 적용 | 0.18.0 | `documentViewChange`와 타입 `ScreenDocumentViewChange`, `ui.DocumentView`의 `apply`·`onApplyStateChange`와 타입 `ScreenDocumentViewApply`·`ScreenDocumentApplyState`. [고친 결과 먼저 보이기](plugin-screens-v1.md#고친-결과-먼저-보이기)를 따른다. |
+| 비서 스킬에서 플러그인 설치 폴더 참조 | 0.65.0 | SKILL.md 본문에 `{{pluginDirectory}}`를 쓰면 `--min-sdk 0.65.0` 이상으로 게시한다. 이전 Host는 표시를 그대로 둔다. |
 | 시계열 신호의 값 이름 | 0.64.0 | `valueNames`를 보내면 이전 SDK의 Host는 이 필드가 든 묶음 설명을 거절해 파일을 열지 못하므로 `--min-sdk 0.64.0` 이상으로 게시한다. |
 | Lucide 전체 아이콘 이름 | 0.63.0 | 플러그인·화면·파일 동작의 `icon`에 `SCREEN_ICONS`의 다섯 이름 밖의 이름을 쓰면 `--min-sdk 0.63.0` 이상으로 게시한다. 이전 SDK의 Host는 그 신분증을 거부한다. [신분증 아이콘](#신분증-아이콘-2737)을 따른다. |
 | 플러그인 새 파일의 Host 위치 선택 | 0.62.0 | `newFile`의 `scope:"host"`, 즐겨찾기 밖의 위치 지정 또는 즐겨찾기 변경 중 선택 유지가 필요하면 `--min-sdk 0.62.0` 이상으로 게시한다. |
@@ -268,6 +269,8 @@ export function activate(context) {
 `secrets`는 `{id,title,description?,scope:"connection",required?}` 배열이다. Windows DPAPI 저장은 Host/account/plugin별 namespace로 분리한다. 일반 설정 파일·관리 결과·대화 활동·출력에 평문 값을 노출하지 않는다. 플러그인 상세의 저장/교체/손상/삭제는 같은 Host 경로를 사용한다. 다른 OS는 미지원 상태를 표시하며 평문 저장으로 우회하지 않는다. plugin context에 해당 plugin의 secret만 전달한다. 공개 출력의 secret 값은 가리고, 비서에 남은 literal secret은 거부한다.
 
 `skills`는 `{id,directory}` 배열이다. artifact 내부 YAML frontmatter의 name/description이 있는 SKILL.md를 읽고 plugin별 namespace로 비서 스킬 디렉터리에 설치한다. 다른 plugin의 스킬과 겹치지 않는다. disable/reload/제거/Host 종료 시 소유한 스킬을 정리한다. 화면 코드 manifest에서도 이 경로를 사용할 수 있다. SKILL.md는 UTF-8(BOM 허용), LF·CRLF·혼합 줄바꿈을 받는다. 시작의 `---` 줄 사이에는 YAML mapping과 비어 있지 않은 문자열 `name`, `description`이 필요하다. 따옴표는 선택이고 본문 최소 길이는 없다. 원본 name은 표시용이며 manifest skills.id나 디렉터리 마지막 이름과 같을 필요가 없다. skills.id는 소문자 영문자로 시작하는 소문자 영숫자·단일 하이픈 연결 형식이다. 설치 name은 `litzio-plugin-<plugin id의 점을 --로 치환>---<skills.id>`이며 64자 이하여야 한다. 초과하면 plugin id 또는 skills.id를 줄인다. 검증 오류는 artifact 상대 SKILL.md 경로, 실패 필드와 기대 형식을 돌려준다.
+
+Host는 선언한 스킬 폴더 전체를 복사하고, 설치하는 SKILL.md 본문에서 `{{pluginDirectory}}`와 정확히 일치하는 모든 부분을 해당 플러그인 설치 폴더의 절대 경로로 바꾼다. YAML frontmatter와 다른 파일에는 이 치환을 적용하지 않는다. 실행 파일을 한 곳에 두려면 스킬 폴더 밖에 넣고 본문에서 `{{pluginDirectory}}/bin/tool.exe`처럼 가리킨다. 대화 중 플러그인을 업데이트하면 설치 경로가 바뀌므로 실행 파일을 찾지 못하면 SKILL.md를 다시 읽도록 스킬에 적는다.
 
 ## 플러그인 저장소
 
