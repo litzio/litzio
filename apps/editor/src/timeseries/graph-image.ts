@@ -40,7 +40,7 @@ export function imageLayout(size: string) {
 // The picture is always light, whatever the app shows.
 const paper: Record<string, string> = {
   "--id-color-text-muted": "--id-color-accent-graphite-paper",
-  "--id-color-interaction": "--id-color-accent-plum-paper",
+  "--id-color-interaction": "--id-color-accent-indigo-paper",
   "--id-color-surface": "--id-color-pdf-paper",
 };
 

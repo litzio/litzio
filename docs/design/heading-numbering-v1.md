@@ -177,7 +177,7 @@ separate from behavioral assertions.
 When Number headings is on, H1–H6 generated numbers and non-current Outline numbers
 use `--id-color-document-heading-number`, an alias of the user's chosen interaction
 accent (#559 supersedes #511's separate teal). Its values and derivatives live only
-in the Adjustable values of `styles/tokens.css`. All six validated presets exceed
+in the Adjustable values of `styles/tokens.css`. All seven validated presets exceed
 4.5:1 on white, panel and selected surfaces, including H4–H6 at 18px, 16px and 14px.
 Heading text retains the normal text color. The current Outline row, including its
 number, uses the chosen preset's selected text color; hover and focus retain their rules.

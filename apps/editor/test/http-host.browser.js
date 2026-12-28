@@ -91,8 +91,9 @@ async (page, { expectChildErrors, openFolderPicker, openPath, waitForActivePath,
   await page.mouse.move(0, 0);
   const activeStyle = await rootStyle(currentRoot), inactiveStyle = await rootStyle(otherRoot);
   check(await currentRoot.getAttribute('aria-current') === 'location' && !await otherRoot.getAttribute('aria-current') &&
-    activeStyle.background !== inactiveStyle.background && activeStyle.color === inactiveStyle.color && activeStyle.weight === inactiveStyle.weight && activeStyle.shadow === inactiveStyle.shadow,
-    'Current root uses only background, with semantic location announced');
+    activeStyle.background !== inactiveStyle.background && activeStyle.color !== inactiveStyle.color && activeStyle.weight === inactiveStyle.weight && activeStyle.shadow === inactiveStyle.shadow,
+    'Current root uses selected background and text, with semantic location announced');
+  await expect(currentRoot.locator('svg')).toHaveCSS('color', activeStyle.color);
   await currentRoot.focus();
   // Traverse a sibling and return through keyboard focus, independently of location.
   await page.keyboard.press('Tab');

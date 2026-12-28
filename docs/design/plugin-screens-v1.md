@@ -210,7 +210,7 @@ SDK 0.56.0 이상에서 `ScreenContextMenuAction`의 다음 두 필드를 쓸 �
 
 ui.Button의 변형은 outline/default/ghost/destructive다. 생략하면 [보조 버튼](../../DESIGN.md#components)인 outline으로 표시하고 주된 동작 하나에만 default를 명시한다. 과거 secondary 입력은 오류 없이 outline으로 그린다. Toolbar는 이름표가 달린 입력칸과 버튼을 아래쪽에 맞춘다. 요약 카드는 조작용과 별도의 Toolbar에 묶으며 같은 높이를 쓴다. DataTable은 공용 기본 밀도를 쓰며 폭은 내용에 맞추되 부모 폭을 넘으면 내부 가로 스크롤을 사용한다. 표 전체의 최소 폭은 두지 않고 셀은 기존 이름표 폭과 space-6의 합을 최소 폭, reading-preview-width를 최대 폭으로 사용한다. 긴 값은 셀 안에서 줄바꿈하며 fields의 number 열은 머리와 셀 모두 오른쪽 정렬한다. 정렬·필터 동작은 유지한다. 브라우저 기본 radio·checkbox·range·progress는 앱 루트의 포인트 색을 상속한다.
 
-DataTable의 열 이름은 읽기 전용 값 이름 역할이며 정렬·필터 단추가 있어도 값과 시작선(숫자는 끝선)이 같다. 스크롤 상자 전체에는 focus 테두리를 그리지 않고, 행 선택 표는 현재 선택 행(없으면 첫 행), 그 밖의 표는 현재 칸에 표시한다. 링크·정렬·필터의 키보드 동작은 유지한다. 진행 문구·그래프 값은 본문, 축 이름·개수는 보조, 입력 이름표·그래프 제목·빈 상태 제목은 항목 이름 역할을 쓴다.
+DataTable의 열 이름은 읽기 전용 값 이름 역할이며 정렬·필터 단추가 있어도 값과 시작선(숫자는 끝선)이 같다. 선택한 행은 바탕과 첫 칸 왼쪽의 막대로 표시한다. 스크롤 상자 전체에는 focus 테두리를 그리지 않고, 행 선택 표는 현재 선택 행(없으면 첫 행), 그 밖의 표는 현재 칸에 표시한다. 링크·정렬·필터의 키보드 동작은 유지한다. 진행 문구·그래프 값은 본문, 축 이름·개수는 보조, 입력 이름표·그래프 제목·빈 상태 제목은 항목 이름 역할을 쓴다.
 
 행이 없는 DataTable의 빈 안내는 표와 같은 폭을 쓰며, 한 열의 좁은 표에서도 안내 문구가 줄바꿈된다. 빈 안내의 문구와 status 역할은 유지한다.
 플러그인 내용 영역(screen-layout)의 h2는 type-section-title, h3·h4는 type-item-name과 기존 간격 토큰으로 소제목 위계를 표현한다. 화면 틀의 제목 규칙은 유지한다.
@@ -443,10 +443,10 @@ UI 갤러리 Screen parts의 Screen path selection은 합성 Host에서 선택 �
 
 | 화면 | 밝음 | 어두움 |
 | --- | --- | --- |
-| 다섯 상태 · 기본 Plum | [보기](assets/status-success-1678/status-gallery-plum-light.png) | [보기](assets/status-success-1678/status-gallery-plum-dark.png) |
+| 다섯 상태 · Plum | [보기](assets/status-success-1678/status-gallery-plum-light.png) | [보기](assets/status-success-1678/status-gallery-plum-dark.png) |
 | Green의 ok 점·progress 고리 비교 | [보기](assets/status-success-1678/status-gallery-green-light.png) | [보기](assets/status-success-1678/status-gallery-green-dark.png) |
 | 플러그인 화면 머리 | [보기](assets/status-success-1678/plugin-header-light.png) | [보기](assets/status-success-1678/plugin-header-dark.png) |
-| Host 연결됨 · 기본 Plum | [보기](assets/status-success-1678/status-host-light.png) | [보기](assets/status-success-1678/status-host-dark.png) |
+| Host 연결됨 · Plum | [보기](assets/status-success-1678/status-host-light.png) | [보기](assets/status-success-1678/status-host-dark.png) |
 
 Green에서는 ok와 progress의 색조 차이가 작아 색만으로 구별하기 어렵다. label도 함께 읽어야 하며 이 비교를 소유자가 확인해야 한다. 캡처는 합성 화면의 비교 근거이고 소유자 시각 승인을 뜻하지 않는다.
 

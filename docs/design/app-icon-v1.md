@@ -14,7 +14,7 @@ The owner approved candidate E (soft knot) on 2026-11-02 in #905: a flat trefoil
 - [Dark SVG](../../apps/desktop/assets/litzio-E-dark.svg) and [small dark SVG](../../apps/desktop/assets/litzio-E-small-dark.svg): dark backgrounds.
 - [Windows ICO](../../apps/desktop/assets/icon.ico): 16, 24, 32, 48, 64, 128, 256px PNG frames.
 
-Light artwork uses #A50034, dark artwork #E0244F. The Plum interaction accent remains unchanged. At 16px the crossings are subtle. Plugin icons are outside this contract.
+Light artwork uses #A50034, dark artwork #E0244F. Artwork colors are independent of the interaction accent. At 16px the crossings are subtle. Plugin icons are outside this contract.
 
 ## Regeneration and integration
 

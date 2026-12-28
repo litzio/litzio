@@ -459,7 +459,7 @@ async (page, { expect, screenshots, withBlockHover }) => {
       await page.emulateMedia({reducedMotion:'no-preference'});
     }
   }
-  await page.evaluate(()=>{document.documentElement.dataset.theme='light';document.documentElement.dataset.accent='plum';});
+  await page.evaluate(()=>{document.documentElement.dataset.theme='light';document.documentElement.dataset.accent='indigo';});
   const selection=page.getByRole('region',{name:'Screen path selection'});
   await selection.getByRole('button',{name:'Choose document example'}).click();
   await page.getByRole('dialog').getByRole('option',{name:'report.md',exact:true}).click();
@@ -546,6 +546,10 @@ async (page, { expect, screenshots, withBlockHover }) => {
   const focusedRow = alignedTable.locator('tbody tr').nth(1);
   await focusedRow.getByRole('cell').last().click();
   await expect(focusedRow).toHaveAttribute('aria-selected','true');
+  const hoveredRow = alignedTable.locator('tbody tr').first();
+  await hoveredRow.hover();
+  await expect(focusedRow.getByRole('cell').first()).toHaveCSS('box-shadow', /inset/);
+  await expect(hoveredRow.getByRole('cell').first()).toHaveCSS('box-shadow', 'none');
   await alignedTable.getByRole('columnheader').first().getByRole('button').first().focus();
   await page.keyboard.press('Shift+Tab');
   await expect(alignedTable).toBeFocused();

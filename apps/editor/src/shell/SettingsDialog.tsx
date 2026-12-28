@@ -34,7 +34,7 @@ function DetailsTip({ label, children }: { label: string; children: ReactNode })
   return <Tooltip><TooltipTrigger render={<Button type="button" size="icon-sm" variant="ghost" className="settings-details-tip" aria-label={label} />}><Info aria-hidden="true" /></TooltipTrigger><TooltipContent className="settings-details-tip-content">{children}</TooltipContent></Tooltip>;
 }
 
-const ACCENT_LABELS = { blue: "Blue", violet: "Violet", plum: "Plum", teal: "Teal", green: "Green", graphite: "Graphite" } as const;
+const ACCENT_LABELS = { indigo: "Indigo", blue: "Blue", violet: "Violet", plum: "Plum", teal: "Teal", green: "Green", graphite: "Graphite" } as const;
 const PAGE_LABELS = { paper: "Paper", flat: "Flat" } as const;
 const ACTIVITY_LABEL_CHOICES = { shown: "Show", hidden: "Hide" } as const;
 const USER_MARK_LABELS = { name: "Name", surname: "Surname", person: "Person icon" } as const;

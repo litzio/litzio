@@ -102,11 +102,11 @@ async (page, { expect, openPath, screenshots, waitForEditorFocus }) => {
     }
     const picker = page.getByRole('radiogroup', { name: 'Accent color', exact: true });
     const presets = await picker.getByRole('radio').evaluateAll(options => options.map(option => option.value));
-    check(presets.join(',') === 'blue,violet,plum,teal,green,graphite', 'Settings must expose the six validated presets');
-    check(await picker.locator('input[value=plum]').isChecked(), 'Missing preference must select Plum');
+    check(presets.join(',') === 'indigo,blue,violet,plum,teal,green,graphite', 'Settings must expose the seven validated presets');
+    check(await picker.locator('input[value=indigo]').isChecked(), 'Missing preference must select Indigo');
     await page.getByTestId('ui-language').focus();
     await page.keyboard.press('Tab');
-    for (const [key, value] of [['ArrowRight','teal'],['ArrowDown','green'],['ArrowLeft','teal'],['ArrowUp','plum'],['ArrowUp','violet'],['ArrowRight','plum']]) {
+    for (const [key, value] of [['ArrowRight','blue'],['ArrowDown','violet'],['ArrowRight','plum'],['ArrowRight','teal'],['ArrowDown','green'],['ArrowLeft','teal'],['ArrowUp','plum'],['ArrowUp','violet'],['ArrowRight','plum']]) {
       await page.keyboard.press(key);
       const radio = picker.locator(`input[value="${value}"]`);
       check(await radio.isChecked() && await radio.evaluate(n => n === document.activeElement && n.matches(':focus-visible')),
@@ -318,11 +318,11 @@ async (page, { expect, openPath, screenshots, waitForEditorFocus }) => {
     await closeSettings();
     await page.evaluate(() => localStorage.removeItem('litzio.accentColor'));
     await page.reload(); await ready();
-    check(await page.evaluate(() => window.accentAtFirstUi === 'plum'), 'Missing accent must default to plum before mounting');
+    check(await page.evaluate(() => window.accentAtFirstUi === 'indigo'), 'Missing accent must default to indigo before mounting');
     // Malformed and disabled storage fall back safely on startup. The live choice still works.
     await page.evaluate(() => { localStorage.setItem('litzio.accentColor', 'unknown'); localStorage.setItem('litzio.theme', 'unknown'); localStorage.setItem('litzio.pageBackground', 'unknown'); });
     await page.reload(); await ready();
-    check(await page.evaluate(() => window.accentAtFirstUi === 'plum'), 'Invalid accent must fall back to plum before mounting');
+    check(await page.evaluate(() => window.accentAtFirstUi === 'indigo'), 'Invalid accent must fall back to indigo before mounting');
     check(await page.evaluate(() => window.themeAtFirstUi === 'light'), 'Invalid theme must fall back to Light before mounting');
     check(await page.evaluate(() => window.pageAtFirstUi === 'paper'), 'Invalid page background must default to paper');
     await page.addInitScript(() => {
@@ -331,7 +331,7 @@ async (page, { expect, openPath, screenshots, waitForEditorFocus }) => {
       Storage.prototype.setItem = function(key, value) { if (['litzio.accentColor','litzio.theme','litzio.pageBackground'].includes(key)) throw Error('blocked'); return set.call(this, key, value); };
     });
     await page.reload(); await ready();
-    check(await page.evaluate(() => window.accentAtFirstUi === 'plum'), 'Unavailable accent store must not block startup');
+    check(await page.evaluate(() => window.accentAtFirstUi === 'indigo'), 'Unavailable accent store must not block startup');
     await settings('en');
     check(await page.getByTestId('theme').inputValue() === 'light', 'Unavailable theme storage must use the initial light OS choice');
     check(await page.getByTestId('page-background').inputValue() === 'paper', 'Unavailable page store must default to paper');

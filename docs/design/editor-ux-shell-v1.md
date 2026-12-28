@@ -901,7 +901,7 @@ Verification and implementation scope are recorded in the [#256 plan](ui-languag
 ## Local accent color (#559)
 
 Settings offers the named presets in [Visual Language](editor-visual-language-v1.md#tokens-and-palette).
-The accent control (#617) is one named radio group (Accent color / 포인트 색): six
+The accent control (#617) is one named radio group (Accent color / 포인트 색): seven
 small circles form one row, without option boxes, check marks or individual visible
 names. Each radio retains its translated accessible name and title tooltip. Only the
 selected color name appears beside the row; an offset outer ring marks selection.
