@@ -91,16 +91,24 @@ export function useOpenSeries({ roots, disabled, blocked, latestViewTabs, activa
         }
         if (fallback === "tabsOnly") return;
         // Detection includes its candidates. Conversion failures need a preview of the header.
-        const [choices, preview] = await Promise.all([
+        const [choices, result] = await Promise.all([
           readers(source), error.details ?? seriesInfo(source, true).catch(() => undefined),
         ]);
         if (!current()) return;
-        const failure = {
-          message: i18n.t("Cannot read as a regular CSV.") + " " + seriesProblem(error),
-          openSettings: preview && "preview" in preview && preview.candidates.length ? () => settings(preview) : undefined,
-        };
-        if (choices.length) offer(choices, failure);
-        else fallback(failure);
+        const preview = result && "preview" in result ? result : undefined;
+        const noHeader = preview?.candidates.length === 0;
+        const openSettings = preview?.candidates.length ? () => settings(preview) : undefined;
+        if (choices.length) {
+          const message = noHeader
+            ? i18n.t("Cannot read this file as a regular CSV because no row with column names was found. Choose a reader for this file.")
+            : i18n.t("Cannot read as a regular CSV. {{reason}} Choose a reader for this file.", { reason: seriesProblem(error) });
+          offer(choices, { message, openSettings });
+        } else {
+          const message = noHeader
+            ? i18n.t("Cannot read this file as a regular CSV because no row with column names was found. You may need a plugin that can read this format.")
+            : i18n.t("Cannot read as a regular CSV. {{reason}}", { reason: seriesProblem(error) });
+          fallback({ message, openSettings });
+        }
       }
     }
 

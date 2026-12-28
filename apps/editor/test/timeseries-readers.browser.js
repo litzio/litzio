@@ -78,7 +78,7 @@ async (page, { expect, openFolderPicker, screenshots, pluginFixture }) => {
     const chooser = page.getByRole("dialog", { name: "Choose a reader" });
     await tree("Frames.csv").press("Space");
     await expect(chooser).toContainText("Frames.csv");
-    await expect(chooser).toContainText("Cannot read as a regular CSV. 파일의 처음 1 MiB");
+    await expect(chooser.getByText("Cannot read this file as a regular CSV because no row with column names was found. Choose a reader for this file.", { exact: true })).toBeVisible();
     await expect(button("CSV")).toHaveCount(0);
     await expect(button("Reading settings")).toHaveCount(0);
     await button("Samples · Stream").click();
@@ -86,7 +86,7 @@ async (page, { expect, openFolderPicker, screenshots, pluginFixture }) => {
     await page.keyboard.press("Escape");
 
     await tree("Range.csv").click();
-    await expect(chooser).toContainText("3행 시간축");
+    await expect(chooser.getByText("Cannot read as a regular CSV. 3행 시간축 열 'Elapsed'의 값이 안전한 수 범위를 넘습니다. Choose a reader for this file.", { exact: true })).toBeVisible();
     await button("Reading settings").click();
     await expect(page.getByRole("dialog", { name: "Reading settings" })).toContainText("1e20");
     await page.keyboard.press("Escape");
