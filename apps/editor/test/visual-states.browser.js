@@ -46,6 +46,7 @@ async (page, { withBlockHover, reloadDocument, recoveryRecords, expect, waitForE
       selectedText: resolve('color','var(--id-color-text-selected)'), surface: resolve('background-color','var(--id-color-surface)'),
       track: resolve('background-color','var(--id-color-surface-pressed)'), text: resolve('color','var(--id-color-text)'), muted: resolve('color','var(--id-color-text-muted)'),
       segment: resolve('box-shadow','var(--shadow-segment)'),
+      buttonFace: resolve('background-color','var(--id-color-button)'), opaqueFace: resolve('background-color','var(--id-color-surface-muted)'),
       subtle: resolve('background-color','var(--id-color-surface-subtle)'), structural: resolve('border-color','var(--id-color-border)'),
       rect: [r.x, r.y, r.width, r.height], focused: n.matches(':focus-visible'), ringContrast, ringWidth, ringColor: focusRing?.color, active: document.activeElement === n };
   });
@@ -234,6 +235,8 @@ async (page, { withBlockHover, reloadDocument, recoveryRecords, expect, waitForE
   check(await input.getAttribute('aria-invalid') !== 'true', 'Correcting input did not clear invalid state');
   await page.getByRole('button', {name:'Cancel', exact:true}).focus(); await settle();
   const field = await state(input), secondary = await state(page.getByRole('button', {name:'Cancel', exact:true}));
+  check(secondary.background === secondary.buttonFace && secondary.border === 'rgba(0, 0, 0, 0)' &&
+    field.border !== secondary.border && secondary.textContrast >= 4.5, 'Secondary actions need a tinted face distinct from input borders');
   // The primary face shares the ring's accent; a white boundary keeps focus visible.
   await page.mouse.move(0,0); await input.focus();
   for (let i = 0; i < 4 && !await create.evaluate(n => n === document.activeElement); i++) await page.keyboard.press('Tab');
@@ -275,11 +278,11 @@ async (page, { withBlockHover, reloadDocument, recoveryRecords, expect, waitForE
   });
   await page.locator('[data-document-tab][data-active=true]').getByTestId('figure-image').click();
   await page.getByRole('button', {name:'Figure properties', exact:true}).click();
-  const nativeCancel = page.locator('[data-block="figure"][data-editing="true"]').getByTestId('figure-replace');
-  await nativeCancel.hover(); await page.mouse.move(0,0); await settle();
-  const native = await state(nativeCancel);
-  check(native.background === secondary.background && native.border === secondary.border && native.radius === secondary.radius,
-    'Native and Base UI secondary controls disagree');
+  const replaceImage = page.locator('[data-block="figure"][data-editing="true"]').getByTestId('figure-replace');
+  await replaceImage.hover(); await page.mouse.move(0,0); await settle();
+  const tool = await state(replaceImage);
+  check(tool.background === tool.opaqueFace && tool.textContrast >= 4.5 && tool.border === secondary.border && tool.radius === secondary.radius,
+    'Secondary actions over images need an opaque face and the same border and radius as dialog actions');
   await page.getByTestId('figure-alt').press('Escape');
 
   // The in-place preview retains the error palette.

@@ -271,6 +271,10 @@
   /* Hover is visible on both the paper and panels. Open/pressed controls stay neutral. */
   --id-color-surface-hover: #eaedf2;
   --id-color-surface-pressed: #e3e7ee;
+  /* Secondary actions must stand out on both surface and canvas. */
+  --id-color-button: color-mix(in srgb, var(--id-color-text) 7%, transparent);
+  --id-color-button-hover: color-mix(in srgb, var(--id-color-text) 12%, transparent);
+  --id-color-button-pressed: color-mix(in srgb, var(--id-color-text) 20%, transparent);
   --id-color-surface-selected: #f6eaf5;
   --id-color-surface-selected-hover: #f0e2ee;
   --id-color-surface-info: var(--id-color-surface-subtle);

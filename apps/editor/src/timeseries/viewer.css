@@ -92,11 +92,6 @@
   min-width: 0;
   white-space: normal;
 }
-.series-tools [aria-pressed="true"] {
-  border-color: var(--id-color-border-control);
-  background: var(--id-color-surface-pressed);
-  color: var(--id-color-text);
-}
 .series-tools select {
   max-width: 12em;
 }

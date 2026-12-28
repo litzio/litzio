@@ -49,7 +49,7 @@ The shared mousedown handler prevents that default selection; subsequent typing/
 preserves neighboring blocks. Code-language controls and normal code drag selection
 retain their existing behavior. `caption-selection` covers this shared failure path.
 
-The code-language control is a single 28px compact outlined dropdown button (#645),
+The code-language control is a single 28px compact secondary dropdown button (#645),
 showing the current literal language or localized Plain text for an empty fence.
 This supersedes #499/#527's direct-input decision. The shared DropdownMenu owns Tab/Enter/Space
 entry, arrow navigation, typeahead while open, Enter selection, Escape dismissal and focus return.
