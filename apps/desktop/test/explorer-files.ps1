@@ -41,6 +41,19 @@ try {
   $data.icons.CircuitBoard.hash = 'b' * 64
   Sync-ExplorerFiles $user $machine $icons $data
   if ([IO.Directory]::GetFiles($icons).Length -ne 1 -or ![IO.File]::Exists("$icons\file-$('b' * 64).ico")) { throw 'Stale icon' }
+  # Explorer retains the ProgID in its history after the handler is disabled.
+  $history = $user.CreateSubKey("$fileExts\.sim\OpenWithProgids")
+  $history.SetValue($id, '')
+  Sync-ExplorerFiles $user $machine $icons $null
+  Assert-Value '.sim' '' $null
+  if ($classes.OpenSubKey($id) -or [IO.Directory]::Exists($icons)) { throw 'Disable did not retire handler' }
+  Sync-ExplorerFiles $user $machine $icons $data
+  Assert-Value '.sim' '' $id
+  $restored = "$icons\file-$('b' * 64).ico"
+  Assert-Value "$id\DefaultIcon" '' ('"{0}",0' -f $restored)
+  if (![IO.File]::Exists($restored)) { throw 'Icon was not restored' }
+  if ($history.GetValue($id) -cne '') { throw 'Explorer history changed' }
+  $history.Dispose()
   $classes.OpenSubKey('.sim',$true).SetValue('','Replacement')
   Sync-ExplorerFiles $user $machine $icons $null
   Assert-Value '.sim' '' 'Replacement'

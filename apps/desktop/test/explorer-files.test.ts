@@ -15,19 +15,46 @@ test("only settled file actions synchronize, preserving registration on failure 
     { ...ready, fileActionsState: "unavailable", screens: [] }, { ...ready, receipt: { outcome: "failure" }, screens: [] },
     new Error("offline"), { ...ready, screens: [] }];
   const writes: number[] = [];
+  const logs: string[] = [];
   const sync = explorerSync(async () => {
     const item = queue.shift();
     if (item instanceof Error) throw item;
     return item;
-  }, async actions => { writes.push(actions.length); }, () => {});
+  }, async actions => { writes.push(actions.length); }, message => logs.push(message), () => "first");
   while (queue.length) await sync();
   assert.deepEqual(writes, [8, 0]);
+  assert.equal(logs.length, 2, "consecutive invalid and failed reads log once plus a summary on recovery");
+
   const items = explorerActions(ready)!;
   assert.deepEqual(items.filter(item => !item.associate).map(item => item.extension), [".docx", ".pdf", ".svg"]);
   assert.ok(!items.some(item => item.extension === ".md"));
   const tied = explorerActions({ ...ready, screens: [screen, { ...screen, plugin: "fixture.second" }] })!;
   assert.equal(tied.filter(item => item.extension === ".sim").length, 2);
   assert.ok(tied.every(item => !item.associate));
+});
+
+test("registration attempts are bounded per list and daemon", async () => {
+  let instance = "first", attempts = 0;
+  let list = ready;
+  const retry = explorerSync(async () => list, async () => {
+    attempts++;
+    if (instance === "second") {
+      instance = "third";
+      void retry(); // The replacement connects while the old registration is still in flight.
+      throw new Error("connection changed");
+    }
+    if (list === ready || attempts === 4) throw new Error("registration failed");
+  }, () => {}, () => instance);
+  for (let i = 0; i < 12; i++) await retry();
+  assert.equal(attempts, 3, "a persistent failure stops after three attempts");
+  list = { ...ready, screens: [] };
+  await retry();
+  await retry();
+  await retry();
+  assert.equal(attempts, 5, "a changed list recovers from a single failure and then stays idle");
+  instance = "second";
+  await retry();
+  assert.equal(attempts, 7, "an in-flight failure cannot consume the new daemon’s pending request");
 });
 
 test("Windows verbs, defaults and icon cleanup use only injected registry roots", { skip: process.platform !== "win32" }, t => {

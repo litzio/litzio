@@ -37,7 +37,8 @@ function Sync-ExplorerFiles($User, $Machine, $Icons, $Data) {
     $keep[$key] = $true
   }
   function Test-Other($value, $extension) {
-    return $value -and !($value -match $owned -and $Matches[1] -eq $extension -and (Test-Owned $value))
+    # Explorer history can outlive our ProgID key. Mutations still require the Owner check.
+    return $value -and !($value -match $owned -and $Matches[1] -eq $extension)
   }
   function Test-Associated($ext) {
     $choice = "Software\Microsoft\Windows\CurrentVersion\Explorer\FileExts\$ext"

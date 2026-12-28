@@ -258,6 +258,15 @@ async (page, { openFolderPicker, screenshots = false, expect }) => {
   await expect(received).toHaveCount(2);
   await expect(received.filter({visible:true})).toHaveText('open ' + other.path);
   await expect(received).toHaveText(['open ' + file.path, 'open ' + other.path]);
+  await page.getByRole('button', {name:'Settings', exact:true}).click();
+  const currentSetting = settings.locator('nav button[aria-current=page]');
+  await expect(currentSetting).toBeFocused();
+  const behindSettings = { ...file, path:sortRootPath + sep + 'Notes.md' };
+  await page.evaluate(item => window.__requestFolders(item), behindSettings);
+  await expect(received.filter({visible:true})).toHaveText('open ' + behindSettings.path);
+  await expect(currentSetting).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(settings).toBeHidden();
   await page.evaluate(item => window.__requestFolders(item), {...file, actionId:'disabled'});
   await expect(page.getByText('The plugin file action is unavailable: ' + file.path, {exact:true})).toBeVisible();
   expect(await waiting()).toEqual([]);

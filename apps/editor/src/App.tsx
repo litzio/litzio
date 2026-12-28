@@ -386,7 +386,7 @@ function EditorApp() {
           rememberDetachedScreen(target, true);
         }
       }
-      if (!placement?.preserveFocus) child.child.focus();
+      if (!placement?.preserveFocus && !(fileOpen && modalOpen())) child.child.focus();
       return true;
     }
     const existingGroup = navigation.groups.find(group => group.tabs.includes(id));
@@ -401,7 +401,7 @@ function EditorApp() {
       if (preserveFocus && !existingGroup && !splitAvailable.current) return;
       if (!existing) admittedScreenOpens.current.add(key);
       if (check) setChecking({ tab: id, client, check });
-      if ((preserveFocus || check) && !existing) openingScreenFocus.current.set(id, globalThis.document.activeElement);
+      if ((preserveFocus || check || fileOpen && modalOpen()) && !existing) openingScreenFocus.current.set(id, globalThis.document.activeElement);
       if (focusMainOnOpen) window.focus();
       setViewTabs(previous => {
         const existing = previous.find(tab => tab.id === id);
@@ -417,7 +417,9 @@ function EditorApp() {
       else if (group) activateTab(id);
       else placeTab(id);
       if (restore) rememberDetachedScreen(target, false);
-      if (!check && !placement?.preserveFocus && !focusTab && (targeted || group)) requestAnimationFrame(() => globalThis.document.getElementById(`tab-${id}`)?.focus({ preventScroll: true }));
+      if (!check && !placement?.preserveFocus && !focusTab && (targeted || group)) requestAnimationFrame(() => {
+        if (!fileOpen || !modalOpen()) globalThis.document.getElementById(`tab-${id}`)?.focus({ preventScroll: true });
+      });
     };
     if (existingGroup && !fileOpen && !restore) admit();
     else {
@@ -428,7 +430,7 @@ function EditorApp() {
         if (held && check) { detachedReply(); return; }
         if (held && !preserveFocus && !ifAbsent && fileOpen && !restore) {
           setError({ key: "This screen is open in another window. Open the file from the main window this screen came from." });
-          await findDetachedScreen(key, true);
+          if (!modalOpen()) await findDetachedScreen(key, true);
           return;
         }
         if (!held && !operationRef.current && !deleting() && !destinationBusy()) admit();

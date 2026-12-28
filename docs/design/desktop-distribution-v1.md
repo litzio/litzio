@@ -470,17 +470,23 @@ and standalone Hosts do not register anything.
 
 - **When.** Main reads the local daemon's instance-bound screen list on connection, plugin changes and periodic
   health checks (including CLI changes while hidden). Only a successful, complete observation replaces the last
-  registration. Starting, reloading, disconnection and failed reads leave it alone. An unchanged list needs no
-  further writes. Turning off or removing a plugin retires its entries. After a full reset the relaunched Desktop
-  reconciles with the new empty plugin list.
+  registration. Starting, reloading, disconnection and failed reads leave it alone. Turning off or removing
+  a plugin retires its entries. An enabled plugin that fails to start or exits unexpectedly also loses its
+  entries once the list settles. They return when the plugin recovers. After a full reset the relaunched
+  Desktop reconciles with the new empty plugin list.
+- **Failures.** Desktop makes at most three registration attempts for the same action list and daemon instance
+  during one app run. A changed list or a different daemon instance starts a fresh count. Success stops further
+  writes for that list and instance. Failed reads do not consume attempts. Consecutive read errors share one
+  log entry and a summary when reads resume.
 - **Scope.** Verbs under `HKCU\Software\Classes\SystemFileAssociations\<extension>\shell` and ProgIDs include
   the build's app ID, plugin ID, action ID and final extension. A compound suffix filters the verb by filename
   with [AppliesTo](https://learn.microsoft.com/en-us/windows/win32/shell/context-menu-handlers).
   Only an unambiguous single extension can get a double-click association. Desktop excludes
   [common formats](../../apps/desktop/src/explorer-files.ts) including PDF, Word, Markdown and text even on a
   clean account. It checks both user and machine defaults, UserChoice and OpenWithProgids for other applications.
-  It never writes UserChoice or removes an extension key. It removes the default value only while it still names
-  the owned ProgID.
+  Explorer history naming this app's ProgID for the extension does not block re-enabling a plugin, even
+  when the ProgID key is gone. Desktop never writes UserChoice or removes an extension key. It removes
+  the default value only while it still names the owned ProgID.
 - **Opening.** The command is `"<app>.exe" "--open-plugin-file=<plugin>:<action>:%1"`. Each file travels with
   its action through the [folder queue](#open-a-folder-from-file-explorer-2789), with the same working directory,
   single-instance, tray, startup, modal, exit, update and reset rules. A file waits for the screen catalog and

@@ -2,6 +2,7 @@ import { execFile } from "node:child_process";
 import { createHash } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import path from "node:path";
+import { repeatLog } from "../../editor/server/daemon-log.ts";
 import { brand } from "../../../brand.ts";
 import { fileIconSvg, rasterize, sizes, type IconLibrary } from "./file-icon.ts";
 import pngIco from "./png-ico.cjs";
@@ -49,8 +50,10 @@ export function explorerActions(result: any): Action[] | undefined {
   return actions;
 }
 
-export function explorerSync(read: () => Promise<unknown>, apply: (actions: Action[]) => Promise<void>, log: (message: string) => void) {
-  let previous: string | undefined;
+export function explorerSync(read: () => Promise<unknown>, apply: (actions: Action[]) => Promise<void>,
+  log: (message: string) => void, instanceId: () => string) {
+  const failures = repeatLog(log);
+  let previous: string | undefined, remaining = 0;
   let running = false, requested = false;
   return async () => {
     if (running) { requested = true; return; }
@@ -58,16 +61,25 @@ export function explorerSync(read: () => Promise<unknown>, apply: (actions: Acti
     try {
       do {
         requested = false;
-        const actions = explorerActions(await read());
-        if (!actions) continue;
-        const key = JSON.stringify(actions);
-        if (key === previous) continue;
-        await apply(actions);
-        previous = key;
+        const source = instanceId();
+        let actions: Action[] | undefined;
+        try {
+          actions = explorerActions(await read());
+          failures.end("read");
+        } catch {
+          failures.report("read", "Could not read File Explorer plugin actions.");
+          continue;
+        }
+        if (!actions || source !== instanceId()) continue;
+        const key = JSON.stringify([source, actions]);
+        if (key !== previous) { previous = key; remaining = 3; }
+        if (!remaining) continue;
+        remaining--;
+        try {
+          await apply(actions);
+          remaining = 0;
+        } catch { log("Could not synchronize File Explorer plugin actions."); }
       } while (requested);
-    } catch {
-      previous = undefined;
-      log("Could not synchronize File Explorer plugin actions.");
     } finally { running = false; }
   };
 }

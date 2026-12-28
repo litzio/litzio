@@ -833,7 +833,7 @@ if (login.removing) {
         refreshExplorer = explorerSync(async () => {
           source = daemon.record;
           return daemonRpc(source, "/api/plugin-screens", { action: "screens", screenCode: false }, { instanceId: source.instanceId });
-        }, actions => registerExplorerFiles(actions, window!.webContents, appRoot, current, log), log);
+        }, actions => registerExplorerFiles(actions, window!.webContents, appRoot, current, log), log, () => daemon.record.instanceId);
       }
       cliIntegration = new CliIntegration(process.execPath, process.env.LOCALAPPDATA, windowsEnvironment(log));
     }
