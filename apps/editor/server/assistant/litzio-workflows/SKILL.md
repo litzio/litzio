@@ -7,7 +7,7 @@ description: 새 파일이 폴더에 들어오거나 일정이 되면 시작하�
 업무 흐름은 셸에서 `litzio` CLI로 조회·등록·실행한다.
 
 1. 사용자의 업무를 시작 조건(수동·폴더 도착·일정), 순서대로 할 단계, 사람이 승인할 시점, 산출물로 나눈다.
-2. `litzio plugins list`로 `plugins[].enabled`와 `plugins[].operations`를 확인한다. 켜진 플러그인에서 `workflow: true`인 작업의 `id`(전체 이름), `title`, `description`, `inputSchema`를 보고 고른다. `status` 짝이 있으면 뒷단계에 넘길 값은 상태 작업의 `result`에서, 없으면 작업 출력에서 가져온다. 참조할 값 이름은 플러그인 안내나 신분증의 출력 스키마에서 확인하고 등록 검증에 맡긴다.
+2. 플러그인 단계를 쓸 때만 `litzio plugins list`로 `plugins[].enabled`와 `plugins[].operations`를 확인한다. 켜진 플러그인에서 `workflow: true`인 작업의 `id`(전체 이름), `title`, `description`, `inputSchema`를 보고 고른다. `status` 짝이 있으면 뒷단계에 넘길 값은 상태 작업의 `result`에서, 없으면 작업 출력에서 가져온다. 참조할 값 이름은 플러그인 안내나 신분증의 출력 스키마에서 확인하고 등록 검증에 맡긴다.
 3. 빠진 조건만 `request_litzio_user_input` 질문 카드로 묻는다(카드가 없는 연결은 메시지). 어느 폴더의 어떤 확장자인지, 누가 어느 단계에서 무엇을 확인할지, 산출물 위치와 이름이 필요한지 확인한다. 승인 요청은 업무 흐름 탭의 **기다리는 것**에 표시된다. 조건이 충분하면 바로 작성한다.
 4. 비서 작업 폴더에 흐름 JSON을 쓴다. 수정할 때는 `litzio workflows show <id>`의 `workflow`를 바탕으로 고친다. `litzio workflows register <file>`로 검증하고 등록한다. `issues[].path`와 `issues[].message`대로 고친 뒤 등록하고 `receipt.outcome`이 `success`인지 확인한다. 응답이 불확실하면 `show`로 저장된 정의를 확인한다.
 5. 새 등록과 재등록은 자동 시작이 꺼진 상태다. 사용자가 자동 시작을 원하면 `litzio workflows enable <id>`를 쓴다. 끄려면 `litzio workflows disable <id>`를 쓴다. 폴더 조건을 켜기 전에 이미 들어 있던 파일은 수동으로 실행할 때 고를 수 있다.
