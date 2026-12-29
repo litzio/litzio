@@ -6,7 +6,7 @@ import { brand } from "../../../brand.ts";
 const markers = { tray: "litzio-launch-at-login", window: "litzio-open-at-login" };
 
 export function loginSettings(app: Electron.App, runtime: NodeJS.Process) {
-  const installed = app.isPackaged && runtime.platform === "win32";
+  const installed = app.isPackaged && runtime.platform === "win32" && runtime.env?.LITZIO_COPILOT_TRIAL !== "1";
   const soleArgument = installed && runtime.argv.length === 2 ? runtime.argv[1] : undefined;
   const path = runtime.execPath;
   const name = `${brand.appId}.${createHash("sha256").update(path.toLowerCase()).digest("hex").slice(0, 16)}`;

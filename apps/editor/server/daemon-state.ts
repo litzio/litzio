@@ -100,6 +100,7 @@ function daemonUser(): string {
 /** Stable user slots below the dynamic-port range; never probe or silently select a new origin. */
 export function daemonPort(channel: DaemonChannel, user = daemonUser()): number {
   const slot = createHash("sha256").update(`${brand.appId}\0${user}`).digest().readUInt32BE(0) % 8192;
+  if (process.env.LITZIO_COPILOT_TRIAL === "1") return 45000 + slot % 4000;
   return 20000 + slot * 3 + ({ stable: 0, beta: 1, development: 2 })[channel];
 }
 export const daemonDirectory = (channel: DaemonChannel) => path.join(process.env.LITZIO_DAEMON_DIR ?? path.join(os.homedir(), brand.folders.shared, "daemon"), channel);

@@ -42,7 +42,25 @@ declare const __LITZIO_REQUIRE_SIGNED_UPDATES__: boolean;
 
 
 protocol.registerSchemesAsPrivileged([{ scheme: "litzio", privileges: { standard: true, secure: true, supportFetchAPI: true, corsEnabled: true } }]);
-app.setAppUserModelId(brand.appId);
+// The portable trial carries this marker even when someone double-clicks its exe.
+const trial = app.isPackaged && existsSync(path.join(process.resourcesPath, "copilot-trial"));
+if (trial) {
+  const base = path.resolve(path.dirname(process.execPath), "..", "trial-data");
+  const profile = path.join(base, "profile");
+  if (!process.argv.some(arg => arg.toLowerCase() === "--user-data-dir=" + profile.toLowerCase())) {
+    dialog.showErrorBox(brand.name.en, "Start this trial using SDK.cmd or ACP.cmd.");
+    process.exit(1);
+  }
+  for (const key of Object.keys(process.env)) if (/^LITZIO_.*_SETTINGS_FILE$/i.test(key)) delete process.env[key];
+  Object.assign(process.env, {
+    LITZIO_COPILOT_TRIAL: "1", LITZIO_DATA_DIR: path.join(base, "host"), LITZIO_ASSISTANT_CWD: path.join(base, "assistant"),
+    LITZIO_DAEMON_DIR: path.join(base, "daemon"), LITZIO_RESET_DIR: path.join(base, "guard"),
+  });
+  mkdirSync(profile, { recursive: true });
+  app.setPath("userData", profile);
+  app.setPath("sessionData", profile);
+}
+app.setAppUserModelId(trial ? brand.appId + ".copilot-trial" : brand.appId);
 const releaseResetGuard = new ResetGuard().actor("desktop");
 process.once("exit", releaseResetGuard);
 // Explicit automation/operator profile overrides remain authoritative.
@@ -234,6 +252,7 @@ app.on("child-process-gone", (_event, details) => {
 /** Why this build does not update itself, or undefined when it can. */
 function updatesUnsupported(updater: typeof electronUpdater.autoUpdater): string | undefined {
   if (!app.isPackaged) return "Updates run in the installed app.";
+  if (trial) return "Copilot trial updates disabled.";
   const config = path.join(process.resourcesPath, "app-update.yml");
   if (!existsSync(config)) return "This build has no update configuration.";
   try {
@@ -341,6 +360,7 @@ async function hostConnection() {
 }
 
 async function resetPlan() {
+  if (trial) throw new Error("Close the trial and remove its trial-data folder to reset it.");
   await initialConnection;
   // An attached daemon may have been started by a different shell with different overrides.
   const actual = await daemonRpc(daemon.record, "/api/app-reset/paths");
@@ -811,6 +831,7 @@ if (login.removing) {
       }
     }
     log(`starting ${app.getVersion()}`);
+    if (trial) log(`Copilot trial engine=${process.env.LITZIO_COPILOT_ENGINE === "acp" ? "acp" : "sdk"}`);
     session.defaultSession.setPermissionRequestHandler((contents, permission, callback, details) => {
       callback(canWriteClipboard(contents, permission, details));
     });
@@ -825,7 +846,7 @@ if (login.removing) {
     daemon = new DesktopDaemon(app.getVersion(), process.execPath, path.join(cliRoot, "cli.mjs"), log);
     const target = `http://127.0.0.1:${daemonPort(daemon.channel)}`;
     protocol.handle("litzio", request => bundledUiResponse(path.join(appRoot, "ui"), request, target));
-    if (app.isPackaged && process.platform === "win32" && process.env.LOCALAPPDATA) {
+    if (!trial && app.isPackaged && process.platform === "win32" && process.env.LOCALAPPDATA) {
       // An unpacked package used for testing must never replace an installed app's registrations.
       if (existsSync(path.join(path.dirname(process.execPath), `Uninstall ${brand.executableName}.exe`))) {
         let source: DesktopDaemon["record"];
