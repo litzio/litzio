@@ -574,13 +574,6 @@ function EditorApp() {
   const tabMemory = useTabNavigationMemory(tabs, navigation, activeId,
     [...preservedPaths.current, ...[...detachedTabs.current.values()].flatMap(item => item.moved && item.target.kind === "document" ? [item.target.path] : [])], detached);
   const { tabsRestored, rememberTabs, startupOverrides, markStartupOverride } = tabMemory;
-  const restoredScreens = useRef(false);
-  useEffect(() => {
-    if (detached || !tabsRestored || !screenCatalog || restoredScreens.current) return;
-    restoredScreens.current = true;
-    // A surviving child keeps ownership after the primary window is reopened.
-    for (const target of readDetachedScreens()) void reopenScreen(target, true);
-  }, [tabsRestored, screenCatalog]);
   const sessions = useRef(new Map<string, EditorSession>());
   const [, refreshShell] = useReducer(value => value + 1, 0);
   const reportSession = useCallback((id: string, next: EditorSession | null) => {
@@ -2185,7 +2178,7 @@ function EditorApp() {
     } else if (candidates.length > 1 && screenCatalog) setFileOpenDialog({ kind: "plugin", entry, root, client: screenCatalog.client, returnFocus, placement });
   }
 
-  useEffect(() => {
+  function resumePendingFile() {
     if (fileOpenDialog?.kind !== "preview" || !fileOpenDialog.pending) return;
     const { entry, root, returnFocus, pending } = fileOpenDialog;
     if (pending.client !== screenClient || hostConnection.get().state !== "connected" ||
@@ -2199,7 +2192,19 @@ function EditorApp() {
     } else if (!busy && !continuation) {
       openDefaultFile(entry, root, returnFocus, pending.placement, pending.linkClient);
     }
-  }, [fileOpenDialog, screenCatalog, screenClient, openedFolderPaths, busy, continuation]);
+  }
+
+  // Resume screen opens waiting on the Host catalog. Restoration needs the screen list;
+  // a file with no known default needs the completed action list.
+  const restoredScreens = useRef(false);
+  useEffect(() => {
+    if (!detached && tabsRestored && screenCatalog && !restoredScreens.current) {
+      restoredScreens.current = true;
+      // A surviving child keeps ownership after the primary window is reopened.
+      for (const target of readDetachedScreens()) void reopenScreen(target, true);
+    }
+    resumePendingFile();
+  }, [tabsRestored, screenCatalog, fileOpenDialog, screenClient, openedFolderPaths, busy, continuation]);
 
   const openDefaultFileRef = useRef(openDefaultFile);
   openDefaultFileRef.current = openDefaultFile;
