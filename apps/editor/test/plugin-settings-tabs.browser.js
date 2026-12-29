@@ -351,11 +351,15 @@ async (page, { expect, screenshots, pluginFixture, openPath, waitForExplorerLayo
   await expect(sidebar.getByText("Off", { exact: true })).toBeVisible();
   await expect(start).toBeHidden();
   await pick("Official fixture").press("Shift+F10");
-  // The switch is already checked during activation. This step verifies a completed enable, not cancellation.
-  const enabled = page.waitForResponse(response => response.url().endsWith("/api/plugins") &&
-    response.request().method() === "POST" && response.request().postDataJSON()?.action === "enable");
-  await page.getByRole("menuitem", { name: "Turn on" }).click();
-  expect((await (await enabled).json()).receipt.outcome).toBe("success");
+  // The switch is already checked during activation, when disabling or removing can still cancel enable.
+  const enable = async control => {
+    const enabled = page.waitForResponse(response => response.url().endsWith("/api/plugins") &&
+      response.request().method() === "POST" && response.request().postDataJSON()?.action === "enable" &&
+      response.request().postDataJSON().id === "fixture.official");
+    await control.click();
+    expect((await (await enabled).json()).receipt.outcome).toBe("success");
+  };
+  await enable(page.getByRole("menuitem", { name: "Turn on" }));
   await expect(sidebar.getByText("Off", { exact: true })).toHaveCount(0);
   await expect(start).toBeHidden();
   await page.getByRole("button", { name: "Close Workflows", exact: true }).click();
@@ -367,7 +371,7 @@ async (page, { expect, screenshots, pluginFixture, openPath, waitForExplorerLayo
   await expect(toggle).toBeChecked();
   await toggle.click();
   await expect(toggle).not.toBeChecked();
-  await toggle.click();
+  await enable(toggle);
   await expect(toggle).toBeChecked();
   await expect(toggle).toBeEnabled();
   await expect(panel.getByRole("button", { name: "Open", exact: true })).toHaveCount(0);
