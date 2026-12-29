@@ -2091,8 +2091,8 @@ danger mark with an exclamation point when disconnected. The 2px cutout follows 
 
 The browser card shows service status and the Host's run-as account. Desktop describes the service and offers **Open in browser**
 and **Stop background service**. Either action closes the card. **Reconnect** appears on failure and is disabled
-during a Desktop connection attempt. Success keeps focus in the card. Failure closes it, restores even a dismissed
-connection notification and focuses its Reconnect. Observation and notifications continue with the card closed.
+during a Desktop connection attempt. Success keeps focus in the card. Failure closes it and opens the
+[recovery dialog](desktop-distribution-v1.md#connection-and-sample-messages-1156-1157), even after dismissal of the notice. Observation and notifications continue with the card closed.
 
 The service button remains in the main window's bottom group with labels hidden. Detached windows and tab full screen
 have no visible bar. The shared Popover opens to the right of the bar, bottom aligned and scrolling

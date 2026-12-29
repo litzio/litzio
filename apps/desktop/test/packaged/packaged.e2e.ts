@@ -818,21 +818,29 @@ test("bundled screen survives absent daemon and reconnects explicitly", async ()
   mkdirSync(path.dirname(record),{recursive:true});
   // A damaged record with a live PID blocks automatic recovery until the fixture removes it.
   writeFileSync(record, JSON.stringify({ pid: process.pid }));
+  const userData = profile("offline");
   let fake = true;
   let app: ElectronApplication | undefined;
   try {
-    app = await electron.launch({executablePath:exe,args:["--lang=en-US",`--user-data-dir=${profile("offline")}`],env:{...process.env,LITZIO_DAEMON_DIR:daemonDirectory,LITZIO_DATA_DIR:path.join(work,"data")}});
+    app = await electron.launch({executablePath:exe,args:["--lang=en-US",`--user-data-dir=${userData}`],env:{...process.env,LITZIO_DAEMON_DIR:daemonDirectory,LITZIO_DATA_DIR:path.join(work,"data")}});
     const page = await app.firstWindow();
     await page.emulateMedia({ reducedMotion: "reduce" });
     page.on("dialog",()=>{});
     await page.waitForURL(DESKTOP_ENTRY);
     assert.equal(page.url(),DESKTOP_ENTRY);
-    await page.getByTestId("daemon-disconnected").getByRole("button",{name:"Reconnect",exact:true}).waitFor();
-    await expect(page.getByTestId("daemon-disconnected").getByRole("button",{name:"Reconnect",exact:true})).toBeEnabled();
-    await expect(page.getByTestId("daemon-disconnected")).toContainText("CLI");
+    const recovery = page.getByRole("dialog", { name: "Cannot open or save documents" });
+    const retry = recovery.getByRole("button", { name: "Check again", exact: true });
+    await retry.waitFor();
+    await expect(retry).toBeEnabled();
+    await expect(recovery).toContainText("We couldn’t confirm that the previous session ended");
+    const diagnosis = "Damaged daemon records may belong to a running process.";
+    await recovery.getByText("Details", { exact: true }).click();
+    await expect(recovery).toContainText(diagnosis);
+    assert.ok(readFileSync(path.join(userData, "logs/desktop.log"), "utf8").includes(diagnosis));
     rmSync(record); fake = false;
-    await page.getByRole("button",{name:"Reconnect",exact:true}).click();
+    await retry.click();
     await ready(page);
+    await expect(recovery).toHaveCount(0);
     await expect(page.getByTestId("daemon-disconnected")).toHaveCount(0);
     assert.equal(page.url(),DESKTOP_ENTRY);
   } finally { if (fake) rmSync(record,{force:true}); if (app) await closeApp(app); }
