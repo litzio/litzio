@@ -13,7 +13,6 @@ import { pluginTools, executePluginTool, pluginOperationTools, executePluginOper
 import type { PluginHost } from "./plugins/plugin-host.ts";
 import { performance } from "node:perf_hooks";
 import { randomUUID } from "node:crypto";
-import { statSync } from "node:fs";
 import path from "node:path";
 import { ASSISTANT, DEFAULT_OLLAMA_URL, isAiProvider } from "../shared/assistant.ts";
 import type { AssistantConversationInfo, AssistantConversationListEntry, AssistantQuestionRecord, AssistantSubmission, AssistantSubmissionResult, AssistantUserInputAnswers, AssistantSettings, AssistantConversation, AssistantConversationInput, AssistantConversationItem, AssistantConversationTurn, AssistantWorkflowOrigin, AiProvider } from "../shared/assistant.ts";
@@ -1202,8 +1201,8 @@ function isSkillRead(cwd: string, tool: RequestPermissionRequest["toolCall"]): b
     }
     return paths.every(file => {
       if (!path.isAbsolute(file) || file !== file.trim() || file.split(/[\\/]/).includes("..")) return false;
-      const target = accessPath(file, skills);
-      return tool.kind === "search" || statSync(target).isFile();
+      accessPath(file, skills);
+      return true;
     });
   } catch { return false; }
 }

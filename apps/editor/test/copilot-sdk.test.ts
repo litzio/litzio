@@ -144,6 +144,10 @@ test("SDK does not time out silent tools or approvals and explains rejection", a
   await host.send("skill read", c.id);
   await settled(c);
   assert.equal(f.rows("session.permissions.handlePendingPermissionRequest").at(-1).result.kind, "approve-once");
+  await host.send("skill read directory", c.id);
+  await until(() => c.userInput || c.turns.at(-1)?.status !== "inProgress", "skill directory read");
+  assert.equal(c.userInput, undefined, "SDK directory reads should not need an approval card");
+  assert.equal(c.turns.at(-1)?.items.at(-1)?.text, "approve-once");
   for (const message of ["skill read manual", "skill read outside"]) {
     await host.send(message, c.id);
     await until(() => c.userInput, message);

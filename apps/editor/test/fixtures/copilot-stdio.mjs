@@ -89,7 +89,8 @@ rpc.onRequest(async (method, params) => {
           else if (message === "background") emit("assistant.idle");
           else if (message === "permission") emit("permission.requested", { requestId: "approve", permissionRequest: { kind: "shell", fullCommandText: "echo test", possiblePaths: [], commands: [] } });
           else if (message?.startsWith("skill read")) {
-            const file = path.resolve(".agents", "skills", "litzio-guide", "SKILL.md");
+            const directory = path.resolve(".agents", "skills", "litzio-guide");
+            const file = message === "skill read directory" ? directory : path.join(directory, "SKILL.md");
             emit("permission.requested", { requestId: randomUUID(), permissionRequest: {
               kind: "read", intention: "Read guide", path: file, managedApprovalRequired: message === "skill read manual",
               resolvedPath: message === "skill read outside" ? path.resolve("AGENTS.md") : file,
