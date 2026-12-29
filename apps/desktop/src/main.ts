@@ -94,14 +94,14 @@ function showWhenReady(): void {
   // Neither renderer deadline can expire while only the service is outstanding.
   clearTimeout(appearanceTimer);
   clearTimeout(startupTimer);
-  if (!connecting && (!daemonConnected || !boot?.waiting)) showStartupWindow();
+  if (!boot.shouldWait(connecting, daemonConnected)) showStartupWindow();
 }
 
 function cancelStartup() {
   if (!startupPending || !window) return;
   log("boot cancelled");
   boot?.dispose();
-  exiting = true;
+  exiting = "startup-cancel";
   window.close();
 }
 
@@ -126,7 +126,7 @@ const explorerQueue: ExplorerRequest[] = [];
 let installing = false;
 let resetting = false;
 // App-owned exit intent: ordinary window close must never destroy the editing session.
-let exiting: boolean | "tray" = false;
+let exiting: boolean | "tray" | "startup-cancel" = false;
 let tray: Tray | undefined;
 let daemonConnected = false;
 let daemonShutdown: Promise<void> | undefined;
@@ -227,7 +227,7 @@ async function observeDaemon() {
 
 function closeDaemon(): Promise<void> {
   updates?.stop();
-  return daemonShutdown ??= daemon?.close(exiting === "tray") ?? Promise.resolve();
+  return daemonShutdown ??= daemon?.close(typeof exiting === "string" ? exiting : undefined) ?? Promise.resolve();
 }
 
 function createTray(): void {

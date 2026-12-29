@@ -213,9 +213,9 @@ async function start(options: { args?: string[]; loginWriteFails?: boolean; back
       next?: { url: string; pid: number; instanceId: string }; checkError?: string; connectError?: string;
       constructor() { daemons.push(this); }
       needsRestartProbe = false;
-      forceAfterTimeout = false;
+      closeReason?: string;
       async connect(_restart?: string, stage?: (value: string) => void) { daemonCalls.push("connect"); Object.assign(this, { stage }); if (options.daemonPending) await new Promise<void>(resolve => { finishConnection = resolve; }); if (options.daemonError) throw new Error(options.daemonError);
-        if (this.connectError) throw new Error(this.connectError); if (this.next) this.record = this.next; } async close(forceAfterTimeout = false) { this.forceAfterTimeout = forceAfterTimeout; daemonCalls.push("close"); if (options.closeError) throw new Error(options.closeError); }
+        if (this.connectError) throw new Error(this.connectError); if (this.next) this.record = this.next; } async close(reason?: string) { this.closeReason = reason; daemonCalls.push("close"); if (options.closeError) throw new Error(options.closeError); }
       async check() { daemonCalls.push("check"); if (this.checkError) throw new Error(this.checkError); } async stopExplicitly() { daemonCalls.push("stop"); }
     } },
     "../../editor/server/daemon-log.ts": daemonLog,
@@ -455,7 +455,7 @@ test("login keeps the live Editor hidden until an explicit open or quit", async 
   await setImmediate();
   assert.equal(quit.confirmations.length, 1);
   assert.deepEqual(quit.daemonCalls, ["connect", "close"]);
-  assert.equal(quit.daemons[0].forceAfterTimeout, true);
+  assert.equal(quit.daemons[0].closeReason, "tray");
 });
 
 test("folder requests wait for the Editor, open once in order and reveal a hidden window", async () => {
@@ -1044,7 +1044,7 @@ test("update installation requires confirmed daemon exit; CLI refusal keeps the 
     await h.invoke("desktop:install", []);
     assert.equal(h.window.destroyed, true);
     await setImmediate();
-    assert.equal(h.daemons[0].forceAfterTimeout, false);
+    assert.equal(h.daemons[0].closeReason, undefined);
     assert.equal(h.daemonCalls.includes("install"), !closeError);
     assert.equal(h.daemonCalls.includes("cancel-install"), Boolean(closeError));
     assert.ok(h.daemonCalls.indexOf("close") < (h.daemonCalls.indexOf("install") === -1 ? Infinity : h.daemonCalls.indexOf("install")));
@@ -1096,6 +1096,56 @@ test("the first connection alone decides whether to skip boot, then both windows
   assert.equal(h.timers.size, 0);
 });
 
+test("a slow boot paint has no deadline while the service is pending", async () => {
+  const h = await start({ daemonPending: true });
+  h.timeout(300);
+  const boot = h.windows[1]!;
+  h.window.emit("ready-to-show"); h.appearance();
+  assert.equal(h.timers.size, 0, "waiting for boot paint must not time out");
+  boot.emit("ready-to-show");
+  assert.equal(boot.visible, true);
+  assert.equal(h.window.visible, false);
+  assert.deepEqual(h.alerts, []);
+});
+
+test("an unpainted boot window is discarded immediately when both prerequisites arrive", async () => {
+  const h = await start({ daemonPending: true });
+  h.timeout(300);
+  const boot = h.windows[1]!;
+  h.window.emit("ready-to-show"); h.appearance();
+  h.finishConnection(); await setImmediate();
+  assert.equal(h.window.shows, 1);
+  assert.equal(boot.destroyed, true);
+  boot.emit("ready-to-show");
+  assert.equal(boot.shows, 0);
+  assert.equal(h.timers.size, 0);
+});
+
+test("a failed boot window logs and releases only the service wait, before or after Editor paint", async () => {
+  for (const painted of [false, true]) {
+    const h = await start({ daemonPending: true });
+    h.timeout(300);
+    const boot = h.windows[1]!;
+    if (painted) {
+      boot.emit("ready-to-show");
+      h.window.emit("ready-to-show"); h.appearance();
+      boot.webContents.emit("render-process-gone", {}, { reason: "crashed" });
+    } else {
+      boot.webContents.emit("preload-error", {}, "preload", new Error("missing"));
+    }
+    assert.deepEqual(h.alerts, []);
+    assert.ok(h.logs.some(line => line.includes("boot window failed") && line.includes(painted ? "crashed" : "missing")));
+    assert.equal(boot.destroyed, true);
+    assert.equal(h.window.visible, painted);
+    if (!painted) { h.window.emit("ready-to-show"); h.appearance(); }
+    assert.equal(h.window.shows, 1);
+    assert.deepEqual(h.daemonCalls, ["connect"]);
+    h.finishConnection(); await setImmediate();
+    assert.equal(h.window.shows, 1);
+    assert.equal(h.timers.size, 0);
+  }
+});
+
 test("a painted Editor never times out waiting for the service, including on first tray open", async () => {
   const h = await start({ packaged: true, args: ["litzio-launch-at-login"], daemonPending: true, daemonError: "offline" });
   h.appearance(); h.window.emit("ready-to-show");
@@ -1134,6 +1184,7 @@ test("boot cancel, native close, installation and session end all close the owne
     assert.equal(boot.destroyed, true, kind);
     assert.equal(h.window.destroyed, true, kind);
     assert.equal(h.window.shows, 0, kind);
+    assert.equal(h.daemons[0].closeReason, kind === "cancel" || kind === "close" ? "startup-cancel" : undefined);
     assert.deepEqual(h.daemonCalls, ["connect", "close"]);
     assert.equal(h.timers.size, 0);
   }

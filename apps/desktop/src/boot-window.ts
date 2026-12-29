@@ -1,6 +1,5 @@
 import path from "node:path";
-import { app, BrowserWindow, dialog, systemPreferences } from "electron";
-import { brand } from "../../../brand.ts";
+import { app, BrowserWindow, systemPreferences } from "electron";
 import { DESKTOP_ORIGIN } from "../../editor/shared/desktop-origin.ts";
 import { INSTALLATION_CLOSE_MESSAGE } from "./installation-lifecycle.ts";
 
@@ -12,7 +11,7 @@ export class BootWindow {
   private stage: BootStage = "checking";
   private window?: BrowserWindow;
   private delay?: ReturnType<typeof setTimeout>;
-  private paint?: ReturnType<typeof setTimeout>;
+  private unavailable = false;
   private minimum?: ReturnType<typeof setTimeout>;
   private handingOff = false;
 
@@ -24,7 +23,8 @@ export class BootWindow {
   progress(stage: BootStage) {
     this.stage = stage;
 
-    this.window?.webContents.send("boot:stage", stage);
+    try { this.window?.webContents.send("boot:stage", stage); }
+    catch (error) { this.failed(error); }
   }
 
   settled(opening: boolean) {
@@ -32,12 +32,15 @@ export class BootWindow {
     if (opening) this.progress("opening");
   }
 
-  get waiting() { return this.paint !== undefined || this.minimum !== undefined; }
+  shouldWait(connecting: boolean, connected: boolean) {
+    return !this.unavailable && (connecting || (connected && this.minimum !== undefined));
+  }
 
   focus() { if (this.window?.isVisible()) this.window.focus(); }
 
   open() {
     clearTimeout(this.delay);
+    if (this.unavailable) return;
     if (this.window) return this.focus();
     try {
       const boot = this.window = new BrowserWindow({
@@ -73,13 +76,13 @@ export class BootWindow {
       };
       contents.once("render-process-gone", (_event, details) => failed(details.reason));
       contents.once("preload-error", (_event, _path, error) => failed(error));
-      contents.once("did-finish-load", () => contents.send("boot:stage", this.stage));
-      this.paint = setTimeout(() => failed("boot window did not paint"), 15_000);
+      contents.once("did-navigate", (_event, _url, status) => {
+        if (status >= 400) failed(`boot page returned ${status}`);
+      });
+      contents.once("did-finish-load", () => this.progress(this.stage));
       boot.once("ready-to-show", () => {
         if (this.window !== boot) return;
-        clearTimeout(this.paint);
-        this.paint = undefined;
-        boot.show();
+        try { boot.show(); } catch (error) { failed(error); return; }
         this.log(`boot shown after ${Date.now() - this.start}ms`);
         this.minimum = setTimeout(() => { this.minimum = undefined; this.check(); }, 700);
       });
@@ -89,8 +92,9 @@ export class BootWindow {
 
   private failed(error: unknown) {
     this.log(`boot window failed: ${String(error)}`);
-    dialog.showErrorBox(brand.name.en, `The startup window could not open.\n${String(error)}`);
-    this.cancel();
+    this.unavailable = true;
+    this.dispose();
+    this.check();
   }
 
   reveal(editor: BrowserWindow, failed: boolean) {
@@ -116,9 +120,8 @@ export class BootWindow {
 
   dispose() {
     clearTimeout(this.delay);
-    clearTimeout(this.paint);
     clearTimeout(this.minimum);
-    this.paint = this.minimum = undefined;
+    this.minimum = undefined;
     const boot = this.window;
     this.window = undefined;
     boot?.destroy();

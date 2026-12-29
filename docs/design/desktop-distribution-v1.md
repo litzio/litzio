@@ -26,7 +26,7 @@ Desktop discovers only unrestricted local-mode records at the fixed loopback ori
 
 Windows recovery (#2570) offers **Force restart** only after two health probes of the same live, compatible local generation start at least 10 seconds apart and each times out before response headers or encounters TCP connection refusal. Periodic checks and the restart probe share the same 10-second interval for matching instance identity and OS process creation time, even after reading discovery again. A response withdraws the offer immediately. A late timeout from an earlier check cannot reinstate it. An HTTP error, invalid response, explicit stop in progress or single slow check does not qualify. The recovery dialog initially focuses Close. Its destructive Button opens DangerConfirmation with initial Cancel focus. It warns that document edits remain, unsaved input in plugin screens is lost and ongoing assistant and plugin tasks stop. After confirmation main checks that same instance again for nonresponse, then terminates and reconnects. This explicit action can target a CLI launcher too.
 
-Only a confirmed tray exit enables forced shutdown after a 10-second grace period for a Desktop-owned child. Update, removal, reset, Windows session end and other shutdown paths retain their existing refusal or failure handling. Installation requires confirmed process exit and cleanup. Both force paths match the fixed channel, discovery, lock, PID, instance ID, start time and OS creation time. A Windows process handle stays open while checking creation time and executable, re-reading both identities, terminating that process alone and awaiting exit. Failure stops recovery. Desktop logs target, reason and result. No descendant tree kill is performed.
+After ready, only a confirmed tray exit enables forced shutdown after a 10-second grace period for a Desktop-owned child. Update, removal, reset, Windows session end and other shutdown paths retain their existing refusal or failure handling. Installation requires confirmed process exit and cleanup. Tray force stop and confirmed restart both match the fixed channel, discovery, lock, PID, instance ID, start time and OS creation time. A Windows process handle stays open while checking creation time and executable, re-reading both identities, terminating that process alone and awaiting exit. Failure stops recovery. Desktop logs target, reason and result. No descendant tree kill is performed.
 
 A document read that exceeds 15 seconds explains the delay in the UI language and suggests trying again. The existing [notification center](assets/daemon-recovery/read-open-after-light.png) and plugin [document view](assets/daemon-recovery/read-view-after-light.png) keep their usual actions. This deadline is independent of connection monitoring.
 
@@ -52,11 +52,24 @@ Desktop bridge. Only its own main frame can request startup cancellation.
 
 Elapsed seconds appear at five seconds. At twenty seconds the window explains the delay and
 offers **시작 취소**. That button, Alt+F4 and taskbar close dismiss the boot window and exit
-through the owned-child shutdown path, including before the ready signal. A separately launched
-service survives. Installer close and Windows session end keep the primary window's exit guards.
+through the owned-child shutdown path. A separately launched service survives. Installer
+close and Windows session end keep the primary window's exit guards.
 
-On success the boot window stays visible for at least 700 ms. Desktop shows the ready Editor
-first, fading it in over about 200 ms, then closes the boot window. A background handoff
+Only startup cancellation allows Desktop to stop its own unresponsive child before ready.
+After disconnecting IPC, Desktop allows two seconds for voluntary exit. If the child still
+has not responded and has not published discovery, Desktop uses the original ChildProcess
+handle to stop it. A PID or file alone never authorizes termination. Desktop confirms exit
+within the existing ten-second wait and checks for leftover records. If the child held a
+startup lock, stale cleanup after exit rechecks the captured generation and OS creation time.
+A ready signal or published discovery keeps the normal service shutdown path.
+
+Boot paint has no deadline. If the service and Editor are ready before the boot window is
+visible, Desktop discards it and opens the Editor immediately. A boot window creation, load,
+preload or renderer failure is logged only in `desktop.log`. Desktop dismisses that window and
+opens the Editor as soon as its own screen is ready, even while the service is connecting.
+
+On success an already visible boot window stays visible for at least 700 ms. Desktop shows
+the ready Editor first, fading it in over about 200 ms, then closes the boot window. A background handoff
 preserves focus. Reduced motion uses a stationary dot and an immediate switch. Plugin activation
 never gates the switch. On connection failure the primary window opens with the
 [recovery dialog](#connection-and-sample-messages-1156-1157). The initial nonresponse check
@@ -756,8 +769,8 @@ use the existing sender check, and carry no document data.
 The Editor's part of the [startup gate](#boot-window-2970) requires both `ready-to-show` and
 the first themed background. First paint starts a five-second cosmetic wait bounded by the
 15-second deadline from window creation. A missing appearance response after paint only releases
-the cosmetic wait while connection is pending. Neither timer reveals a painted Editor still
-waiting for its service. A missing first paint at the absolute deadline reveals the window
+the cosmetic wait while connection is pending. While the boot window is functional, neither timer reveals a
+painted Editor still waiting for its service. A missing first paint at the absolute deadline reveals the window
 and logs the cause. Main-frame load failure or renderer exit during hidden startup reveals
 the window and reports the reason. Tray-only sign-in stays hidden until opened.
 Late paint and appearance changes never reopen a hidden window. After startup a second launch

@@ -16,6 +16,7 @@ async function pendingDesktop(t: TestContext) {
   process.env.LITZIO_DAEMON_DIR = testDirectory(t, "litzio-pending-");
   const child = Object.assign(new EventEmitter(), {
     pid: 123, connected: true, exitCode: null as number | null,
+    kill: t.mock.fn(() => true),
     disconnect() { this.connected = false; },
   });
   const spawn = t.mock.method(childProcess, "spawn", () => child);
@@ -79,10 +80,59 @@ test("Desktop close cancels startup and waits for the unready child to exit", as
   await Promise.all([closing, cancelled]);
 });
 
+test("startup cancellation stops only the still-unresponsive child through its launch handle", async t => {
+  const { daemon, child, connecting } = await pendingDesktop(t);
+  const cancelled = assert.rejects(connecting, { name: "AbortError" });
+  let closed = false;
+  const closing = daemon.close("startup-cancel").then(() => { closed = true; });
+  await cancelled;
+  assert.equal(child.connected, false);
+  assert.equal(child.kill.mock.callCount(), 0);
+  t.mock.timers.tick(2_000);
+  await new Promise<void>(resolve => setImmediate(resolve));
+  assert.equal(child.kill.mock.callCount(), 1);
+  assert.equal(closed, false, "sending a signal does not confirm exit");
+  child.exitCode = 1;
+  child.emit("exit", 1, null);
+  t.mock.timers.tick(100);
+  await closing;
+});
+
+test("cancellation never reclaims a replacement lock after the child exits", async t => {
+  const { daemon, child, connecting } = await pendingDesktop(t);
+  const file = path.join(daemonDirectory(daemon.channel), "daemon.lock");
+  const lock = { pid: child.pid, startedAt: new Date().toISOString(), instanceId: "first", processStartedAt: "fixture" };
+  fs.writeFileSync(file, JSON.stringify(lock));
+  const cancelled = assert.rejects(connecting, { name: "AbortError" });
+  const closing = assert.rejects(daemon.close("startup-cancel"), /lock differs/);
+  await cancelled;
+  t.mock.timers.tick(2_000);
+  await new Promise<void>(resolve => setImmediate(resolve));
+  assert.equal(child.kill.mock.callCount(), 1);
+  const replacement = JSON.stringify({ ...lock, instanceId: "replacement" });
+  fs.writeFileSync(file, replacement);
+  child.exitCode = 1;
+  child.emit("exit", 1, null);
+  t.mock.timers.tick(100);
+  await closing;
+  assert.equal(fs.readFileSync(file, "utf8"), replacement);
+});
+
+test("startup cancellation after ready never forces exit, even before discovery is read", async t => {
+  const { daemon, child, connecting } = await pendingDesktop(t);
+  child.emit("message", { ready: true, identity: { pid: child.pid } });
+  const cancelled = assert.rejects(connecting, { name: "AbortError" });
+  const closing = assert.rejects(daemon.close("startup-cancel"), /shutdown was not confirmed/);
+  await cancelled;
+  t.mock.timers.tick(10_000);
+  await closing;
+  assert.equal(child.kill.mock.callCount(), 0);
+});
+
 test("tray exit refuses to confirm a stalled child without a ready identity", async t => {
   const { daemon, child, connecting } = await pendingDesktop(t);
   const cancelled = assert.rejects(connecting, { name: "AbortError" });
-  const closing = assert.rejects(daemon.close(true), /shutdown was not confirmed/);
+  const closing = assert.rejects(daemon.close("tray"), /shutdown was not confirmed/);
   await cancelled;
   assert.equal(child.connected, false);
   t.mock.timers.tick(10_000);
