@@ -134,7 +134,12 @@ function processProbe(pid: number, purpose: "inspect" | "terminate") {
     denied = error;
   }
   return (started: string | undefined) => {
-    // A restricted process listing may hide the PID altogether.
+    if (process.platform === "win32") {
+      // Only a completed lookup can distinguish a missing PID from a failed query.
+      if (started === "absent") return;
+      if (!started || !/^[1-9]\d{16,17}0$/.test(started)) throw denied ?? new Error("Invalid Windows process creation time.");
+    }
+    // A restricted process listing on other platforms may hide the PID altogether.
     if (denied && !started) throw denied;
     return started;
   };
@@ -146,15 +151,20 @@ function processStartCommand(pid: number) {
     // SystemRoot; never repair the caller's own environment.
     const windows = windowsDirectory();
     // Keep the exact microsecond identity used by existing records and the installer's CIM snapshot.
-    // If the process exits during lookup or StartTime is inaccessible, retain CIM's outcome.
+    // Require the querying shell's own row before accepting a missing PID from CIM.
     const lookup = `
       $ErrorActionPreference = 'Stop'
       try {
-        $ticks = (Get-Process -Id ${pid}).StartTime.ToUniversalTime().Ticks
+        $process = Get-Process -Id ${pid}
+        $ticks = $process.StartTime.ToUniversalTime().Ticks
         $ticks - ($ticks % 10)
       } catch {
-        $p = Get-CimInstance Win32_Process -Filter 'ProcessId = ${pid}'
+        $rows = @(Get-CimInstance Win32_Process -Filter "ProcessId = ${pid} OR ProcessId = $PID")
+        if ($rows.ProcessId -notcontains $PID) { throw 'Incomplete process lookup' }
+        $p = $rows | Where-Object { $_.ProcessId -eq ${pid} }
         if ($p) { $p.CreationDate.ToUniversalTime().Ticks }
+        elseif ($process) { throw 'Inconsistent process lookup' }
+        else { 'absent' }
       }
     `;
     return { file: path.join(windows, "System32/WindowsPowerShell/v1.0/powershell.exe"),
@@ -195,17 +205,28 @@ export function reclaimStaleDaemon(directory: string, expected?: DaemonRecord): 
   try { bytes = fs.readFileSync(lock, "utf8"); }
   catch (error) {
     if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
-    if (!expected || !readExpectedRecord() || processStart(expected.pid) === expected.processStartedAt) return false;
+    const record = readExpectedRecord();
+    if (!record) return false;
+    try { if (processStart(record.pid) === record.processStartedAt) return false; }
+    catch (error) {
+      if (expected) throw error;
+      return false; // Startup can still try the recorded endpoint.
+    }
     // The expected generation has exited. Recheck discovery after the process probe.
-    if (!readExpectedRecord()) return false;
+    if (readDaemonLock(directory) || JSON.stringify(readExpectedRecord()) !== JSON.stringify(record)) {
+      throw new Error("Daemon records changed during recovery.");
+    }
     fs.unlinkSync(file);
     return true;
   }
   const owner = parseLock(bytes);
   if (expected && !sameOwner(owner, expected)) throw new Error("Daemon lock differs from the discovery observed before installation.");
-  if (processStart(owner.pid) === owner.processStartedAt) return false;
   const record = readExpectedRecord();
-  if (record && !sameOwner(record, owner)) throw new Error("Discovery and lock identity differ; refusing cleanup.");
+  if (processStart(owner.pid) === owner.processStartedAt) return false;
+  if (record && !sameOwner(record, owner) && (expected || processStart(record.pid) === record.processStartedAt)) {
+    throw new Error("Discovery and lock identity differ; refusing cleanup.");
+  }
+  if (JSON.stringify(readExpectedRecord()) !== JSON.stringify(record)) throw new Error("Daemon records changed during recovery.");
   if (fs.readFileSync(lock, "utf8") !== bytes) throw new Error("Daemon lock changed during stale inspection.");
   if (record) fs.unlinkSync(file);
   fs.unlinkSync(lock);
