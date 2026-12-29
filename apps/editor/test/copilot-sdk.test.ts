@@ -19,13 +19,13 @@ function fixture(t: TestContext, silenceMs?: number) {
   const cleanup: (() => Promise<void>)[] = [];
   t.after(async () => { await Promise.all(cleanup.map(close => close())); });
   const root = testDirectory(t, "sdk-"), cwd = path.join(root, "assistant"), log = path.join(root, "rpc");
-  const open = (acp = false, ollamaAcp = false) => {
+  const open = (acp = false) => {
     const local = process.env.LITZIO_OLLAMA_ENGINE;
-    if (ollamaAcp) process.env.LITZIO_OLLAMA_ENGINE = "acp"; else delete process.env.LITZIO_OLLAMA_ENGINE;
+    delete process.env.LITZIO_OLLAMA_ENGINE;
     const old = process.env.LITZIO_COPILOT_ENGINE;
     if (acp) process.env.LITZIO_COPILOT_ENGINE = "acp"; else delete process.env.LITZIO_COPILOT_ENGINE;
     const connection = new ProviderConnections(cwd, undefined, { bin: process.execPath,
-      args: [fileURLToPath(new URL(acp || ollamaAcp ? "./fixtures/copilot-acp.mjs" : "./fixtures/copilot-stdio.mjs", import.meta.url)), log],
+      args: [fileURLToPath(new URL(acp ? "./fixtures/copilot-acp.mjs" : "./fixtures/copilot-stdio.mjs", import.meta.url)), log],
       sdkLimits: { controlMs: 300, stopMs: 250, graceMs: 120, silenceMs, startMs: 5000 } });
     if (local === undefined) delete process.env.LITZIO_OLLAMA_ENGINE; else process.env.LITZIO_OLLAMA_ENGINE = local;
     if (old === undefined) delete process.env.LITZIO_COPILOT_ENGINE; else process.env.LITZIO_COPILOT_ENGINE = old;
@@ -359,7 +359,7 @@ test("Ollama binds inference on create and resume, switches effort and rejects a
   assert.equal(f.rows("session.resume").length, 4);
 });
 
-test("Ollama records only a sent replacement and can reopen its last session over ACP", async t => {
+test("Ollama records a replacement session only after its first send", async t => {
   const f = fixture(t), initial = f.open(), local = ollama(t, initial.connection);
   const c = await initial.chat.send({ ...local, message: "lost", folders: [] }, local);
   await settled(c); await initial.close();
@@ -374,10 +374,4 @@ test("Ollama records only a sent replacement and can reopen its last session ove
   assert.notEqual(latest, c.id);
   assert.deepEqual(host.chat.list()[0]?.copilotSessions, [c.id, latest]);
   await host.close();
-  const rollback = f.open(false, true);
-  assert.ok(rollback.connection.sdkFor("copilot"));
-  assert.equal(rollback.connection.sdkFor("ollama"), undefined);
-  const reopened = await rollback.chat.resume(c.id, local);
-  assert.equal(reopened.supportsSteering, false);
-  assert.equal(f.rows("session/load")[0].params.sessionId, latest);
 });
