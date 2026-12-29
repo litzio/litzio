@@ -321,7 +321,7 @@ Escape in a menu or dialog follows that surface's dismissal rules. The full-scre
 
 ## Side panel slide (#2803)
 
-When the user opens or closes the Explorer, the Assistant roster, the document navigation panel or the Assistant panel, the panel slides for `--duration-panel` with `--ease-motion`: the left ones from behind the Activity bar, the right ones from the window edge. What stands beside it (tab row, tab-row actions, page, work tab) slides with it. The entries are the Activity bar, the title-strip and tab-row buttons, Command Center, shortcuts, a panel's own close button, and any other command that shows the Assistant. [panel-motion.ts](../../apps/editor/src/shell/panel-motion.ts) owns the whole slide.
+When the user opens or closes the Explorer, the Assistant roster, the plugin list, the document navigation panel or the Assistant panel, the panel slides for `--duration-panel` with `--ease-motion`: the left ones from behind the Activity bar, the right ones from the window edge. What stands beside it (tab row, tab-row actions, page, work tab) slides with it. The entries are the Activity bar, the title-strip and tab-row buttons, Command Center, shortcuts, a panel's own close button, and any other command that shows the Assistant. [panel-motion.ts](../../apps/editor/src/shell/panel-motion.ts) owns the whole slide.
 
 - The final layout is committed once, at the start. Only `transform` moves, so lines wrap once and scroll, caret, selection and composition stay. Everything beside the panel starts where it was seen: a page as wide as its area travels as far as the panel, a centered page only as far as its place changes.
 - A closing panel is closed from the start for focus, assistive technology and the pointer (`hidden`, `inert`, `aria-expanded`), and is only drawn until it is out of sight. Input is never blocked. Pressing again half-way turns around from there.
@@ -771,7 +771,7 @@ The shell has three responsibilities: the Sidebar on the left browses opened fol
 
 | Area | Current behavior |
 | --- | --- |
-| Sidebar | Explorer in the header, followed by file navigation; no duplicate New document row with opened folders (#582). There is no Explorer / Display switch. The always-visible [Activity bar](#activity-bar-671--1817) to its left owns collapse/expand, screen entries and Settings; its Explorer item's accessible name and tooltip (Collapse Explorer / Expand Explorer) describe the action rather than only naming the panel. In the main window its Assistant item shows the [Assistant roster](#assistant-roster-2344--2351) as the Sidebar's other view, in place of the Explorer header and files. Settings Escape returns focus to its opening button. Explorer contains the opened folders (#112, [ADR-0009](../adr/0009-multiple-opened-folders.md)), each a non-overlapping root section in opening order (ancestor absorption takes the first absorbed position; [#702](#non-overlapping-opened-folders-702)), or, without any, guidance followed by the browser's recent folders (name, full path in `title`): one click lists that folder like Open folder, without opening a document. User-controlled collapse/expand through the Activity bar; collapsed Explorer takes no width. No workspace or placeholder navigation. Each folder heading names its folder (disclosure button and name, full path in `title`; [section visibility](#collapsible-folder-sections-425)) with `+` (New document…) and a `⋯` menu containing New folder…, Open folder…, Refresh and Close folder (removes only that folder; tabs stay open). Open folder… adds an unrelated folder; one already open is listed again in place. A descendant is revealed in its ancestor tree, and a new ancestor absorbs its descendant sections ([#702](#non-overlapping-opened-folders-702)). With no opened folder, the empty Explorer panel offers Open folder… and New document…. Below each heading is a folder tree; file listing and activation follow [Folder files and image preview](#folder-files-and-image-preview-217). The tree shows [folder state and file type icons](#explorer-file-type-icons). Markdown entries are classified when opened ([Folder listing](filesystem-host-boundary-v1.md#folder-listing-v1-112)). On explicit active-document path changes, the containing sections and folders above it expand in each opened folder containing it; a document elsewhere adds nothing to the trees. The opened folders' paths are browser preferences: on start they are listed again in order, and one the Host refuses or no longer has is left out quietly. Child-folder expansion is page state only. Root section collapse is an origin-specific preference restored on Reload/Desktop restart; startup document restoration respects it. Opening document settings, collapsing the sidebar or showing the Assistant roster retains the mounted tree, its expansion, scroll and keyboard stop, without listing again. The tree takes the remaining height and scrolls by itself; the open document uses the shared selected surface/text with 600 semibold as a non-color cue, without a left marker there and Close folder removes it. Keyboard: Up/Down, Home/End move through visible items; Right expands a folder or moves into it; Left collapses it or moves to the parent; Enter or Space opens a document or toggles a folder. Explorer does not list the open document separately: the tab row and TopBar name it. |
+| Sidebar | Explorer in the header, followed by file navigation; no duplicate New document row with opened folders (#582). There is no Explorer / Display switch. The always-visible [Activity bar](#activity-bar-671--1817) to its left owns collapse/expand, screen entries and Settings; its Explorer item's accessible name and tooltip (Collapse Explorer / Expand Explorer) describe the action rather than only naming the panel. In the main window its Assistant item shows the [Assistant roster](#assistant-roster-2344--2351) and its Plugins item shows the [plugin list](#plugin-settings-2125), in place of the Explorer header and files. Settings Escape returns focus to its opening button. Explorer contains the opened folders (#112, [ADR-0009](../adr/0009-multiple-opened-folders.md)), each a non-overlapping root section in opening order (ancestor absorption takes the first absorbed position; [#702](#non-overlapping-opened-folders-702)), or, without any, guidance followed by the browser's recent folders (name, full path in `title`): one click lists that folder like Open folder, without opening a document. User-controlled collapse/expand through the Activity bar; collapsed Explorer takes no width. No workspace or placeholder navigation. Each folder heading names its folder (disclosure button and name, full path in `title`; [section visibility](#collapsible-folder-sections-425)) with `+` (New document…) and a `⋯` menu containing New folder…, Open folder…, Refresh and Close folder (removes only that folder; tabs stay open). Open folder… adds an unrelated folder; one already open is listed again in place. A descendant is revealed in its ancestor tree, and a new ancestor absorbs its descendant sections ([#702](#non-overlapping-opened-folders-702)). With no opened folder, the empty Explorer panel offers Open folder… and New document…. Below each heading is a folder tree; file listing and activation follow [Folder files and image preview](#folder-files-and-image-preview-217). The tree shows [folder state and file type icons](#explorer-file-type-icons). Markdown entries are classified when opened ([Folder listing](filesystem-host-boundary-v1.md#folder-listing-v1-112)). On explicit active-document path changes, the containing sections and folders above it expand in each opened folder containing it; a document elsewhere adds nothing to the trees. The opened folders' paths are browser preferences: on start they are listed again in order, and one the Host refuses or no longer has is left out quietly. Child-folder expansion is page state only. Root section collapse is an origin-specific preference restored on Reload/Desktop restart; startup document restoration respects it. Opening document settings, collapsing the sidebar or showing the Assistant roster or plugins retains the mounted tree, its expansion, scroll and keyboard stop, without listing again. The tree takes the remaining height and scrolls by itself; the open document uses the shared selected surface/text with 600 semibold as a non-color cue, without a left marker there and Close folder removes it. Keyboard: Up/Down, Home/End move through visible items; Right expands a folder or moves into it; Left collapses it or moves to the parent; Enter or Space opens a document or toggles a folder. Explorer does not list the open document separately: the tab row and TopBar name it. |
 | Document settings | Collapsed value summary at the top of the paper, before the title and outside ProseMirror (#580). Expands into grouped field rows for Number headings (H1–H6), Reference style (Default, Concise, Formal, Korean; unmatched values show Custom) with notation previews, and Connect bibliography…. Reuses existing operations, history, dirty indication and Save under the [numbering](heading-numbering-v1.md) and [bibliography](citations-v1.md#connect-and-disconnect-bibliography-files-438) contracts. Command center reveals/expands/focuses it. Field controls disable during pending work; Source/start omit the block and read-only shows only summary. Escape inside collapses and focuses the disclosure; the style menu handles its own Escape first. Bibliography uses the existing connection dialog with return to the row’s Connect button. Expansion is per-tab session only. Opening/collapsing preserves editor instance, selection, history and unapplied drafts. App Settings remains separate and has no document-settings entry (#669). |
 | Document panel | Outline, Tables and Figures navigation (#613), with 600 semibold, themed surface and segment shadow for the selected tab, muted inactive labels and reserved semibold label width (#620), titled Outline, with no internal close button (#590). The tab-row Outline toggle opens and closes it. The outline is derived from the editor document, indents 12px per level below H1 up to three levels and wraps labels to two lines, marks the section being read with selected background/text and 600 semibold (no left marker, #515); a hidden semibold copy reserves its two-line text extent to prevent selection height jumps. The current item stays inside the list's visible area. The list scrolls by itself and is never written to the document. Table/Figure items reuse the body caption prefix and Core reference template (for example `Table 1. Caption`), including in Korean UI; a missing caption shows only the number. Outline appears only when the focused tab has a native document, including a document with no headings. On the start screen it takes no space. Reopening a document restores the current layout’s open/closed choice. At 1424px and wider the panel is docked and defaults to open; below 1424px it starts closed and, opened, overlays the document below the sticky header instead of narrowing it, so Save, File actions and the Outline toggle stay usable; Escape closes it and returns focus to the tab-row Outline toggle. In a split window, the panel (whether docked or overlaid) attaches to the right edge of the focused group beside its document rather than past the other group, without changing single-group placement or open/closed visibility rules. The docking width is independent of the 1100px Sidebar boundary. Entering the overlay layout always closes it. Returning to docked restores the user's last explicit docked open/closed choice, or opens by default if none exists. Overlay interactions do not overwrite that choice. Open/closed is page memory only and resets on reload; no persistent preference is added. |
 | TopBar | Shared single-row brand/search/caption strip; document actions and compact status belong to their owning tab row. See [#695](#title-strip-and-tab-row-actions-695) for responsive search, menu guards and status. Save, Source, Compare, Reload/discard, Copy path and layout preferences retain their existing operations and shortcuts. |
@@ -1121,8 +1121,8 @@ double-click never delivers the action again. The dialog lists the file name and
 buttons. When the user chooses a plugin, the Host [rechecks the exact file](filesystem-host-boundary-v1.md#linked-files-2662)
 before handing it to the screen. Escape or Cancel returns focus to the Explorer row.
 
-If no plugin action supports the file and the Host has an official source, **File information**
-offers **Browse official plugins**, which opens the Plugins task tab at Official source.
+In the main window, if no plugin action supports the file and the Host has an official source, **File information**
+offers **Browse official plugins**, which exits tab full screen if needed and reveals the official group in the [Plugins sidebar](#plugin-settings-2125).
 [Light theme](assets/ux-2315/after-05-file-information-light.png) and
 [dark theme](assets/ux-2315/after-05-file-information-dark.png).
 
@@ -1994,10 +1994,10 @@ The owner decisions are recorded in [#671](https://github.com/litzio/litzio/issu
 at the window's left edge, from below the title strip to the bottom, at `--layout-activity-bar-width`
 (72px; 48px with names hidden) in every window width and Explorer state. Explorer opens beside it.
 
-- **Top group:** Explorer, Assistant when available, then [Workflows](workflows-v1.md#editor의-업무-흐름) and [Plugins](#plugin-settings-2125).
-  The first two controls name Sidebar views: Explorer the folders
+- **Top group:** Explorer, Assistant when available, then [Plugins](#plugin-settings-2125).
+  These controls name Sidebar views: Explorer the folders
   (`aria-controls="sidebar-files"`) and Assistant the [Assistant roster](#assistant-roster-2344--2351)
-  (`aria-controls="sidebar-assistant"`). Choosing a Sidebar view opens a collapsed Sidebar on its view, switches an open
+  (`aria-controls="sidebar-assistant"`) and Plugins the list (`aria-controls="sidebar-plugins"`). Choosing a Sidebar view opens a collapsed Sidebar on its view, switches an open
   Sidebar to it, and collapses the Sidebar when its view is already shown. The item of the shown view has
   `aria-expanded="true"` and uses the selected surface/text and the shared current-navigation marker at the
   bar's left edge. The Sidebar remembers its last view as page memory beside its open state, so a layout change
@@ -2008,16 +2008,15 @@ at the window's left edge, from below the title strip to the bottom, at `--layou
   follows the conversation list's reads even while the Sidebar is closed. While the bar is visible this item is the
   status's only place and the title-strip Assistant button only opens and closes the Assistant panel; in
   [tab full screen](#tab-full-screen-2037), which hides the bar, the title-strip button carries the same mark and
-  status name instead. Workflows and Plugins each open or select one task tab. Both stay above the separator, outside More.
+  status name instead. The separator below Plugins precedes [Workflows](workflows-v1.md#editor의-업무-흐름), which opens one task tab and stays outside More.
 - **Middle group:** Each plugin's primary screen in the device's saved plugin ID order (#2532).
   Unlisted plugins follow in screen list order, which is also the fallback for invalid storage.
   Absent plugins retain their slots. Other windows follow local storage changes.
   Drag between visible, enabled middle items to reorder without opening a screen. The tab strip's insertion
   line marks the destination without shifting items. Escape or dropping elsewhere cancels the drag.
   Top and bottom groups stay fixed. More and keyboard navigation follow this order without reordering controls.
-  When there are no primary screens, the bar omits the separator above this group.
   Like Workflows, each item opens or selects its task tab through the same handler as Command Center.
-  All task entries including Workflows and Plugins are disabled during window-level operations and use the selected
+  All task entries including Workflows are disabled during window-level operations and use the selected
   surface/text and `aria-current="page"` when their tab is active in the focused group.
 - **Bottom group:** Notifications, Settings, Color mode and [Background service](#background-service-2869).
   While the [Settings modal](#settings-modal-2410)
@@ -2029,7 +2028,7 @@ Top and middle items show a 20px icon with the name below in 12/16px muted text,
 name ellipsizes. Each item's full name is its accessible name and right-side Tooltip. Bottom items are
 compact icon-only buttons with Tooltips. Icons in the bar use one color: plugin SVG/PNG artwork is drawn
 as its shape in the bar's text color. A fully opaque picture has no shape to draw, so the bar uses the
-manifest's named icon (or the default) instead. The [plugin lists in Settings](#plugin-settings-2125) and
+manifest's named icon (or the default) instead. The [plugin lists](#plugin-settings-2125) and
 plugin screen tabs draw icons the same way, each in its own text color; a tab's icon follows the selected
 and unselected tab text ([dark](assets/plugin-tab-icon-2817/after-1440-dark.png) ·
 [light](assets/plugin-tab-icon-2817/after-1440-light.png)).
@@ -2194,7 +2193,7 @@ The Activity bar and Command Center open Settings over the current workbench. Th
 entry opens Appearance. The title strip's Update button opens Updates after a
 failed download. Manage sets… opens [Highlight sets](#highlight-sets-2020), the Assistant's setup
 action opens Assistant. **Manage plugins** is a shortcut between Saving & recovery and Assistant.
-Its arrow indicates that it closes Settings and opens the [Plugins task tab](#plugin-settings-2125). It is never a current category.
+Its arrow indicates that it closes Settings and opens the [Plugins sidebar](#plugin-settings-2125). It is never a current category. Detached windows omit this entry.
 Opening an already open Settings changes its category in place. Window-level loading, file operations
 and a pending continuation disable entry. Tab-owned Save and Source work still allow Settings
 diagnostics, with restart controlled by the pending-work guard.
@@ -2233,39 +2232,32 @@ Korean reference captures:
 
 ## Plugin settings (#2125)
 
-The Plugins task header uses the shared screen Info Tooltip to explain that plugins run with
-the Host OS permissions. Hover or keyboard focus reveals the explanation. First-time enablement
-shows the OS permissions warning and the update trust policy in the trust confirmation dialog.
+작업 막대에서 탐색기·비서 다음의 **플러그인**은 현재 탭을 유지한 채 사이드바 보기를 고른다. 명령 센터와 설정의 **플러그인 관리**는 검색칸에 초점을 둔다. 파일 미리보기의 **공식 플러그인 둘러보기**는 공식 묶음을 펼쳐 보여 준다. 업데이트 알림은 한 건이면 상세를, 여러 건이면 목록을 연다. 주 창의 탭 전체화면에서 설정·파일 미리보기·여러 건의 업데이트 알림으로 목록을 열면 전체화면을 끝낸다. 명령 센터의 플러그인은 탐색기처럼 탭 전체화면에서 비활성화한다. 사이드바가 없는 떼어낸 창에서는 설정의 **플러그인 관리**와 파일 미리보기의 **공식 플러그인 둘러보기**를 표시하지 않는다.
 
-The Plugins header shows the connected Host's plugin SDK version as helper text. Desktop
-Settings → About shows the same value on a fact row.
-Both read `pluginSdkVersion` from `GET /api/host-capabilities`. When the connection or field is
-absent, the version label and value are omitted.
-[About capture](assets/settings-about-updates-2795/about-none-1440-light.png).
+사이드바에는 검색칸, **설치됨**과 [빌드의 공식 배포처](plugin-stage1-v1.md#빌드에-포함하는-기본-배포처), 이어 등록한 배포처마다 한 묶음이 있다. 배포처별로 독립적으로 읽고 설치된 ID는 제외한다. 읽는 동안 수를 생략하고 실패하면 그 묶음에 사유와 재시도를 둔다. 위아래에 고정된 제목을 누르면 그 묶음으로 이동하며 제자리의 제목은 접고 편다.
 
-작업 막대의 **플러그인**, 명령 센터와 설정의 **플러그인 관리** 바로가기는 창에 하나인 작업 탭을 연다. 처음 열면 설치 목록을 보인다. 파일 미리보기의 **공식 플러그인 둘러보기**는 공식 배포처로, 업데이트 알림은 설치 목록으로 이동한다. 탐색기와 나란히 볼 수 있고, 파일이나 다른 작업 탭을 열어도 선택한 하위 탭·검색어·항목·스크롤·입력 초안이 유지된다. 플러그인 탭을 닫기 전에 입력 중인 일반 설정에서 포커스를 빼 자동 저장을 요청한다. 저장하지 않은 비밀값 초안은 버린다. 업무 흐름과 같이 그룹 이동과 닫은 탭 다시 열기를 지원하며 창을 새로 고치면 자동 복원하지 않는다.
-
-본문은 **설치된 플러그인**, **공식 배포처**, **기타 배포처** 탭으로 나뉜다.
 설치된 플러그인과 두 배포처 목록은 이름 앞에 플러그인 아이콘을 16px로 그린다. [작업 막대](#activity-bar-671--1817)처럼 글자색 한 가지로 그리며, 화면이 없는 플러그인도 신분증의 아이콘 이름을 쓴다. 배포처 목록은 목록 자료의 아이콘 이름만 쓰므로 그림 파일 아이콘은 기본 아이콘(`LayoutDashboard`)으로 보인다. 신뢰하지 않은 플러그인의 그림, 설치본이 바뀌었거나 읽을 수 없는 플러그인도 기본 아이콘이다. 아이콘은 장식이며 접근성 이름에 넣지 않는다.
-설치된 플러그인과 공식 배포처는 왼쪽 목록과 오른쪽 상세를 공유하며 각각 스크롤한다. 설명은 목록에서 두 줄까지 보인다. 이름·설명·알려진 확장자로 검색하며 확장자의 첫 점은 생략할 수 있다. 검색칸과 목록에서 위아래 방향키로 항목을 바꾼다. 탭의 폭이 좁으면 목록에서 선택하면 상세가 열리고 [목록으로] 돌아간다. 폭을 바꾸거나 다른 항목·탭을 보아도 등록별 입력과 저장 대기를 유지한다.
+각 묶음은 이름순이다. 모두 업데이트 진행과 전체 업데이트 확인·적용 뒤의 **최신 버전**은 설치됨 제목 줄의 단추 자리에 표시한다. 폭이 좁으면 순서만 보이고 전체 문장은 접근성 이름과 툴팁으로 제공한다. 같은 높이의 행에 이름, 한 줄 설명과 오류·진행·연결 정보 필요·새 버전·꺼짐·호환 불가만 표시한다. 꺼진 아이콘과 이름은 흐린 색이다. 새 버전은 강조색으로 표시하고 꺼져 있으면 ‘새 버전 · 꺼짐’으로 함께 알린다. 오류와 연결 정보 필요가 앞선다. 업데이트 확인 실패는 상세에서만 알린다. 새로 설치하거나 업데이트를 적용하다 실패하면 목록과 상세에 표시한다. 이미 설치된 플러그인을 다른 창이나 CLI에서 교체하다 실패한 경우에는 이 창에 표시하지 않는다. 출처를 바꿔 설치에 성공하면 이전 오류를 지운다. 필수 비밀값이 비었거나 켜진 플러그인에 healthCheck가 있고 선언한 설정이나 비밀값이 비었으면 연결 정보가 필요하다고 표시한다. 이름·설명·확장자(첫 점 생략 가능)와 소개를 함께 검색한다. 소개는 선택하거나 검색어를 넣을 때만 요청하고 늦게 온 결과를 보탠다.
 
-상세는 설치 전에 소개·확대할 수 있는 캡처·할 수 있는 일·알아 둘 점·사용 방법을 보여 준다. 소개가 없으면 설명을 쓰고, 사용 방법을 모르면 생략한다. 조회 실패 시 설치할 수 있고 재시도할 수 있다. 공식 배포처의 설치와 출처 전환, 설치본의 제거는 상세 안에서 확인한다. 필수 비밀값이 있는 항목은 처음에 폴더로 등록해 값을 저장한 뒤 켜도록 안내한다. 설치 직후 상단에 시작 방법을 강조한다. 설치본은 꺼짐·필수 비밀값·설정·파일 열기 경로를 안내하고 실제 실행 중인 기본 화면을 [열기]로 연다. 설정·비밀값·연결 확인과 신뢰·digest 정보도 상세에 둔다.
+검색칸과 목록에서 위아래로 이동하고 Enter로 연다. 창에 하나인 **플러그인: 이름** 상세가 보이면 방향키를 따라 내용도 바뀐다. 다른 탭을 보는 동안은 Enter나 클릭으로만 연다. 뜬 사이드바는 선택하면 닫힌다. 행의 우클릭이나 Shift+F10으로 탭을 바꾸지 않고 켜기·끄기·업데이트·확인을 실행한다. 제거와 설치는 해당 상세에서 확인한다.
 
-설치 목록에서 켜기·끄기, 업데이트 확인·적용, 다시 설치를 한다. 단일 업데이트 알림은 해당 상세를 연다.
-행의 버전 옆에는 공식 배포처, 배포처 이름 또는 주소, GitHub 출처, 로컬 폴더를 표시한다.
-배포처 주소는 출처 이름의 hover로도 확인할 수 있다. 설치본이 없으면 [공식 플러그인 둘러보기]로 공식 탭에 간다.
+상세는 사이드바와 독립된 작업 탭이다. 큰 아이콘 오른쪽에 이름과 버전·출처, 설명, 동작을 세로로 배치한다. 업데이트·열기·스위치와 켜짐/꺼짐·더 보기를 동작 줄에 둔다. 업데이트 확인 중·최신 버전·확인 실패는 더 보기 오른쪽에 표시하고 폭이 부족할 때만 다음 줄로 내린다. 열기는 실행 중인 기본 화면을 연다. 오류의 설명과 다시 설치·다시 시작도 이름 아래에 둔다. 더 보기에는 이 플러그인의 업데이트 확인과 제거가 있고 다른 출처에 설치된 같은 ID의 내용이 공식과 다르거나 확인되지 않으면 호환되는 공식 배포처 것으로 받기도 제공한다.
 
-공식 배포처 탭은 [빌드의 배포처](plugin-stage1-v1.md#빌드에-포함하는-기본-배포처)가 있을 때 표시한다.
-이 탭에서 해당 카탈로그를 새로고침하고 개별 플러그인을 설치·업데이트·다시 설치하거나 그 배포처의 것으로 받는다.
-기타 배포처 탭의 [다른 방식으로 추가]는 로컬 폴더와 GitHub에서 직접 등록하는 메뉴다. [폴더 등록 오류](assets/plugin-error-row-1909/after-add-error-1440-light.png)는 폴더 선택 창 안에 표시한다. Desktop의 [플러그인 폴더 열기]도 이 탭에 둔다.
+설치·교체·제거는 단추 아래 Popover로 내용과 대상을 확인한다. 확인·취소 순서이고 첫 초점은 취소다. Escape와 바깥 클릭으로 닫으며 다른 머리 동작을 잠근다. 확인한 등록과 설치본, 배포처와 꾸러미 해시가 달라지면 확인을 무효화한다. 설치·업데이트 중에는 단추 자리에 단계를 보인다. 설치 직후에는 시작 안내를 강조한다. 직접 제거하면 같은 탭을 배포처 상세로 바꾸거나 항목이 없으면 닫고, 외부에서 제거했을 때만 사라졌다고 알린다. 제거하거나 공식 배포처 것으로 바꾸는 데 실패하면 상세에 이유를 표시한다. 그사이 다른 플러그인을 선택하거나 상세 탭을 닫았으면 목록 오류 알림에 대상 이름과 이유를 표시한다.
 
-기타 배포처 탭의 [배포처 추가…]에서 조직이 제공한 웹 주소 또는 폴더 경로를 붙여넣거나 입력란 옆 [선택…]으로 Host의 공용 폴더 선택 창(FolderDialog의 선택 전용)을 열어 고른다. 이 창은 Host가 볼 수 있는 폴더를 열린 폴더 범위와 무관하게 탐색하며, Desktop과 브라우저가 같은 Host 요청을 쓰므로 둘 다 제공한다. 연결된 네트워크 드라이브는 시작 위치의 드라이브로 보이고 UNC 주소는 경로 편집으로 입력한다. 고른 경로는 입력란에 채워지고 [추가]로 확인한다. 주소를 저장할 때 실행 권한을 안내하고,
+소개가 있으면 상세 탭 폭 104rem 이상에서 그림 | 쓰는 법과 설정 | 할 수 있는 일·알아 둘 점, 56rem 이상에서 그림과 소개 | 쓰는 법과 설정, 그보다 좁으면 한 열이다. 그림은 확대할 수 있다. 세 열은 약 2.3:1:1, 두 열은 약 1.7:1로 나눈다. 두 열에서 그림 아래의 할 수 있는 일과 알아 둘 점은 들어갈 때 나란히 둔다. 새 버전 안내는 그림 설명 오른쪽에 두고 폭이 부족하면 다음 줄로 내린다. 소개가 없으면 설명과 알려진 사용 방법·설정을 한 열에 모은다. 소개 읽기에 실패해도 설치와 재시도가 가능하다. 연결 정보를 입력하는 안내는 쓰는 법에 한 번만 표시한다.
+
+상세 정보에 신뢰·digest·실행 권한과 연결된 Host의 SDK 버전(설정 → 정보와 같은 GET /api/host-capabilities의 pluginSdkVersion, 없으면 생략)을 둔다. 첫 활성화에는 실행 권한과 업데이트의 신뢰 정책을 알리는 대화상자를 연다. 등록별 일반 설정과 비밀값 초안은 다른 플러그인이나 탭으로 이동해도 유지된다. 상세를 닫기 전에 일반 입력에서 초점을 빼 자동 저장을 요청하고 저장하지 않은 비밀값은 버린다. 작업 탭은 그룹 이동과 닫은 탭 다시 열기를 지원하고 창 새로고침 때 자동 복원하지 않는다.
+
+사이드바 머리에서 전체 업데이트를 확인한다. 설치됨 옆 [모두 업데이트]는 전체 수와 현재 순서를 보이고 한 번에 한 항목을 적용한다. 적용과 진행 상태는 창이 소유하며 사이드바나 상세를 닫아도 계속된다. 더 보기에는 [배포처 관리], [폴더에서 추가…], [GitHub에서 추가…]와 Desktop의 [플러그인 폴더 열기]가 있다. [배포처 관리]는 별도 **플러그인 배포처** 탭을 연다.
+
+플러그인 배포처 탭의 [배포처 추가…]에서 조직이 제공한 웹 주소 또는 폴더 경로를 붙여넣거나 입력란 옆 [선택…]으로 Host의 공용 폴더 선택 창(FolderDialog의 선택 전용)을 열어 고른다. 이 창은 Host가 볼 수 있는 폴더를 열린 폴더 범위와 무관하게 탐색하며, Desktop과 브라우저가 같은 Host 요청을 쓰므로 둘 다 제공한다. 연결된 네트워크 드라이브는 시작 위치의 드라이브로 보이고 UNC 주소는 경로 편집으로 입력한다. 고른 경로는 입력란에 채워지고 [추가]로 확인한다. 주소를 저장할 때 실행 권한을 안내하고,
 [설치]를 누르면 해당 등록에 대한 신뢰 확인을 한 번 연다. 취소하면 원래 [설치] 단추로 돌아온다.
 배포처 선택 목록과 설치 목록은 목록 파일의 이름을 사용하고, 이름이 생략된 곳에서는 주소를 표시한다.
 기타 배포처의 주소 선택 상자 오른쪽에는 [배포처 추가…], [새로고침], [제거…]를 둔다. 공식 배포처가 구성되어 있고 쓰기 가능한 폴더 배포처를 선택하면 [공식 배포처에서 가져오기…]도 표시한다. 폭이 부족하면 버튼 묶음은 선택 상자 아래로 내려간다.
-공식 배포처는 상세 아래에 주소와 [배포처 주소 복사]를 둔다. 기타 배포처는 선택 상자 아래에 전체 주소와 [배포처 주소 복사], 종류(폴더·웹)를 표시한다.
+공식 배포처는 관리 탭 위에 주소와 [배포처 주소 복사]를 둔다. 기타 배포처는 선택 상자 아래에 전체 주소와 [배포처 주소 복사], 종류(폴더·웹)를 표시한다.
 기타 배포처에는 쓰기 상태(확인 중·쓰기 가능·읽기 전용)도 표시하며, [배포처 쓰기 상태 설명]의 hover와 키보드 focus에서 올리기와 배포 제거 가능 여부를 안내한다. 웹 배포처는 항상 읽기 전용이다.
-[제거…]는 설치본이 계속 작동하고 배포처를 다시 추가하면 업데이트를 받을 수 있음을 알리는 확인창을 연다. 취소하면 [제거…]로, 제거하면 남은 배포처의 선택 상자로 돌아간다. 마지막 배포처를 제거하면 빈 상태의 [배포처 추가…]로 돌아간다. 제거 뒤 설치 목록에는 배포처 제거됨을 표시한다.
+[제거…]는 설치본이 계속 작동하고 배포처를 다시 추가하면 업데이트를 받을 수 있음을 알리는 확인창을 연다. 취소하면 [제거…]로, 제거하면 남은 배포처의 선택 상자로 돌아간다. 마지막 배포처를 제거하면 빈 상태의 [배포처 추가…]로 돌아간다. 제거 뒤 설치본 상세에는 배포처 제거됨을 표시한다.
 
 기타 배포처에서 걸러내기는 이름과 설명에 적용한다. 배포처 없음·빈 목록·일치 결과 없음은 각각 표시한다.
 기타 배포처 목록은 배포처 항목과 이 PC의 설치본을 함께 보여 준다. 행에 이름·버전·상태·동작을 표시한다. [배포처에 없음]에서 다른 배포처에서 설치했거나 원본 폴더를 쓸 수 없으면 상태 아래에 이유를 보인다. 공식 배포처에서 설치한 행에는 ⓘ에서 가져오기 방법을 안내한다. 나머지 설명은 ⓘ의 hover와 키보드 focus로 제공한다. 쓰기 확인을 통과한 폴더 배포처에는 [올리기]와 [바뀐 것 모두 올리기]가 표시된다. 빈 폴더를 추가하면 배포처를 만들지 묻고 이름을 받는다.
@@ -2275,25 +2267,30 @@ absent, the version label and value are omitted.
 [가져오기 대화상자 밝은 테마](assets/plugin-mirror-2279/dialog-1440-light.png) · [어두운 테마](assets/plugin-mirror-2279/dialog-1440-dark.png)
 
 쓰기 확인을 통과한 기타 폴더 배포처의 목록에 있는 항목에는 같은 행에 [배포 제거…]를 둔다. 배포처 [제거…]와 같은 DangerConfirmation을 쓴다. 「플러그인 배포를 제거할까요?」 확인창에서 [배포 제거]로 확인한다. 확인창은 플러그인 이름과 함께 이미 설치한 사람은 계속 쓸 수 있지만 이 배포처에서 업데이트하거나 다시 설치할 수 없다고 안내한다. 확인하면 배포 목록에서 항목이 빠지고 설치본이 있는 행은 [배포처에 없음]으로 바뀐다. 정리하지 못한 꾸러미 수는 알림 센터에 표시한다.
-다른 출처로 설치된 플러그인과 호환되는 배포처 항목의 내용이 다르거나 확인되지 않으면 [배포처 것으로 받기]를 표시한다. [올리기]가 함께 보이는 줄에서는 받는 단추를 먼저 둔다. 기타 배포처는 설치와 같은 공용 Dialog에서 새 출처를 신뢰할지 확인하고, 설정·데이터가 유지되며 이후 업데이트를 선택한 배포처에서 받는다고 안내한다. 전환이 끝난 줄은 [설치됨]을 표시하고 다음 변경부터 [업데이트]를 제공한다. 설치된 플러그인 탭에도 새 출처를 표시한다.
+다른 출처로 설치된 플러그인과 호환되는 배포처 항목의 내용이 다르거나 확인되지 않으면 [배포처 것으로 받기]를 표시한다. [올리기]가 함께 보이는 줄에서는 받는 단추를 먼저 둔다. 기타 배포처는 설치와 같은 공용 Dialog에서 새 출처를 신뢰할지 확인하고, 설정·데이터가 유지되며 이후 업데이트를 선택한 배포처에서 받는다고 안내한다. 전환이 끝난 줄은 [설치됨]을 표시하고 다음 변경부터 [업데이트]를 제공한다. 설치본 상세에도 새 출처를 표시한다.
 설치·전환·업데이트·게시 실행 중에는 적용 단추를 비활성화하고 Host가 기록한 단계를 보여 준다.
 탭을 바꾸거나 플러그인 탭을 닫았다 다시 열면 Host의 진행 정보를 다시 읽는다.
 실패한 단계와 사용자가 할 수 있는 조치는 해당 행이나 입력 곁에 표시한다.
-화살표로 탭을 이동하고 Tab으로 배포처 선택과 목록 안의 조작에 접근한다.
+Tab으로 배포처 선택과 목록 안의 조작에 접근한다.
 
 | 기준 화면 | 1440px 한국어 밝음 | 1440px 한국어 어두움 |
 | --- | --- | --- |
-| 설치된 플러그인 | [보기](assets/plugin-browse-2943/installed-1440-light.png) | [보기](assets/plugin-browse-2943/installed-1440-dark.png) |
-| 공식 배포처 | [보기](assets/plugin-browse-2943/official-1440-light.png) | [보기](assets/plugin-browse-2943/official-1440-dark.png) |
-| 기타 배포처 | [보기](assets/plugin-browse-2943/other-1440-light.png) | [보기](assets/plugin-browse-2943/other-1440-dark.png) |
+| 사이드바 | [보기](assets/plugin-browse-2943/list-1440-light.png) | [보기](assets/plugin-browse-2943/list-1440-dark.png) |
+| 설치 전 | [보기](assets/plugin-browse-2943/official-1440-light.png) | [보기](assets/plugin-browse-2943/official-1440-dark.png) |
+| 설치 확인 | [보기](assets/plugin-browse-2943/ask-1440-light.png) | [보기](assets/plugin-browse-2943/ask-1440-dark.png) |
+| 설치 중 | [보기](assets/plugin-browse-2943/progress-1440-light.png) | [보기](assets/plugin-browse-2943/progress-1440-dark.png) |
+| 설치 직후 | [보기](assets/plugin-browse-2943/done-1440-light.png) | [보기](assets/plugin-browse-2943/done-1440-dark.png) |
+| 연결 정보 | [보기](assets/plugin-browse-2943/setup-1440-light.png) | [보기](assets/plugin-browse-2943/setup-1440-dark.png) |
+| 제거 확인 | [보기](assets/plugin-browse-2943/remove-1440-light.png) | [보기](assets/plugin-browse-2943/remove-1440-dark.png) |
+| 배포처 관리 | [보기](assets/plugin-browse-2943/sources-1440-light.png) | [보기](assets/plugin-browse-2943/sources-1440-dark.png) |
 
-격리한 시험 배포처에 공식 플러그인과 합성 항목을 게시한 화면이다. [설치 직후](assets/plugin-browse-2943/can-1440-light.png) · [설정 입력](assets/plugin-browse-2943/setup-1440-light.png) · [소개가 없는 경우](assets/plugin-browse-2943/simple-1440-light.png) · [비서 패널](assets/plugin-browse-2943/with-assistant-1440-light.png) · [640px 목록](assets/plugin-browse-2943/list-640-dark.png) · [640px 상세](assets/plugin-browse-2943/detail-640-dark.png) · [1920×1080](assets/plugin-browse-2943/official-1920-light.png)
+[고정한 묶음 제목](assets/plugin-browse-2943/pinned-1440-light.png) · [소개 검색](assets/plugin-browse-2943/search-1440-dark.png) · [모두 업데이트](assets/plugin-browse-2943/batch-1440-light.png) · [업데이트 확인 완료](assets/plugin-browse-2943/latest-1440-light.png)
 
-[배포처 제거 확인](assets/plugin-sources-2198/confirm-1440-light.png) · [640px 기타 배포처](assets/plugin-browse-2943/other-640-dark.png)
+합성 자료로 확인한 [640px 목록](assets/plugin-browse-2943/list-640-dark.png) · [640px 상세](assets/plugin-browse-2943/detail-640-dark.png) · [1920×1080](assets/plugin-browse-2943/done-1920-light.png) · [2560×1392 새 버전](assets/plugin-browse-2943/update-2560-dark.png) · [2560×1392 소개 없음](assets/plugin-browse-2943/simple-2560-light.png)
 
 ## Assistant roster (#2344 / #2351)
 
-In the main window, the Sidebar has a second view, the Assistant roster, chosen with the Activity bar's
+In the main window, the Sidebar shows the Assistant roster when chosen with the Activity bar's
 [Assistant item](#activity-bar-671--1817). Detached windows have no Assistant item or roster. The view's
 PanelHeader names **Assistant / 비서** and holds New conversation, in the place and size of the Explorer header.
 Below it is one list of every conversation not archived, in the Host order of the conversation history, without
@@ -2384,9 +2381,9 @@ it overlays the document beside the Activity bar, from the title strip to the bo
 [shared Sidebar width and resize bounds](editor-layout-rules-v1.md#alignment-and-ownership), surface and shadow. The document keeps all space beside the 72px Activity bar (568px at
 the minimum 640px window); Explorer expansion consumes no extra document width.
 
-File activation (including PDF), task navigation (Workflows, Plugins and plugin screens), outside pointer and Escape dismiss the
+File activation (including PDF), task navigation (Workflows, plugin details, sources and plugin screens), outside pointer and Escape dismiss the
 overlay; Escape inside Explorer returns focus to the Activity bar Explorer item (inside the Assistant roster,
-to the Assistant item), and an Activity bar item used to dismiss it keeps its focus. Activity bar pointer use is not outside. A subsequently activated document or outside
+to the Assistant item, and inside Plugins, to the Plugins item), and an Activity bar item used to dismiss it keeps its focus. Activity bar pointer use is not outside. A subsequently activated document or outside
 control may take focus through its normal action. Portalled menus, dialogs and the
 Explorer name input dismiss first, keeping their return targets visible.
 The tree stays mounted; folder expansion and scroll state remain. Wide-window user

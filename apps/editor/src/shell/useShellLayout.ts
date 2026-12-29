@@ -8,7 +8,7 @@ import { usePanelMotion } from "./panel-motion.ts";
 export const SPLIT_GROUP_MIN_WIDTH = 432;
 export const SPLIT_DIVIDER_WIDTH = 1;
 
-export type SidebarView = "explorer" | "assistant";
+export type SidebarView = "explorer" | "assistant" | "plugins";
 
 const PANEL_OVERLAY_LAYOUT = "(width < 89rem)";
 // CSS custom properties cannot be used in media queries. Both navigation surfaces consume
@@ -58,6 +58,7 @@ export function useShellLayout({ fileOperationPending, fullscreen, detached }: {
     else showSidebarView(view);
   };
   const sidebarToggle = useRef<HTMLButtonElement>(null);
+  const pluginToggle = useRef<HTMLButtonElement>(null);
   const assistantToggle = useRef<HTMLButtonElement>(null);
   const sidebarFocus = useRef<"sidebar" | null>(null);
   const closeSidebar = () => { if (!fullscreen) { sidebarFocus.current = "sidebar"; setSidebarOpen(false); } };
@@ -90,7 +91,7 @@ export function useShellLayout({ fileOperationPending, fullscreen, detached }: {
     return () => window.removeEventListener("pointerdown", outside);
   }, [fullscreen, sidebarOverlay, sidebarOpen, assistantOpen]);
   useLayoutEffect(() => {
-    const target = sidebarFocus.current === "sidebar" ? (sidebarView === "assistant" ? assistantToggle.current : null) ?? sidebarToggle.current : null;
+    const target = sidebarFocus.current === "sidebar" ? (sidebarView === "assistant" ? assistantToggle.current : sidebarView === "plugins" ? pluginToggle.current : null) ?? sidebarToggle.current : null;
     sidebarFocus.current = null;
     // An Activity bar item that closed the overlay stays visible and keeps its focus.
     if (!globalThis.document.activeElement?.closest(".activity-bar")) target?.focus();
@@ -222,7 +223,7 @@ export function useShellLayout({ fileOperationPending, fullscreen, detached }: {
   return {
     assistantModal, keepAssistantFocus, assistantOpen, setAssistantOpen, chooseAssistantOpen, assistantOverlay, assistantSize, setAssistantSize, assistantReturn, closeAssistant, toggleAssistant,
     sidebarSize, setSidebarSize, sidebarOverlay, sidebarOpen, chooseSidebarOpen, closeSidebar, dismissSidebar, sidebarToggle, sidebarFocus,
-    sidebarView, showSidebarView, toggleSidebarView, assistantToggle,
+    sidebarView, showSidebarView, toggleSidebarView, assistantToggle, pluginToggle,
     documentPanelSize, setDocumentPanelSize, panelOverlay, panelOpen, choosePanelOpen, toggleOutline, outlineToggle,
     splitRatio: splitRatio ?? 0.5, setSplitRatio,
     shell, header, main, titlebar, notifications, notificationSlot, shellReturnFocus,

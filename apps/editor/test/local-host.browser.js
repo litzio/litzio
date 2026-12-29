@@ -122,7 +122,13 @@ async (page, { closeSettingsDialog, expect, clickAndWaitForPageClose, screenshot
   account = 'example\\GILDONG';
   await expect(sdkRow).toContainText('9.8.7',{timeout:12000});
   await expect(runAs.locator('dd > *')).toHaveText(['홍길동 · 책임 · 개발팀','example\\GILDONG']);
+  const plugins = route => route.request().method() === 'GET'
+    ? route.fulfill({json:{plugins:[{id:'fixture.sdk',name:'SDK fixture',enabled:false,running:false}]}})
+    : route.fallback();
+  await page.route('**/api/plugins', plugins);
   await page.getByRole('button',{name:'Manage plugins',exact:true}).click();
+  await page.locator('#sidebar-plugins').getByRole('button',{name:'SDK fixture'}).click();
+  await page.locator('.plugin-pane summary').click();
   const sdk = page.getByText(/^Plugin SDK /);
   await expect(sdk).toHaveText('Plugin SDK 9.8.7');
   online = false;
@@ -132,7 +138,9 @@ async (page, { closeSettingsDialog, expect, clickAndWaitForPageClose, screenshot
   online = true;
   await expect(status).toHaveAttribute('data-tone','ok',{timeout:12000});
   await expect(sdk).toHaveCount(0);
-  await page.getByRole('button',{name:'Close Plugins',exact:true}).click();
+  await page.locator('#tab-plugins').press('Delete');
+  await page.getByRole('button',{name:'Expand Explorer',exact:true}).click();
+  await page.unroute('**/api/plugins', plugins);
   await page.getByRole('button',{name:'Settings',exact:true}).click();
   await page.getByRole('button',{name:'About',exact:true}).click();
   await expect(sdkRow).toHaveCount(0);

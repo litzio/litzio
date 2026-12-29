@@ -83,24 +83,37 @@ export function compatibilityHint(entry: Entry) {
   return i18n.t("This bundle was built for a different operating system or processor.");
 }
 
-export function usePluginCatalog({ manage, rememberName }: ReturnType<typeof usePluginSources>, active: boolean, sourceId?: string, revision = 0) {
-  const [catalog, setCatalog] = useState<{ entries?: Entry[]; problem?: string }>({});
+type Catalog = { entries?: Entry[]; problem?: string };
+type Registry = ReturnType<typeof usePluginSources>;
+
+/** Read each source independently, both for the sidebar and for the selected source in management. */
+function useReadCatalogs({ manage, rememberName }: Registry, sourceIds: string[], revision: number, receive: (id: string, catalog: Catalog) => void) {
+  const ids = JSON.stringify(sourceIds);
   useEffect(() => {
-    if (!active || !sourceId) return;
     const controller = new AbortController();
     const { signal } = controller;
-    void (async () => {
-      try {
-        const { plugins: entries, name } = await manage<{ plugins: Entry[]; name?: string }>("source-show", sourceId, signal);
-        if (!signal.aborted) {
-          rememberName(sourceId, name);
-          setCatalog({ entries });
-        }
-      } catch (error) {
-        if (!signal.aborted) setCatalog({ problem: sourceError(error) });
-      }
-    })();
+    for (const id of JSON.parse(ids) as string[]) {
+      void manage<{ plugins: Entry[]; name?: string }>("source-show", id, signal).then(({ plugins, name }) => {
+        if (signal.aborted) return;
+        rememberName(id, name);
+        receive(id, { entries: plugins });
+      }, error => { if (!signal.aborted) receive(id, { problem: sourceError(error) }); });
+    }
     return () => controller.abort();
-  }, [active, sourceId, revision, manage, rememberName]);
+  }, [ids, revision, manage, rememberName, receive]);
+}
+
+export function usePluginCatalog(registry: Registry, active: boolean, sourceId?: string, revision = 0) {
+  const [catalog, setCatalog] = useState<Catalog>({});
+  const receive = useCallback((_id: string, next: Catalog) => setCatalog(next), []);
+  useReadCatalogs(registry, active && sourceId ? [sourceId] : [], revision, receive);
   return { catalog, setCatalog };
+}
+
+export function useSidebarCatalogs(registry: Registry, active: boolean) {
+  const [catalogs, setCatalogs] = useState(new Map<string, Catalog>());
+  const [revision, reload] = useState(0);
+  const receive = useCallback((id: string, next: Catalog) => setCatalogs(previous => new Map(previous).set(id, next)), []);
+  useReadCatalogs(registry, active ? registry.sources?.map(source => source.sourceId) ?? [] : [], revision, receive);
+  return { catalogs, reload: () => reload(value => value + 1) };
 }

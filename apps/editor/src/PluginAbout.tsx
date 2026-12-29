@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Check, Files, FolderTree, Menu, MousePointerClick, PanelLeft, Settings } from "lucide-react";
 import { isEditorFile } from "../shared/text-files.ts";
 import { Button } from "./components/ui/button.tsx";
@@ -11,7 +11,7 @@ import { opensFileTab } from "./shell/FileOpenDialogs.tsx";
 import { defaultViewFileActions } from "./views/view-file-actions.ts";
 import type { ViewScreen } from "./views/view-api.ts";
 
-export type PluginDestination = { tab: "official" } | { tab: "installed"; id?: string };
+export type PluginDestination = { id: string; name: string; sourceId?: string };
 export type PluginNavigation = { destination?: PluginDestination; screens: ViewScreen[]; open(screen: ViewScreen): void };
 type Intro = { summary: string; features: string[]; notes: string[]; images: { caption: string; mime: "image/png" | "image/jpeg" | "image/webp"; base64: string }[] };
 type PluginAbout = {
@@ -25,58 +25,62 @@ type PluginAbout = {
     secrets: { title: string; required: boolean }[];
   };
 };
-type Target = { id: string; source?: string; sha256?: string; installationId?: string };
+export type Target = { id: string; source?: string; sha256?: string; installationId?: string };
 
-/** The management tab shares pending requests and successes, including old catalogs without an about file. */
-export function usePluginAbout(target?: Target) {
+export const aboutKey = (target: Target) => JSON.stringify([target.id, target.source, target.sha256, target.installationId]);
+
+// Detail and search share requests. Bind responses to immutable content, never to the current row.
+export function usePluginAbout(targets: Target[], current?: Target) {
   const client = useHostClient();
-  const cache = useRef(new Map<string, Promise<PluginAbout | null>>());
-  const [result, setResult] = useState<{ key: string; about?: PluginAbout | null; failed?: boolean }>();
-  const [attempt, retry] = useState(0);
-  const { id, source, sha256, installationId } = target ?? {};
-  const key = JSON.stringify([id, source, sha256, installationId]);
+  const pending = useRef(new Set<string>());
+  const [cache, setCache] = useState(new Map<string, PluginAbout | null | "failed">());
   useEffect(() => {
-    if (!id) return;
-    let current = true;
-    let request = cache.current.get(key);
-    if (!request) {
-      request = client.request("/api/plugins", { method: "POST", headers: { "Content-Type": "application/json" },
+    for (const target of targets) {
+      const key = aboutKey(target);
+      if (cache.has(key) || pending.current.has(key)) continue;
+      pending.current.add(key);
+      const { id, source, sha256, installationId } = target;
+      void client.request("/api/plugins", { method: "POST", headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ action: "about", id, source, sha256 }) }).then(async response => {
         const value = await response.json();
         if (!response.ok || value.receipt?.outcome !== "success" || value.id !== id ||
           (source ? value.sourceId !== source || value.sha256 !== sha256 : value.installationId !== installationId) ||
           (value.about !== null && value.about?.id !== id)) throw new Error("Invalid plugin information");
-        return value.about;
-      });
-      cache.current.set(key, request);
+        return value.about as PluginAbout | null;
+      }).then(about => setCache(previous => new Map(previous).set(key, about)),
+        () => setCache(previous => new Map(previous).set(key, "failed")))
+        .finally(() => pending.current.delete(key));
     }
-    void request.then(about => {
-      if (current) setResult({ key, about });
-    }, () => {
-      cache.current.delete(key);
-      if (current) setResult({ key, failed: true });
-    });
-    return () => { current = false; };
-  }, [client, key, id, source, sha256, installationId, attempt]);
-  const state = result?.key === key ? result : undefined;
-  const feedback = !target || state?.about !== undefined ? null : state?.failed
+  }, [client, targets, cache]);
+  const key = current ? aboutKey(current) : "";
+  const value = cache.get(key);
+  const feedback = !current ? null : value === "failed"
     ? <div className="plugin-status"><Status variant="plain" tone="error" label={i18n.t("Could not load plugin information.")} />
-      <Button size="sm" variant="outline" onClick={() => { setResult(undefined); retry(n => n + 1); }}>{i18n.t("Retry")}</Button></div>
-    : <Status variant="plain" tone="progress" label={i18n.t("Loading")} />;
-  return { key, about: state?.about, feedback };
+      <Button size="sm" variant="outline" onClick={() => setCache(previous => {
+        const next = new Map(previous); next.delete(key); return next;
+      })}>{i18n.t("Retry")}</Button></div>
+    : value === undefined ? <Status variant="plain" tone="progress" label={i18n.t("Loading")} /> : null;
+  const keywords = (target?: Target) => {
+    const result = target && cache.get(aboutKey(target));
+    const intro = result && result !== "failed" && result.intro;
+    return intro ? [intro.summary, ...intro.features, ...intro.notes, ...intro.images.map(image => image.caption)] : [];
+  };
+  return { key, about: value === "failed" ? undefined : value, feedback, keywords };
 }
 
-export function PluginIntroduction({ intro }: { intro: Intro }) {
+export function PluginIntroduction({ intro, version }: { intro: Intro; version?: string | null }) {
   const [index, select] = useState(0);
   const [zoom, setZoom] = useState(false);
   const shot = intro.images[index];
+  const notice = version && i18n.t("About the new version {{version}}.", { version });
   const url = (image: Intro["images"][number]) => `data:${image.mime};base64,${image.base64}`;
   return <>
+    <div className="plugin-media">
     {shot && <figure className="plugin-shots">
       <Button variant="ghost" aria-label={i18n.t("Enlarge {{caption}}", { caption: shot.caption })} onClick={() => setZoom(true)}>
         <img src={url(shot)} alt={shot.caption} />
       </Button>
-      <figcaption className="type-helper">{shot.caption}</figcaption>
+      <figcaption className="type-helper"><span>{shot.caption}</span>{notice && <span>{notice}</span>}</figcaption>
       {intro.images.length > 1 && <div className="settings-actions">{intro.images.map((image, i) =>
         <Button key={i} variant="ghost" aria-label={image.caption} aria-pressed={index === i} onClick={() => select(i)}>
           <img src={url(image)} alt="" />
@@ -88,11 +92,14 @@ export function PluginIntroduction({ intro }: { intro: Intro }) {
         </DialogContent>
       </Dialog>
     </figure>}
+    {!shot && notice && <p className="type-helper">{notice}</p>}
+    </div>
     <div className="plugin-intro">
-      <h4 className="type-item-name">{i18n.t("What you can do")}</h4>
+      <section><h4 className="type-item-name">{i18n.t("What you can do")}</h4>
       <ul>{intro.features.map((line, i) => <li key={i}>{line}</li>)}</ul>
-      {!!intro.notes.length && <><h4 className="type-item-name">{i18n.t("Things to know")}</h4>
-        <ul>{intro.notes.map((line, i) => <li key={i}>{line}</li>)}</ul></>}
+      </section>
+      {!!intro.notes.length && <section><h4 className="type-item-name">{i18n.t("Things to know")}</h4>
+        <ul>{intro.notes.map((line, i) => <li key={i}>{line}</li>)}</ul></section>}
     </div>
   </>;
 }
@@ -103,33 +110,26 @@ function fileKind(extension: string) {
   return { path, image: kind === "image", builtIn: opensFileTab({ name: path, path, kind }) };
 }
 
-export function PluginGuide({ usage, installed, navigation, fresh, enable }: {
-  usage?: PluginAbout["usage"]; installed?: Plugin; navigation: PluginNavigation; fresh: boolean; enable: ReactNode;
+export function PluginGuide({ usage, installed, navigation, fresh }: {
+  usage?: PluginAbout["usage"]; installed?: Plugin; navigation: PluginNavigation; fresh: boolean;
 }) {
-  const { screens, open } = navigation;
+  const { screens } = navigation;
   const screen = installed && screens.find(item => item.plugin === installed.id && item.primary);
   const title = screen?.title ?? usage?.screens.find(item => item.primary)?.title;
-  const missing = installed ? installed.secrets?.declarations.filter(s => s.required && !s.configured) ?? []
-    : usage?.secrets.filter(s => s.required) ?? [];
-  const fields = installed ? [
-    ...Object.entries(installed.settingsSchema?.properties ?? {}).filter(([id]) => installed.settings?.[id] == null || installed.settings[id] === "")
-      .map(([id, field]) => field.title ?? id),
-    ...installed.secrets?.declarations.filter(s => !s.required && !s.configured).map(s => s.title) ?? [],
-  ] : [...usage?.settings ?? [], ...usage?.secrets.filter(s => !s.required) ?? []].map(field => field.title);
+  const needsInput = installed
+    ? installed.secrets?.declarations.some(secret => !secret.configured) ||
+      Object.keys(installed.settingsSchema?.properties ?? {}).some(id => installed.settings?.[id] == null || installed.settings[id] === "")
+    : usage && (usage.settings.length > 0 || usage.secrets.length > 0);
   const off = installed && !installed.enabled && !installed.activation;
   const actions = usage?.fileActions ?? [];
   const readers = usage?.timeseriesReaders ?? [];
   const files = actions.length || readers.length;
   if (!usage && !installed || installed?.artifactChanged) return null;
   return <section className="plugin-guide" data-fresh={fresh}>
-    <h4 className="type-item-name">{fresh ? <><Check />{i18n.t("Installed. Here’s how to get started.")}</> : i18n.t(installed ? "Get started" : "How to use")}</h4>
-    {off && !missing.length && <div>{i18n.t("This plugin is off. Turn it on first.")}{enable}</div>}
+    <h4 className="type-item-name">{fresh ? <><Check />{i18n.t("Installed. Here’s how to get started.")}</> : i18n.t(off ? "How to use after turning it on" : "How to use")}</h4>
     <ul>
-      {!!missing.length && <li><Settings /><span>{i18n.t(installed ? "Save {{fields}} before turning on the plugin."
-        : "For a first install, register the plugin folder under Other sources → More ways to add, then save {{fields}} before turning it on.", { fields: missing.map(s => s.title).join(", ") })}</span></li>}
-      {!!fields.length && <li><Settings /><span>{i18n.t(installed ? "First enter {{fields}} below." : "First enter {{fields}}.", { fields: fields.join(", ") })}</span></li>}
-      {!!title && <li><PanelLeft /><span>{i18n.t("Select {{name}} on the left activity bar.", { name: title })}</span>
-        {installed?.enabled && installed.running && screen && <Button size="sm" variant={fields.length ? "outline" : "default"} onClick={() => open(screen)}>{i18n.t("Open")}</Button>}</li>}
+      {needsInput && <li><Settings /><span>{i18n.t(installed ? "Enter connection details below." : "Enter connection details after installation.")}</span></li>}
+      {!!title && <li><PanelLeft /><span>{i18n.t("Select {{name}} on the left activity bar.", { name: title })}</span></li>}
       {usage && !usage.screens.length && !!files && <li><FolderTree /><span>{i18n.t("There is no separate screen. Open a file in the Litzio explorer.")}</span></li>}
       {!files && !title && usage && <li><Settings /><span>{i18n.t("This plugin has no separate screen or file actions.")}</span></li>}
       {actions.map(action => {

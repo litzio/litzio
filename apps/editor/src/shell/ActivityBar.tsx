@@ -2,7 +2,7 @@ import { useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObj
 import type { PluginBadge } from "@litzio/plugin-sdk";
 import { useTranslation } from "react-i18next";
 import { Popover as PopoverPrimitive } from "@base-ui/react/popover";
-import { Ellipsis, Files as FilesIcon, MessagesSquare, Moon, Settings, Sun } from "lucide-react";
+import { Blocks, Ellipsis, Files as FilesIcon, MessagesSquare, Moon, Settings, Sun } from "lucide-react";
 import { Button } from "@/components/ui/button.tsx";
 import { Input } from "@/components/ui/input.tsx";
 import { Popover, PopoverContent } from "@/components/ui/popover.tsx";
@@ -34,6 +34,7 @@ type ActivityBarProps = {
   onExplorer(): void;
   /** The Explorer item: the focus-return target when the Explorer overlay or a task closes. */
   explorerRef: RefObject<HTMLButtonElement | null>;
+  plugins: { open: boolean; onToggle(): void; ref: RefObject<HTMLButtonElement | null> };
   /** The Assistant roster view of the Sidebar, below Explorer, with the conversations' combined status. */
   assistant?: { open: boolean; status: AssistantButtonStatus; onToggle(): void; ref: RefObject<HTMLButtonElement | null> };
   pinnedItems: ActivityItem[];
@@ -93,7 +94,7 @@ export function moveActivityFocus(event: React.KeyboardEvent) {
  * Sidebar views, pinned tasks, screens, Notifications, Settings, Color mode and Background service.
  * One Tab stop; Up/Down/Home/End move between items (roving tabindex).
  */
-export function ActivityBar({ explorerOpen, onExplorer, explorerRef, assistant, pinnedItems, items: screens, itemsDisabled, theme, onThemeChange, onSettings, settingsActive, settingsDisabled, notificationSlot }: ActivityBarProps) {
+export function ActivityBar({ explorerOpen, onExplorer, explorerRef, assistant, plugins, pinnedItems, items: screens, itemsDisabled, theme, onThemeChange, onSettings, settingsActive, settingsDisabled, notificationSlot }: ActivityBarProps) {
   const { i18n: language } = useTranslation();
   const group = useRef<HTMLDivElement>(null);
   const [saved, setSaved] = useState(readActivityOrder);
@@ -157,7 +158,7 @@ export function ActivityBar({ explorerOpen, onExplorer, explorerRef, assistant, 
   }
   const overflow = fit < items.length;
   const desktop = typeof window !== "undefined" ? window.litzioDesktop : undefined;
-  const stops = ["explorer", ...(assistant ? ["assistant"] : []),
+  const stops = ["explorer", ...(assistant ? ["assistant"] : []), "plugins",
     ...(itemsDisabled ? [] : [...pinnedItems.map(item => item.id), ...items.slice(0, fit).map(item => item.id)]), ...(overflow && !itemsDisabled ? [MORE] : []),
     ...(settingsDisabled ? [] : ["settings"]), "theme", "service"];
   const stop = stops.includes(current) ? current : "explorer";
@@ -182,9 +183,12 @@ export function ActivityBar({ explorerOpen, onExplorer, explorerRef, assistant, 
         <MessagesSquare aria-hidden="true" />
         {assistant.status ? <span className="assistant-status agent-dot" data-status={assistant.status} aria-hidden="true" /> : null}
       </BarItem> : null}
-      {pinnedItems.map(item => itemButton(item, false))}
+      <BarItem id="plugins" buttonRef={plugins.ref} label={i18n.t("Plugins")} ariaLabel={i18n.t("Plugins")} tabIndex={tabIndex("plugins")}
+        tooltip={i18n.t(plugins.open ? "Collapse plugins" : "Expand plugins")} selected={plugins.open} aria-expanded={plugins.open}
+        aria-controls="sidebar-plugins" onClick={plugins.onToggle}><Blocks aria-hidden="true" /></BarItem>
     </div>
-    {items.length > 0 && <div className="activity-bar-separator" aria-hidden="true" />}
+    <div className="activity-bar-separator" aria-hidden="true" />
+    <div className="activity-bar-group">{pinnedItems.map(item => itemButton(item, false))}</div>
     <div ref={group} className="activity-bar-group activity-bar-screens"
       onDragStart={event => {
         const row = (event.target as Element).closest<HTMLElement>("[draggable=true][data-activity-item]");

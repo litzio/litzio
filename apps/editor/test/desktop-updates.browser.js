@@ -24,9 +24,9 @@ async (page, { closeSettingsDialog, screenshots = false, fullLayout = true, open
   await pluginBell.click();
   await expect(page.getByText('Update available: Weather 2.0')).toBeVisible();
   await page.getByRole('button', {name:'Manage plugins', exact:true}).click();
-  await expect(page.getByRole('button', {name:'Update Weather', exact:true})).toBeVisible();
+  await expect(page.getByRole('button', {name:'Update to 2.0', exact:true})).toBeVisible();
   await expect(page.getByRole('article',{name:'Weather'})).toBeVisible();
-  await page.getByRole('button',{name:'Close Plugins',exact:true}).click();
+  await page.getByRole('button',{name:'Close Plugin: Weather',exact:true}).click();
   await expect(pluginBell).toHaveAttribute('aria-description', 'Notifications: none');
   updates = [{ ...candidate, contentId: 'second' }, { id: 'fixture.calendar', name: 'Calendar', version: null, contentId: 'another' }];
   await refresh();
@@ -49,18 +49,29 @@ async (page, { closeSettingsDialog, screenshots = false, fullLayout = true, open
   };
   await page.route('**/api/plugins', apply);
   await page.getByRole('button', {name:'Manage plugins',exact:true}).click();
+  const sidebar = page.locator('#sidebar-plugins');
+  const pluginButton = page.getByTestId('activity-bar').getByRole('button',{name:'Plugins',exact:true});
+  const morePlugins = sidebar.getByRole('button',{ name:'More',exact:true });
+  await expect(page.locator('#panel-plugins')).toHaveCount(0);
   const all = page.getByRole('button',{name:'Update all (2)',exact:true});
   await all.click();
   try {
     await expect.poll(() => applied.length).toBe(1);
-    await expect(all).toBeDisabled();
+    await expect(sidebar.getByRole('status',{name:'Updating 1 of 2'})).toBeVisible();
+    await expect(sidebar.getByRole('button',{name:'Check for updates'})).toBeDisabled();
+    await pluginButton.click();
+    await expect(sidebar).toBeHidden();
     expect(applied).toEqual([candidate.id]);
   } finally { release(); }
+  await expect.poll(() => applied).toEqual([candidate.id,'fixture.calendar']);
+  await pluginButton.click();
   await expect(all).toBeEnabled();
   expect(applied).toEqual([candidate.id,'fixture.calendar']);
-  const failedPlugin = page.getByRole('region',{name:'Weather',exact:true});
+  await sidebar.getByRole('button',{name:'Weather'}).click();
+  const failedPlugin = page.getByRole('article',{name:'Weather',exact:true});
   await expect(failedPlugin.getByRole('button',{name:'Plugin status details',exact:true}).last()).toHaveAccessibleDescription('Fixture update was refused');
-  await page.getByRole('button',{name:'Close Plugins',exact:true}).click();
+  await page.getByRole('button',{name:'Close Plugin: Weather',exact:true}).click();
+  await pluginButton.click();
   await page.unroute('**/api/plugins', apply);
   await page.unroute('**/api/plugin-screens', screens);
   await page.unroute('**/api/plugins', installed);
@@ -72,10 +83,11 @@ async (page, { closeSettingsDialog, screenshots = false, fullLayout = true, open
   check(await page.getByRole('button',{name:'Open log folder',exact:true}).count() === 0, 'Browser exposes Desktop logs');
   await page.getByRole('button',{name:'Manage plugins',exact:true}).click();
   await expect(page.getByTestId('settings-dialog')).toHaveCount(0);
-  await page.getByRole('tab',{name:'Other sources',exact:true}).click();
-  await expect(page.getByRole('button',{name:'More ways to add',exact:true})).toBeVisible();
-  await expect(page.getByRole('button',{name:'Open plugin folder',exact:true})).toHaveCount(0);
-  await page.getByRole('button',{name:'Close Plugins',exact:true}).click();
+  await morePlugins.click();
+  await expect(page.getByRole('menuitem',{name:'Add from GitHub…'})).toBeVisible();
+  await expect(page.getByRole('menuitem',{name:'Open plugin folder',exact:true})).toHaveCount(0);
+  await page.keyboard.press('Escape');
+  await pluginButton.click();
   await page.getByRole('button',{name:'Settings',exact:true}).click();
   await page.getByRole('button',{name:'Saving & recovery',exact:true}).click();
   check(await page.getByRole('heading',{name:'Local recovery',exact:true}).isVisible() && !await page.getByTestId('app-version').count(), 'Browser settings mixed recovery with Desktop-only information');
@@ -207,21 +219,21 @@ async (page, { closeSettingsDialog, screenshots = false, fullLayout = true, open
   await page.getByRole('button',{name:'Settings',exact:true}).click();
   await page.getByRole('button',{name:'Manage plugins',exact:true}).click();
   await expect(page.getByTestId('settings-dialog')).toHaveCount(0);
-  await page.getByRole('tab',{name:'Other sources',exact:true}).click();
-  const pluginFolder = page.getByRole('button',{name:'Open plugin folder',exact:true});
+  await morePlugins.press('ArrowDown');
+  await expect(page.getByRole('menuitem',{name:'Manage sources',exact:true})).toBeFocused();
+  const pluginFolder = page.getByRole('menuitem',{name:'Open plugin folder',exact:true});
   await expect(pluginFolder).toBeVisible();
-  await pluginFolder.focus();
-  await page.keyboard.press('Shift+Tab');
-  await page.keyboard.press('Tab');
+  await page.keyboard.press('End');
   await expect(pluginFolder).toBeFocused();
   await expect(page.getByText('Opens the folder for plugin sources. Plugin folders stay here after removal from the list.',{exact:true})).toBeVisible();
   await pluginFolder.press('Enter');
   const pluginFolderError = page.getByText('Could not open the plugin folder.',{exact:true});
   await expect(pluginFolderError).toBeVisible();
+  await morePlugins.click();
   await pluginFolder.click();
   await expect(pluginFolderError).toHaveCount(0);
   check(await page.evaluate(() => JSON.stringify(window.__desktop.calls.filter(([name]) => name === 'plugin-folder')) === '[["plugin-folder"],["plugin-folder"]]'), 'Plugin folder should use the Desktop action without a path');
-  await page.getByRole('button',{name:'Close Plugins',exact:true}).click();
+  await pluginButton.click();
   await expect(page.locator('#panel-plugins')).toHaveCount(0);
   // Desktop Ctrl+W must blur the edited field before the Plugins panel unmounts.
   const weather = { id: candidate.id, name: candidate.name, enabled: false, running: false,
@@ -236,6 +248,7 @@ async (page, { closeSettingsDialog, screenshots = false, fullLayout = true, open
   await page.route('**/api/plugins', pluginSettings);
   const pluginsButton = page.getByTestId('activity-bar').getByRole('button',{name:'Plugins',exact:true});
   await pluginsButton.click();
+  await sidebar.getByRole('button',{name:'Weather'}).click();
   const serviceUrl = page.getByRole('textbox',{name:'Service URL',exact:true});
   await expect(serviceUrl).toHaveValue('https://old.example.test');
   await serviceUrl.fill('https://new.example.test');
@@ -243,9 +256,10 @@ async (page, { closeSettingsDialog, screenshots = false, fullLayout = true, open
   await page.keyboard.press('Control+w');
   await expect(page.locator('#panel-plugins')).toHaveCount(0);
   await expect.poll(() => weather.settings.serverUrl).toBe('https://new.example.test');
-  await pluginsButton.click();
+  await sidebar.getByRole('button',{name:'Weather'}).click();
   await expect(serviceUrl).toHaveValue('https://new.example.test');
-  await page.getByRole('button',{name:'Close Plugins',exact:true}).click();
+  await page.getByRole('button',{name:'Close Plugin: Weather',exact:true}).click();
+  await page.getByRole('button',{name:'Expand Explorer'}).click();
   await page.unroute('**/api/plugins', pluginSettings);
   // Shared production controls; only the native boundary is a bridge stand-in.
   await serviceButton.click();
@@ -599,12 +613,12 @@ async (page, { closeSettingsDialog, screenshots = false, fullLayout = true, open
   await page.keyboard.press('ArrowDown');
   check(await bar.locator('[data-activity-id="assistant"]').evaluate(node => node === document.activeElement), 'ArrowDown from Explorer did not reach Assistant');
   await page.keyboard.press('ArrowDown');
-  const workflows = bar.getByRole('button', {name:'Workflows', exact:true});
-  check(await workflows.evaluate(node => node === document.activeElement), 'ArrowDown from Assistant did not reach Workflows');
-  await page.keyboard.press('ArrowDown');
   await expect(bar.getByRole('button', {name:'Plugins', exact:true})).toBeFocused();
+  await page.keyboard.press('ArrowDown');
+  const workflows = bar.getByRole('button', {name:'Workflows', exact:true});
+  check(await workflows.evaluate(node => node === document.activeElement), 'ArrowDown from Plugins did not reach Workflows');
   for (let step = 0; step < 20 && !await settings.evaluate(node => node === document.activeElement); step++) await page.keyboard.press('ArrowDown');
-  check(await settings.evaluate(node => node === document.activeElement), 'ArrowDown from Plugins did not reach Settings');
+  check(await settings.evaluate(node => node === document.activeElement), 'ArrowDown from Workflows did not reach Settings');
   await page.keyboard.press('Enter');
   await dialog.waitFor();
   await page.getByTestId('settings-dialog').locator('nav button[aria-current=page]').and(page.locator(':focus')).waitFor();

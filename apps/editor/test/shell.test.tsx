@@ -57,7 +57,7 @@ import { labelError, targetLabelError } from "@litzio/core/label";
 import { fieldErrorText } from "../src/ui/primitives.tsx";
 import { en, ko } from "../src/locales.ts";
 
-test("plugin usage distinguishes file precedence and missing required secrets before activation", async () => {
+test("plugin usage distinguishes file precedence and gives one connection hint before and after installation", async () => {
   const language = i18n.language;
   try {
     await i18n.changeLanguage("en");
@@ -67,19 +67,20 @@ test("plugin usage distinguishes file precedence and missing required secrets be
       fileActions: [{ id: "preview", label: "Preview", openByDefault: true, extensions: [".raw", ".pdf", ".png", ".chart.png"] }],
       timeseriesReaders: [{ operation: "read", title: "Log", extensions: [".raw", ".txt", ".blf", ".csv"], definitionExtension: ".dbc" }],
     };
-    const guide = renderToStaticMarkup(<PluginGuide usage={usage} navigation={navigation} fresh={false} enable={null} />);
-    assert.match(guide, /Other sources → More ways to add, then save Access token/);
+    const guide = renderToStaticMarkup(<PluginGuide usage={usage} navigation={navigation} fresh={false} />);
+    assert.equal(guide.split("Enter connection details after installation.").length, 2);
     assert.match(guide, /Click a .raw · .chart.png file/);
     assert.match(guide, /Right-click a .pdf · .png file in the explorer and choose Preview/);
     assert.match(guide, /Click a .blf file/);
     assert.match(guide, /Right-click a .raw · .txt file in the explorer and choose Time series viewer\./);
     assert.match(guide, /Right-click a .csv file in the explorer and choose Time series viewer → Log/);
     assert.match(guide, /matching .dbc definition file/);
-    const installed = { id: "fixture", enabled: false, running: false, secrets: { supported: true,
+    const installed = { id: "fixture", enabled: false, running: false,
+      settingsSchema: { properties: { url: { type: "string", title: "Service URL" } } }, secrets: { supported: true,
       declarations: [{ id: "pat", title: "Access token", required: true, configured: false }] } };
-    const start = renderToStaticMarkup(<PluginGuide installed={installed} navigation={navigation} fresh enable="Enable now" />);
-    assert.match(start, /Save Access token before turning on the plugin/);
-    assert.doesNotMatch(start, /Enable now|First enter/);
+    const start = renderToStaticMarkup(<PluginGuide installed={installed} navigation={navigation} fresh />);
+    assert.equal(start.split("Enter connection details below.").length, 2);
+    assert.doesNotMatch(start, /Enable now|First enter|Save Access token/);
   } finally { await i18n.changeLanguage(language); }
 });
 
@@ -954,13 +955,13 @@ test("sidebar without a folder offers only Open folder, and the Activity bar tog
   assert.doesNotMatch(collapsed, /Open file…|Litzio/);
   assert.match(collapsed, /id="sidebar-files"[^>]*hidden/);
   assert.doesNotMatch(collapsed, /sidebar-tools|sidebar-display|aria-label="Display"/);
-  const bar = (explorerOpen: boolean, withScreen = false) => renderToStaticMarkup(<ActivityBar explorerOpen={explorerOpen} onExplorer={noop} explorerRef={{ current: null }} pinnedItems={[pinnedItem, { ...pinnedItem, id: "plugins", label: "Plugins", active: false }]}
+  const bar = (explorerOpen: boolean, withScreen = false) => renderToStaticMarkup(<ActivityBar explorerOpen={explorerOpen} onExplorer={noop} explorerRef={{ current: null }} plugins={{ open: false, ref: { current: null }, onToggle: noop }} pinnedItems={[pinnedItem]}
     items={withScreen ? [{ plugin: "sample", id: "sample", label: "Sample", icon: null, active: false, run: noop }] : []}
     theme="light" onThemeChange={noop} onSettings={noop} settingsActive={false} />);
-  assert.doesNotMatch(bar(true), /activity-bar-separator/);
+  assert.match(bar(true), /activity-bar-separator/);
   const top = bar(true, true).split('class="activity-bar-separator"')[0]!;
-  assert.deepEqual([...top.matchAll(/data-activity-id="([^"]+)"/g)].map(match => match[1]), ["explorer", "workflows", "plugins"]);
-  assert.match(top, /<button\b(?=[^>]*aria-label="Workflows")(?=[^>]*aria-current="page")(?![^>]*aria-(expanded|controls)=)/);
+  assert.deepEqual([...top.matchAll(/data-activity-id="([^"]+)"/g)].map(match => match[1]), ["explorer", "plugins"]);
+  assert.match(bar(true), /<button\b(?=[^>]*aria-label="Workflows")(?=[^>]*aria-current="page")(?![^>]*aria-(expanded|controls)=)/);
   assert.match(bar(true), /<button\b(?=[^>]*aria-label="Collapse Explorer")(?=[^>]*aria-controls="sidebar-files")(?=[^>]*aria-expanded="true")/);
   assert.match(bar(false), /<button\b(?=[^>]*aria-label="Expand Explorer")(?=[^>]*aria-controls="sidebar-files")(?=[^>]*aria-expanded="false")/);
   assert.match(bar(false), /<button\b(?=[^>]*aria-label="Settings")/);

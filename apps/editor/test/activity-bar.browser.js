@@ -71,20 +71,21 @@ async (page, { closeSettingsDialog, expect, screenshots }) => {
     expect(layout).toMatchObject({beforeMore:true, aboveBottom:true, hiddenInert:true, labelsClamped:true});
     expect(layout.shown + layout.hidden).toBe(names.length);
     expect(layout.hidden).toBeGreaterThan(0);
-    // Keyboard order skips hidden entries: More follows the last shown entry. Workflows stays above the separator.
+    // Keyboard order skips hidden entries: More follows the last shown entry. Workflows follows the separator.
     const assistant = bar.locator('[data-activity-id="assistant"]');
     const plugins = bar.getByRole('button', {name:'Plugins', exact:true});
     const workflows = bar.getByRole('button', {name:'Workflows', exact:true});
-    await expect(bar.locator('.activity-bar-group:has([data-activity-id=assistant])').getByRole('button')).toHaveText(['Explorer', 'Assistant', 'Workflows', 'Plugins']);
+    await expect(bar.locator('.activity-bar-group:has([data-activity-id=assistant])').getByRole('button')).toHaveText(['Explorer', 'Assistant', 'Plugins']);
     await bar.getByRole('button', {name:/^(Collapse|Expand) Explorer$/}).focus();
     await page.keyboard.press('ArrowDown');
     await expect(assistant).toBeFocused();
     await page.keyboard.press('ArrowDown');
-    await expect(workflows).toBeFocused();
-    await expect(workflows).toHaveAttribute('tabindex', '0');
-    await page.keyboard.press('ArrowDown');
     await expect(plugins).toBeFocused();
     await expect(plugins).toHaveAttribute('tabindex', '0');
+    await expect(plugins).toHaveAttribute('aria-controls', 'sidebar-plugins');
+    await page.keyboard.press('ArrowDown');
+    await expect(workflows).toBeFocused();
+    await expect(workflows).toHaveAttribute('tabindex', '0');
     for (const name of names.slice(0, layout.shown)) {
       await page.keyboard.press('ArrowDown');
       await expect(bar.getByRole('button', {name, exact:true})).toBeFocused();
@@ -143,9 +144,9 @@ async (page, { closeSettingsDialog, expect, screenshots }) => {
       await expect(bar.locator('.activity-bar-screens > [data-activity-item]:not([data-overflow])')).toHaveCount(0);
       await assistant.focus();
       await page.keyboard.press('ArrowDown');
-      await expect(workflows).toBeFocused();
-      await page.keyboard.press('ArrowDown');
       await expect(plugins).toBeFocused();
+      await page.keyboard.press('ArrowDown');
+      await expect(workflows).toBeFocused();
       await page.keyboard.press('ArrowDown');
       await expect(more).toBeFocused();
       const reach = await more.evaluate(node => {
@@ -188,9 +189,9 @@ async (page, { closeSettingsDialog, expect, screenshots }) => {
     await expect(tooltip).toHaveCount(0);
     await assistant.focus();
     await page.keyboard.press('ArrowDown');
-    await expect(workflows).toBeFocused();
-    await page.keyboard.press('ArrowDown');
     await expect(plugins).toBeFocused();
+    await page.keyboard.press('ArrowDown');
+    await expect(workflows).toBeFocused();
     await page.keyboard.press('ArrowDown');
     await expect(firstScreen).toBeFocused();
     await expect(tooltip).toHaveText(names[0]);
@@ -218,6 +219,16 @@ async (page, { closeSettingsDialog, expect, screenshots }) => {
     await expect(list.getByRole('button', {name:'Glossary · Error'}).locator('.activity-badge:empty')).toBeVisible();
     await expect(list.getByRole('button', {name:'Change history · 8'}).locator('.activity-badge')).toHaveText('8');
     await page.keyboard.press('Escape');
+    // Each view must keep the shell's docked width, including across the default-width breakpoint.
+    const sidebar = page.getByTestId("sidebar");
+    for (const [width, expected] of [[1440, 240], [1520, 320]]) {
+      await page.setViewportSize({ width, height: 900 });
+      for (const view of ["plugins", "assistant", "explorer"]) {
+        await bar.locator('[data-activity-id="' + view + '"]').click();
+        await expect(sidebar).toHaveAttribute("data-view", view);
+        await expect(sidebar).toHaveCSS("width", expected + "px");
+      }
+    }
   } finally {
     await page.evaluate(() => { for (const key of Object.keys(localStorage)) if (key.endsWith('.activityLabels') || key.endsWith('.activityOrder')) localStorage.removeItem(key); document.documentElement.dataset.activityLabels = 'shown'; });
     await page.unroute('**/api/plugin-screens');

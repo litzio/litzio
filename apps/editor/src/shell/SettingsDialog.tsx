@@ -174,7 +174,7 @@ type SettingsDialogProps = {
   onThemeChange(theme: ThemePreference): void;
   highlightUpdate?: boolean;
   category: SettingsCategory;
-  onPlugins(): void;
+  onPlugins?(): void;
   onCategoryChange(category: SettingsCategory): void;
   desktop?: DesktopBridge;
   recoveryCount?: number;
@@ -273,7 +273,7 @@ function SettingsBody({ categoryControl, onAssistantSaved, assistantProviderRevi
     { id: "appearance", label: i18n.t("Appearance & language"), icon: Palette },
     { id: "highlights", label: i18n.t("Highlight sets"), icon: Highlighter },
     { id: "recovery", label: i18n.t("Saving & recovery"), icon: History },
-    { id: "manage-plugins", label: i18n.t("Manage plugins"), icon: Blocks },
+    ...(onPlugins ? [{ id: "manage-plugins" as const, label: i18n.t("Manage plugins"), icon: Blocks }] : []),
     { id: "assistant", label: i18n.t("Assistant"), icon: FileText },
     ...(desktop ? [
       { id: "updates" as const, label: i18n.t("Updates"), icon: RefreshCw },
