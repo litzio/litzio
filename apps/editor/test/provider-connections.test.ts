@@ -31,6 +31,7 @@ export const fakeServer = fileURLToPath(new URL("./fixtures/codex-app-server.mjs
 
 // This suite exercises the ACP CLI fixture, including Copilot rollback.
 process.env.LITZIO_COPILOT_ENGINE = "acp";
+process.env.LITZIO_OLLAMA_ENGINE = "acp";
 
 test("Copilot ACP rejects unsupported interactive questions instead of acknowledging them", async t => {
   const root = mkdtempSync(path.join(tmpdir(), "copilot-question-")), log = path.join(root, "rpc.jsonl");

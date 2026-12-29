@@ -20,11 +20,14 @@ function fixture(t: TestContext, silenceMs?: number) {
   t.after(async () => { await Promise.all(cleanup.map(close => close())); });
   const root = testDirectory(t, "sdk-"), cwd = path.join(root, "assistant"), log = path.join(root, "rpc");
   const open = (acp = false) => {
+    const local = process.env.LITZIO_OLLAMA_ENGINE;
+    delete process.env.LITZIO_OLLAMA_ENGINE;
     const old = process.env.LITZIO_COPILOT_ENGINE;
     if (acp) process.env.LITZIO_COPILOT_ENGINE = "acp"; else delete process.env.LITZIO_COPILOT_ENGINE;
     const connection = new ProviderConnections(cwd, undefined, { bin: process.execPath,
       args: [fileURLToPath(new URL(acp ? "./fixtures/copilot-acp.mjs" : "./fixtures/copilot-stdio.mjs", import.meta.url)), log],
       sdkLimits: { controlMs: 300, stopMs: 250, graceMs: 120, silenceMs, startMs: 5000 } });
+    if (local === undefined) delete process.env.LITZIO_OLLAMA_ENGINE; else process.env.LITZIO_OLLAMA_ENGINE = local;
     if (old === undefined) delete process.env.LITZIO_COPILOT_ENGINE; else process.env.LITZIO_COPILOT_ENGINE = old;
     const chat = new AssistantConversations(connection, new RootAccess([root]));
     const close = async () => { await chat.close(); await connection.close(); };
@@ -67,6 +70,7 @@ test("SDK unconfirmed stop rotates the session, reads history without resuming o
   await restart.close();
   const rollback = f.open(true);
   assert.equal(rollback.connection.sdk, undefined);
+  assert.ok(rollback.connection.sdkFor("ollama"));
   await rollback.chat.resume(c.id, settings);
   assert.equal(f.rows("session/load")[0].params.sessionId, latest);
   await rollback.send("COMPLETE THIS TURN", c.id);
@@ -262,4 +266,112 @@ test("SDK quota timeout does not block sending or diagnostics", async t => {
   assert.equal((await pending).rateLimitsError, "Unavailable");
   assert.equal((await host.connection.connection("copilot", await host.connection.installation("copilot"))).connected, true);
   assert.equal(f.rows("connect").length, 1);
+});
+
+test("Ollama isolates models, steering and session failure from GitHub login and restart", async t => {
+  const f = fixture(t), { chat, connection } = f.open();
+  const local = ollama(t, connection);
+  f.mark("signed-out");
+  const info = await connection.connection("ollama", await connection.installation("ollama"));
+  assert.ok(info.connected && !info.copilotAccountUsage);
+  const a = await chat.send({ ...local, folders: [], message: "background" }, local);
+  assert.ok(a.supportsSteering && !a.copilot?.accountUsage);
+  const b = await chat.send({ ...local, model: "text", reasoningEffort: "high", folders: [], message: "error" }, local);
+  await settled(b);
+  assert.equal(b.turns[0]?.status, "failed");
+  assert.equal(a.turns[0]?.status, "inProgress");
+  assert.deepEqual(f.rows("session.create").map(row => row.model), ["ollama/vision", "ollama/text"]);
+  assert.equal(f.rows("session.send")[0].pid, f.rows("session.send")[1].pid);
+  for (const method of ["auth.getStatus", "account.getQuota", "models.list"]) assert.deepEqual(f.rows(method), []);
+  await assert.rejects(connection.models("copilot"), /Sign in/);
+  assert.notEqual(f.rows("auth.getStatus")[0].pid, f.rows("session.send")[0].pid);
+  connection.signIns.copilot = async () => true;
+  connection.updateCli("copilot", () => {}, { action: "login" });
+  await until(() => connection.updates.state("copilot").status === "succeeded", "login restart");
+  const q = ask(a);
+  await chat.answer(a.id, q.turnId, q.requestId, { "0": { answers: ["Home"] } });
+  await until(() => q.status === "answered", "Ollama answer");
+  await chat.send({ ...local, folders: [], id: a.id, message: "late" }, local);
+  await settled(a);
+  assert.equal(a.turns[0]?.items.at(-1)?.text, "late reply");
+  assert.ok(f.rows("session.send").filter(row => row.sessionId === a.id).every(row => row.mode === "immediate" && row.pid === f.rows("session.create")[0].pid));
+});
+
+function ollama(t: TestContext, connection: ProviderConnections) {
+  const local = { ...settings, provider: "ollama" as const, model: "vision", reasoningEffort: "none", ollamaUrl: "http://localhost:1234" };
+  connection.ollamaUrl = () => local.ollamaUrl;
+  t.mock.method(globalThis, "fetch", async (url: string, init?: RequestInit) => {
+    if (!url.startsWith(local.ollamaUrl + "/api/")) throw new Error("Unexpected address");
+    if (url.endsWith("/tags")) return Response.json({ models: ["vision", "text", "unknown"].map(name => ({ name })) });
+    const { model } = JSON.parse(String(init?.body));
+    return Response.json(model === "vision" ? { capabilities: ["vision"], thinking: { values: [false, true], default: true } }
+      : model === "text" ? { thinking: { values: ["low", "high"], default: "low" } } : {});
+  });
+  return local;
+}
+
+test("Ollama binds inference on create and resume, switches effort and rejects a missing saved model", async t => {
+  const f = fixture(t), host = f.open();
+  const local = ollama(t, host.connection);
+  const send = (message: string, id?: string) => host.chat.send({ ...local, message, folders: [], id }, local);
+  const c = await send("first"); await settled(c);
+  const row = f.rows("session.create")[0];
+  assert.deepEqual(row.allowed, ["ollama/vision"]);
+  assert.deepEqual(row.capi, { enabled: false });
+  assert.deepEqual(row.inference, { reasoningEffort: "none",
+    providers: [{ name: "ollama", type: "openai", baseUrl: local.ollamaUrl + "/v1", wireApi: "responses" }],
+    models: [{ provider: "ollama", id: "vision", capabilities: { supports: { vision: true, reasoningEffort: true } } }] });
+  local.reasoningEffort = "medium";
+  await settled(await send("on", c.id));
+  assert.equal(f.rows("session.model.switchTo").at(-1).effort, "medium");
+  assert.equal(f.rows("session.resume").length, 0);
+  local.model = "text"; local.reasoningEffort = "high";
+  await settled(await send("switch", c.id));
+  const switched = f.rows("session.resume")[0];
+  assert.equal(switched.model, "ollama/text");
+  assert.equal(switched.inference.reasoningEffort, "high");
+  assert.equal(switched.inference.models[0].capabilities.supports.vision, false);
+  local.ollamaUrl += "/new";
+  const q = ask(c);
+  await host.chat.answer(c.id, q.turnId, q.requestId, { "0": { answers: ["Home"] } });
+  await until(() => f.rows("session.send").length === 4, "follow-up answer");
+  await settled(c);
+  assert.equal(q.status, "answered");
+  assert.equal(f.rows("session.resume")[1].inference.providers[0].baseUrl, local.ollamaUrl + "/v1");
+  local.model = "unknown";
+  await settled(await send("default", c.id));
+  assert.equal(f.rows("session.model.switchTo").at(-1).effort, null);
+  assert.ok(f.rows("session.send").every(r => r.pid === row.pid && r.sessionId === c.id));
+  await host.close();
+  const next = f.open();
+  next.connection.ollamaUrl = () => local.ollamaUrl;
+  const restored = await next.chat.resume(c.id, local);
+  assert.equal(restored.model, "unknown");
+  assert.equal(restored.reasoningEffort, "");
+  const resume = f.rows("session.resume").at(-1);
+  assert.deepEqual(resume.allowed, ["ollama/unknown"]);
+  assert.deepEqual(resume.capi, row.capi);
+  assert.deepEqual(resume.inference, f.rows("session.resume").at(-2).inference);
+  await next.close();
+  const last = f.open();
+  t.mock.method(globalThis, "fetch", async () => Response.json({ models: [{ name: "vision" }] }));
+  await assert.rejects(last.chat.resume(c.id, local), /This conversation's model unknown is not in Ollama/);
+  assert.equal(f.rows("session.resume").length, 4);
+});
+
+test("Ollama records a replacement session only after its first send", async t => {
+  const f = fixture(t), initial = f.open(), local = ollama(t, initial.connection);
+  const c = await initial.chat.send({ ...local, message: "lost", folders: [] }, local);
+  await settled(c); await initial.close();
+  f.mark(c.id);
+  const host = f.open();
+  const restored = await host.chat.resume(c.id, local);
+  assert.equal(host.chat.list()[0]?.copilotSessions, undefined);
+  assert.equal(restored.model, local.model);
+  await host.chat.send({ ...local, id: c.id, message: "replacement", folders: [] }, local);
+  await settled(restored);
+  const latest = f.rows("session.send").at(-1).sessionId;
+  assert.notEqual(latest, c.id);
+  assert.deepEqual(host.chat.list()[0]?.copilotSessions, [c.id, latest]);
+  await host.close();
 });
