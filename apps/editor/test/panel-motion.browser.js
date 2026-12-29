@@ -27,7 +27,7 @@ async (page, { brand, expect, openPath, activeDocument }) => {
     for (const animation of moving) { animation.pause(); animation.currentTime = progress * animation.effect.getTiming().duration; }
     const left = selector => [...document.querySelectorAll(selector)].find(element => element.getClientRects().length)?.getBoundingClientRect().left;
     return { moving: moving.length, sidebar: left('.sidebar'), outline: left('.document-panel'), assistant: left('.assistant-panel'),
-      page: left('.document-scroll[data-active=true] .document-column'), tabs: left('.document-tabs'), actions: left('.top-bar-actions'), scrollbar: left('.document-scroll-frame:not([hidden]) .document-scrollbar'),
+      page: left('.document-scroll[data-active=true] .document-column'), tabs: left('.document-tabs'), actions: left('.top-bar-actions'), scrollbar: left('.document-scroll-frame:not([hidden]) .scrollbar'),
       overflow: document.documentElement.scrollWidth - innerWidth, scrolled: document.documentElement.scrollLeft };
   }, progress);
   /** Ends the slides; nothing of them may stay behind. */

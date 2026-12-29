@@ -15,7 +15,7 @@ async (page, { openPath, expect, screenshots, waitForExplorerLayout }) => {
     return {gutter:node.offsetWidth-node.clientWidth, paper:rect('.document-scroll[data-active="true"] .document-column'),
       header:rect('.app-header'), panel:rect('.document-panel'), sidebar:rect('.sidebar')};
   });
-  const scrollbar = page.locator('.document-scroll-frame:not([hidden]) .document-scrollbar');
+  const scrollbar = page.locator('.document-scroll-frame:not([hidden]) .scrollbar');
   await expect(scrollbar).toBeVisible();
   const longLayout = await layout();
   expect(longLayout.gutter, 'Overlay scrollbar must not consume native layout width').toBe(0);
@@ -28,7 +28,7 @@ async (page, { openPath, expect, screenshots, waitForExplorerLayout }) => {
   await page.getByRole('menuitem', {name:'Close folder',exact:true}).click();
   await expect(scrollbar).toBeVisible();
   // Exercise the actual library thumb and track rather than assigning scrollTop.
-  const thumb = scrollbar.locator('.document-scrollbar-thumb');
+  const thumb = scrollbar.locator('.scrollbar-thumb');
   const thumbBox = await thumb.boundingBox();
   await page.mouse.move(thumbBox.x+thumbBox.width/2,thumbBox.y+thumbBox.height/2);
   await page.mouse.down();

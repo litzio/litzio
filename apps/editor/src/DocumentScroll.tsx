@@ -1,4 +1,5 @@
 import { ScrollArea } from "@base-ui/react/scroll-area";
+import { Scrollbar } from "./components/ui/scrollbar.tsx";
 import type { ComponentPropsWithoutRef } from "react";
 
 /** The viewport remains the tab's native scroll owner for ProseMirror and shell consumers. */
@@ -12,8 +13,6 @@ export function DocumentScroll({ children, className = "", hidden, inert, style,
         <ScrollArea.Content className="document-scroll-content" style={{ minWidth: 0 }}>{children}</ScrollArea.Content>
       </ScrollArea.Viewport>
     </div>
-    <ScrollArea.Scrollbar className="document-scrollbar" style={{ insetInlineEnd: "var(--document-scrollbar-inset, var(--shell-panel))", bottom: 0 }}>
-      <ScrollArea.Thumb className="document-scrollbar-thumb" />
-    </ScrollArea.Scrollbar>
+    <Scrollbar inset="var(--document-scrollbar-inset, var(--shell-panel))" />
   </ScrollArea.Root>;
 }

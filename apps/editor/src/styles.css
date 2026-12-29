@@ -856,9 +856,9 @@ button {
 .document-scroll-frame[hidden] { display: none; }
 .document-scroll-slide { position: absolute; inset: 0; }
 .document-scroll-frame .document-scroll { pointer-events: auto; }
-.document-scrollbar { width: var(--space-3); padding: var(--space-1) calc(var(--border-width) * 2); pointer-events: auto; }
-.document-scrollbar-thumb { width: 100%; border-radius: var(--radius-sm); background: var(--id-color-border-strong); }
-.document-scrollbar:hover .document-scrollbar-thumb, .document-scrollbar:active .document-scrollbar-thumb { background: var(--id-color-text-muted); }
+.scrollbar { width: var(--space-3); padding: var(--space-1) calc(var(--border-width) * 2); pointer-events: auto; }
+.scrollbar-thumb { width: 100%; border-radius: var(--radius-sm); background: var(--id-color-border-strong); }
+.scrollbar:hover .scrollbar-thumb, .scrollbar:active .scrollbar-thumb { background: var(--id-color-text-muted); }
 .text-document-scroll > .document-scroll-content { height: 100%; }
 .document-stage { flex: 1; min-height: 0; }
 
@@ -3711,7 +3711,7 @@ body:has(.ui-portal [role="menu"]) :is(.app-titlebar, .top-bar) {
   .document-scroll { position: static; overflow: visible !important; padding: 0; }
   .document-scroll-frame { position: static !important; }
   .document-scroll-slide { position: static; }
-  .document-scrollbar { display: none; }
+  .document-scroll-frame .scrollbar { display: none; }
   .document-scroll[data-active="false"] { display: none; }
   .app-shell--split .document-scroll { width: auto; padding: 0; }
   .document-column, .app-shell--wide .document-column { max-width: none; min-height: 0; padding: 0; }
