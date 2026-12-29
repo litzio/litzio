@@ -564,6 +564,19 @@ async (page, { openPath, waitForActivePath, reloadDocument, activeDocument, scre
   await page.getByRole('button',{name:'Settings',exact:true}).click();
   await page.getByRole('button',{name:'Saving & recovery',exact:true}).click();
   await capture('settings');
+  // Read-only values keep their muted color beside an action in an item row.
+  const valueColor = await page.evaluate(() => {
+    const reference = document.createElement('span');
+    reference.className = 'type-value-name';
+    document.body.append(reference);
+    const color = getComputedStyle(reference).color;
+    reference.remove();
+    return color;
+  });
+  await expect(page.getByText(/^\d+ records? · Kept for 10 days$/)).toHaveCSS('color', valueColor);
+  const cacheUsage = page.getByTestId('timeseries-cache-usage');
+  await expect(cacheUsage).toContainText(' / ');
+  await expect(cacheUsage).toHaveCSS('color', valueColor);
   // #1789: explanations are not standing text; keyboard focus on the row's details reveals them.
   const keptDetail = page.getByText(/Records expire 10 days after the last recording/);
   check(await keptDetail.count() === 0, 'Recovery retention explanation is standing text');

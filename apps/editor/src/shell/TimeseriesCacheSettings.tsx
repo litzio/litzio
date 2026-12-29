@@ -40,7 +40,7 @@ export function TimeseriesCacheSettings({ label }: { label: ReactNode }) {
     ...(clearProblem ? [{ id: `timeseries-cache-clear:${clearProblem}`, severity: "error" as const, message: `${t("Could not clear the time series cache.")} ${clearProblem}` }] : []),
   ]);
   return <Row label={label} testId="timeseries-cache">
-    <span className="type-body" role="status" data-testid="timeseries-cache-usage">
+    <span className={usage ? "type-value-name" : "type-body"} role="status" data-testid="timeseries-cache-usage">
       {usage ? `${size(usage.bytes)} / ${size(usage.maxBytes)}`
         : <Status variant="plain" tone={readFailed ? "error" : "progress"} label={readFailed ? t("Could not read") : t("Loading…")} />}
     </span>

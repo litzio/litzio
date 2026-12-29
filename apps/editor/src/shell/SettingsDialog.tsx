@@ -358,7 +358,7 @@ function SettingsBody({ categoryControl, onAssistantSaved, assistantProviderRevi
               <p>{i18n.t("Records expire 10 days after the last recording, at the next startup or cleanup. Closing a window keeps them. A clean Save, a tab's Don't save, a successful Reload, or Delete record removes that session's record.")}</p>
               <p>{i18n.t("Unapplied property drafts, Undo history, selection, pending requests and image files are not backed up. Recording may fail; changes after the last record may be lost. Saving the original and recording recovery are separate operations.")}</p>
             </DetailsTip></>}>
-              <span className="type-body">{storageProblem || i18n.t("recoveryCount", { count: recoveryCount })}</span>
+              <span className={storageProblem ? "type-body" : "type-value-name"}>{storageProblem || i18n.t("recoveryCount", { count: recoveryCount })}</span>
               <Button ref={clearButton} size="sm" variant="outline" onClick={() => setClearConfirm(true)}>{i18n.t("Clear all…")}</Button>
             </Row>
             <RecoveryDeleteDialog open={clearConfirm} pending={clearing} finalFocus={clearButton}

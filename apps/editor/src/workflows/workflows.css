@@ -59,7 +59,6 @@
   padding: var(--space-3);
   border-radius: var(--id-radius-md);
 }
-.workflow-run-details .shared-section { margin-top: var(--space-6); }
 .workflow-run-step {
   --marker: var(--size-control-compact);
   --gutter: calc(var(--marker) + var(--space-2));
@@ -114,9 +113,7 @@
 .workflow-run-step[open] > summary > svg { transform: rotate(90deg); }
 .workflow-run-step > .workflow-last-result-content { padding-block: 0 var(--space-4); }
 .workflow-run-step > .workflow-last-result-content > .workflow-actions { margin-bottom: var(--space-1); }
-.workflow-overview + .workflow-map { margin-top: var(--space-1); }
 .workflow-run-details .workflow-map { background: none; border: 0; padding: 0; }
-.workflow-run-details .workflow-map-title { padding-bottom: var(--space-3); }
 .workflow-run-details .workflow-map-nodes, .workflow-run-details .workflow-map-node { gap: var(--space-1); }
 .workflow-run-details .workflow-map-item { max-width: min(100%, 14rem); border-color: transparent; }
 .workflow-run-details .workflow-map-item .workflow-map-label,
@@ -136,7 +133,7 @@
 .workflow-run-details {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  gap: var(--space-4);
+  gap: var(--space-6);
   overflow-wrap: anywhere;
 }
 .workflow-map {
