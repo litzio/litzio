@@ -39,13 +39,14 @@ async (page, { expect, pluginFixture, screenshots, openFolderPicker, openDocumen
     await confirm.getByRole("button", { name: "Delete", exact: true }).click();
     await expect(confirm).toBeHidden();
   };
-  const saveSecret = async () => {
+  const saveSecret = async afterSave => {
     const start = Date.now();
     const saved = page.waitForResponse(response => response.url().endsWith("/api/plugins/secrets") && response.request().method() === "POST");
     const refreshed = page.waitForResponse(response => response.url().endsWith("/api/plugins") && response.request().method() === "GET");
     await page.getByRole("button", { name: "Save secret", exact: true }).click();
     expect((await saved).ok()).toBe(true);
     const storedMs = Date.now() - start;
+    await afterSave?.();
     expect((await refreshed).ok()).toBe(true);
     secretSaves.push({ storedMs, refreshedMs: Date.now() - start });
   };
@@ -565,8 +566,26 @@ async (page, { expect, pluginFixture, screenshots, openFolderPicker, openDocumen
     await openSources();
     await pickDrive();
     await expect(secretInput).toHaveValue("browser-isolated-secret");
-    await saveSecret();
+    const inputTop = () => secretInput.evaluate(input => input.getBoundingClientRect().top - input.closest("form").getBoundingClientRect().top);
+    const neutralTop = await inputTop();
+    const list = Promise.withResolvers();
+    const holdList = async route => {
+      await list.promise;
+      await route.continue();
+    };
+    await page.route("**/api/plugins", holdList);
+    await saveSecret(async () => {
+      try {
+        await expect(secretInput).toBeEnabled();
+        await expectSecretState("Saving…");
+        expect(await inputTop()).toBe(neutralTop);
+      } finally {
+        list.resolve();
+      }
+    });
     await expectSecretState("Configured");
+    await page.unroute("**/api/plugins", holdList);
+    expect(await inputTop()).toBe(neutralTop);
     await expect(page.locator(".settings-row").filter({ has: secretInput }).getByRole("status")).toHaveText("Configured");
     const status = pluginFixture.cli(["plugins", "secret-status", "fixture.drive"]);
     expect(status.secrets.declarations[0].configured).toBe(true);
@@ -599,6 +618,7 @@ async (page, { expect, pluginFixture, screenshots, openFolderPicker, openDocumen
     const tokenForm = page.locator(".plugin-secret-form").filter({ has: secretInput });
     const damage = tokenForm.getByRole("button", { name: "Plugin status details" });
     await expect(damage).toBeVisible();
+    const damagedTop = await inputTop();
     await expect(backup).toHaveAccessibleDescription("Not configured");
     const release = Promise.withResolvers();
     await page.route("**/api/plugins/secrets", async route => {
@@ -611,6 +631,7 @@ async (page, { expect, pluginFixture, screenshots, openFolderPicker, openDocumen
       await expectSecretState("Saving…");
       await expect(tokenForm.locator('[data-tone="progress"]')).toBeVisible();
       await expect(damage).toHaveCount(0);
+      expect(await inputTop()).toBe(damagedTop);
       await expect(tokenForm.getByRole("button", { name: "Delete secret" })).toBeDisabled();
       await expect(backup).toHaveAccessibleDescription("Not configured");
       await expect(backup).toBeDisabled();
@@ -621,6 +642,7 @@ async (page, { expect, pluginFixture, screenshots, openFolderPicker, openDocumen
     await expect(backup).toHaveCount(0);
     await page.unroute("**/api/plugins", damagedList);
     await expectSecretState("Configured");
+    expect(await inputTop()).toBe(damagedTop);
     pluginFixture.corruptSecret();
     await page.reload(); await openManager();
     await pickDrive();

@@ -15,6 +15,7 @@ export function usePlugins(active = true, observeApply = false) {
   const [loaded, setLoaded] = useState(false);
   const [applyProgress, setApplyProgress] = useState<PluginApplyProgress[]>([]);
   const latestRequest = useRef(0), refreshing = useRef(0);
+  const [appliedRead, setAppliedRead] = useState(0);
   const settingsWrites = useRef(0);
   const refresh = async () => {
     const request = ++latestRequest.current;
@@ -25,7 +26,7 @@ export function usePlugins(active = true, observeApply = false) {
       // The settings response includes the list after the Host finishes restarting the plugin.
       if (request !== latestRequest.current || settingsWrites.current) return;
       if (!response.ok) throw new Error(value.error);
-      setPlugins(value.plugins); setError(""); setLoaded(true);
+      setPlugins(value.plugins); setAppliedRead(request); setError(""); setLoaded(true);
     } catch (e) { if (request === latestRequest.current && !settingsWrites.current) setError(e instanceof Error ? e.message : String(e)); }
     finally { if (refreshing.current === request) refreshing.current = 0; }
   };
@@ -61,7 +62,8 @@ export function usePlugins(active = true, observeApply = false) {
       window.removeEventListener("plugins-changed", observe);
     };
   }, [client, active, observeApply]);
-  return { plugins, loaded, error, applyProgress, async change(action: string, args: Record<string, unknown>, observationId?: string) {
+  const listRead = { applied: appliedRead, latestRequest: () => latestRequest.current };
+  return { plugins, loaded, error, applyProgress, listRead, async change(action: string, args: Record<string, unknown>, observationId?: string) {
     ++latestRequest.current;
     const writingSettings = action === "settings" && args.settings !== undefined;
     if (writingSettings) ++settingsWrites.current;

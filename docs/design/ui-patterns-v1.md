@@ -257,7 +257,7 @@ GitHub에서 추가하거나 업데이트를 적용하는 동안 해당 작업 �
 
 일반 설정은 상세 안의 Row·Input·SettingsSwitch·FieldError를 사용한다. 필드별 저장 중·저장됨·실패를 가까이에 표시하고 실패 시 초안을 보존한다. 연결 확인은 순차 저장 완료 뒤 저장값으로 실행하며 저장 실패·꺼짐·미실행이면 막고 이유를 Tooltip으로 보인다. 목록 갱신은 picker 초안·focus를 초기화하지 않으며 선택한 등록이 외부에서 제거되면 선택을 해제하고 알림 센터에 표시한다.
 
-사용자가 비밀값 저장을 누르면 password Input을 즉시 비운다. 비밀값을 다시 조회하거나 비서에 입력하지 않는다. 요청 중에는 해당 비밀값의 상태 자리에 Status plain의 진행 표시와 `저장 중…`만 보이고 손상 안내는 숨긴다. 같은 플러그인의 다른 비밀값 상태는 유지하며 모든 비밀값 입력과 버튼을 잠근다. [한국어 1440px 밝음](assets/plugin-secret-2986/after-1440-light.png) · [어두움](assets/plugin-secret-2986/after-1440-dark.png) · [1920px](assets/plugin-secret-2986/after-1920-light.png)
+사용자가 비밀값 저장을 누르면 password Input을 즉시 비운다. 비밀값을 다시 조회하거나 비서에 입력하지 않는다. 저장 요청 중에는 같은 플러그인의 모든 비밀값 입력과 버튼을 잠그고 응답이 오면 잠금을 푼다. 저장하는 항목에만 Status plain의 진행 표시와 `저장 중…`을 보이고 손상 안내는 숨긴다. 성공하면 저장 응답 뒤에 시작한 목록 조회가 반영될 때까지 진행 표시를 유지한다. 목록 조회에 실패해도 입력과 버튼은 다시 잠그지 않는다. 저장에 실패하면 이전 상태와 오류를 즉시 보인다. 상태 줄은 손상 안내 버튼이 들어갈 높이를 확보해 상태가 바뀌어도 입력칸이 움직이지 않는다. [한국어 1440px 밝음](assets/plugin-secret-2986/after-1440-light.png) · [어두움](assets/plugin-secret-2986/after-1440-dark.png) · [1920px](assets/plugin-secret-2986/after-1920-light.png)
 
 첫 켜기 확인의 registrationId·신뢰 수명과 secret 저장은 [플러그인 계약](plugin-stage1-v1.md#수명과-공용-작업), [설정·비밀값 계약](plugin-stage1-v1.md#설정비밀값비서-지침)이 소유한다. PluginIcon은 탭·설정 목록의 장식용 16px 아이콘을 공유하고 비율을 contain하며 기존 화면 아이콘으로 fallback한다. 어느 자리에서나 그림의 모양을 그 자리의 글자색 한 가지로 칠하고(mask), 투명한 부분이 없는 그림은 manifest의 아이콘 이름(없으면 기본 아이콘)으로 보인다. 형식·크기·Host 전달은 [신분증 계약](plugin-stage1-v1.md#신분증), 화면 부품은 [화면 계약](plugin-screens-v1.md#화면-부품)이 소유한다.
 
