@@ -752,7 +752,9 @@ test("authoring and management actions refuse installed copies", async () => {
 // HTTP plugin scenarios cover browser registration/settings/secret integration.
 
 test("bundled job lookup example is a valid public operation and distinguishes absent records", () => {
-  const operations = JSON.parse(/```json\n([^`]+)```/.exec(PLUGIN_AUTHORING_SKILL)![1]);
+  const operations = Array.from(PLUGIN_AUTHORING_SKILL.matchAll(/```json\n([^`]+)```/g), match => JSON.parse(match[1]))
+    .find(value => Array.isArray(value) && value.some(op => op.id === "get-job"));
+  assert.ok(operations);
   const manifest = validateManifest({ id: "fixture.jobs", name: "Jobs", entry: "host.mjs", screen: "screen.jsx", operations });
   const op = manifest.contributes.operations.find(op => op.id === "get-job")!;
   assert.equal(manifest.contributes.operations.find(op => op.workflow)?.status?.operation, "get-job");

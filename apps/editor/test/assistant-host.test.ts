@@ -1777,6 +1777,9 @@ test("image import shares add-only Host and CLI behavior with document tools and
   assert.equal(first.path, "./assets/image.png"); assert.equal(second.path, "./assets/image-2.png");
   assert.deepEqual(readFileSync(path.join(root, first.path)), png);
   assert.deepEqual(readFileSync(source), png);
+  const svg = path.join(root, "chart.svg");
+  writeFileSync(svg, "<svg/>");
+  assert.match(invoke({ path: file, source: svg }).error, /PNG, JPEG, GIF or WebP.*SVG.*document-relative path/);
   const missing = { path: file, source: path.join(root, "missing.png") };
   const unavailable = assistantToolValue(invoke(missing), { threadId: "", turnId: "", callId: "", tool: "import_document_image", arguments: missing });
   assert.equal(unavailable.errorKind, "unavailable");

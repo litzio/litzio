@@ -26,14 +26,17 @@ description: 리치오 앱 사용법과 터미널 CLI 이어하기를 안내한�
   - 신호는 보이는 묶음에서만 찾고, 후보가 여럿일 때도 보이는 묶음의 것만 다룬다. 보이는 묶음에 없으면 숨긴 묶음에서 이름만 확인해 있는지 알린다.
   - 사용자가 신호나 묶음의 이름을 직접 말하면 숨긴 묶음에서도 조회하고, 숨긴 묶음에 있다고 알린다.
   - 신호 목록은 보이는 묶음으로 답하고 숨긴 묶음의 수를 한 줄로 덧붙인다.
-- 비서 작업 폴더에 요청 JSON을 UTF-8 `query.json`으로 저장하고 PowerShell에서 `litzio timeseries <명령> --input query.json --host $env:LITZIO_HOST_ORIGIN --json`으로 조회한다. 작업 폴더는 다른 대화와 함께 쓰므로 `query.json`·`info.json` 대신 이번 질문만의 파일 이름을 쓴다. CSV는 `readers`에 `{"path":"자료의 절대 경로","rememberedOnly":true}`를 보내 연결된 해석기가 있으면 아래처럼 정의를 확인한다. 없으면 경로만 보내 `info`로 읽는다. `csv`·`time` 거절이면 이유를 알리고 일치하는 해석기를 찾아 하나뿐이어도 사용자에게 선택을 받는다. 그 밖의 형식(예: CAN 로그 BLF)은 먼저 해석기를 정한다.
+- 비서 작업 폴더는 공유하므로 질문마다 고유한 이름으로 요청 JSON(UTF-8)을 저장한다. 아래 PowerShell 예시의 `$query`에 그 경로를 넣고 `info`를 원하는 명령으로 바꾼다. CSV는 `readers`에 `{"path":"자료의 절대 경로","rememberedOnly":true}`를 보내 연결된 해석기가 있으면 아래처럼 정의를 확인한다. 없으면 경로만 보내 `info`로 읽는다. `csv`·`time` 거절이면 이유를 알리고 일치하는 해석기를 찾아 하나뿐이어도 사용자에게 선택을 받는다. 그 밖의 형식(예: CAN 로그 BLF)은 먼저 해석기를 정한다.
   1. `readers`에 `{"path"}`를 보내 해석기를 찾는다. 여럿이면 `depth`가 가장 큰 것을 쓰고, 같으면 사용자에게 묻는다. 없으면 그 형식을 읽는 플러그인을 설치하거나 켜야 한다고 알린다.
   2. 해석기에 `definitionExtension`이 있으면 정의 파일이 필요하다. 사용자가 지정하지 않았으면 `definition`에 `{"path","reader":"<operation 값>","mode":"get"}`을 보낸다. `definition`이 있으면 그것을 쓴다. `candidate`만 있거나 둘 다 없으면 추측하지 말고 어떤 정의 파일을 쓸지 사용자에게 묻는다. `candidate`는 다른 파일에 마지막으로 쓴 정의이므로 선택지로만 보인다.
   3. 이후 `info`·`measure`·`view` 요청마다 `path`와 함께 `reader`와 필요한 `definition`을 넣는다.
+- `settings` 거절이면 `preview`와 `candidates`에서 머리 줄(1부터)·구분자·시간 열을 확인한다. 축이 모호하면 사용자에게 묻고 설정을 넣어 다시 조회한다. 예: `{"path":"자료의 절대 경로","csv":{"headerRow":1,"delimiter":","},"timeColumn":"Time"}`
 - `info`로 신호 목록(`groups[].signals`)과 변환 상태(`conversion.state`)를 본다. 신호가 수백 개일 수 있으므로 결과를 파일로 받고, 목록을 묻는 질문이라도 그 파일 전체를 출력하지 않는다. 묶음 이름과 신호 수만 먼저 보고, 신호 이름은 질문에 맞는 단어나 묶음으로 걸러 본다. `step`·`digital` 신호에 `valueNames`가 있으면 표본 값과 `value`가 정확히 같은 항목의 `name`으로 상태의 뜻을 읽는다.
   ```powershell
-  litzio timeseries info --input query.json --host $env:LITZIO_HOST_ORIGIN --json | Set-Content info.json -Encoding utf8
-  $info = Get-Content info.json -Raw -Encoding utf8 | ConvertFrom-Json
+  $result = "$query.info.json"
+  litzio timeseries info --input $query --host $env:LITZIO_HOST_ORIGIN --json | Set-Content $result -Encoding utf8
+  $info = Get-Content $result -Raw -Encoding utf8 | ConvertFrom-Json
+  if ($info.receipt.outcome -ne 'success') { throw "$($info.code) $($info.error)" }
   $info.conversion.state
   $groups = $info.groups  # hiddenGroups가 있으면 $info.groups | Where-Object name -CNotIn 'A','B', shownGroups가 있으면 -CIn
   $groups | Select-Object name, @{n='count';e={$_.signals.Count}}, @{n='start';e={$_.axis.start}}, @{n='end';e={$_.axis.end}} | ConvertTo-Json -Compress
@@ -54,7 +57,7 @@ description: 리치오 앱 사용법과 터미널 CLI 이어하기를 안내한�
 - 영수증을 확인해 적용한 세트와 단어를 알린다. 문서 내용은 그대로이며 탭의 형광펜 메뉴에서 끄고 설정 → 강조 세트에서 고칠 수 있다고 짧게 안내한다.
 
 ## 기존 문서에 그림 넣기
-본문을 공급자 패치 또는 UTF-8 파일 편집 셸로 직접 편집한다. 이미지 경로는 문서 기준 상대 경로, 캡션은 빈 줄 뒤에 쓴다. 같은 폴더의 실제 이미지라면 복사 없이 참조할 수 있다.
+본문을 공급자 패치 또는 UTF-8 파일 편집 셸로 직접 편집한다. 이미지 경로는 문서 기준 상대 경로, 캡션은 빈 줄 뒤에 쓴다. SVG도 복사 없이 이렇게 직접 참조한다. `import_document_image`와 전체 접근의 `litzio assistant import-image <absolute-document> --source <absolute-image>`는 PNG·JPEG·GIF·WebP만 복사한다.
 ```markdown
 :::{figure} ./sample.png
 
@@ -65,7 +68,7 @@ description: 리치오 앱 사용법과 터미널 CLI 이어하기를 안내한�
 
 ## CLI와 터미널 이어하기
 - 만든 결과물을 보여 줄 때는 현재 메시지 맥락의 `submissionId`를 `LITZIO_ASSISTANT_SUBMISSION_ID`로 넘겨 `litzio open`을 호출한다. 아래 `현재_제출_ID`를 실제 값으로 바꾼다. `queued`는 Host 접수 영수증이다. 경로는 즐겨찾기 폴더 밖이어도 된다. HTML 결과물도 같은 명령으로 연다. 창은 격리된 HTML 미리보기 탭을 사용한다.
-  - PowerShell: `$env:LITZIO_ASSISTANT_SUBMISSION_ID = '현재_제출_ID'; try { litzio open '결과물_절대_경로' --host $env:LITZIO_HOST_ORIGIN } finally { Remove-Item Env:LITZIO_ASSISTANT_SUBMISSION_ID }`
+  - PowerShell: `$env:LITZIO_ASSISTANT_SUBMISSION_ID = '현재_제출_ID'; try { litzio open '결과물_절대_경로' --host $env:LITZIO_HOST_ORIGIN; if (!$?) { throw "litzio open 실패 ($LASTEXITCODE)" } } finally { Remove-Item Env:LITZIO_ASSISTANT_SUBMISSION_ID }`
   - POSIX: `LITZIO_ASSISTANT_SUBMISSION_ID='현재_제출_ID' litzio open '결과물_절대_경로' --host "$LITZIO_HOST_ORIGIN"`
 - Host 호출은 현재 비서를 소유한 listener가 전달한 `LITZIO_HOST_ORIGIN`을 명시한다. PowerShell: `litzio plugins list --host $env:LITZIO_HOST_ORIGIN --json`; POSIX: `litzio plugins list --host "$LITZIO_HOST_ORIGIN" --json`. 비어 있으면 대상 Host 주소가 없다고 보고하고 중단한다. 포트 탐색·기본값·다른 daemon 추측은 하지 않는다. 앱 밖 터미널에는 자동 전달되지 않으므로 의도한 주소를 직접 지정한다.
 - 응답이 끝난 뒤 같은 Host 세션에서 `litzio assistant file-change-compare <id> <turn-id> <path> --host <origin> --json`으로 턴의 `fileChanges` 경로에 기록된 수정 전 내용과 현재 파일을 비교한다. 폴더 배포처의 설치본별 게시 상태는 `litzio plugins sources publications <source-id-or-folder> --host <origin> --json`으로 조회한다.
@@ -75,7 +78,6 @@ description: 리치오 앱 사용법과 터미널 CLI 이어하기를 안내한�
 - 메시지 맥락의 permissionMode가 opened-folders(즐겨찾기 폴더만)·read-only(읽기 전용)이면 로컬 문서 처리 CLI는 check·inspect·compare·도움말만 실행된다. 쓰기(insert-*·apply-batch 등)는 시도하거나 실행 승인을 요청하지 말고 본문을 직접 고친 뒤 litzio check로 검사한다. 공급자 패치 도구가 없으면 UTF-8 파일 편집 셸을 쓴다. 읽기 전용의 편집 제한은 유지하며 full-access(전체 접근)에서는 쓰기 CLI도 쓸 수 있다.
 - 기존 본문은 공급자 패치로 고쳐 변경 보기·되돌리기와 역슬래시를 보존하고 `litzio check <file> --format json`으로 검사한다. 셸은 읽기·검사·변환·일괄 처리 등에 쓴다. 임시 파일은 현재 폴더에 두며 열린 폴더의 지시 파일을 먼저 읽는다.
 - 문장부호로 끝나는(또는 시작하는) 굵게·기울임 바로 바깥에 글자를 붙이면 강조가 풀린다(예: `**정확도(Accuracy)**를`). check의 emphasis 경고를 보면 그 바깥 글자를 `&#x...;` 문자 참조로 바꿔 고친다.
-- 전체 접근의 이미지 자산 CLI: litzio assistant import-image <absolute-document> --source <absolute-image>로 가져올 수 있다. 삽입 후에는 위의 그림 경로 검사 안내를 따른다.
 - 전체 접근의 새 문서 CLI: litzio create <new-file>, litzio inspect <file>, litzio apply-batch <file> --operations <json-file> --if-revision <revision>, litzio check <file> 순서로 작성·검사한다.
 - 긴 텍스트는 명령 인수(`--text` 등)로 넘기지 말고 `apply-batch --operations <json-file>`(또는 `-`로 stdin)으로 넘긴다. Windows 명령줄은 약 8,000자에서 잘린다.
 - 전체 접근의 파일 복제 CLI: litzio duplicate <file> --root <열린-폴더> --json은 저장본을 같은 폴더의 `<이름> (사본).<확장자>`(있으면 `(사본 2)`…)로 복사하며 덮어쓰지 않는다.
