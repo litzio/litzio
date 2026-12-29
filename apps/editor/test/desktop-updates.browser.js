@@ -393,7 +393,7 @@ async (page, { closeSettingsDialog, screenshots = false, fullLayout = true, open
   await expect(recovery).toHaveCount(0);
   await troubleshoot.click();
   await retry.click();
-  await recovery.getByText('The local background service is not responding or is incompatible.', {exact:true}).waitFor();
+  await recovery.getByText('Could not connect to the background service. Try again shortly. If the problem persists, restart your PC.', {exact:true}).waitFor();
   await expect(recovery.locator('.daemon-recovery-steps')).toHaveCount(0);
   await expect(recovery.getByText(/pid 1234/)).toBeHidden();
   await recovery.getByText('Details', {exact:true}).click();

@@ -891,9 +891,12 @@ Activity bar or recovery dialog. The browser has a read-only service card.
 
 The dialog focuses **Retry** for failed cleanup, **Check again** when the previous owner cannot be
 ruled out, and **Close** for [confirmed nonresponse](#shared-daemon-desktop).
-Only the first two suggest restarting the PC and show copy advice when the existing unsaved tab list
-has entries. These three states show the previous session, temporary file cleanup and restart steps.
-Other failures show a localized connection explanation and **Retry** without claiming step results.
+These three states show the previous session, temporary file cleanup and restart steps.
+Other failures show a localized explanation and **Retry** without claiming step results.
+Cleanup, ownership, port, startup and general connection failures suggest restarting the PC if retrying
+does not work. A protocol mismatch advises restarting the PC before opening the app again.
+Any message that recommends restarting the PC also advises copying important content if the existing
+unsaved tab list has entries. A confirmed stall or a service that responded again gives no such advice.
 Both retry buttons use the existing manual reconnect path. The dialog stays mounted and keeps its size
 while waiting. **Details** contains the diagnostic without the Electron wrapper or user directory
 and the same **Open log folder** action as About.
@@ -915,6 +918,7 @@ Browser Editor with a Desktop bridge stand-in, 1440px Korean:
 | Disconnected while editing | [Light](assets/daemon-recovery/failure-light.png) | [Dark](assets/daemon-recovery/failure-dark.png) |
 | Unsaved work | [Light](assets/daemon-recovery/copy-light.png) | [Dark](assets/daemon-recovery/copy-dark.png) |
 
+[Other failure with unsaved work](assets/daemon-recovery/other-copy.png) ·
 [Details](assets/daemon-recovery/details-light.png) · [After closing](assets/daemon-recovery/dismissed-light.png) ·
 [640px Korean](assets/daemon-recovery/narrow-dark.png) · [1440px English](assets/daemon-recovery/english.png) ·
 [1920px English](assets/daemon-recovery/wide.png).

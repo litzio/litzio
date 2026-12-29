@@ -30,7 +30,7 @@ import { readCollapsedFolderSections, readOpenTabs, visibleRecentFolders, writeC
 import { DocumentPanel } from "../src/shell/DocumentPanel.tsx";
 import { DocumentSettings } from "../src/shell/DocumentSettings.tsx";
 import { documentLocation, splitDocumentPath, unquotePath } from "../src/shell/document-path.ts";
-import { recoveryState, showCopyAdvice } from "../src/shell/DaemonRecoveryDialog.tsx";
+import { connectionMessage, recoveryState } from "../src/shell/DaemonRecoveryDialog.tsx";
 import { MessageArea, SaveErrorContent } from "../src/shell/MessageArea.tsx";
 import { droppedOutsideWindow } from "../src/shell/useEditorTabDrag.ts";
 import { detachedWindowPosition } from "../src/shell/detached-documents.ts";
@@ -950,11 +950,28 @@ test("Desktop recovery opens once at startup, waits for a diagnosis and closes o
   assert.equal(recoveryState("requested", failure, true), failure);
   assert.equal(recoveryState(failure, undefined, false), failure);
   assert.equal(recoveryState(failure, null, true), "closed");
-  assert.equal(showCopyAdvice(failure, () => false), false);
-  assert.equal(showCopyAdvice(failure, () => true), true);
-  assert.equal(showCopyAdvice({ kind: "unconfirmed" }, () => true), true);
-  assert.equal(showCopyAdvice({ kind: "other" }, () => true), false);
-  assert.equal(showCopyAdvice({ kind: "other", instance: "stalled" }, () => true), false);
+  const pending = () => true;
+  assert.equal(connectionMessage(failure, () => false).showCopyAdvice, false);
+  assert.equal(connectionMessage(failure, pending).showCopyAdvice, true);
+  assert.equal(connectionMessage({ kind: "unconfirmed" }, pending).showCopyAdvice, true);
+  for (const [problem, explanation] of [
+    ["Daemon startup failed: listen EADDRINUSE", "port that"],
+    ["Daemon startup failed", "could not be started"],
+    ["Daemon protocol mismatch", "incompatible"],
+    ["fetch failed", "Could not connect"],
+    ["Cannot verify daemon ownership.", "Could not connect"],
+    ["Daemon records changed", "Could not connect"],
+    ["", "Could not connect"],
+  ] as const) {
+    const other = { kind: "other", problem } as const;
+    const message = connectionMessage(other, pending);
+    assert.ok(en[message.key].includes(explanation));
+    assert.ok(ko[message.key].includes("PC를 다시 시작"));
+    assert.equal(message.showCopyAdvice, true);
+    assert.equal(connectionMessage(other, () => false).showCopyAdvice, false);
+  }
+  assert.equal(connectionMessage({ kind: "other", problem: "Daemon no longer stalled." }, pending).showCopyAdvice, false);
+  assert.equal(connectionMessage({ kind: "other", instance: "stalled" }, pending).showCopyAdvice, false);
 });
 
 test("sidebar without a folder offers only Open folder, and the Activity bar toggles it", () => {

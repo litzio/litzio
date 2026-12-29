@@ -7,6 +7,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Row } from "@/components/ui/row.tsx";
 import { Status } from "@/components/ui/status.tsx";
 import { connectDesktop } from "../desktop-connection.ts";
+import type { MessageKey } from "../i18n.ts";
 import { FieldError } from "../ui/primitives.tsx";
 
 export type RecoveryProblem = { kind: DaemonFailure["kind"]; problem?: string; instance?: string };
@@ -20,20 +21,17 @@ export function recoveryState(current: RecoveryState, result: RecoveryProblem | 
   return result;
 }
 
-export function showCopyAdvice(failure: RecoveryProblem, hasUnsavedWork: () => boolean) {
-  return !failure.instance && (failure.kind === "blocked" || failure.kind === "unconfirmed") && hasUnsavedWork();
-}
-
-// Native errors include Electron wrappers; unknown failures keep a neutral explanation.
-function connectionMessage(problem = "") {
-  if (/Cannot verify daemon|Invalid daemon lock/.test(problem)) return "The background service could not be safely identified or stopped. Check the logs before trying again.";
-  if (problem.includes("Daemon no longer stalled")) return "The service responded or its status changed. Try reconnecting.";
-  if (problem.includes("EADDRINUSE")) return "The background service port is in use. Check the running service before reconnecting.";
-  if (/daemon records|Daemon records/.test(problem)) return "The startup records may still be in use. Try reconnecting later.";
-  if (problem.includes("protocol mismatch")) return "The local daemon uses an incompatible protocol.";
-  if (problem.includes("fetch failed") || problem.includes("not responding")) return "The local daemon is not responding or is incompatible.";
-  if (problem.includes("Daemon startup")) return "The local daemon could not be started.";
-  return "Cannot connect to the local daemon.";
+// Keep the PC restart guidance and the copy reminder together in both languages.
+export function connectionMessage({ kind, instance, problem = "" }: RecoveryProblem, hasUnsavedWork: () => boolean) {
+  const restartPC = (key: MessageKey) => ({ key, showCopyAdvice: hasUnsavedWork() });
+  if (instance) return { key: "The {{product}} background service is running but isn’t responding. Force restart the service to continue.", showCopyAdvice: false } as const;
+  if (kind === "blocked") return restartPC("Another program is using {{product}}’s temporary files. Try again shortly. If the problem persists, restart your PC.");
+  if (kind === "unconfirmed") return restartPC("We couldn’t confirm that the previous session ended, so no files were removed. Check again shortly. If the problem persists, restart your PC.");
+  if (problem.includes("Daemon no longer stalled")) return { key: "The service responded or its status changed. Try reconnecting.", showCopyAdvice: false } as const;
+  if (problem.includes("EADDRINUSE")) return restartPC("Another program is using a port that {{product}} needs. Try again shortly. If the problem persists, restart your PC.");
+  if (problem.includes("protocol mismatch")) return restartPC("The running background service is incompatible with this version of the app. Restart your PC, then open {{product}}.");
+  if (problem.includes("Daemon startup")) return restartPC("The background service could not be started. Try again. If the problem persists, restart your PC.");
+  return restartPC("Could not connect to the background service. Try again shortly. If the problem persists, restart your PC.");
 }
 
 export function DaemonRecoveryDialog({ desktop, failure, busy, hasUnsavedWork, close }: {
@@ -48,21 +46,18 @@ export function DaemonRecoveryDialog({ desktop, failure, busy, hasUnsavedWork, c
   const force = useRef<HTMLButtonElement>(null);
   const { instance, problem } = failure;
   const step = instance ? "stalled" : failure.kind;
-  const reason = step === "blocked" ? t("Another program is using {{product}}’s temporary files. Try again shortly. If the problem persists, restart your PC.")
-    : step === "unconfirmed" ? t("We couldn’t confirm that the previous session ended, so no files were removed. Check again shortly. If the problem persists, restart your PC.")
-    : step === "stalled" ? t("The {{product}} background service is running but isn’t responding. Force restart the service to continue.")
-    : t(connectionMessage(problem));
+  const { key, showCopyAdvice } = connectionMessage(failure, hasUnsavedWork);
   const waiting = <Status variant="plain" tone="neutral" label={t("Awaiting step")} />;
   return <Dialog open onOpenChange={open => { if (!open) close(); }}>
     <DialogContent className="sm:max-w-lg" showCloseButton={false} initialFocus={instance ? dismiss : retry} aria-busy={busy || undefined}>
       <DialogHeader>
         <DialogTitle>{t("Cannot open or save documents")}</DialogTitle>
         <DialogDescription className="grid">
-          <span className="row-start-1 col-start-1" style={{ visibility: busy ? "hidden" : "visible" }}>{reason}</span>
+          <span className="row-start-1 col-start-1" style={{ visibility: busy ? "hidden" : "visible" }}>{t(key)}</span>
           <span className="row-start-1 col-start-1" style={{ visibility: busy ? "visible" : "hidden" }}>{t("Retrying. This window will close when the service connects.")}</span>
         </DialogDescription>
       </DialogHeader>
-      {showCopyAdvice(failure, hasUnsavedWork) &&
+      {showCopyAdvice &&
         <p className="type-body m-0" style={{ visibility: busy ? "hidden" : "visible" }}>{t("You have unsaved work. Before restarting your PC, close this dialog and copy important content somewhere else, such as Notepad.")}</p>}
       {step !== "other" && <div className="daemon-recovery-steps">
         <Row kind="fact" label={t("Check previous session ended")}>
