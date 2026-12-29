@@ -164,16 +164,19 @@ export class AssistantConversationIndex {
     this.notice = { kind: source === "empty" ? "emptied" : "restored" };
     return entries;
   }
-  save(conversation: AssistantConversation, attachments: AttachmentRecord[]) {
+  save(conversation: AssistantConversation, attachments: AttachmentRecord[], sendingSession?: string) {
     const { id, folders, createdAt, updatedAt, provider, permissionMode, permissionFallback, archivedAt, workflow } = conversation;
     const questions = conversation.turns.flatMap(turn => turn.items.filter(item => item.question).map(item => ({ itemId: item.id, text: item.text, question: item.question! })));
     const previous = this.read() ?? [];
     // A title is set at creation and changed only by rename; a stale conversation object never restores an old one.
     const saved = previous.find(entry => entry.id === id);
+    // An empty replacement session may disappear when the CLI exits.
+    const copilotSessions = sendingSession && sendingSession !== (saved?.copilotSessions?.at(-1) ?? id)
+      ? [...(saved?.copilotSessions ?? [id]), sendingSession] : saved?.copilotSessions;
     const title = saved?.title ?? conversation.title;
     const entries = previous.filter(entry => entry.id !== id);
     this.write([{ id, title, folders, createdAt, updatedAt, ...(provider ? { provider } : {}), ...(permissionMode ? { permissionMode } : {}), ...(permissionFallback ? { permissionFallback } : {}), ...(archivedAt ? { archivedAt } : {}),
-        ...(saved?.copilotSessions ? { copilotSessions: saved.copilotSessions } : {}),
+        ...(copilotSessions ? { copilotSessions } : {}),
         ...(workflow ? { workflow } : {}), ...(attachments.length ? { attachments } : {}),
         ...(questions.length ? { questions } : {}),
         ...(provider === "copilot" ? { copilotCliReasoningEffort: conversation.reasoningEffort } : {}),

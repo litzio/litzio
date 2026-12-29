@@ -264,7 +264,9 @@ export class AssistantConversations {
         return activity ? { ...info, activity } : info;
       });
   }
-  private save(conversation: AssistantConversation) { this.index.save(conversation, this.attachments.owned(conversation.id)); }
+  private save(conversation: AssistantConversation, sendingSession?: string) {
+    this.index.save(conversation, this.attachments.owned(conversation.id), sendingSession);
+  }
   private saveFromProviderEvent(conversation: AssistantConversation) {
     try { this.save(conversation); }
     catch (error) {
@@ -531,7 +533,6 @@ export class AssistantConversations {
     }
     session.events.forEach(this.sdkTranscript(conversation));
     if (!sdk.has(session.id)) throw new Error("Copilot CLI disconnected.");
-    if (replaced) this.index.update(id, entry => { entry.copilotSessions = [...earlier, session.id]; });
     conversation.copilot = session.copilot;
     conversation.model = session.model ?? "auto";
     conversation.reasoningEffort = session.effort ?? info.copilotCliReasoningEffort ?? "medium";
@@ -834,8 +835,12 @@ export class AssistantConversations {
         active.items.push(item);
         void read.then(received => {
           if (received) item.userMessageSource = "provider-live";
-          else active.items = active.items.filter(row => row !== item);
+          else if (item.questionAnswer) active.items = active.items.filter(row => row !== item);
         });
+      }).catch(error => {
+        // A rejected send returns to the composer. Keep accepted text even if stopped before read.
+        active.items = active.items.filter(row => row !== item);
+        throw error;
       });
       conversation.updatedAt = Date.now();
       this.save(conversation);
@@ -918,7 +923,7 @@ export class AssistantConversations {
       conversation.folders = folders; conversation.updatedAt = Date.now(); conversation.permissionMode = settings.permissionMode; delete conversation.archivedAt;
       lease.turnId = turn.id;
       this.scopes.set(id, { folders: documentFolders(folders, settings.permissionMode, this.access), access: this.access, permissionMode: settings.permissionMode, turnId: turn.id });
-      this.save(conversation);
+      this.save(conversation, sdk ? sessionId : undefined);
       this.turnStarted(conversation, turn.id, attempt);
       // ACP prompt resolves at turn completion; return the snapshot immediately for existing panel polling.
       const failedPrompt = (message: string) => {

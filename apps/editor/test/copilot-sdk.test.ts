@@ -51,7 +51,9 @@ test("SDK isolates a late resume from a concurrent response on the same process"
 test("SDK unconfirmed stop rotates the session, reads history without resuming old work and rolls back to the last ACP id", async t => {
   const f = fixture(t), host = f.open(), c = await host.send("stuck");
   await until(() => f.rows("session.send").length, "message");
-  await host.chat.interrupt(c.id); await settled(c);
+  await host.chat.interrupt(c.id);
+  await assert.rejects(host.send("while stopping", c.id), /Wait for the assistant response to finish\./);
+  await settled(c);
   assert.match(c.turns[0]!.error!, /confirm the stop/);
   await host.send("again", c.id); await settled(c);
   const latest = f.rows("session.send")[1].sessionId;
@@ -75,11 +77,34 @@ test("SDK unconfirmed stop rotates the session, reads history without resuming o
 test("SDK restores around deleted sessions, preserving surviving segments and warning about missing history", async t => {
   const f = fixture(t), first = f.open(), c = await first.send("gone");
   await settled(c); await first.close(); f.mark(c.id);
+  const preview = f.open(), opened = await preview.chat.resume(c.id, settings);
+  await preview.close();
   const host = f.open(), resumed = await host.chat.resume(c.id, settings);
+  assert.deepEqual(f.rows("session.resume").map(r => r.sessionId), [c.id, c.id]);
+  assert.deepEqual(resumed.turns.map(t => t.error), opened.turns.map(t => t.error));
   assert.match(resumed.turns[0]!.error!, /unavailable/);
   assert.match(resumed.turns[1]!.error!, /does not remember/);
   await host.send("new", c.id); await settled(resumed);
   assert.deepEqual(f.rows("session.send").map(r => r.message), ["gone", "new"]);
+  await host.close();
+  const restored = await f.open().chat.resume(c.id, settings);
+  assert.equal(f.rows("session.resume").at(-1).sessionId, f.rows("session.send").at(-1).sessionId);
+  assert.equal(restored.turns.at(-1)?.items.at(-1)?.text, "answer new");
+});
+
+test("SDK keeps the resumed session when stopped before the first user.message", async t => {
+  const f = fixture(t), initial = f.open(), original = await initial.send("first");
+  await settled(original); await initial.close();
+  const host = f.open(), c = await host.chat.resume(original.id, settings);
+  for (const message of ["before read", "before admission"]) {
+    await host.send(message, c.id);
+    await until(() => f.rows("session.send").some(r => r.message === message), message);
+    await host.chat.interrupt(c.id); await settled(c);
+    assert.equal(c.turns.at(-1)?.status, "interrupted", message);
+    await host.send("next", c.id); await settled(c);
+    assert.equal(f.rows("session.send").at(-1).sessionId, original.id);
+    assert.deepEqual(c.turns.at(-1)?.items.map(i => i.text), ["next", "answer next"]);
+  }
 });
 
 test("SDK distinguishes early cancellation, background tasks, policy, transient and terminal errors", async t => {
@@ -174,12 +199,20 @@ test("SDK leaves failed answers uncertain and isolates a cancelled steer echoed 
   await assert.rejects(async () => host.chat.answer(c.id, q.turnId, q.requestId, { "0": { answers: ["lose answer"] } }), /delivery lost/);
   assert.equal(q.status, "unknown");
   assert.throws(() => host.chat.answer(c.id, q.turnId, q.requestId, { "0": { answers: ["Home"] } }), /expired/);
+  await assert.rejects(host.send("reject steer", c.id), /delivery lost/);
+  assert.ok(!c.turns[0]?.items.some(i => i.text === "reject steer"));
   await host.send("cancel me", c.id);
   await host.chat.interrupt(c.id); await settled(c);
   assert.equal(c.turns[0]?.status, "interrupted");
+  assert.equal(c.turns[0]?.items.at(-1)?.text, "cancel me");
   await host.send("next", c.id); await settled(c);
   assert.deepEqual(c.turns.at(-1)?.items.map(i => i.text), ["next", "answer next"]);
-  assert.equal(f.rows("session.send").length, 4);
+  assert.equal(f.rows("session.send").length, 5);
+  await host.send("background", c.id);
+  const unread = ask(c);
+  await host.chat.answer(c.id, unread.turnId, unread.requestId, { "0": { answers: ["unread answer"] } });
+  await host.chat.interrupt(c.id); await settled(c);
+  assert.equal(unread.status, "unknown");
 });
 
 test("SDK shares only normalized Copilot quotas, separated by account and connection", async t => {

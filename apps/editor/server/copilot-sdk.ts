@@ -311,7 +311,7 @@ function runTurn({ session, cancelled }: Binding, message: MessageOptions, hooks
     settle(false);
   }
   async function steer(input: MessageOptions, dispatch: (read: Promise<boolean>) => void) {
-    if (finished || stopTimer) throw new Error("Question expired.");
+    if (finished || stopTimer) throw new Error("Wait for the assistant response to finish.");
     const clientTurnId = randomUUID();
     const read = new Promise<boolean>(settle => unread.set(clientTurnId, settle));
     try {
@@ -391,6 +391,11 @@ function runTurn({ session, cancelled }: Binding, message: MessageOptions, hooks
       return;
     }
     if (e.type === "session.idle") {
+      // On resume the CLI can discard the accepted prompt without echoing user.message.
+      if (!received && stopTimer && e.data.aborted) {
+        if (message.clientTurnId) cancelled.add(message.clientTurnId);
+        return resolve("interrupted");
+      }
       if (!received && !failure) return;
       if (unread.size && !stopTimer && !failure) { idle = true; return; }
       if (failure && !stopTimer) reject(failure);
@@ -409,7 +414,10 @@ function runTurn({ session, cancelled }: Binding, message: MessageOptions, hooks
     cancel();
     reject(new Error("Copilot did not confirm receipt of the message."));
   }, sendMs);
-  void session.send(message).then(watch, reject).finally(() => clearTimeout(sendTimer));
+  void session.send(message).then(watch, error => {
+    if (stopTimer && !received) resolve("interrupted");
+    else reject(error);
+  }).finally(() => clearTimeout(sendTimer));
   const result = completion.finally(() => {
     finished = true;
     for (const id of unread.keys()) discard(id);

@@ -45,7 +45,7 @@ rpc.onRequest(async (method, params) => {
     case "session.create": return { sessionId };
     case "session.resume":
       if (existsSync(log + ".slow")) await wait(490);
-      if (existsSync(log + "." + sessionId)) throw new ResponseError(-32603, "Session not found: " + sessionId);
+      if (existsSync(log + "." + sessionId) || !events().length) throw new ResponseError(-32603, "Session not found: " + sessionId);
       return { sessionId };
     case "session.getMessages": return { events: events() };
     case "sessions.readPersistedEvents":
@@ -58,7 +58,8 @@ rpc.onRequest(async (method, params) => {
     case "session.model.switchTo": return { status: "unchanged" };
     case "session.send": {
       const user = delivery => emit("user.message", { content: prompt, clientTurnId, delivery });
-      if (message === "cancel me") late.set(sessionId, user);
+      if (message === "reject steer") throw new ResponseError(-32603, "delivery lost");
+      if (message === "cancel me" || prompt.includes("unread answer")) late.set(sessionId, user);
       else if (message === "late") {
         emit("session.idle");
         setTimeout(() => { user("idle"); answer("late reply"); }, 90);
@@ -67,7 +68,9 @@ rpc.onRequest(async (method, params) => {
         user("steering");
       } else {
         pending.set(sessionId, { message, user });
-        if (message === "blocked") emit("session.warning", { warningType: "policy_blocked", message: "Policy refused input" });
+        if (message === "before admission") return new Promise((_, reject) => pending.set(sessionId, { message, reject }));
+        if (message === "before read") late.set(sessionId, user);
+        else if (message === "blocked") emit("session.warning", { warningType: "policy_blocked", message: "Policy refused input" });
         else if (message === "exit") process.exit(9);
         else if (message !== "early") {
           user("idle");
@@ -91,7 +94,8 @@ rpc.onRequest(async (method, params) => {
     case "session.permissions.handlePendingPermissionRequest": answer(params.result.kind); return {};
     case "session.abort": {
       const turn = pending.get(sessionId);
-      if (turn.message === "early" && !turn.stopped) { turn.stopped = true; turn.user(); }
+      if (turn.reject) turn.reject(new ResponseError(-32603, "Plugin admission was canceled"));
+      else if (turn.message === "early" && !turn.stopped) { turn.stopped = true; turn.user(); }
       else if (turn.message === "stuck") return new Promise(() => {});
       else if (turn.message !== "background") emit("session.idle", { aborted: true });
       return {};
