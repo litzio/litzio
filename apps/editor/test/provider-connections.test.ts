@@ -14,7 +14,7 @@ import { CopilotAcp } from "../server/copilot-acp.ts";
 import { CodexAppServer, LineDecoder } from "../server/codex-app-server.ts";
 import { onlyStorePowerShell, ProviderConnections, ASSISTANT_INSTRUCTIONS, LITZIO_GUIDE } from "../server/provider-connections.ts";
 import { AssistantConversations } from "../server/assistant-conversations.ts";
-import { PLUGIN_AUTHORING_SKILL, PLUGIN_AUTHORING_SKILL_FILE } from "../server/plugins/authoring-skill.ts";
+import { PLUGIN_AUTHORING_REFERENCES, PLUGIN_AUTHORING_SKILL_FILE } from "../server/plugins/authoring-skill.ts";
 import { canonicalFilePath, RootAccess, fileErrorMessage } from "../server/file-access.ts";
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
@@ -31,6 +31,7 @@ export const fakeServer = fileURLToPath(new URL("./fixtures/codex-app-server.mjs
 
 // This suite exercises the ACP CLI fixture, including Copilot rollback.
 process.env.LITZIO_COPILOT_ENGINE = "acp";
+process.env.LITZIO_OLLAMA_ENGINE = "acp";
 
 test("Copilot ACP rejects unsupported interactive questions instead of acknowledging them", async t => {
   const root = mkdtempSync(path.join(tmpdir(), "copilot-question-")), log = path.join(root, "rpc.jsonl");
@@ -849,16 +850,51 @@ test("one lazy process initializes once, preserves caller home and cwd, pages mo
   assert.doesNotMatch(instructions, /convert-pdf/i, "review guidance must not advertise removed conversion commands");
   assert.match(instructions, /앱·그림 안내.*litzio-guide.*SKILL\.md.*UTF-8/);
   assert.match(instructions, /업무 흐름을 만들거나 고칠 때.*litzio-workflows\/SKILL\.md.*UTF-8/);
-  assert.match(instructions, /플러그인을 만들거나 고치기 전에.*litzio-authoring\/SKILL\.md.*UTF-8/);
+  assert.match(instructions, /플러그인을 만들거나 고치기 전에.*LITZIO_ASSISTANT_CWD.*litzio-authoring\/SKILL\.md.*UTF-8.*참조.*UTF-8/);
+  assert.match(PLUGIN_AUTHORING_SKILL_FILE, /references\/.*SKILL\.md.*LITZIO_ASSISTANT_CWD/);
   // A Host with plugins places the authoring skill beside the guide; one without plugins removes it.
   const authoring = path.join(cwd, ".agents", "skills", "litzio-authoring", "SKILL.md");
   assert.equal(existsSync(authoring), false);
   connection.pluginAuthoring = true;
   assert.deepEqual(connection.environment().skills.sort(), ["litzio-authoring", "litzio-guide", "litzio-workflows"]);
   assert.equal(readFileSync(authoring, "utf8"), PLUGIN_AUTHORING_SKILL_FILE);
-  assert.ok(PLUGIN_AUTHORING_SKILL_FILE.endsWith(PLUGIN_AUTHORING_SKILL));
+  const folder = path.dirname(authoring);
+  const files = new Map([["SKILL.md", PLUGIN_AUTHORING_SKILL_FILE]]);
+  for (const [name, source] of Object.entries(PLUGIN_AUTHORING_REFERENCES)) {
+    const relative = `references/${name}`;
+    const content = readFileSync(path.join(folder, relative), "utf8");
+    assert.ok(content.endsWith(source), name);
+    files.set(relative, content);
+  }
+  const linked = new Set(["SKILL.md"]);
+  for (const [name, content] of files) {
+    assert.ok(Buffer.byteLength(content) <= (name === "SKILL.md" ? 6 : 12) * 1024, name);
+    for (const [, link] of content.matchAll(/\]\(([^)]+)\)/g)) {
+      const target = path.posix.join(path.posix.dirname(name), link!);
+      assert.ok(files.has(target), target);
+      if (name === "SKILL.md") linked.add(target);
+    }
+  }
+  assert.deepEqual(linked, new Set(files.keys()));
+  const snapshot = connection.skillSnapshot();
+  assert.ok(snapshot);
+  const screens = path.join(folder, "references/screens.md");
+  const old = path.join(folder, "references/obsolete.md");
+  copyFileSync(screens, old);
+  const notes = path.join(folder, "references/notes.md");
+  writeFileSync(notes, "private");
+  writeFileSync(screens, readFileSync(screens, "utf8") + "changed");
+  assert.ok(connection.skillSnapshot());
+  assert.notEqual(connection.skillSnapshot(), snapshot);
+  const skills = path.join(folder, "references/skills.md");
+  writeFileSync(skills, ""); // An interrupted write may leave no ownership marker.
+  connection.environment();
+  assert.equal(readFileSync(skills, "utf8"), files.get("references/skills.md"));
+  assert.equal(connection.skillSnapshot(), snapshot);
+  assert.equal(existsSync(old), false);
   connection.pluginAuthoring = false;
   assert.deepEqual(connection.environment().skills.sort(), ["litzio-guide", "litzio-workflows"]);
+  assert.equal(readFileSync(notes, "utf8"), "private");
   assert.match(generatedGuide, /답변의 파일 링크.*변경 행에서 되돌릴 수 있다/);
   assert.match(instructions, /uncertain.*쓰기를 재실행하지 않는다.*기존 requestId.*먼저 조회/);
   assert.match(instructions, /상태 미발견은 쓰기가 없었다는 증거가 아니다/);

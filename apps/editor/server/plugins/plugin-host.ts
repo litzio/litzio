@@ -290,7 +290,7 @@ export class PluginHost {
     this.assistantSkills = new PluginAssistantSkills(options.assistantDirectory ?? path.join(path.dirname(file), "assistant"), this.warn);
     this.authoringDirectory = options.authoringDirectory ?? hostPaths().plugins;
     this.access = options.access ?? LOCAL_FILE_ACCESS;
-    this.secrets = options.secrets ?? new WindowsPluginSecretStore(`${file}.secrets`);
+    this.secrets = options.secrets ?? new WindowsPluginSecretStore(`${file}.secrets`, process.platform, this.warn);
     this.storage = new PluginStorageStore(options.storageDirectory ?? hostPaths().pluginStorage);
     this.dataRoot = path.resolve(options.dataDirectory ?? hostPaths().pluginData);
     // Pin the configured location even when every registered plugin is disabled.

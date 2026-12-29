@@ -2,7 +2,7 @@
 
 - Status: Implemented
 - Authority: [ADR-0022](../adr/0022-plugin-screen-code.md), [ADR-0028 §4](../adr/0028-timeseries-open-paths.md#4-모든-플러그인에서-화면은-선택-사항이다), [AGENTS.md](../../AGENTS.md).
-- Last verified: 2026-12-29 SDK 0.66.0과 합성 해석기로 상위 묶음의 선언과 Host 검사를 확인했다.
+- Last verified: 2026-12-29 SDK 0.66.0과 합성 해석기로 상위 묶음의 선언과 Host 검사를 확인했다. 격리 Host에 배치한 제작 스킬에서 화면과 스킬 전용 예제를 각각 꺼내 `plugins validate`로 확인했다.
 
 ## 현재 범위
 
@@ -271,6 +271,8 @@ export function activate(context) {
 
 `secrets`는 `{id,title,description?,scope:"connection",required?}` 배열이다. Windows DPAPI 저장은 Host/account/plugin별 namespace로 분리한다. 일반 설정 파일·관리 결과·대화 활동·출력에 평문 값을 노출하지 않는다. 플러그인 상세의 저장/교체/손상/삭제는 같은 Host 경로를 사용한다. 다른 OS는 미지원 상태를 표시하며 평문 저장으로 우회하지 않는다. plugin context에 해당 plugin의 secret만 전달한다. 공개 출력의 secret 값은 가리고, 비서에 남은 literal secret은 거부한다.
 
+Host는 비밀값 하나를 보호하거나 복호화할 때마다 PowerShell을 최대 60초 기다린다. 보호에 실패하면 이전 값을 유지한다. 상태 조회는 파일 형식과 같은 암호문에 대한 DPAPI 복호화 거절 기록을 확인한다. 시간 초과·실행 실패·강제 종료는 손상으로 기록하지 않는다. PowerShell 작업 실패 로그에는 원인 종류와 경과 시간만 남긴다. CLI에서 활성화 중단이나 재시작을 기다릴 수 있는 설치·비활성화·등록 해제·설정 쓰기·비밀값 삭제에는 갱신과 같은 10분 제한을 적용한다.
+
 `skills`는 `{id,directory}` 배열이다. artifact 내부 YAML frontmatter의 name/description이 있는 SKILL.md를 읽고 plugin별 namespace로 비서 스킬 디렉터리에 설치한다. 다른 plugin의 스킬과 겹치지 않는다. disable/reload/제거/Host 종료 시 소유한 스킬을 정리한다. 화면 코드 manifest에서도 이 경로를 사용할 수 있다. SKILL.md는 UTF-8(BOM 허용), LF·CRLF·혼합 줄바꿈을 받는다. 시작의 `---` 줄 사이에는 YAML mapping과 비어 있지 않은 문자열 `name`, `description`이 필요하다. 따옴표는 선택이고 본문 최소 길이는 없다. 원본 name은 표시용이며 manifest skills.id나 디렉터리 마지막 이름과 같을 필요가 없다. skills.id는 소문자 영문자로 시작하는 소문자 영숫자·단일 하이픈 연결 형식이다. 설치 name은 `litzio-plugin-<plugin id의 점을 --로 치환>---<skills.id>`이며 64자 이하여야 한다. 초과하면 plugin id 또는 skills.id를 줄인다. 검증 오류는 artifact 상대 SKILL.md 경로, 실패 필드와 기대 형식을 돌려준다.
 
 Host는 선언한 스킬 폴더 전체를 복사하고, 설치하는 SKILL.md 본문에서 `{{pluginDirectory}}`와 정확히 일치하는 모든 부분을 해당 플러그인 설치 폴더의 절대 경로로 바꾼다. YAML frontmatter와 다른 파일에는 이 치환을 적용하지 않는다. 실행 파일을 한 곳에 두려면 스킬 폴더 밖에 넣고 본문에서 `{{pluginDirectory}}/bin/tool.exe`처럼 가리킨다. 대화 중 플러그인을 업데이트하면 설치 경로가 바뀌므로 실행 파일을 찾지 못하면 SKILL.md를 다시 읽도록 스킬에 적는다.
@@ -496,7 +498,7 @@ HTTP·CLI JSON·비서 도구는 기존 `{errorKind,error,receipt}`를 유지하
 
 기본 scaffold에는 화면이 있다. 화면 없이 제작하려면 신분증에서 `screen`을 빼고 화면 파일을 제외한다. 예를 들어 인사말 예제의 공개 작업은 그대로 CLI로 호출할 수 있다.
 
-CLI `plugins scaffold [directory] --id <id> --template greet|screen|chart`, `validate`, `dependencies`, `bundle`, `install`, `list`, `register`, `source-plugins`, `sources`, `publish`, `unpublish`, `mirror`, `trust`, `enable`, `disable`, `reload`, `check-screen`, `check-updates`, `update`, `unregister`, `settings`, secret 상태/삭제는 공용 Host 작업이다. 명시적 --host를 사용한다. `screen`은 작업 하나를 불러오는 최소 예제이고 `chart`는 측정값을 그래프와 표로 보여 준다. query/file 제작 템플릿은 없다. 공개 작업 호출은 `operation invoke <id> --input <json-file> --host <origin> --json`이다. 승인되고 셸·네트워크 및 CLI guard가 허용하는 비서는 공개 쓰기 작업도 CLI로 실행할 수 있다. 전용 `invoke_plugin_operation` 도구는 assistant:true 읽기·healthCheck만 제공하며 쓰기를 허용하지 않는다. 비서용 제작 안내는 플러그인 기능이 있는 Host가 비서 작업 폴더에 두는 스킬 `.agents/skills/litzio-authoring/SKILL.md`이며(내용은 Host 배포물에 포함된 안내 하나에서 만든다), 메시지마다 붙이지 않고 플러그인을 만들거나 고치기 전에 읽는다. 이름은 플러그인 기여 스킬의 `litzio-plugin-` 접두사 밖에 둔다.
+CLI `plugins scaffold [directory] --id <id> --template greet|screen|chart`, `validate`, `dependencies`, `bundle`, `install`, `list`, `register`, `source-plugins`, `sources`, `publish`, `unpublish`, `mirror`, `trust`, `enable`, `disable`, `reload`, `check-screen`, `check-updates`, `update`, `unregister`, `settings`, secret 상태/삭제는 공용 Host 작업이다. 명시적 --host를 사용한다. `screen`은 작업 하나를 불러오는 최소 예제이고 `chart`는 측정값을 그래프와 표로 보여 준다. query/file 제작 템플릿은 없다. 공개 작업 호출은 `operation invoke <id> --input <json-file> --host <origin> --json`이다. 승인되고 셸·네트워크 및 CLI guard가 허용하는 비서는 공개 쓰기 작업도 CLI로 실행할 수 있다. 전용 `invoke_plugin_operation` 도구는 assistant:true 읽기·healthCheck만 제공하며 쓰기를 허용하지 않는다. 비서는 플러그인을 만들거나 고치기 전에 [제작 스킬](main-agent-v1.md#제작-스킬)의 진입 파일과 작업에 필요한 참조를 읽는다. 이름은 플러그인 기여 스킬의 `litzio-plugin-` 접두사 밖에 둔다.
 
 `litzio plugins check-screen <plugin> [--screen <screen>] [--file <path>] [--capture <path.png>] --host <origin> --json`은 [Host 작업 `plugins.check-screen` v1](http-host-v1.md#plugin-screen-check-2546)으로 사용자 창에서 [화면을 확인](plugin-screens-v1.md#화면-확인-2546)한다. 화면 ID 기본값은 `main`이다. `--file`에는 열린 폴더와 관계없이 대상 Host에서 접근할 수 있는 기존 파일의 절대 경로를 준다. 확인한 revision, 준비 상태와 오류를 반환한다. `--capture`를 주면 CLI가 PNG를 저장하고 경로·크기·테마 또는 저장하지 못한 이유를 함께 반환한다.
 

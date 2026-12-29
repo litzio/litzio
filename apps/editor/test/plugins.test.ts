@@ -12,9 +12,9 @@ import { createHash, randomUUID } from "node:crypto";
 import { syncBuiltinESMExports } from "node:module";
 import { canonicalFilePath } from "../server/file-access.ts";
 
-import { compileSchema, SDK_VERSION, validateManifest, type PluginManifest } from "@litzio/plugin-sdk";
+import { compileSchema, SCREEN_UI_GUIDANCE, SDK_VERSION, validateManifest, type PluginManifest } from "@litzio/plugin-sdk";
 import { SCREEN_CAPTURE_BASE64_LIMIT } from "../shared/screen-check.ts";
-import { PLUGIN_AUTHORING_SKILL } from "../server/plugins/authoring-skill.ts";
+import { PLUGIN_AUTHORING_REFERENCES } from "../server/plugins/authoring-skill.ts";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, mkdtempSync, mkdirSync, symlinkSync, writeFileSync, readFileSync, rmSync, rmdirSync } from "node:fs";
@@ -751,8 +751,25 @@ test("authoring and management actions refuse installed copies", async () => {
 // Host lifecycle and public-operation tests stay in-process.
 // HTTP plugin scenarios cover browser registration/settings/secret integration.
 
+test("the authoring references include all SDK screen guidance in the corresponding topic", () => {
+  const topics = {
+    "screens.md": "ui.ScreenLayout",
+    "controls.md": "ui.Button",
+    "files.md": "pickPath",
+    "document-view.md": "ui.DocumentView",
+  } as const;
+  const sections = SCREEN_UI_GUIDANCE.split(/(?=^# )/m);
+  const names = Object.keys(topics) as (keyof typeof topics)[];
+  assert.equal(sections.length, names.length);
+  for (const [index, name] of names.entries()) {
+    const section = sections[index]!;
+    assert.ok(section.includes(topics[name]), name);
+    assert.ok(PLUGIN_AUTHORING_REFERENCES[name].startsWith(section), name);
+  }
+});
+
 test("bundled job lookup example is a valid public operation and distinguishes absent records", () => {
-  const operations = Array.from(PLUGIN_AUTHORING_SKILL.matchAll(/```json\n([^`]+)```/g), match => JSON.parse(match[1]))
+  const operations = Array.from(PLUGIN_AUTHORING_REFERENCES["operations.md"].matchAll(/```json\n([^`]+)```/g), match => JSON.parse(match[1]))
     .find(value => Array.isArray(value) && value.some(op => op.id === "get-job"));
   assert.ok(operations);
   const manifest = validateManifest({ id: "fixture.jobs", name: "Jobs", entry: "host.mjs", screen: "screen.jsx", operations });
@@ -1605,7 +1622,7 @@ test("disable drains admitted status observations and their late results cannot 
   } finally { await host.close(); rmSync(root, { recursive: true, force: true }); }
 });
 
-test("Windows DPAPI uses an isolated Host/account namespace, persists ciphertext and rejects other OSes", async () => {
+test("Windows DPAPI uses an isolated Host/account namespace, persists ciphertext and rejects other OSes", async t => {
   const { WindowsPluginSecretStore } = await import("../server/plugins/secret-store.ts");
   const root = mkdtempSync(path.join(os.tmpdir(), "litzio-secrets-"));
   const unsupported = new WindowsPluginSecretStore(root, "linux");
@@ -1629,8 +1646,41 @@ test("Windows DPAPI uses an isolated Host/account namespace, persists ciphertext
     await assert.rejects(envelopeStore.status("p", "token"), /unavailable/);
     await envelopeStore.delete("p", "token");
     if (process.platform !== "win32") return;
-    const store = new WindowsPluginSecretStore(root), value = 'isolated-token-"-한글';
-    await store.set("p", "token", value);
+    const warnings: string[] = [];
+    const store = new WindowsPluginSecretStore(root, "win32", message => warnings.push(message)), value = 'isolated-token-"-한글';
+    const { default: processes } = await import("node:child_process");
+    const { spawn } = processes;
+    t.mock.timers.enable({ apis: ["setTimeout"] });
+    let scenario: "slow" | "timeout" | "missing" | "killed" = "slow";
+    const fault = t.mock.method(processes, "spawn", ((...args: Parameters<typeof spawn>) => {
+      if (scenario === "missing") args[0] = path.join(root, "missing.exe");
+      const child = spawn(...args);
+      child.once("spawn", () => {
+        if (scenario === "killed") child.kill();
+        else t.mock.timers.tick(scenario === "timeout" ? 60_000 : 40_000);
+      });
+      return child;
+    }) as typeof spawn);
+    syncBuiltinESMExports();
+    try {
+      await store.set("p", "token", value);
+      scenario = "timeout";
+      await assert.rejects(store.read("p", "token"), /unavailable/);
+      assert.equal(await store.status("p", "token"), true);
+      await assert.rejects(store.set("p", "token", "replacement"), /unavailable/);
+      for (const call of fault.mock.calls.slice(1)) {
+        assert.equal(call.result!.killed, true);
+        assert.ok(call.result!.exitCode !== null || call.result!.signalCode !== null);
+      }
+      for (scenario of ["missing", "killed"] as const) {
+        await assert.rejects(store.read("p", "token"), /unavailable/);
+        assert.equal(await store.status("p", "token"), true);
+      }
+      scenario = "slow";
+      assert.equal(await store.read("p", "token"), value);
+    } finally {
+      fault.mock.restore(); syncBuiltinESMExports(); t.mock.timers.reset();
+    }
     const originalRead = store.read.bind(store);
     store.read = async () => { throw new Error("status must not decrypt"); };
     assert.equal(await store.status("p", "token"), true);
@@ -1666,6 +1716,8 @@ test("Windows DPAPI uses an isolated Host/account namespace, persists ciphertext
     assert.equal(await store.status("p", "token"), true);
     await assert.rejects(store.read("p", "token"), /unavailable/);
     await assert.rejects(store.status("p", "token"), /unavailable/);
+    assert.deepEqual(warnings.map(line => line.replace(/ elapsedMs=\d+$/, "")),
+      ["timeout", "timeout", "execution", "execution", "decrypt"].map(reason => `plugin secret store failure=${reason}`));
     writeFileSync(file, ciphertext);
     assert.equal(await store.status("p", "token"), true);
     writeFileSync(file, "malformed");

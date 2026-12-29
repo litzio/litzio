@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { mkdirSync, writeFileSync, readdirSync, existsSync, readFileSync, lstatSync, rmSync } from "node:fs";
+import { closeSync, mkdirSync, openSync, readSync, writeFileSync, readdirSync, existsSync, readFileSync, lstatSync, rmSync } from "node:fs";
 import path from "node:path";
 import { hostPaths, type HostRun } from "./host-paths.ts";
 import { assistantCliEnvironment, hostCli } from "./assistant-cli.ts";
@@ -8,11 +8,11 @@ import { CodexAppServer } from "./codex-app-server.ts";
 import { codexSignIn } from "./codex-login.ts";
 import { ProviderUpdates, type ProviderCliRequest, type ProviderSignIn } from "./provider-updates.ts";
 import { copilotModels, ollamaModel, ollamaModels } from "./acp-models.ts";
-import { CopilotSdk, type SdkLimits } from "./copilot-sdk.ts";
+import { CopilotSdk, sdkOptions, type SdkLimits } from "./copilot-sdk.ts";
 import { CopilotFirstRun, firstRunTimedOut } from "./copilot-first-run.ts";
 import { COPILOT_EFFORTS, CopilotAcp, copilotOptions, type CopilotOllama } from "./copilot-acp.ts";
 import { AI_PROVIDERS, providerCli } from "./provider-engine.ts";
-import { PLUGIN_AUTHORING_SKILL_FILE, PLUGIN_AUTHORING_SKILL_NAME } from "./plugins/authoring-skill.ts";
+import { PLUGIN_AUTHORING_REFERENCES, PLUGIN_AUTHORING_SKILL_FILE, PLUGIN_AUTHORING_SKILL_NAME } from "./plugins/authoring-skill.ts";
 import { repeatLog } from "./daemon-log.ts";
 
 // Distribution builds inline the Markdown; tsx/Vite read the same source files.
@@ -26,6 +26,34 @@ export const ASSISTANT_INSTRUCTIONS = typeof __LITZIO_ASSISTANT_INSTRUCTIONS__ =
 export function assistantDirectory() {
   return hostPaths().assistant;
 }
+
+// Only retired names need a marker check. An interrupted write can leave a current file empty.
+const referenceMarker = "<!-- litzio-authoring -->\n";
+
+function prepareAuthoringSkill(directory: string, enabled: boolean) {
+  const references = path.join(directory, "references");
+  const entry = path.join(directory, "SKILL.md");
+  if (enabled) mkdirSync(references, { recursive: true });
+  else rmSync(entry, { force: true });
+  for (const [name, text] of Object.entries(PLUGIN_AUTHORING_REFERENCES)) {
+    const file = path.join(references, name);
+    if (enabled) writeFileSync(file, referenceMarker + text);
+    else rmSync(file, { force: true });
+  }
+  if (enabled) writeFileSync(entry, PLUGIN_AUTHORING_SKILL_FILE);
+
+  if (!existsSync(references)) return;
+  for (const item of readdirSync(references, { withFileTypes: true })) {
+    if (!item.isFile() || !item.name.endsWith(".md") || Object.hasOwn(PLUGIN_AUTHORING_REFERENCES, item.name)) continue;
+    const file = path.join(references, item.name);
+    const prefix = Buffer.alloc(Buffer.byteLength(referenceMarker));
+    const fd = openSync(file, "r");
+    try { readSync(fd, prefix); }
+    finally { closeSync(fd); }
+    if (prefix.toString() === referenceMarker) rmSync(file);
+  }
+}
+
 /** ACP's error code for a request that needs a signed-in account. */
 export const ACP_AUTH_REQUIRED = -32000;
 /** The diagnostics in progress, part by part. */
@@ -36,7 +64,8 @@ export class ProviderConnections {
   /** ACP connections, one Copilot CLI process each: the GitHub account and Ollama. A process starts only when used. */
   readonly copilot: CopilotAcp;
   readonly sdk?: CopilotSdk;
-  sdkFor(provider: AiProvider) { return provider === "copilot" ? this.sdk : undefined; }
+  readonly ollamaSdk?: CopilotSdk;
+  sdkFor(provider: AiProvider) { return provider === "copilot" ? this.sdk : provider === "ollama" ? this.ollamaSdk : undefined; }
   readonly ollama: CopilotAcp;
   private usageCache?: AssistantAccountUsage;
   private usageRead?: Promise<AssistantAccountUsage>;
@@ -67,6 +96,9 @@ export class ProviderConnections {
       this.sdk = new CopilotSdk(cwd, () => this.copilot.candidates(), acpEnv, firstRun, copilotOptions?.args, copilotOptions?.sdkLimits, this.processLog, () => this.providerBusy("copilot"));
     }
     this.ollama = new CopilotAcp(cwd, { ...copilotOptions, firstRun, env: acpEnv, local: true, log: this.processLog, busy: () => this.providerBusy("ollama") });
+    if (process.env.LITZIO_OLLAMA_ENGINE !== "acp") {
+      this.ollamaSdk = new CopilotSdk(cwd, () => this.ollama.candidates(), acpEnv, firstRun, copilotOptions?.args, copilotOptions?.sdkLimits, this.processLog, () => this.providerBusy("ollama"), "ollama");
+    }
     this.client.on("notification", method => {
       // Rate-limit notifications carry only one bucket. Refetch the full snapshot.
       if (method === "account/updated" || method === "account/rateLimits/updated") this.invalidateUsage();
@@ -184,10 +216,7 @@ export class ProviderConnections {
       writeFileSync(path.join(directory, "SKILL.md"), content);
     }
     const authoringDirectory = path.join(skillsDirectory, PLUGIN_AUTHORING_SKILL_NAME);
-    if (this.pluginAuthoring) {
-      mkdirSync(authoringDirectory, { recursive: true });
-      writeFileSync(path.join(authoringDirectory, "SKILL.md"), PLUGIN_AUTHORING_SKILL_FILE);
-    } else rmSync(path.join(authoringDirectory, "SKILL.md"), { force: true });
+    prepareAuthoringSkill(authoringDirectory, this.pluginAuthoring);
     return { cwd: this.cwd, instructions, skills: this.skillNames(skillsDirectory) };
   }
   private skillNames(directory: string) {
@@ -200,9 +229,15 @@ export class ProviderConnections {
     try {
       const entries = [];
       for (const name of this.skillNames(directory).sort()) {
-        const file = path.join(directory, name, "SKILL.md");
-        if (!lstatSync(file).isFile()) return undefined;
-        entries.push([name, createHash("sha256").update(readFileSync(file)).digest("hex")]);
+        const files = ["SKILL.md"];
+        if (name === PLUGIN_AUTHORING_SKILL_NAME) {
+          for (const reference of Object.keys(PLUGIN_AUTHORING_REFERENCES)) files.push(`references/${reference}`);
+        }
+        for (const relative of files) {
+          const file = path.join(directory, name, relative);
+          if (!lstatSync(file).isFile()) return undefined;
+          entries.push([name, relative, createHash("sha256").update(readFileSync(file)).digest("hex")]);
+        }
       }
       return JSON.stringify(entries);
     } catch { return undefined; } // If the snapshot is uncertain, start a fresh session.
@@ -232,7 +267,7 @@ export class ProviderConnections {
     if (providerCli(provider) === "copilot") {
       this.environment();
       const sdk = this.sdkFor(provider);
-      if (sdk) return this.getReady(() => sdk.models(), provider);
+      if (sdk && provider === "copilot") return this.getReady(() => sdk.models(), provider);
       const acp = this.acp(provider);
       const panel = typeof read === "object" ? read : undefined;
       const settings = panel?.settings;
@@ -240,6 +275,10 @@ export class ProviderConnections {
       const names = ollama?.models.filter(name => selectedOllamaModel === undefined || name === selectedOllamaModel);
       const models = names && await Promise.all(names.map(name => ollamaModel(ollamaUrl, name)));
       if (models && !models.length) return { provider, updatedAt: Date.now(), models };
+      if (sdk && models) {
+        await this.getReady(() => sdk.connect(), provider);
+        return { provider, updatedAt: Date.now(), copilot: sdkOptions("agent", provider), models };
+      }
       const local = models?.find(model => model.model === settings?.model) ?? models?.[0];
       const effort = settings?.provider === provider && COPILOT_EFFORTS.includes(settings.reasoningEffort) ? settings.reasoningEffort : "medium";
       const launchEffort = local && !local.supportedReasoningEfforts.some(option => option.reasoningEffort === effort)
@@ -300,8 +339,12 @@ export class ProviderConnections {
         if (!models.length) { ollama.unavailable = "no-models"; throw new Error(`No models are installed in Ollama at ${url}.`); }
         if (!acp.executable) { ollama.unavailable = "cli-missing"; throw new Error("Copilot CLI is unavailable on the Host."); }
         if (unanswered) throw firstRunTimedOut();
-        const { launch } = await this.ollamaCatalog(url, models);
-        await this.getReady(() => acp.diagnose(launch, version)); result.connected = true;
+        if (this.ollamaSdk) await this.getReady(() => this.ollamaSdk!.connect(), provider);
+        else {
+          const { launch } = await this.ollamaCatalog(url, models);
+          await this.getReady(() => acp.diagnose(launch, version));
+        }
+        result.connected = true;
       } catch (error) {
         if (ollama.models === null) ollama.unavailable = "unreachable";
         failed(error);
@@ -362,7 +405,7 @@ export class ProviderConnections {
     return servers;
   }
   async close() {
-    const results = await Promise.allSettled([this.client.close(), this.sdk?.close(), this.copilot.close(), this.ollama.close(), this.updates.close(), this.firstRun.close()]);
+    const results = await Promise.allSettled([this.client.close(), this.sdk?.close(), this.ollamaSdk?.close(), this.copilot.close(), this.ollama.close(), this.updates.close(), this.firstRun.close()]);
     this.processLog.flush();
     for (const result of results) if (result.status === "rejected") throw result.reason;
   }

@@ -18,19 +18,42 @@ $r=[Console]::In.ReadToEnd() | ConvertFrom-Json
 $b=[Convert]::FromBase64String($r.data)
 $e=[Text.Encoding]::UTF8.GetBytes($r.entropy)
 if ($r.mode -eq 'protect') { $out=[Security.Cryptography.ProtectedData]::Protect($b,$e,[Security.Cryptography.DataProtectionScope]::CurrentUser) }
-else { $out=[Security.Cryptography.ProtectedData]::Unprotect($b,$e,[Security.Cryptography.DataProtectionScope]::CurrentUser) }
+else {
+  try { $out=[Security.Cryptography.ProtectedData]::Unprotect($b,$e,[Security.Cryptography.DataProtectionScope]::CurrentUser) }
+  catch [Security.Cryptography.CryptographicException] { exit 42 }
+}
 [Console]::Out.Write([Convert]::ToBase64String($out))
 } catch { exit 1 }`;
-function crypt(mode: string, data: Buffer, entropy: string): Promise<Buffer> {
-  return new Promise((resolve, reject) => {
+class SecretStoreError extends Error {
+  constructor(readonly reason: "timeout" | "execution" | "decrypt") { super("Windows secret store unavailable"); }
+}
+function crypt(mode: "protect" | "unprotect", data: Buffer, entropy: string, warn: (message: string) => void): Promise<Buffer> {
+  const started = performance.now();
+  return new Promise<Buffer>((resolve, reject) => {
     const child = spawn(path.join(process.env.SystemRoot ?? 'C:\\Windows', 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe'), ['-NoLogo', '-NoProfile', '-NonInteractive', '-EncodedCommand', Buffer.from(script, 'utf16le').toString('base64')], { windowsHide: true, stdio: ['pipe', 'pipe', 'ignore'] });
-    let output = ''; const fail = () => reject(new Error('Windows secret store unavailable'));
-    const timer = setTimeout(() => { child.kill(); fail(); }, 15000);
-    child.on('error', () => { clearTimeout(timer); fail(); });
-    child.stdout.on('data', chunk => { output += chunk; if (output.length > 100000) child.kill(); });
+    let output = '';
+    let failure: SecretStoreError | undefined;
+    const timer = setTimeout(() => {
+      failure ??= new SecretStoreError("timeout");
+      if (!child.kill()) reject(failure);
+    }, 60_000);
+    child.on('error', () => { reject(failure ?? new SecretStoreError("execution")); });
+    child.stdout.on('data', chunk => {
+      if (failure) return;
+      output += chunk;
+      if (output.length > 100000) { failure = new SecretStoreError("execution"); child.kill(); }
+    });
     child.stdin.on('error', () => {});
-    child.on('close', code => { clearTimeout(timer); if (code !== 0) fail(); else resolve(Buffer.from(output, 'base64')); });
+    child.on('close', (code, signal) => {
+      clearTimeout(timer);
+      if (!failure && code === 0 && output) return resolve(Buffer.from(output, 'base64'));
+      reject(failure ?? new SecretStoreError(!signal && code === 42 && mode === "unprotect" ? "decrypt" : "execution"));
+    });
     child.stdin.end(JSON.stringify({ mode, data: data.toString('base64'), entropy }));
+  }).catch(error => {
+    const failure = error instanceof SecretStoreError ? error : new SecretStoreError("execution");
+    warn(`plugin secret store failure=${failure.reason} elapsedMs=${Math.round(performance.now() - started)}`);
+    throw failure;
   });
 }
 // Envelope only: never launch PowerShell here. Field order: DPAPI_BLOB in
@@ -69,7 +92,7 @@ export class WindowsPluginSecretStore implements PluginSecretStore {
   readonly supported: boolean;
   private damaged = new Map<string, string>();
   private fingerprint(blob: Buffer) { return createHash("sha256").update(blob).digest("hex"); }
-  constructor(private directory: string, platform = process.platform) { this.supported = platform === 'win32'; }
+  constructor(private directory: string, platform = process.platform, private warn: (message: string) => void = console.warn) { this.supported = platform === 'win32'; }
   private check() { if (!this.supported) throw new Error('Plugin secrets are unsupported on this Host (Windows required)'); }
   private key(plugin: string, name?: string) {
     const hash = (s: string) => createHash('sha256').update(s).digest('hex');
@@ -81,9 +104,12 @@ export class WindowsPluginSecretStore implements PluginSecretStore {
     try { blob = await readFile(this.key(plugin, name)); } catch (e) { if ((e as NodeJS.ErrnoException).code === 'ENOENT') return undefined; throw new Error('Windows secret store unavailable'); }
     const key = this.key(plugin, name);
     try {
-      const value = (await crypt('unprotect', blob, this.entropy(plugin, name))).toString('utf8');
+      const value = (await crypt('unprotect', blob, this.entropy(plugin, name), this.warn)).toString('utf8');
       this.damaged.delete(key); return value;
-    } catch { this.damaged.set(key, this.fingerprint(blob)); throw new Error('Windows secret store unavailable'); }
+    } catch (error) {
+      if (error instanceof SecretStoreError && error.reason === "decrypt") this.damaged.set(key, this.fingerprint(blob));
+      throw new Error('Windows secret store unavailable');
+    }
   }
   async status(plugin: string, name: string) {
     this.check(); const key = this.key(plugin, name);
@@ -93,7 +119,7 @@ export class WindowsPluginSecretStore implements PluginSecretStore {
     this.damaged.delete(key); return true;
   }
   async set(plugin: string, name: string, value: string) {
-    this.check(); const blob = await crypt('protect', Buffer.from(value), this.entropy(plugin, name));
+    this.check(); const blob = await crypt('protect', Buffer.from(value), this.entropy(plugin, name), this.warn);
     const file = this.key(plugin, name), temporary = `${file}.${randomUUID()}.tmp`;
     try { await mkdir(path.dirname(file), { recursive: true }); await writeFile(temporary, blob, { flag: 'wx' }); await rename(temporary, file); }
     catch { throw new Error('Windows secret store unavailable'); }

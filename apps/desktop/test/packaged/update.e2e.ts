@@ -1,3 +1,4 @@
+import { editorPage, editorShown } from "./editor-page.ts";
 // Install and update for real on Windows: two test builds whose update host is a local stand-in for
 // GitHub Releases, the per-user NSIS installer run silently, and its update: the check
 // downloads the new version by itself, the title strip offers it, and the user restarts from there or from
@@ -302,7 +303,7 @@ test("installs per user, then updates from Settings only after the open document
     writeFileSync(canary, "Preserve existing user data.\n");
 
     let app = await electron.launch({ executablePath: exe, args: ["--lang=en-US", documentFile], timeout: 60_000 });
-    let page = await app.firstWindow();
+    let page = await editorPage(app);
     observeRenderer(page);
     page.on("dialog", () => {});
     // Public beta.4 uses "Ready"; current builds use the stable lowercase operation ID.
@@ -386,7 +387,8 @@ test("installs per user, then updates from Settings only after the open document
     assert.equal(versionAfterQuit, OLD, "normal quit did not update the installed app");
     writePreferences(preferencesFile, prefs);
     app = await electron.launch({ executablePath: exe, args: ["--lang=en-US", documentFile], timeout: 60_000 });
-    page = await app.firstWindow();
+    page = await editorPage(app);
+    const editor = await app.browserWindow(page);
     observeRenderer(page);
     page.on("dialog", () => {});
     await page.locator('[data-testid="document-start"], [data-testid="status"][data-operation="ready" i]').waitFor({ state: "attached" });
@@ -409,7 +411,7 @@ test("installs per user, then updates from Settings only after the open document
         await page.getByRole("button", { name: "Restart to update" }).click();
         await page.getByTestId("update-problem").waitFor({ timeout: 15_000 });
         assert.equal(await page.getByTestId("update-problem").innerText(), "Could not confirm that your work is saved.");
-        assert.equal(await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.isEnabled()), true);
+        assert.equal(await editor.evaluate((window) => window.isEnabled()), true);
         assert.equal(await phase(), "downloaded");
       } finally {
         await app.evaluate(({ ipcMain }) => {
@@ -482,7 +484,7 @@ test("installs per user, then updates from Settings only after the open document
       if (asks) await review.getByRole("button", { name: "Save all and update", exact: true }).click();
       // The installer starts the new version without arguments, so it logs to the default user data.
       const log = path.join(appData, "logs", "desktop.log");
-      const shown = () => (!oldDaemon || readDaemonRecord(daemonDirectory(channel))?.productVersion === NEW) && existsSync(log) && new RegExp(`started ${NEW.replaceAll(".", "\\.")} [^\\n]*\\n[^\\n]*window shown`).test(readFileSync(log, "utf8"));
+      const shown = () => (!oldDaemon || readDaemonRecord(daemonDirectory(channel))?.productVersion === NEW) && existsSync(log) && editorShown(readFileSync(log, "utf8"), NEW);
       let installingWindow = false;
       // The installer inherits the old app's pipes, so "close" can arrive only after it ends: observe meanwhile.
       while (!closed || !shown()) {
@@ -618,7 +620,7 @@ test("published 0.0.5 Stable upgrades to the candidate and preserves installed d
     assert.equal(existsSync(path.join(install, "resources/prepare-installation.cjs")), true, "public 0.0.5 Stable includes the lifecycle helper");
     assertNoDiscovery("stable");
     oldApp = await electron.launch({ executablePath: exe, args: ["--lang=en-US", documentFile], timeout: 60_000 });
-    const page = await oldApp.firstWindow();
+    const page = await editorPage(oldApp);
     await page.locator('[data-testid="status"][data-operation="ready" i]').waitFor({ state: "attached", timeout: 30_000 });
     await page.getByRole("button", { name: /^Settings/ }).click();
     await page.getByRole("button", { name: "About & updates", exact: true }).click();
@@ -665,7 +667,7 @@ test("published 0.0.5 Stable upgrades to the candidate and preserves installed d
     // Shell relaunch alone cannot prove restoration of the installer's process environment.
     assert.match(readFileSync(log, "utf8"), /Verified LITZIO_DAEMON_DIR \(unset\) after previous removal/);
     const deadline = Date.now() + 30_000;
-    while (!(readDaemonRecord(daemonDirectory("beta"))?.productVersion === NEW && existsSync(log) && readFileSync(log, "utf8").split(`starting ${NEW}`).at(-1)!.includes("window shown"))) {
+    while (!(readDaemonRecord(daemonDirectory("beta"))?.productVersion === NEW && existsSync(log) && editorShown(readFileSync(log, "utf8"), NEW))) {
       if (Date.now() >= deadline) {
         const daemonLog = path.join(daemonDirectory("beta"), "daemon.log");
         throw new Error(redactPublishedDiagnostic(

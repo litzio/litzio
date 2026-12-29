@@ -4,6 +4,9 @@ import { hostConnection, sameHostAddress, type HostClient } from "../host-client
 import { viewRequest, type ViewResult, type PluginUpdate, type ViewScreen, type HostPluginNotification } from "./view-api.ts";
 
 export type ScreenCatalog = { fileActionsState?: ViewResult["fileActionsState"]; client: HostClient; screens: ViewScreen[]; onRepeat: Set<() => void> };
+export function fileActionsPending(catalog: ScreenCatalog | undefined) {
+  return !catalog || catalog.fileActionsState === "loading";
+}
 /** The window's catalog. App provides it once for every surface it draws. */
 export const ScreenCatalogContext = createContext<ScreenCatalog | undefined>(undefined);
 const NO_SCREENS: ViewScreen[] = [];

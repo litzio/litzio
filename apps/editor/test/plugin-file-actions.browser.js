@@ -42,6 +42,61 @@ async (page, { closeSettingsDialog, brand, clickAndWaitForPageClose, expect, plu
   await page.getByTestId("folder-path").fill(folder);
   await page.getByTestId("folder-open").click();
   await expect(pdf).toBeVisible();
+
+  // Hold the first catalog, then expose the partial list until the real plugin actions can be used.
+  const catalog = "**/api/plugin-screens";
+  const first = Promise.withResolvers();
+  let state = "loading";
+  const partial = async route => {
+    await first.promise;
+    await route.fulfill({ json: { screens: [], fileActionsState: state } });
+  };
+  await page.route(catalog, partial);
+  const guidance = "This file cannot be edited in Litzio.";
+  const waiting = async name => {
+    await row(name).click();
+    const dialog = chooser(name);
+    await expect(dialog.getByRole("status")).toHaveText("Loading");
+    await expect(dialog.getByText(guidance)).toHaveCount(0);
+    await expect(dialog.getByRole("button", { name: "Browse official plugins" })).toHaveCount(0);
+  };
+  try {
+    await page.reload();
+    await waiting("Message.eml");
+    await page.keyboard.press("Escape");
+    await expect(chooser("Message.eml")).toHaveCount(0);
+    const loaded = page.waitForResponse(async response => response.url().endsWith("/api/plugin-screens") &&
+      (await response.json()).fileActionsState === "loading");
+    first.resolve();
+    await loaded;
+    await expect(proposal).not.toHaveAttribute("aria-description", guidance);
+    const outline = await row("Outline.md").getAttribute("data-path");
+    await waiting("Scratch.DOCX");
+    // A Host request can arrive while the modal blocks tree clicks.
+    expect(await page.evaluate(async path => (await fetch("/api/open-file", {
+      method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ path }),
+    })).status, outline)).toBe(202);
+    await expect(chooser("Scratch.DOCX")).toHaveCount(0);
+    await expect(tab("Outline.md")).toHaveAttribute("aria-selected", "true");
+    await closeTab("Outline.md");
+    await waiting("README");
+    state = "unavailable";
+    await expect(chooser("README").getByText(guidance)).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(proposal).toHaveAttribute("aria-description", guidance);
+    state = "loading";
+    await expect(proposal).not.toHaveAttribute("aria-description", guidance);
+    await waiting("Proposal.DOCX");
+  } finally {
+    first.resolve();
+    await page.unroute(catalog, partial);
+  }
+  await expect(output).toHaveText("Proposal.DOCX");
+  await expect(chooser("Proposal.DOCX")).toHaveCount(0);
+  await expect(chooser("Choose a plugin to open this file")).toHaveCount(0);
+  await expect(screenTab("Scratch.DOCX")).toHaveCount(0);
+  await closeTab("Proposal.DOCX", true);
+
   await expect(page.getByTestId("activity-bar").getByRole("button", { name: converter.name, exact: true })).toBeVisible();
   await expect(page.getByTestId("activity-bar").getByRole("button", { name: mail.name, exact: true })).toBeVisible();
 
@@ -125,8 +180,9 @@ async (page, { closeSettingsDialog, brand, clickAndWaitForPageClose, expect, plu
     await expect(output).toHaveText("Diagram.excalidraw.svg");
     await expect(childOutput).toHaveText("Proposal.DOCX");
     await screenTab("Proposal.DOCX", child).click({ button: "right" });
-    await clickAndWaitForPageClose(child.getByRole("menuitem", { name: "Return to main window", exact: true }));
+    await clickAndWaitForPageClose(child.getByRole("menuitem", { name: "주 창으로 돌려보내기", exact: true }));
     await expect(output).toHaveText("Proposal.DOCX");
+    await configure("en", "light");
 
     const capture = async name => {
       await page.evaluate(() => document.fonts.ready);

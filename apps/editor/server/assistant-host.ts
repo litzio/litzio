@@ -27,9 +27,9 @@ export function createAssistantHost(access: FileAccess = LOCAL_FILE_ACCESS, sett
     if (watched !== agent) {
       watched = agent;
       // A lost connection is checked again at the next entry: its remembered checks no longer stand.
-      for (const [provider, connection] of [["codex", agent.client], ["copilot", agent.sdk ?? agent.copilot], ["ollama", agent.ollama]] as const) connection?.on?.("disconnected", () => { lostConnections.add(provider); forgetChecks(provider); });
+      for (const [provider, connection] of [["codex", agent.client], ["copilot", agent.sdk ?? agent.copilot], ["ollama", agent.ollamaSdk ?? agent.ollama]] as const) connection?.on?.("disconnected", () => { lostConnections.add(provider); forgetChecks(provider); });
     }
-    // The Ollama address is read when an Ollama process launches, never pushed into a running one.
+    // A send reads the Ollama address once. A settings change never redirects an active turn.
     agent.ollamaUrl = () => settings().ollamaUrl ?? DEFAULT_OLLAMA_URL;
     agent.pluginAuthoring = !!plugins;
     if (options?.log) agent.log = options.log;

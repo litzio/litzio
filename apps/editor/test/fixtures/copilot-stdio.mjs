@@ -8,7 +8,7 @@ const require = createRequire(import.meta.resolve("@microsoft/copilot-sdk"));
 const { createMessageConnection, StreamMessageReader, StreamMessageWriter, ResponseError } = require("vscode-jsonrpc/node");
 const rpc = createMessageConnection(new StreamMessageReader(process.stdin), new StreamMessageWriter(process.stdout));
 const log = process.argv[2];
-const pending = new Map(), late = new Map();
+const models = new Map(), pending = new Map(), late = new Map();
 const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
 const record = value => appendFileSync(log, JSON.stringify(value) + "\n");
 const rows = () => readFileSync(log, "utf8").trim().split("\n").map(line => JSON.parse(line));
@@ -17,7 +17,8 @@ process.stdin.on("end", () => process.exit());
 rpc.onRequest(async (method, params) => {
   const { sessionId, clientTurnId, prompt } = params ?? {};
   const message = prompt?.split("User message:\n")[1]?.split("\n")[0];
-  record({ method, sessionId, message, clientTurnId, mode: params?.mode, pid: process.pid, result: params?.result, task: params?.id });
+  record({ method, sessionId, message, model: params?.model, modelId: params?.modelId, effort: params?.reasoningEffort,
+    inference: params?.inference, capi: params?.github?.capi, allowed: params?.policy?.allowedModels, clientTurnId, mode: params?.mode, pid: process.pid, result: params?.result, task: params?.id });
   function emit(type, data = {}) {
     const event = { id: randomUUID(), type, data, timestamp: new Date().toISOString(), parentId: null };
     if (["user.message", "assistant.message"].includes(type)) record({ sessionId, event });
@@ -25,6 +26,7 @@ rpc.onRequest(async (method, params) => {
   }
   const events = () => rows().filter(row => row.sessionId === sessionId && row.event).map(row => row.event);
   function answer(content) {
+    pending.delete(sessionId);
     const messageId = randomUUID();
     emit("assistant.message_delta", { messageId, deltaContent: "partial" });
     emit("assistant.message", { messageId, content });
@@ -43,20 +45,21 @@ rpc.onRequest(async (method, params) => {
     }
     case "models.list": return { models: [{ id: "auto", name: "Auto" }] };
     case "session.detach": return { success: true };
-    case "session.create": return { sessionId };
+    case "session.create": models.set(sessionId, params.model); return { sessionId };
     case "session.resume":
       if (existsSync(log + ".slow")) await wait(490);
       if (existsSync(log + "." + sessionId) || !events().length) throw new ResponseError(-32603, "Session not found: " + sessionId);
+      models.set(sessionId, params.model);
       return { sessionId };
     case "session.getMessages": return { events: events() };
     case "sessions.readPersistedEvents":
       if (existsSync(log + "." + sessionId)) throw new ResponseError(-32603, "No journal");
       return { cursorStatus: "ok", cursor: "next", hasMore: !params.cursor, events: params.cursor ? events().slice(1) : events().slice(0, 1) };
-    case "session.model.getCurrent": return { modelId: "auto" };
+    case "session.model.getCurrent": return { modelId: models.get(sessionId) ?? "auto" };
     case "session.mode.get": return "interactive";
     case "session.permissions.setMode": return { mode: "manual" };
     case "session.mode.set": return { modeApplied: true };
-    case "session.model.switchTo": return { status: "unchanged" };
+    case "session.model.switchTo": return { status: "unchanged", modelId: models.get(sessionId), modelState: { reasoningEffort: params.reasoningEffort ?? undefined } };
     case "session.send": {
       const user = delivery => emit("user.message", { content: prompt, clientTurnId, delivery });
       if (message === "reject steer") throw new ResponseError(-32603, "delivery lost");
@@ -67,6 +70,7 @@ rpc.onRequest(async (method, params) => {
       } else if (message === "follow" || message?.startsWith("Litzio question answers")) {
         if (prompt.includes("lose answer")) throw new ResponseError(-32603, "delivery lost");
         user("steering");
+        if (!pending.has(sessionId)) answer("answer received");
       } else {
         pending.set(sessionId, { message, user });
         if (message === "before admission") return new Promise((_, reject) => pending.set(sessionId, { message, reject }));
