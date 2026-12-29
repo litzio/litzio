@@ -22,8 +22,10 @@ export async function startDaemonChild(options: {
   directory: string; bin: string; args: string[];
   launcher: "desktop" | "cli-start";
   onChild?: (child: ChildProcess) => void;
+  signal?: AbortSignal;
 }): Promise<{ record: DaemonRecord | undefined; identity: DaemonIdentity | undefined }> {
-  const { directory, launcher } = options;
+  const { directory, launcher, signal } = options;
+  signal?.throwIfAborted();
   prepareDaemonDirectory(directory);
   const log = path.join(directory, "daemon.log");
   rotateDaemonLog(log);
@@ -41,12 +43,15 @@ export async function startDaemonChild(options: {
     });
     if (child.pid !== undefined) trace("spawned");
     const event = await new Promise<string>((resolve, reject) => {
-      const timer = setTimeout(() => {
+      const timer = launcher === "cli-start" ? setTimeout(() => {
         if (child.connected) child.disconnect();
         reject(new Error(`Daemon startup was not confirmed. Inspect ${log}`));
-      }, 15_000);
-      const done = (event: string) => { clearTimeout(timer); resolve(event); };
-      child.once("error", error => { clearTimeout(timer); reject(error); });
+      }, 15_000) : undefined;
+      const abort = () => reject(signal?.reason);
+      signal?.addEventListener("abort", abort, { once: true });
+      const cleanup = () => { clearTimeout(timer); signal?.removeEventListener("abort", abort); };
+      const done = (event: string) => { cleanup(); resolve(event); };
+      child.once("error", error => { cleanup(); reject(error); });
       child.once("message", (message: any) => {
         if (message?.ready === true) identity = message.identity;
         done(message?.ready === true ? "ready received" : "message received");
@@ -58,6 +63,7 @@ export async function startDaemonChild(options: {
   } finally { fs.closeSync(fd); }
   let record: DaemonRecord | undefined;
   for (let i = 0; i < 100; i++) {
+    signal?.throwIfAborted();
     record = readDaemonRecord(directory);
     if (record) break;
     if (!fs.existsSync(path.join(directory, "daemon.lock"))) throw new Error(`Daemon startup failed. Inspect ${log}`);

@@ -131,6 +131,39 @@ test("daemon CLI keeps one local instance, rejects occupied ports and warns for 
         await new Promise<void>(resolve => server.close(() => resolve()));
       }
     });
+    await t.test("losing Desktop while sending ready releases discovery and lock", async () => {
+      // Hold the child's event loop across the parent's disconnect, as a synchronous OS lookup can.
+      const gate = path.join(base, "before-ready.cjs"), disconnected = path.join(base, "disconnected");
+      fs.writeFileSync(gate, `
+        const send = process.send.bind(process);
+        process.send = (...args) => {
+          send("sending ready");
+          const wait = new Int32Array(new SharedArrayBuffer(4));
+          while (!require("node:fs").existsSync(${JSON.stringify(disconnected)})) Atomics.wait(wait, 0, 0, 10);
+          return send(...args);
+        };
+      `);
+      const child = spawn(process.execPath, ["--require", gate, entry, "daemon", "run", "--channel", "development"], {
+        env: { ...env, LITZIO_DESKTOP_DAEMON: "1" }, windowsHide: true, stdio: ["ignore", "ignore", "pipe", "ipc"],
+      });
+      const timer = setTimeout(() => child.kill(), 15_000);
+      let errors = "";
+      child.stderr!.on("data", chunk => { errors += chunk; });
+      const exit = once(child, "exit");
+      try {
+        const [stage] = await Promise.race([once(child, "message"), exit]);
+        assert.equal(stage, "sending ready", errors);
+        assert.equal(readDaemonRecord(directory)?.pid, child.pid);
+        child.disconnect();
+        fs.writeFileSync(disconnected, "");
+        assert.equal((await exit)[0], 0, errors);
+        assert.equal(readDaemonRecord(directory), undefined);
+        assert.equal(fs.existsSync(path.join(directory, "daemon.lock")), false);
+      } finally {
+        clearTimeout(timer);
+        if (child.exitCode === null && child.signalCode === null) { child.kill(); await exit; }
+      }
+    });
     const results = await Promise.all([execute(["start"]), execute(["start"])]);
     for (const result of results) {
       assert.equal(result.code, 0, result.code === 0 ? result.stderr : result.failureDiagnostics());

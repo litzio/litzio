@@ -11,6 +11,7 @@ export class DesktopDaemon {
   health!: DaemonHealth;
   private owned?: DaemonRecord;
   private child?: ChildProcess;
+  private readonly shutdown = new AbortController();
   private connecting?: Promise<void>;
   private unanswered?: { record: DaemonRecord; retryAt: number; confirmed: boolean };
   private probeRevision = 0;
@@ -76,15 +77,14 @@ export class DesktopDaemon {
     let { record } = discovery;
     if (!record) {
       this.clearUnanswered();
-      let launched: ChildProcess | undefined;
       const result = await startDaemonChild({ directory, bin: this.bin,
         args: [this.entry, "daemon", "run", "--channel", this.channel], launcher: "desktop",
-        onChild: child => { launched = child; } });
+        signal: this.shutdown.signal,
+        onChild: child => { this.child = child; this.owned = undefined; } });
       record = result.record;
       const identity = result.identity;
-      if (record && identity && launched?.pid === record.pid && sameInstance(record, identity)) {
+      if (record && identity && this.child?.pid === record.pid && sameInstance(record, identity)) {
         this.owned = record;
-        this.child = launched;
       }
     }
     if (!record || record.url !== `http://127.0.0.1:${port}`) throw new Error("Expected the fixed local daemon origin. Remote and manual daemons are not Desktop targets.");
@@ -107,25 +107,28 @@ export class DesktopDaemon {
   }
   async check(): Promise<void> { await this.inspect(this.record); }
   async close(forceAfterTimeout = false): Promise<void> {
-    // A window can close while startup is still publishing its ready identity.
+    // Cancel the handshake before waiting for connect, including a launch still in discovery.
+    this.shutdown.abort();
     await this.connecting?.catch(() => {});
-    const owned = this.owned;
-    if (!owned) return;
+    const child = this.child, owned = this.owned;
+    if (!child?.pid) return;
     // Closing the IPC pipe also handles crashes; never stop a CLI-owned or replaced instance.
-    if (this.child?.connected) this.child.disconnect();
+    if (child.connected) child.disconnect();
     const directory = daemonDirectory(this.channel);
-    const exited = () => this.child?.exitCode != null || this.child?.signalCode != null;
+    const exited = () => child.exitCode != null || child.signalCode != null;
     const deadline = Date.now() + 10_000;
     while (!exited() && Date.now() < deadline) await delay(100);
-    if (!exited() && forceAfterTimeout) {
+    if (!exited() && forceAfterTimeout && owned) {
       await terminateDaemon(this.channel, owned, "Desktop shutdown timeout", this.log);
       // The OS handle can signal before Node dispatches the child exit event.
       for (let i = 0; i < 50 && !exited(); i++) await delay(100);
     }
     const record = readDaemonRecord(directory), lock = readDaemonLock(directory);
-    if (!exited() || (record && sameInstance(record, owned)) || (lock && sameInstance(lock, owned))) {
+    // Before ready, a matching PID can block confirmation but never authorizes a kill or deletion.
+    if (!exited() || [record, lock].some(item => item && (owned ? sameInstance(item, owned) : item.pid === child.pid))) {
       throw new Error("Desktop daemon shutdown was not confirmed; inspect its log.");
     }
     this.owned = undefined;
+    this.child = undefined;
   }
 }
