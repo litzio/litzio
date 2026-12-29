@@ -1,4 +1,3 @@
-import { DAEMON_PROTOCOL } from "../../../editor/server/daemon-protocol.ts";
 import { DESKTOP_ENTRY, DESKTOP_ORIGIN } from "../../../editor/shared/desktop-origin.ts";
 import { daemonPort, processStart } from "../../../editor/server/daemon-state.ts";
 import { brand } from "../../../../brand.ts";
@@ -817,7 +816,8 @@ test("bundled screen survives absent daemon and reconnects explicitly", async ()
   const daemonDirectory = path.join(work, "offline-daemon");
   const record = path.join(daemonDirectory,appVersion.includes("-") ? "beta" : "stable","instance.json");
   mkdirSync(path.dirname(record),{recursive:true});
-  writeFileSync(record,JSON.stringify({ pid:process.pid, startedAt:new Date().toISOString(), instanceId:"offline-probe", processStartedAt:"probe", launcher:"cli-start", productVersion:appVersion, protocolVersion:DAEMON_PROTOCOL, daemonHome:work, executable:process.execPath, roots:[], nonLoopback:false, url:origin }));
+  // A damaged record with a live PID blocks automatic recovery until the fixture removes it.
+  writeFileSync(record, JSON.stringify({ pid: process.pid }));
   let fake = true;
   let app: ElectronApplication | undefined;
   try {
