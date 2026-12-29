@@ -4301,6 +4301,12 @@ test("plugin CLI exposes official source results and publication removal receipt
 });
 
 test("plugin CLI forwards management requests and refuses malformed arguments before the Host", async t => {
+  const deadlines = new Map<AbortSignal, number>();
+  t.mock.method(AbortSignal, "timeout", (ms: number) => {
+    const signal = new AbortController().signal;
+    deadlines.set(signal, ms);
+    return signal;
+  });
   const settings = path.join(fixtures, "plugin-settings.json"); writeFileSync(settings, JSON.stringify({ folder: "notes" }));
   const host = ["--host", "http://127.0.0.1:5180", "--json"], bodies: unknown[] = [];
   let calls = 0;
@@ -4309,6 +4315,10 @@ test("plugin CLI forwards management requests and refuses malformed arguments be
     if (url.pathname === "/daemon/health") return new Response(JSON.stringify({ protocolVersion: DAEMON_PROTOCOL, instanceId: "instance" }));
     const body = JSON.parse(init!.body as string);
     assert.equal(url.pathname, ["file-actions", "notifications", "check-screen"].includes(body.action) ? "/api/plugin-screens" : "/api/plugins");
+    if (["disable", "unregister", "secret-delete", "settings", "secret-status"].includes(body.action)) {
+      const query = body.action === "secret-status" || (body.action === "settings" && !body.settings);
+      assert.equal(deadlines.get(init!.signal!), query ? 30_000 : 600_000);
+    }
     bodies.push(body);
     if (body.capture) return Response.json({ errors: [{ kind: "render", message: "failed" }],
       capture: body.plugin === "browser" ? { unavailable: "not_desktop", message: "No Desktop" } :
