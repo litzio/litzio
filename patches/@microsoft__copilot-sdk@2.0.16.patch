@@ -1,0 +1,54 @@
+diff --git a/dist/client.js b/dist/client.js
+--- a/dist/client.js
++++ b/dist/client.js
+@@ -3867,9 +3867,11 @@
+           stdio: stdioConfig,
+           cwd: this.options.workingDirectory,
+           env: envWithoutNodeDebug,
++          detached: process.platform !== "win32",
+           windowsHide: true
+         });
+       }
++      this.observeStdioChild?.(this.cliProcess);
+       let stdout = "";
+       let resolved = false;
+       if (this.connectionConfig.kind === "spawned-stdio") {
+@@ -3888,13 +3890,6 @@
+       }
+       this.cliProcess.stderr?.on("data", (data) => {
+         this.stderrBuffer = (this.stderrBuffer + data.toString()).slice(-8192);
+-        const lines = data.toString().split("\n");
+-        for (const line of lines) {
+-          if (line.trim()) {
+-            process.stderr.write(`[CLI subprocess] ${line}
+-`);
+-          }
+-        }
+       });
+       this.cliProcess.on("error", (error) => {
+         if (!resolved) {
+@@ -3974,7 +3969,7 @@
+     const explicitEntrypoint = this.resolvedEnv.COPILOT_CLI_PATH;
+     const cliLoginSyncIntegrationId = this.resolvedEnv.GITHUB_COPILOT_INTEGRATION_ID?.trim() || void 0;
+     const runtimeLibrary = await resolveInProcessRuntimeLibraryPath(explicitEntrypoint);
+-    const { FfiRuntimeHost } = await import("./ffiRuntimeHost.js");
++    throw new Error("In-process runtime disabled in this build");
+     const environment = this.buildRuntimeEnv();
+     const args = [];
+     if (this.options.logLevel) {
+diff --git a/dist/session.js b/dist/session.js
+--- a/dist/session.js
++++ b/dist/session.js
+@@ -1517,11 +1517,7 @@
+       if (this.disconnected) {
+         return;
+       }
+-      console.error("Permission handler or response delivery failed", {
+-        sessionId: this.sessionId,
+-        requestId,
+-        error
+-      });
++      console.error("Copilot permission response delivery failed");
+       try {
+         await this.rpc.permissions.handlePendingPermissionRequest({
+           requestId,

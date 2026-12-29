@@ -17,6 +17,7 @@
     "@litzio/core": "workspace:*",
     "@litzio/file-commit": "workspace:*",
     "@litzio/plugin-sdk": "workspace:*",
+    "@microsoft/copilot-sdk": "2.0.16",
     "@modelcontextprotocol/sdk": "1.32.2",
     "@tiptap/core": "3.34.0",
     "@tiptap/extension-code": "3.34.0",

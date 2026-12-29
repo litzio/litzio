@@ -162,9 +162,21 @@ settings:
   autoInstallPeers: true
   excludeLinksFromLockfile: false
 
+overrides:
+  '@microsoft/copilot-sdk>@microsoft/copilot-sdk-darwin-arm64': '-'
+  '@microsoft/copilot-sdk>@microsoft/copilot-sdk-darwin-x64': '-'
+  '@microsoft/copilot-sdk>@microsoft/copilot-sdk-linux-arm64': '-'
+  '@microsoft/copilot-sdk>@microsoft/copilot-sdk-linux-x64': '-'
+  '@microsoft/copilot-sdk>@microsoft/copilot-sdk-linuxmusl-arm64': '-'
+  '@microsoft/copilot-sdk>@microsoft/copilot-sdk-linuxmusl-x64': '-'
+  '@microsoft/copilot-sdk>@microsoft/copilot-sdk-win32-arm64': '-'
+  '@microsoft/copilot-sdk>@microsoft/copilot-sdk-win32-x64': '-'
+  '@microsoft/copilot-sdk>koffi': '-'
+
 packageExtensionsChecksum: sha256-BeluPf64p5kV990HShaosc4VVdXKNQrSwBTiF/bUikM=
 
 patchedDependencies:
+  '@microsoft/copilot-sdk@2.0.16': d965edeb328156a432fd1af4adbfdedbac13e4fb71097285527f1ee1fce6710f
   '@tiptap/react@3.34.0': 6708c93dec9f743b9034bb48a44e8df07283c3166db80358fa5df1deebe0751a
   app-builder-lib@26.18.1: 6572e1a10dc15851f564aba1c70fe3d71df26f71cfaea8a495a2f0438fc5eb1a
   linkify-it@4.0.1: f16b751c92faa9d66ba4fba73c7ed8d38bb8558799b3e9a797eb564678a4a257
@@ -254,6 +266,9 @@ importers:
       '@litzio/plugin-sdk':
         specifier: workspace:*
         version: link:../../packages/plugin-sdk
+      '@microsoft/copilot-sdk':
+        specifier: 2.0.16
+        version: 2.0.16(patch_hash=d965edeb328156a432fd1af4adbfdedbac13e4fb71097285527f1ee1fce6710f)
       '@modelcontextprotocol/sdk':
         specifier: 1.32.2
         version: 1.32.2(@cfworker/json-schema@4.1.6)(supports-color@9.4.0)(zod@4.6.7)
@@ -1065,6 +1080,10 @@ packages:
   '@mermaid-js/parser@2.0.1':
     resolution: {integrity: sha512-j37dj/h6p6pots1L7pLPPNuABEEu9WP4OYg9pW1g+nYG331j0+3canE9OagtYdytYvdSAMG+2fKU5cxep6LgjA==}
     engines: {node: '>=22.12.0'}
+
+  '@microsoft/copilot-sdk@2.0.16':
+    resolution: {integrity: sha512-VykrSWFI4f9QJ+u8zR5MD5s4KRxMSz9VQvV9Hs6kBZu1GP+wFXbWEOC5h3qgp8pK6NGFlPHMGUYzeA7oTonxeQ==}
+    engines: {node: ^20.19.0 || >=22.12.0}
 
   '@modelcontextprotocol/sdk@1.32.2':
     resolution: {integrity: sha512-SWsVtH/0vULSQStoZ6xxH2K09Li8fXYTMC64ZeogCdpZ3XSi1eCPOByV1OpuJxuI3OcmHhosDWYyii07tpPsLw==}
@@ -3449,6 +3468,9 @@ packages:
   longest-streak@3.1.0:
     resolution: {integrity: sha512-9Ri+o0JYgehTaVBBDoMqIl8GXtbWg711O3srftcHhZ0dqnETqLaoIK0x17fUw9rFSlK/0NlsKe0Ahhyl5pXE2g==}
 
+  lossless-json@4.3.3:
+    resolution: {integrity: sha512-FGFrGArHsv7BRiYOf37ZRieT9HlKw+Kpu9HvtpYjcoOEo8lqNkjny8A2YAfWNWWQC+9pcLIrLZ+IviKJhaHwGQ==}
+
   lowercase-keys@2.0.0:
     resolution: {integrity: sha512-tqNXrS78oMOE73NMxK4EMLQsQowWf8jKooH9g7xPavRT706R6bkQJ6DY2Te7QukaZsulxa30wQ7bk0pm4XiHmA==}
     engines: {node: '>=8'}
@@ -4170,8 +4192,14 @@ packages:
   prosemirror-tables@1.8.5:
     resolution: {integrity: sha512-V/0cDCsHKHe/tfWkeCmthNUcEp1IVO3p6vwN8XtwE9PZQLAZJigbw3QoraAdfJPir4NKJtNvOB8oYGKRl+t0Dw==}
 
+  prosemirror-transform@1.12.7:
+    resolution: {integrity: sha512-/e87cbxcM5WJOJrL1IrM9gJqO3EK8LdQoPvs+r4ss1lRO5t5QeqkU0SlmDvcitCSDUbm8s/MxbBB6ds4pY6Xlg==}
+
   prosemirror-transform@1.13.0:
     resolution: {integrity: sha512-vWI7Z5+bhUhc7Ntx4zLAUKKUMTMBEFtDXLU33fiWqOcyq3TMZhB0TRtQwWVVJPf45rGAB6DRxc26EJa+PaGdAA==}
+
+  prosemirror-view@1.42.9:
+    resolution: {integrity: sha512-bKbfzeKZOu2H2JQU2TaJmYu6EBcor3VnGIR4jR31cbEt1ztUnfUB6bKGV1+fJzOJdrVWR+tRU0208zM3oQx4wA==}
 
   prosemirror-view@1.44.4:
     resolution: {integrity: sha512-en23VTenVnc5O2Mes9akMWcwuzVBSP32RLqRVH9n/aHqiVuz1dkQdDBPuE+S20HLVe7C2n66rrCgFBoHzJ7fOg==}
@@ -4870,6 +4898,10 @@ packages:
       yaml:
         optional: true
 
+  vscode-jsonrpc@10.0.0:
+    resolution: {integrity: sha512-USSfxg0vDIpTQqlQBGxF3mBARyoS8cU7LHLpbYNh6dOJt32dlskxPWB0Irrh5TllTmyf7oNLAvqDqzklbwwnpA==}
+    engines: {node: '>=14.17.0'}
+
   w3c-keyname@2.2.8:
     resolution: {integrity: sha512-dpojBhNsCNN7T82Tm7k26A6G9ML3NkhDsnw9n/eoxSRlVBB4CEtIQ/KTCLI2Fwf3ataSXRhYFkQi3SlnFwPvPQ==}
 
@@ -5552,6 +5584,12 @@ snapshots:
   '@mermaid-js/parser@2.0.1':
     dependencies:
       '@chevrotain/types': 13.2.0
+
+  '@microsoft/copilot-sdk@2.0.16(patch_hash=d965edeb328156a432fd1af4adbfdedbac13e4fb71097285527f1ee1fce6710f)':
+    dependencies:
+      lossless-json: 4.3.3
+      vscode-jsonrpc: 10.0.0
+      zod: 4.6.7
 
   '@modelcontextprotocol/sdk@1.32.2(@cfworker/json-schema@4.1.6)(supports-color@9.4.0)(zod@3.25.76)':
     dependencies:
@@ -7956,6 +7994,8 @@ snapshots:
 
   longest-streak@3.1.0: {}
 
+  lossless-json@4.3.3: {}
+
   lowercase-keys@2.0.0: {}
 
   lowlight@3.3.0:
@@ -8788,7 +8828,7 @@ snapshots:
     dependencies:
       prosemirror-state: 1.4.4
       prosemirror-transform: 1.12.7
-      prosemirror-view: 1.42.9(patch_hash=f0862ad3781ba585960de903f72c9369ac157aad350808681b7f67a896f2852b)
+      prosemirror-view: 1.42.9
       rope-sequence: 1.3.4
 
   prosemirror-inputrules@1.7.0:
@@ -8831,9 +8871,19 @@ snapshots:
       prosemirror-transform: 1.13.0
       prosemirror-view: 1.44.4(patch_hash=499bb0f848e0c02987b7f24703cf9b326258fd7bc3fe787879582b4b4a43dda2)
 
+  prosemirror-transform@1.12.7:
+    dependencies:
+      prosemirror-model: 1.25.13
+
   prosemirror-transform@1.13.0:
     dependencies:
       prosemirror-model: 1.25.13
+
+  prosemirror-view@1.42.9:
+    dependencies:
+      prosemirror-model: 1.25.13
+      prosemirror-state: 1.4.4
+      prosemirror-transform: 1.13.0
 
   prosemirror-view@1.44.4(patch_hash=499bb0f848e0c02987b7f24703cf9b326258fd7bc3fe787879582b4b4a43dda2):
     dependencies:
@@ -9664,6 +9714,8 @@ snapshots:
       jiti: 2.7.0
       tsx: 4.23.15
       yaml: 2.9.1
+
+  vscode-jsonrpc@10.0.0: {}
 
   w3c-keyname@2.2.8: {}
 
