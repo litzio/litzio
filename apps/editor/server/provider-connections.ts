@@ -11,7 +11,7 @@ import { copilotModels, ollamaModel, ollamaModels } from "./acp-models.ts";
 import { CopilotFirstRun, firstRunTimedOut } from "./copilot-first-run.ts";
 import { COPILOT_EFFORTS, CopilotAcp, copilotOptions, type CopilotOllama } from "./copilot-acp.ts";
 import { AI_PROVIDERS, providerCli, providerEngine } from "./provider-engine.ts";
-import { PLUGIN_AUTHORING_SKILL_FILE, PLUGIN_AUTHORING_SKILL_NAME } from "./plugins/authoring-skill.ts";
+import { PLUGIN_AUTHORING_REFERENCES, PLUGIN_AUTHORING_SKILL_FILE, PLUGIN_AUTHORING_SKILL_NAME } from "./plugins/authoring-skill.ts";
 import { repeatLog } from "./daemon-log.ts";
 
 // Distribution builds inline the Markdown; tsx/Vite read the same source files.
@@ -25,6 +25,44 @@ export const ASSISTANT_INSTRUCTIONS = typeof __LITZIO_ASSISTANT_INSTRUCTIONS__ =
 export function assistantDirectory() {
   return hostPaths().assistant;
 }
+// Only generated references carry this marker. Leave other Markdown and subdirectories alone.
+const referenceMarker = "<!-- litzio-authoring -->\n";
+
+function prepareAuthoringSkill(directory: string, enabled: boolean) {
+  const references = path.join(directory, "references");
+  const entry = path.join(directory, "SKILL.md");
+  for (const folder of [directory, references]) {
+    const current = lstatSync(folder, { throwIfNoEntry: false });
+    if (current && !current.isDirectory()) throw new Error("Expected a plugin authoring skill directory.");
+    if (!current && enabled) mkdirSync(folder);
+  }
+  const current = lstatSync(entry, { throwIfNoEntry: false });
+  if (current && (!current.isFile() || current.nlink !== 1)) throw new Error("Expected a plugin authoring entry file.");
+  if (!enabled) rmSync(entry, { force: true });
+
+  const pending = new Map(enabled ? Object.entries(PLUGIN_AUTHORING_REFERENCES) : []);
+  if (existsSync(references)) {
+    for (const name of readdirSync(references)) {
+      if (!name.endsWith(".md")) continue;
+      const file = path.join(references, name);
+      const stat = lstatSync(file);
+      const previous = stat.isFile() && stat.nlink === 1 && stat.size <= 12 * 1024 ? readFileSync(file, "utf8") : "";
+      if (!previous.startsWith(referenceMarker)) continue;
+      const text = pending.get(name);
+      if (text === undefined) rmSync(file);
+      else {
+        if (previous !== referenceMarker + text) writeFileSync(file, referenceMarker + text);
+        pending.delete(name);
+      }
+    }
+  }
+  if (!enabled) return;
+  for (const [name, text] of pending) {
+    writeFileSync(path.join(references, name), referenceMarker + text, { flag: "wx" });
+  }
+  writeFileSync(entry, PLUGIN_AUTHORING_SKILL_FILE);
+}
+
 /** ACP's error code for a request that needs a signed-in account. */
 export const ACP_AUTH_REQUIRED = -32000;
 /** The diagnostics in progress, part by part. */
@@ -176,10 +214,7 @@ export class ProviderConnections {
       writeFileSync(path.join(directory, "SKILL.md"), content);
     }
     const authoringDirectory = path.join(skillsDirectory, PLUGIN_AUTHORING_SKILL_NAME);
-    if (this.pluginAuthoring) {
-      mkdirSync(authoringDirectory, { recursive: true });
-      writeFileSync(path.join(authoringDirectory, "SKILL.md"), PLUGIN_AUTHORING_SKILL_FILE);
-    } else rmSync(path.join(authoringDirectory, "SKILL.md"), { force: true });
+    prepareAuthoringSkill(authoringDirectory, this.pluginAuthoring);
     return { cwd: this.cwd, instructions, skills: this.skillNames(skillsDirectory) };
   }
   private skillNames(directory: string) {
@@ -192,9 +227,15 @@ export class ProviderConnections {
     try {
       const entries = [];
       for (const name of this.skillNames(directory).sort()) {
-        const file = path.join(directory, name, "SKILL.md");
-        if (!lstatSync(file).isFile()) return undefined;
-        entries.push([name, createHash("sha256").update(readFileSync(file)).digest("hex")]);
+        const files = ["SKILL.md"];
+        if (name === PLUGIN_AUTHORING_SKILL_NAME) {
+          for (const reference of Object.keys(PLUGIN_AUTHORING_REFERENCES)) files.push(`references/${reference}`);
+        }
+        for (const relative of files) {
+          const file = path.join(directory, name, relative);
+          if (!lstatSync(file).isFile()) return undefined;
+          entries.push([name, relative, createHash("sha256").update(readFileSync(file)).digest("hex")]);
+        }
       }
       return JSON.stringify(entries);
     } catch { return undefined; } // If the snapshot is uncertain, start a fresh session.

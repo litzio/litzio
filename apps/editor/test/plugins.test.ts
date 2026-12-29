@@ -12,9 +12,9 @@ import { createHash, randomUUID } from "node:crypto";
 import { syncBuiltinESMExports } from "node:module";
 import { canonicalFilePath } from "../server/file-access.ts";
 
-import { compileSchema, SDK_VERSION, validateManifest, type PluginManifest } from "@litzio/plugin-sdk";
+import { compileSchema, SCREEN_UI_GUIDANCE, SDK_VERSION, validateManifest, type PluginManifest } from "@litzio/plugin-sdk";
 import { SCREEN_CAPTURE_BASE64_LIMIT } from "../shared/screen-check.ts";
-import { PLUGIN_AUTHORING_SKILL } from "../server/plugins/authoring-skill.ts";
+import { PLUGIN_AUTHORING_REFERENCES } from "../server/plugins/authoring-skill.ts";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, mkdtempSync, mkdirSync, symlinkSync, writeFileSync, readFileSync, rmSync, rmdirSync } from "node:fs";
@@ -751,8 +751,25 @@ test("authoring and management actions refuse installed copies", async () => {
 // Host lifecycle and public-operation tests stay in-process.
 // HTTP plugin scenarios cover browser registration/settings/secret integration.
 
+test("the authoring references include all SDK screen guidance in the corresponding topic", () => {
+  const topics = {
+    "screens.md": "ui.ScreenLayout",
+    "controls.md": "ui.Button",
+    "files.md": "pickPath",
+    "document-view.md": "ui.DocumentView",
+  } as const;
+  const sections = SCREEN_UI_GUIDANCE.split(/(?=^# )/m);
+  const names = Object.keys(topics) as (keyof typeof topics)[];
+  assert.equal(sections.length, names.length);
+  for (const [index, name] of names.entries()) {
+    const section = sections[index]!;
+    assert.ok(section.includes(topics[name]), name);
+    assert.ok(PLUGIN_AUTHORING_REFERENCES[name].startsWith(section), name);
+  }
+});
+
 test("bundled job lookup example is a valid public operation and distinguishes absent records", () => {
-  const operations = Array.from(PLUGIN_AUTHORING_SKILL.matchAll(/```json\n([^`]+)```/g), match => JSON.parse(match[1]))
+  const operations = Array.from(PLUGIN_AUTHORING_REFERENCES["operations.md"].matchAll(/```json\n([^`]+)```/g), match => JSON.parse(match[1]))
     .find(value => Array.isArray(value) && value.some(op => op.id === "get-job"));
   assert.ok(operations);
   const manifest = validateManifest({ id: "fixture.jobs", name: "Jobs", entry: "host.mjs", screen: "screen.jsx", operations });

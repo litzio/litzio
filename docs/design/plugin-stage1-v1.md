@@ -2,7 +2,7 @@
 
 - Status: Implemented
 - Authority: [ADR-0022](../adr/0022-plugin-screen-code.md), [ADR-0028 §4](../adr/0028-timeseries-open-paths.md#4-모든-플러그인에서-화면은-선택-사항이다), [AGENTS.md](../../AGENTS.md).
-- Last verified: 2026-12-29 SDK 0.65.0 단위 시험과 Host의 스킬 설치·업데이트·실패 시 경로 보존을 확인했다. Windows에서 합성 플러그인의 실행 파일을 스킬 폴더에 복사하지 않고 업데이트 전후에 실행했다.
+- Last verified: 2026-12-29 — 격리 Host에 배치한 제작 스킬에서 화면과 스킬 전용 예제를 각각 꺼내 `plugins validate`로 확인했다.
 
 ## 현재 범위
 
@@ -493,7 +493,7 @@ HTTP·CLI JSON·비서 도구는 기존 `{errorKind,error,receipt}`를 유지하
 
 기본 scaffold에는 화면이 있다. 화면 없이 제작하려면 신분증에서 `screen`을 빼고 화면 파일을 제외한다. 예를 들어 인사말 예제의 공개 작업은 그대로 CLI로 호출할 수 있다.
 
-CLI `plugins scaffold [directory] --id <id> --template greet|screen|chart`, `validate`, `dependencies`, `bundle`, `install`, `list`, `register`, `source-plugins`, `sources`, `publish`, `unpublish`, `mirror`, `trust`, `enable`, `disable`, `reload`, `check-screen`, `check-updates`, `update`, `unregister`, `settings`, secret 상태/삭제는 공용 Host 작업이다. 명시적 --host를 사용한다. `screen`은 작업 하나를 불러오는 최소 예제이고 `chart`는 측정값을 그래프와 표로 보여 준다. query/file 제작 템플릿은 없다. 공개 작업 호출은 `operation invoke <id> --input <json-file> --host <origin> --json`이다. 승인되고 셸·네트워크 및 CLI guard가 허용하는 비서는 공개 쓰기 작업도 CLI로 실행할 수 있다. 전용 `invoke_plugin_operation` 도구는 assistant:true 읽기·healthCheck만 제공하며 쓰기를 허용하지 않는다. 비서용 제작 안내는 플러그인 기능이 있는 Host가 비서 작업 폴더에 두는 스킬 `.agents/skills/litzio-authoring/SKILL.md`이며(내용은 Host 배포물에 포함된 안내 하나에서 만든다), 메시지마다 붙이지 않고 플러그인을 만들거나 고치기 전에 읽는다. 이름은 플러그인 기여 스킬의 `litzio-plugin-` 접두사 밖에 둔다.
+CLI `plugins scaffold [directory] --id <id> --template greet|screen|chart`, `validate`, `dependencies`, `bundle`, `install`, `list`, `register`, `source-plugins`, `sources`, `publish`, `unpublish`, `mirror`, `trust`, `enable`, `disable`, `reload`, `check-screen`, `check-updates`, `update`, `unregister`, `settings`, secret 상태/삭제는 공용 Host 작업이다. 명시적 --host를 사용한다. `screen`은 작업 하나를 불러오는 최소 예제이고 `chart`는 측정값을 그래프와 표로 보여 준다. query/file 제작 템플릿은 없다. 공개 작업 호출은 `operation invoke <id> --input <json-file> --host <origin> --json`이다. 승인되고 셸·네트워크 및 CLI guard가 허용하는 비서는 공개 쓰기 작업도 CLI로 실행할 수 있다. 전용 `invoke_plugin_operation` 도구는 assistant:true 읽기·healthCheck만 제공하며 쓰기를 허용하지 않는다. 비서는 플러그인을 만들거나 고치기 전에 [제작 스킬](main-agent-v1.md#제작-스킬)의 진입 파일과 작업에 필요한 참조를 읽는다. 이름은 플러그인 기여 스킬의 `litzio-plugin-` 접두사 밖에 둔다.
 
 `litzio plugins check-screen <plugin> [--screen <screen>] [--file <path>] [--capture <path.png>] --host <origin> --json`은 [Host 작업 `plugins.check-screen` v1](http-host-v1.md#plugin-screen-check-2546)으로 사용자 창에서 [화면을 확인](plugin-screens-v1.md#화면-확인-2546)한다. 화면 ID 기본값은 `main`이다. `--file`에는 열린 폴더와 관계없이 대상 Host에서 접근할 수 있는 기존 파일의 절대 경로를 준다. 확인한 revision, 준비 상태와 오류를 반환한다. `--capture`를 주면 CLI가 PNG를 저장하고 경로·크기·테마 또는 저장하지 못한 이유를 함께 반환한다.
 
