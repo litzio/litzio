@@ -1,7 +1,7 @@
 # 비서: 현재 동작 계약
 
 - Status: Implemented
-- Last verified: 2026-12-29 — 합성 로그와 모의 비서로 기억한 숨김과 탭의 상위 묶음 선택을 합쳐 전송하는지 브라우저에서 확인했다. 모의 공급자로 업무 흐름의 파일별 읽기, 권한 강등과 턴 종료 뒤 거절을 확인했다. 격리 Host에서 실제 Codex의 산출물 생성과 Copilot Auto의 셸 승인 대기를 확인했다. 격리 Host에서 제작 스킬의 배치와 UTF-8 크기를, 공급자 연결 시험에서 빈 참조 파일 복구와 옛 참조 정리를 확인했다.
+- Last verified: 2026-12-29 — 모의 Copilot·Ollama SDK와 Copilot ACP로 스킬 읽기 권한을 확인했다. 격리 Host의 Copilot Auto에서 업무 흐름의 스킬 읽기와 요약 저장, 제작 스킬 참조 파일의 전체 출력, 셸 승인 대기를 확인했다.
 - Authority: [ADR-0021](../adr/0021-general-agent-assistant.md), [ADR-0014](../adr/0014-main-agent-app-server.md), [ADR-0017](../adr/0017-bundled-client-and-official-ai.md).
 
 - Scope: 대상 Host의 Codex·GitHub Copilot·Ollama 연결, 설정과 대화. 플러그인의 세부는 화면 코드·실행 계약을 따른다.
@@ -120,7 +120,7 @@
 | 즐겨찾기 폴더만 | `workspaceWrite`, 그 턴의 폴더와 플러그인 제작 경로를 writableRoots로 전달, 네트워크 켜짐, OS 임시 폴더(`TMPDIR`·Windows `TEMP`) 쓰기 허용·`/tmp` 쓰기 예외 끔, `on-request` 승인 | 범위 안 경로가 있는 파일 작업, 비서 스킬 폴더 안 파일 읽기와 검색, 경로 없는 fetch 자동 허용. 셸·범위 밖·위치 불명 요청은 승인 카드 | 그 턴의 폴더와 Host Roots 안에서 작업. 업무 흐름의 지정 Markdown 원본은 `read_document`로도 읽을 수 있음 |
 | 전체 접근 | `dangerFullAccess`, `never` 승인 | ACP에서 지원 시 `allow_all=on`, 도구·경로·네트워크 요청 자동 승인 | 열린 폴더 제한 없이 선택 Host의 파일 정책 적용 |
 
-두 제한 권한에서 Copilot SDK와 ACP(Copilot·Ollama)는 비서 작업 폴더의 `.agents/skills/`를 별도 읽기 범위로 쓴다. 파일 읽기나 검색 요청의 모든 위치가 이 폴더 안에 실제로 존재해야 한다. `..`가 든 경로, 밖으로 연결되는 심볼릭 링크·정션, 사용자 문서 등 다른 위치가 섞인 요청에는 이 예외를 적용하지 않는다. 스킬 쓰기와 셸로 읽기에도 기존 승인 규칙을 적용한다. 공급자가 사람의 확인을 요구하면 스킬을 읽을 때도 승인 카드를 연다.
+두 제한 권한에서 GitHub Copilot과 Ollama는 각각 기본 SDK 연결과 대체 ACP 연결 모두에서 비서 작업 폴더의 `.agents/skills/`를 별도 읽기 범위로 쓴다. 파일 읽기나 검색 요청의 모든 위치가 이 폴더 안에 실제로 존재해야 한다. `..`가 든 경로, 밖으로 연결되는 심볼릭 링크·정션, 사용자 문서 등 다른 위치가 섞인 요청에는 이 예외를 적용하지 않는다. 스킬 쓰기와 셸로 읽기에도 기존 승인 규칙을 적용한다. 공급자가 사람의 확인을 요구하면 스킬을 읽을 때도 승인 카드를 연다.
 
 Windows PowerShell은 OS 임시 폴더에 쓰지 못하면 ConstrainedLanguage로 시작해 Codex가 셸 출력을 UTF-8로 바꾸지 못하고 한국어가 깨진다. 그래서 즐겨찾기 폴더만은 OS 임시 폴더 쓰기를 허용한다. 읽기 전용은 쓰기를 열지 않으므로 이 제한이 남는다.
 ACP에서 Copilot·Ollama가 세션별 `allow_all`을 지원하면 전체 접근은 `allow_all=on`, 제한 모드는 `allow_all=off`다. 권한만 바꿔도 프로세스는 유지하며, 다음 전송부터 그 세션과 Host의 해당 턴에만 적용한다. 셸 금지 실행 플래그는 없다. Copilot에는 OS sandbox가 없고 상속한 사전 승인이 승인 요청을 생략할 수 있다.

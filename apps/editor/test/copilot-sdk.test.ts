@@ -325,7 +325,8 @@ test("Ollama binds inference on create and resume, switches effort and rejects a
   const f = fixture(t), host = f.open();
   const local = ollama(t, host.connection);
   const send = (message: string, id?: string) => host.chat.send({ ...local, message, folders: [], id }, local);
-  const c = await send("first"); await settled(c);
+  const c = await send("skill read"); await settled(c);
+  assert.equal(f.rows("session.permissions.handlePendingPermissionRequest")[0].result.kind, "approve-once");
   const row = f.rows("session.create")[0];
   assert.deepEqual(row.allowed, ["ollama/vision"]);
   assert.deepEqual(row.capi, { enabled: false });
