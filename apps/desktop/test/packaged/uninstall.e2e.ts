@@ -86,7 +86,18 @@ test("NSIS removal cleans owned CLI entries, preserves user files and survives o
         for (const target of ["Directory", "Directory\\Background"])
           assert.equal(registry("delete", `HKCU\\Software\\Classes\\${target}\\shell\\${brand.appId}`, "/f").status, 0);
         assert.deepEqual(folderMenus(), [null, null]);
-        assert.equal(spawnSync(installer, ["--updated", "/S"], { timeout: 60_000 }).status, 0);
+        // This update inherits a non-default daemon directory. Check NSIS readback before relaunch.
+        const directory = path.join(process.env.LITZIO_DAEMON_DIR!, "development");
+        mkdirSync(directory, { recursive: true });
+        const broken = path.join(directory, "instance.json");
+        writeFileSync(broken, "\0", { flag: "wx" });
+        try {
+          assert.equal(spawnSync(installer, ["--updated", "/S"], { timeout: 60_000 }).status, 0);
+          assert.equal(readFileSync(broken, "utf8"), "\0");
+          const log = readFileSync(path.join(process.env.APPDATA!, brand.folders.desktopData, "logs/desktop.log"), "utf8");
+          assert.match(log, /development\/instance.json inspection failed \(invalid record\)/);
+          assert.match(log, /Verified LITZIO_DAEMON_DIR \(restore\) after previous removal/);
+        } finally { unlinkSync(broken); }
         assert.deepEqual(folderMenus(), expectedFolderMenus(install), "an update registers the menus");
         const folders = ["C:\\", "C:\\한글 폴더\\R&D 100% %TEMP%", "C:\\notes.md", "\\\\server\\share\\team files", `C:\\${"deep folder\\".repeat(30)}end`];
         assert.deepEqual(parsedFolders(folderMenus()[0]!.command, folders), folders);
@@ -126,6 +137,8 @@ test("NSIS removal cleans owned CLI entries, preserves user files and survives o
           try {
             const refused = spawnSync(uninstaller, args, { env, encoding: "utf8", timeout: 60_000 });
             assert.equal(refused.status, 1, "CLI-owned daemon blocks removal");
+            const log = readFileSync(path.join(process.env.APPDATA!, brand.folders.desktopData, "logs/desktop.log"), "utf8");
+            assert.match(log, new RegExp(`CLI daemon.*PID ${cli.record.pid}.*Stop it.*--channel ${otherChannel}`));
             assert.equal(entries(), registration, "blocked removal preserves registration");
             assert.deepEqual(folderMenus(), expectedFolderMenus(install), "blocked removal preserves the menus");
             assert.equal(existsSync(integration.executable), true);

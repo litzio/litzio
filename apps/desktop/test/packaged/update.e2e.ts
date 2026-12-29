@@ -636,6 +636,7 @@ test("published 0.0.5 Stable upgrades to the candidate and preserves installed d
       const desktopLog = publishedLogTail(path.join(appData, "logs/desktop.log"));
       throw new Error(redactPublishedDiagnostic(`${String(error)}\nChannel selection: ${JSON.stringify(screen)}\ndesktop.log (tail):\n${desktopLog}`));
     }
+    const previous = desktopRecord("stable", published);
     await oldApp.close(); oldApp = undefined;
     const canary = path.join(appData, "published-update-canary.txt");
     writeFileSync(canary, "Preserve existing 0.0.5 Stable user data.\n");
@@ -644,10 +645,25 @@ test("published 0.0.5 Stable upgrades to the candidate and preserves installed d
     assert.equal(preferences.channel, "beta", "the user's Beta choice was persisted by the public app");
     // Same NSIS command-line transaction used by electron-updater; updater UI/dirty guards
     // remain in the existing two cases. No app-update config or old ASAR is modified.
-    const updated = spawnSync(candidate, ["--updated", "/S", "--force-run"], { timeout: 60_000, encoding: "utf8" });
+    // A mismatched pair for this executable would stop the embedded 0.0.5 uninstaller.
+    // Keep it out of Beta startup, which applies its own, stricter ownership checks.
+    const daemonHome = daemonDirectory("development");
+    mkdirSync(daemonHome, { recursive: true });
+    const stale = { ...previous, daemonHome, pid: 2147483647 };
+    const retained = new Map([
+      ["instance.json", JSON.stringify(stale)],
+      ["daemon.lock", JSON.stringify({ ...stale, instanceId: "other-owner" })],
+    ]);
+    for (const [file, contents] of retained) writeFileSync(path.join(daemonHome, file), contents, { flag: "wx" });
+    const updated = spawnSync(candidate, ["--updated", "/S", "--force-run"], {
+      timeout: 60_000, encoding: "utf8", env: { ...process.env, LITZIO_DAEMON_DIR: undefined },
+    });
     assert.ifError(updated.error);
     assert.equal(updated.status, 0, "public 0.0.5 Stable -> candidate NSIS update must succeed");
     const log = path.join(appData, "logs/desktop.log");
+    for (const [file, contents] of retained) assert.equal(readFileSync(path.join(daemonHome, file), "utf8"), contents);
+    // Shell relaunch alone cannot prove restoration of the installer's process environment.
+    assert.match(readFileSync(log, "utf8"), /Verified LITZIO_DAEMON_DIR \(unset\) after previous removal/);
     const deadline = Date.now() + 30_000;
     while (!(readDaemonRecord(daemonDirectory("beta"))?.productVersion === NEW && existsSync(log) && readFileSync(log, "utf8").split(`starting ${NEW}`).at(-1)!.includes("window shown"))) {
       if (Date.now() >= deadline) {

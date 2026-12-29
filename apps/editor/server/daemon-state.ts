@@ -178,10 +178,10 @@ function readProcessStart(pid: number): string | undefined {
   return execFileSync(file, args, { encoding: "utf8", windowsHide: true, env }).trim() || undefined;
 }
 
-const sameOwner = (a: DaemonIdentity & { processStartedAt: string }, b: DaemonIdentity & { processStartedAt: string }) =>
+export const sameOwner = (a: DaemonIdentity & { processStartedAt: string }, b: DaemonIdentity & { processStartedAt: string }) =>
   sameInstance(a, b) && a.processStartedAt === b.processStartedAt;
 
-/** Start/reconnect or installation preparation: no background restart or process killing. */
+/** Start/reconnect or cleanup after verified termination: no background restart or process killing. */
 export function reclaimStaleDaemon(directory: string, expected?: DaemonRecord): boolean {
   const lock = path.join(directory, "daemon.lock"), file = path.join(directory, "instance.json");
   const readExpectedRecord = () => {
@@ -196,7 +196,7 @@ export function reclaimStaleDaemon(directory: string, expected?: DaemonRecord): 
   catch (error) {
     if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
     if (!expected || !readExpectedRecord() || processStart(expected.pid) === expected.processStartedAt) return false;
-    // Installation preparation has already waited for every other process using this executable to exit.
+    // The expected generation has exited. Recheck discovery after the process probe.
     if (!readExpectedRecord()) return false;
     fs.unlinkSync(file);
     return true;

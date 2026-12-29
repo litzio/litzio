@@ -224,7 +224,7 @@ async function start(options: { args?: string[]; loginWriteFails?: boolean; back
     "./screen-capture.ts": { capturePluginScreen: (target: Window, bounds: unknown) => ({ target, bounds }) },
     "./first-document.ts": { firstDocument() {}, explorerArguments, isExplorerRequest },
     "./preferences.ts": { readPreferences: () => ({ channel: "beta", backgroundNoticeShown: options.backgroundNoticeShown ?? false }), writePreferences: (_file: string, value: unknown) => preferences.push(JSON.parse(JSON.stringify(value))) },
-    "./installation-lifecycle.ts": { INSTALLATION_CLOSE_MESSAGE, installationPort() {}, checkInstallation() { if (options.installationError) throw new Error(options.installationError); } },
+    "./installation-lifecycle.ts": { INSTALLATION_CLOSE_MESSAGE, installationPort() {}, async checkInstallation() { if (options.installationError) throw new Error(options.installationError); } },
     "./updates.ts": { UpdateController: class { channel = "beta"; state = options.update ?? { phase: "idle" };
       constructor(_updater: unknown, config: { emit(state: UpdateState): void }) { emitUpdate = config.emit; }
       start() { if (options.update?.phase === "downloaded") emitUpdate(options.update); }

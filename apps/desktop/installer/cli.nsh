@@ -8,7 +8,22 @@
 !define LITZIO_FOLDER_MENU "Software\Classes\Directory\shell\@APP_ID@"
 !define LITZIO_FOLDER_BACKGROUND_MENU "Software\Classes\Directory\Background\shell\@APP_ID@"
 
+; ASCII-only NSIS diagnostics share the helper's UTF-8 log. Never fail on logging.
+!macro litzioLog MESSAGE
+  CreateDirectory "$APPDATA\@DATA_FOLDER@\logs"
+  ClearErrors
+  FileOpen $7 "$APPDATA\@DATA_FOLDER@\logs\desktop.log" a
+  ${ifNot} ${Errors}
+    FileSeek $7 0 END
+    FileWrite $7 "installer: ${MESSAGE}$\r$\n"
+    FileClose $7
+  ${endif}
+  ClearErrors
+!macroend
+
 !ifndef BUILD_UNINSTALLER
+  Var litzioPreviousDir
+  Var litzioRestoreDir
   Var litzioTimings
   Var litzioMark
 
@@ -38,7 +53,66 @@
     StrCpy $litzioMark $0
   !macroend
 
+  !macro litzioDirectoryFailure
+    !insertmacro litzioLog "Could not set or restore LITZIO_DAEMON_DIR."
+    MessageBox MB_OK|MB_ICONEXCLAMATION "Cannot set or restore the daemon directory. Restart the PC and try again." /SD IDOK
+    SetErrorLevel 1
+    Quit
+  !macroend
+
+  ; The registered uninstaller embeds its own older record checks. Only isolate those
+  ; checks after our helper has confirmed exit and reported records it could not remove.
+  !macro litzioIsolateRecords
+    System::Call 'kernel32::GetEnvironmentVariable(t "LITZIO_DAEMON_DIR", t .r2, i ${NSIS_MAX_STRLEN}) i.r0 ?e'
+    Pop $3
+    ${if} $0 >= ${NSIS_MAX_STRLEN}
+      !insertmacro litzioDirectoryFailure
+    ${endif}
+    StrCpy $litzioPreviousDir $2
+    StrCpy $litzioRestoreDir "restore"
+    ${if} $0 == 0
+      StrCpy $litzioPreviousDir ""
+      ${if} $3 == 203 ; ERROR_ENVVAR_NOT_FOUND
+        StrCpy $litzioRestoreDir "unset"
+      ${elseIf} $3 != 0
+        !insertmacro litzioDirectoryFailure
+      ${endif}
+    ${endif}
+    System::Call 'kernel32::CreateDirectory(t "$PLUGINSDIR\empty-daemon", p 0) i.r0'
+    ${if} $0 == 0
+      !insertmacro litzioDirectoryFailure
+    ${endif}
+    System::Call 'kernel32::SetEnvironmentVariable(t "LITZIO_DAEMON_DIR", t "$PLUGINSDIR\empty-daemon") i.r0'
+    ${if} $0 == 0
+      !insertmacro litzioDirectoryFailure
+    ${endif}
+  !macroend
+
   !macro customFiles_x64
+    ; After uninstallOldVersion, before customInstall and doStartApp.
+    ${if} $litzioRestoreDir != ""
+      ${if} $litzioRestoreDir == "unset"
+        System::Call 'kernel32::SetEnvironmentVariable(t "LITZIO_DAEMON_DIR", p 0) i.r0'
+      ${else}
+        System::Call 'kernel32::SetEnvironmentVariable(t "LITZIO_DAEMON_DIR", t "$litzioPreviousDir") i.r0'
+      ${endif}
+      ${if} $0 == 0
+        !insertmacro litzioDirectoryFailure
+      ${endif}
+      System::Call 'kernel32::GetEnvironmentVariable(t "LITZIO_DAEMON_DIR", t .r2, i ${NSIS_MAX_STRLEN}) i.r0 ?e'
+      Pop $3
+      ${if} $litzioRestoreDir == "unset"
+        ${if} $0 != 0
+        ${orIf} $3 != 203
+          !insertmacro litzioDirectoryFailure
+        ${endif}
+      ${else}
+        ${if} $2 S!= $litzioPreviousDir
+          !insertmacro litzioDirectoryFailure
+        ${endif}
+      ${endif}
+      !insertmacro litzioLog "Verified LITZIO_DAEMON_DIR ($litzioRestoreDir) after previous removal."
+    ${endif}
     !insertmacro litzioTiming "remove previous version and place files"
   !macroend
 
@@ -118,15 +192,20 @@
     Pop $0
     Pop $1
     System::Call 'Kernel32::SetEnvironmentVariable(t "ELECTRON_RUN_AS_NODE", p 0) i.r2'
+    StrCpy $1 ""
+    ClearErrors
+    FileOpen $7 "$6" r
+    ${ifNot} ${Errors}
+      FileReadUTF16LE $7 $1
+      FileClose $7
+    ${endif}
+    Delete "$6"
     ${if} $0 != 0
-      ClearErrors
-      FileOpen $7 "$6" r
-      ${ifNot} ${Errors}
-        FileReadUTF16LE $7 $1
-        FileClose $7
+      ${if} $1 == ""
+        StrCpy $1 "The installation check failed (exit $0). Restart the PC and try again."
+        !insertmacro litzioLog "$1"
       ${endif}
-      Delete "$6"
-      DetailPrint "@PRODUCT@ installation is in use: $0 $1"
+      DetailPrint "@PRODUCT@ installation check failed: $0 $1"
       !ifdef BUILD_UNINSTALLER
         ; electron-builder sets Silent even for interactive one-click uninstall; inspect /S itself.
         ${GetParameters} $4
@@ -136,11 +215,15 @@
           SetSilent normal
         ${endif}
       !endif
-      MessageBox MB_OK|MB_ICONEXCLAMATION "@PRODUCT@ installation cannot continue.$\r$\n$1$\r$\nClose Desktop and stop its CLI daemons, then try again." /SD IDOK
+      MessageBox MB_OK|MB_ICONEXCLAMATION "@PRODUCT@ installation cannot continue.$\r$\n$1" /SD IDOK
       SetErrorLevel 1
       Quit
     ${endif}
-    Delete "$6"
+    !ifndef BUILD_UNINSTALLER
+      ${if} $1 == "records-retained"
+        !insertmacro litzioIsolateRecords
+      ${endif}
+    !endif
     ClearErrors
   ${endif}
 !macroend

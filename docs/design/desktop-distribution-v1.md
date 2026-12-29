@@ -5,7 +5,7 @@
 AI는 daemon 공식 기능이며 [비서 계약](main-agent-v1.md)을 따른다. Host 클라이언트와 Desktop 번들 UI는 [HTTP 계약](http-host-v1.md#desktop-bundled-origin-1150-⑤)을 따른다.
 
 - Status: Implemented
-- Last verified: 2026-12-28 — #2810의 자동 다운로드·재시도·제목 줄 [업데이트]·비서 작업 확인을 Desktop 단위 시험(실제 `NsisUpdater`와 모의 GitHub)과 합성 Desktop 브리지를 쓰는 `desktop-updates`·`save-before-update`·`layout-rules` 브라우저 시나리오에서 확인했다. 자동 다운로드와 제목 줄 [업데이트]는 release workflow의 같은 소스 설치·업데이트 회귀로도 확인했다. Beta 0.0.6-beta.9의 공개 태그·워크플로·자산 해시·한국어 본문을 대조했다. 실제 GitHub 설치·업데이트와 SmartScreen은 미실행·미검증이다.
+- Last verified: 2026-12-29 — #2959 and #2961 installer decisions checked with isolated Desktop and daemon unit tests and the NSIS templates. No local installation, removal or release update run.
 - Log-folder access: 2026-10-29 (#712; [Host-only diagnostics](#log-folder-and-process-diagnostics-712)).
 - Authority: [ADR-0004](../adr/0004-desktop-host-distribution.md); document semantics and Save remain owned by [ADR-0002](../adr/0002-document-persistence-semantic-ownership.md), [Filesystem Host](filesystem-host-boundary-v1.md) and [Editing session](editing-session-save-v1.md).
 - Scope: Windows x64 per-user Electron/NSIS app, Stable/Beta updates and local/CI packaging. Publication requires an owner-authorized release and manual workflow dispatch from main; no separate environment approval is required after validation succeeds.
@@ -150,18 +150,44 @@ The installed helper remains available for diagnostics/tests. It compares canoni
 creation identity, then requests installation exit intent and `WM_CLOSE` only from windows (including hidden ones) of that installation (rechecking
 path and creation identity before the request). The existing unsaved-work confirmation remains.
 It queries processes by executable name and compiles its window lookup only to close windows.
-Without a matching process it does not query again.
+With no same-name process other than itself it does not query again.
 The helper excludes itself and waits for all other processes using that executable to exit.
-If discovery or a lock remains where the helper observed discovery for that installed
-executable, it uses the shared stale-daemon cleanup regardless of channel. Cleanup requires
-proof that the recorded process exited or its PID was reused. It refuses a changed owner or
-inconsistent discovery and lock. With discovery alone, the helper rereads the expected record
-and removes it without creating a lock. A lock without any observed discovery cannot
-identify the installation and is left alone. When cleanup cannot be confirmed, the installer asks
-the user to open the existing app, quit it fully (from the tray if needed), and retry.
-The helper fails closed on an execution failure, unknown CLI listener, cleanup failure or a
-window that stays open. Optional CLI/PATH cleanup remains a
-separate best-effort operation.
+A failed process query blocks immediately. A supplied executable path is checked regardless
+of Windows session. For this per-user installation, a same-name process with an empty path
+is ignored only when its session ID and the caller's own PID row in the same CIM result
+identify different sessions. This can miss an elevated instance of this installation run by
+the same account in another session if Windows hides its path.
+
+Windows can briefly hide an exiting process's path. In the same or an unknown session, the
+initial helper and in-app update checks requery for up to two seconds from the first missing
+path. After requesting window closure, the helper uses the remaining time in the existing
+ten-second exit deadline. An unresolved path at the deadline blocks with the PID.
+An execution failure, unknown CLI listener or window that stays open also blocks it.
+The installer reports the reason, PID when available
+and recovery steps that work without launching the app. It never forcibly stops a process.
+
+After confirmed exit, setup, update and removal use the following rules
+([#2961](https://github.com/litzio/litzio/issues/2961), [#2959](https://github.com/litzio/litzio/issues/2959)).
+
+- Only discovery observed for this executable identifies a generation to clean up. Matching
+  PID and OS creation time prove a live owner and block the operation. With a dead or reused
+  PID, the helper removes matching records, including a single remaining file. If the PID
+  cannot be inspected, removal requires both discovery and lock with matching ownership.
+- Recheck ownership after the PID probe and before retrying transient file errors (three waits
+  of 150 ms per channel). Leave malformed, changed, conflicting or inaccessible records alone.
+  Record errors do not prevent work on another channel or block file replacement or removal.
+  Reasons for refusal and record failures go to the existing user `logs/desktop.log` on a
+  best-effort basis. Uninstall preserves this folder.
+- Only when the helper reports `records-retained` after confirming exit does setup point
+  `LITZIO_DAEMON_DIR` at a new empty directory under `$PLUGINSDIR` for the registered
+  uninstaller. Otherwise its embedded helper could reject the same records and prevent
+  recovery by installing over the old version. In public 0.0.5 and 0.0.6-beta.9 this affects
+  record lookup only during `--updated`. The executable and unregistered CLI checks still
+  apply. The real records stay in place. The x64 file hook restores and verifies the original
+  value or absence before app relaunch. Standalone removal never changes the variable.
+  Startup still applies its own checks and may refuse conflicting or persistently locked state.
+
+Optional CLI/PATH cleanup remains a separate best-effort operation.
 The mandatory OS-query child uses SystemRoot matching its Windows executable; the parent and optional CLI cleanup keep their original environment and failures. There is no image-name kill, automatic restart or remote Host handling.
 A live CLI daemon using the same installed executable blocks the operation in any channel and
 keeps running. Records for a different installation are preserved in every channel.
@@ -180,17 +206,16 @@ so the update fixture uses the disposable account's default shared data director
 existing directory and removes only the directory it created (the same ownership boundary as
 its userData/PATH installation fixture). Other automated daemon tests use temporary overrides.
 Local installation/package tests are explicitly prohibited for this
-work. PR CI measures packaging and release verification measures updates. Existing deadlines/assertions remain unchanged;
-no retries or fixed sleeps were added. Unit tests cover ownership/refusal, record cleanup and
-updater failure ordering; the existing CLI lifecycle test also checks actual process exit. One owned Node child verifies actual Windows junction identity (about 1.8s locally), which in-memory ports cannot establish. The existing packaged CLI-refusal probes launch through the real integration junction.
+work. PR CI measures packaging and release verification measures updates. The removal fixture checks a malformed record and restoration of a custom daemon directory during its existing update. Unit tests cover ownership/refusal, record cleanup and
+updater failure ordering; the existing CLI lifecycle test also checks actual process exit. One owned Node child verifies actual Windows junction identity (about 2.4s locally), which in-memory ports cannot establish. The existing packaged CLI-refusal probes launch through the real integration junction.
 
 Release verification runs one independent public-0.0.5-Stable starting case before the unit suite. It downloads the actual
 GitHub Release installer and metadata, verifies each download's API size/SHA-256 plus the
 metadata's installer SHA-512 and a pinned 0.0.5 Stable installer SHA-256, and installs/launches that
 unmodified binary. It builds only the candidate (the old version is never rebuilt), then
 executes the same NSIS `--updated /S --force-run` transaction as electron-updater and checks
-new app/daemon startup, file version, document/user-data/preferences/PATH preservation and
-cleanup. It does not duplicate updater UI/dirty guards already covered by the existing cases.
+preservation of conflicting development-channel records, restoration of an unset daemon directory variable,
+new app/daemon startup, file version, document/user-data/preferences/PATH preservation and cleanup. It does not duplicate updater UI/dirty guards already covered by the existing cases.
 The same-source Stable/Beta cases remain the proof for subsequent daemon-to-daemon updates.
 The public-baseline case is release-CI-only (including installer download). The existing
 same-source Stable/Beta commands remain unchanged.
