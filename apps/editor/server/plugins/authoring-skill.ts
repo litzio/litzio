@@ -25,7 +25,8 @@ description: 리치오 플러그인(화면·작업·스킬)을 만들거나 고�
 
 ## Read only the references for this task
 
-Read each relevant file separately in UTF-8, relative to this SKILL.md. Combine rows as needed.
+- Resolve references/ beside this SKILL.md, in .agents/skills/litzio-authoring/ under the assistant working directory (LITZIO_ASSISTANT_CWD). Never resolve these links against the current document or opened folders.
+- Use a file reader or shell. Read each relevant file separately in UTF-8. Combine rows as needed.
 
 | Task | Reference |
 | --- | --- |

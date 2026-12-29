@@ -824,7 +824,8 @@ test("one lazy process initializes once, preserves caller home and cwd, pages mo
   assert.doesNotMatch(instructions, /convert-pdf/i, "review guidance must not advertise removed conversion commands");
   assert.match(instructions, /앱·그림 안내.*litzio-guide.*SKILL\.md.*UTF-8/);
   assert.match(instructions, /업무 흐름을 만들거나 고칠 때.*litzio-workflows\/SKILL\.md.*UTF-8/);
-  assert.match(instructions, /플러그인을 만들거나 고치기 전에.*litzio-authoring\/SKILL\.md.*UTF-8.*참조.*UTF-8/);
+  assert.match(instructions, /플러그인을 만들거나 고치기 전에.*LITZIO_ASSISTANT_CWD.*litzio-authoring\/SKILL\.md.*UTF-8.*참조.*UTF-8/);
+  assert.match(PLUGIN_AUTHORING_SKILL_FILE, /references\/.*SKILL\.md.*LITZIO_ASSISTANT_CWD/);
   // A Host with plugins places the authoring skill beside the guide; one without plugins removes it.
   const authoring = path.join(cwd, ".agents", "skills", "litzio-authoring", "SKILL.md");
   assert.equal(existsSync(authoring), false);
