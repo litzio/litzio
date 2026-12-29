@@ -6,6 +6,7 @@ import path from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { testDirectory } from "../../../test/helpers/test-directory.ts";
 import { AssistantConversations } from "../server/assistant-conversations.ts";
+import type { SdkLimits } from "../server/copilot-sdk.ts";
 import { ProviderConnections } from "../server/provider-connections.ts";
 import { RootAccess } from "../server/file-access.ts";
 import type { AssistantConversation, AssistantQuestionRecord } from "../shared/assistant.ts";
@@ -15,7 +16,7 @@ async function until(check: () => unknown, description: string) {
   for (const end = Date.now() + 10_000; !check(); await delay(10)) if (Date.now() > end) assert.fail(description);
 }
 const settled = (c: AssistantConversation) => until(() => c.turns.at(-1)?.status !== "inProgress", "missing terminal event");
-function fixture(t: TestContext, silenceMs?: number) {
+function fixture(t: TestContext, sdkLimits?: SdkLimits) {
   const cleanup: (() => Promise<void>)[] = [];
   t.after(async () => { await Promise.all(cleanup.map(close => close())); });
   const root = testDirectory(t, "sdk-"), cwd = path.join(root, "assistant"), log = path.join(root, "rpc");
@@ -26,7 +27,7 @@ function fixture(t: TestContext, silenceMs?: number) {
     if (acp) process.env.LITZIO_COPILOT_ENGINE = "acp"; else delete process.env.LITZIO_COPILOT_ENGINE;
     const connection = new ProviderConnections(cwd, undefined, { bin: process.execPath,
       args: [fileURLToPath(new URL(acp ? "./fixtures/copilot-acp.mjs" : "./fixtures/copilot-stdio.mjs", import.meta.url)), log],
-      sdkLimits: { controlMs: 300, stopMs: 250, graceMs: 120, silenceMs, startMs: 5000 } });
+      sdkLimits });
     if (local === undefined) delete process.env.LITZIO_OLLAMA_ENGINE; else process.env.LITZIO_OLLAMA_ENGINE = local;
     if (old === undefined) delete process.env.LITZIO_COPILOT_ENGINE; else process.env.LITZIO_COPILOT_ENGINE = old;
     const chat = new AssistantConversations(connection, new RootAccess([root]));
@@ -39,7 +40,7 @@ function fixture(t: TestContext, silenceMs?: number) {
 }
 
 test("SDK isolates a late resume from a concurrent response on the same process", async t => {
-  const f = fixture(t), initial = f.open(), a = await initial.send("first");
+  const f = fixture(t, { controlMs: 300 }), initial = f.open(), a = await initial.send("first");
   await settled(a); await initial.close();
   const host = f.open(), b = await host.send("hold");
   f.mark("slow");
@@ -52,7 +53,7 @@ test("SDK isolates a late resume from a concurrent response on the same process"
 });
 
 test("SDK unconfirmed stop rotates the session, reads history without resuming old work and rolls back to the last ACP id", async t => {
-  const f = fixture(t), host = f.open(), c = await host.send("stuck");
+  const f = fixture(t, { stopMs: 250 }), host = f.open(), c = await host.send("stuck");
   await until(() => f.rows("session.send").length, "message");
   await host.chat.interrupt(c.id);
   await assert.rejects(host.send("while stopping", c.id), /Wait for the assistant response to finish\./);
@@ -112,7 +113,7 @@ test("SDK keeps the resumed session when stopped before the first user.message",
 });
 
 test("SDK distinguishes early cancellation, background tasks, policy, transient and terminal errors", async t => {
-  const f = fixture(t), host = f.open();
+  const f = fixture(t, { graceMs: 120 }), host = f.open();
   const c = await host.send("early");
   await host.chat.interrupt(c.id); await settled(c);
   assert.equal(c.turns.at(-1)?.status, "interrupted");
@@ -131,7 +132,7 @@ test("SDK distinguishes early cancellation, background tasks, policy, transient 
 });
 
 test("SDK does not time out silent tools or approvals and explains rejection", async t => {
-  const f = fixture(t, 100), host = f.open(), c = await host.send("tool");
+  const f = fixture(t, { silenceMs: 100 }), host = f.open(), c = await host.send("tool");
   await settled(c);
   assert.equal(c.turns.at(-1)?.status, "completed");
   await host.send("permission", c.id);
@@ -268,7 +269,7 @@ test("SDK shares only normalized Copilot quotas, separated by account and connec
 });
 
 test("SDK quota timeout does not block sending or diagnostics", async t => {
-  const f = fixture(t), host = f.open(), sdk = host.connection.sdk!;
+  const f = fixture(t, { controlMs: 300 }), host = f.open(), sdk = host.connection.sdk!;
   const first = await host.send("first");
   await settled(first);
   f.mark("slow-quota");
@@ -284,7 +285,7 @@ test("SDK quota timeout does not block sending or diagnostics", async t => {
 });
 
 test("Ollama isolates models, steering and session failure from GitHub login and restart", async t => {
-  const f = fixture(t), { chat, connection } = f.open();
+  const f = fixture(t, { graceMs: 120 }), { chat, connection } = f.open();
   const local = ollama(t, connection);
   f.mark("signed-out");
   const info = await connection.connection("ollama", await connection.installation("ollama"));
