@@ -855,7 +855,10 @@ button {
 .document-scroll-slide { position: absolute; inset: 0; }
 .document-scroll-frame .document-scroll { pointer-events: auto; }
 :is(ul, ol).panel-scroll-content { margin: 0; padding: 0; list-style: none; }
-.panel-scroll > .scrollbar { inset-inline-end: calc(-1 * var(--space-3)); }
+.panel-scroll { min-width: 0; }
+.panel-scroll > .scrollbar { inset-inline-end: 0; z-index: 1; }
+/* These viewports have their trailing padding on the parent. */
+:is(.document-outline-list, .plugin-other-sources) + .scrollbar { inset-inline-end: calc(-1 * var(--space-3)); }
 .panel-scroll > [hidden] + .scrollbar { display: none; }
 /* The resize separator owns the outer 4px of the sidebar padding. */
 .sidebar .panel-scroll > .scrollbar { inset-inline-end: calc(-1 * var(--space-2)); width: var(--space-2); padding-inline: 0; }
@@ -1296,19 +1299,33 @@ body:has(.ui-portal [role="menu"]) :is(.app-titlebar, .top-bar) {
 }
 .settings-body {
   display: grid;
-  grid-template-columns: var(--layout-sidebar-width-narrow) minmax(0, 1fr);
+  grid-template-columns: minmax(var(--layout-sidebar-width-narrow), max-content) minmax(0, 1fr);
   min-height: 0;
 }
-.settings-body > .settings-navigation {
+.settings-body .settings-navigation {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
   padding: var(--space-5) var(--space-3);
   border-right: var(--border-width) solid var(--id-color-border);
   background: var(--id-color-surface-subtle);
 }
 .settings-navigation nav { display: grid; gap: var(--space-1); }
 .settings-navigation nav button { justify-content: start; width: 100%; }
+/* Reserve the selected label's width so changing categories never moves the content column. */
+@container (width >= 35rem) {
+  .settings-navigation [data-category-label] { text-align: start; }
+  .settings-navigation [data-category-label]::after {
+    content: attr(data-category-label);
+    display: block;
+    height: 0;
+    visibility: hidden;
+    font-weight: var(--font-weight-semibold);
+  }
+}
 .settings-navigation nav button[aria-current="page"] { background: var(--id-color-surface-selected); color: var(--id-color-text-selected); font-weight: var(--font-weight-semibold); }
 .settings-navigation nav button[aria-current="page"]:hover { background: var(--id-color-surface-selected-hover); }
-.settings-content { min-width: 0; overflow: auto; overscroll-behavior: contain; padding: var(--space-5) var(--space-8); }
+.settings-content { flex: 1; min-width: 0; overflow: auto; overscroll-behavior: contain; padding: var(--space-5) var(--space-8); }
 .settings-content:focus-visible { outline: var(--border-width) solid var(--id-color-border-focus); outline-offset: calc(-1 * var(--border-width)); }
 .settings-content-inner { max-width: var(--layout-settings-content-width); }
 .settings-category-header { margin-bottom: var(--space-6); }
@@ -1376,13 +1393,9 @@ body:has(.ui-portal [role="menu"]) :is(.app-titlebar, .top-bar) {
 
 @container (width < 35rem) {
   .settings-body { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); }
-  .settings-body > .settings-navigation { border-right: 0; border-bottom: var(--border-width) solid var(--id-color-border); padding-block: var(--space-2); }
+  .settings-body .settings-navigation { border-right: 0; border-bottom: var(--border-width) solid var(--id-color-border); padding-block: var(--space-2); }
   .settings-navigation nav { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .settings-navigation nav button { white-space: normal; text-align: start; height: auto; min-height: var(--size-control); }
-}
-
-@container (height < 21rem) {
-  .settings-body > .settings-navigation { overflow-y: auto; }
 }
 
 .settings-heading {
@@ -3445,7 +3458,8 @@ body:has(.ui-portal [role="menu"]) :is(.app-titlebar, .top-bar) {
 .folder-picker-crumbs svg, .folder-picker-name svg, .folder-picker-new > svg { width: var(--size-icon-slot); height: var(--size-icon-slot); flex: none; }
 .folder-picker-address { flex: 1; min-width: var(--size-control-compact); }
 .folder-picker-body { display: flex; min-height: 0; min-width: 0; border-block: var(--border-width) solid var(--id-color-border); }
-.folder-picker-sidebar { flex: 0 0 22%; min-width: 0; overflow: auto; padding: var(--space-2); border-right: var(--border-width) solid var(--id-color-border); background: var(--id-color-surface-subtle); }
+.folder-picker-body > .panel-scroll { flex: 0 0 22%; }
+.folder-picker-sidebar { flex: 1; min-width: 0; overflow: auto; padding: var(--space-2); padding-inline-end: var(--space-3); border-right: var(--border-width) solid var(--id-color-border); background: var(--id-color-surface-subtle); }
 .folder-picker-sidebar section + section { margin-top: var(--space-4); }
 .folder-picker-label {   margin: var(--space-2); }
 .folder-picker-place { width: 100%; justify-content: flex-start;  }
@@ -3461,6 +3475,7 @@ body:has(.ui-portal [role="menu"]) :is(.app-titlebar, .top-bar) {
 /* A `:last-child … button` selector would restyle every app button whenever a body child is added. */
 .folder-picker-columns [role="columnheader"]:last-child { text-align: right; --folder-picker-column-justify: flex-end; }
 .folder-picker-scroll { flex: 1; min-height: 0; overflow: auto; display: flex; flex-direction: column; position: relative; }
+.folder-picker-scroll > .panel-scroll-content { display: flex; flex-direction: column; flex: 1 0 auto; }
 .folder-picker-list { margin: 0; padding: 0; list-style: none; min-height: var(--size-control); flex: 1 0 auto; overflow-anchor: none; outline: none; }
 .folder-picker-list:focus-visible .folder-picker-option[data-active="true"] { box-shadow: var(--focus-ring-inset); }
 .folder-picker-option { min-height: var(--size-control); padding: var(--space-1) var(--space-3); gap: var(--space-2); cursor: default; }
@@ -3473,7 +3488,7 @@ body:has(.ui-portal [role="menu"]) :is(.app-titlebar, .top-bar) {
 .folder-picker-meta { position: absolute; top: 0; pointer-events: none; }
 .folder-picker-preview { flex: 0 0 25%; min-width: 0; overflow: hidden; display: flex; align-items: center; justify-content: center; padding: var(--space-2); border-left: var(--border-width) solid var(--id-color-border); }
 .folder-picker-preview .file-preview-image { min-width: 0; max-height: 100%; }
-.folder-picker-new { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); padding: var(--space-2); }
+.folder-picker-new { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); padding: var(--space-2) var(--space-3); }
 .folder-picker-new > input { flex: 1; min-width: 0; }
 .folder-picker-footer { flex-wrap: wrap; }
 .folder-picker-target { flex: 1; min-width: 0; display: flex; align-items: center; gap: var(--space-2); }
@@ -3736,7 +3751,7 @@ body:has(.ui-portal [role="menu"]) :is(.app-titlebar, .top-bar) {
   .document-scroll { position: static; overflow: visible !important; padding: 0; }
   .document-scroll-frame { position: static !important; }
   .document-scroll-slide { position: static; }
-  .document-scroll-frame .scrollbar { display: none; }
+  .scrollbar { display: none; }
   .document-scroll[data-active="false"] { display: none; }
   .app-shell--split .document-scroll { width: auto; padding: 0; }
   .document-column, .app-shell--wide .document-column { max-width: none; min-height: 0; padding: 0; }
@@ -3896,6 +3911,8 @@ html[data-theme="dark"] [data-brand-dark] { display: block; }
 .document-tab > [role="tab"] > :is(svg, .plugin-icon) { width: 16px; height: 16px; flex-shrink: 0; }
 
 /* Work tabs share the gallery surface; settings retains its own column layout. */
+:is(.shell-tab, .plugin-task) > .panel-scroll { height: 100%; background: var(--id-color-surface); }
+.task-surface > .panel-scroll-content { display: flow-root; }
 .task-surface { height: 100%; min-width: 0; min-height: 0; overflow: auto; padding: var(--space-6); background: var(--id-color-surface); }
 .task-surface-title { margin: 0; }
 .task-header { position: sticky; top: calc(-1 * var(--space-6)); z-index: 1; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-4); margin: calc(-1 * var(--space-6)) calc(-1 * var(--space-6)) var(--space-6); background: var(--id-color-surface); }

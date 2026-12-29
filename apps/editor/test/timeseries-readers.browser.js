@@ -261,6 +261,9 @@ async (page, { expect, openFolderPicker, screenshots, pluginFixture }) => {
     for (const name of ["StateMachine_OperatingPhase", "FaultLatch_PrimaryOverCurrent", "FaultLatch_SecondaryOverVoltage", "Enable"]) await checkbox(states + name).check();
     await expect(page.locator(".series-table tbody tr")).toHaveCount(9);
     await expect(page.locator(".series-table tbody tr").last().getByRole("cell").last()).toHaveText(/\d/);
+    // Long signal lists must scroll locally, leaving the plot and measurements in the window.
+    await expect(page.locator(".series-list + .scrollbar")).toBeVisible();
+    await expect.poll(() => page.locator(".series-view").evaluate(view => view.scrollHeight - view.clientHeight)).toBe(0);
     if (screenshots) {
       const shot = name => page.screenshot({ path: "tmp/reader-shots/" + name + ".png", animations: "disabled",
         style: "[data-brand-dark] + span { visibility: hidden }" });

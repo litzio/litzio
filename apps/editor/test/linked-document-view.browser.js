@@ -459,6 +459,18 @@ async (page, { expect, screenshots }) => {
   await showSource(12, 200);
   await linkedItem(12).click();
   await expect.poll(() => levelGap(12)).toBeLessThan(1);
+  // The overlay is a sibling of the preview. Its drag must still count as a reader scroll.
+  const previewThumb = page.locator('.screen-document-view-scroll + .scrollbar .scrollbar-thumb');
+  await expect(previewThumb).toBeInViewport();
+  const handle = await previewThumb.boundingBox();
+  const beforeDrag = await visibleBlockReports();
+  const beforeTop = (await documentScroll()).top;
+  await page.mouse.move(handle.x + handle.width / 2, handle.y + handle.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(handle.x + handle.width / 2, handle.y + handle.height / 2 + 70, { steps: 4 });
+  await page.mouse.up();
+  await expect.poll(async () => (await documentScroll()).top).toBeGreaterThan(beforeTop);
+  await expect.poll(visibleBlockReports).toBeGreaterThan(beforeDrag);
   await sourcePane.evaluate(pane => pane.scrollTo(0,0));
   await linkedPreview.evaluate(view => view.scrollTo(0,0));
 

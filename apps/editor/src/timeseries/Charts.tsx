@@ -1,3 +1,4 @@
+import { PanelScroll } from "../components/ui/scrollbar.tsx";
 import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Plus, X, Maximize2, Copy, Download, Image } from "lucide-react";
 import { Button } from "../components/ui/button.tsx";
@@ -258,8 +259,8 @@ export function Charts({ source, snapshot, header, preset, loading, correct, swi
   const cursorName = valueNameSlot(selected, valueNames);
   const error = view.error || summary.error || (table && stats.error);
   return (
-    <div ref={root} className="series-view type-body"
-      onPointerOver={emphasize} onPointerLeave={emphasize} onFocus={emphasize} onBlur={emphasize}>
+    <PanelScroll viewport={<div ref={root} className="series-view type-body"
+      onPointerOver={emphasize} onPointerLeave={emphasize} onFocus={emphasize} onBlur={emphasize} />}>
       <MessageArea key={feedback.id} error={feedback.error} notice={feedback.notice}
         onNoticeExpired={() => report(previous => ({ ...previous, notice: "" }))} />
       <div className="series-row series-tools">
@@ -357,7 +358,7 @@ export function Charts({ source, snapshot, header, preset, loading, correct, swi
         </SignalPanel>
         <div className="series-content">
           <PlotHover graphs={graphs} series={series} colors={colors} dashes={dashes} label={signalLabel} steps={steps} units={units} valueNames={valueNames} range={range} digits={digits} pending={view.pending}>
-            <div ref={stack} className="series-stack">
+            <PanelScroll viewport={<div ref={stack} className="series-stack" />}>
               {graphs.map((g, i) => {
                 const label = i18n.t("Graph {{n}}", { n: i + 1 });
                 const copy = i18n.t("Copy graph {{n}} as image", { n: i + 1 });
@@ -455,7 +456,7 @@ export function Charts({ source, snapshot, header, preset, loading, correct, swi
                 );
               })}
               <TimeAxis range={range} full={full} zoom={zoom} edit={() => setEdit({ bounds: range })} />
-            </div>
+            </PanelScroll>
             {drag && (
               <div className="series-new" {...drop(graphs.length)}>
                 {i18n.t("Drop on a new graph")}
@@ -531,6 +532,6 @@ export function Charts({ source, snapshot, header, preset, loading, correct, swi
           }}
         />
       )}
-    </div>
+    </PanelScroll>
   );
 }

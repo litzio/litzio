@@ -1433,8 +1433,9 @@ async (page, { openFolderPicker, waitForActivePath, folderFixture, expect, scree
     await dialog.evaluate(async element => { await document.fonts.ready; await Promise.all(element.getAnimations().map(animation => animation.finished)); });
     const bounds = await dialog.evaluate(element => {
       const list = element.querySelector('[role=listbox]');
+      const viewport = list.closest('.folder-picker-scroll');
       return {overflow:element.scrollWidth > element.clientWidth, pageOverflow:document.documentElement.scrollWidth > innerWidth,
-        listScrollable:list.parentElement.scrollHeight > list.parentElement.clientHeight, listHeight:list.parentElement.clientHeight, rowHeight:list.firstElementChild.clientHeight};
+        listScrollable:viewport.scrollHeight > viewport.clientHeight, listHeight:viewport.clientHeight, rowHeight:list.firstElementChild.clientHeight};
     });
     assert(!bounds.overflow && !bounds.pageOverflow && bounds.listScrollable && bounds.listHeight >= bounds.rowHeight,
       `Long names and a long child list must stay within the usable scrollable picker at ${width}px: ${JSON.stringify(bounds)}`);
@@ -1443,6 +1444,7 @@ async (page, { openFolderPicker, waitForActivePath, folderFixture, expect, scree
     const lastId = await field.getAttribute('aria-activedescendant');
     assert(lastId && await page.locator(`[id="${lastId}"]`).innerText() === browseEntries.at(-1).name,
       'Keyboard navigation must reach the last child with a long name');
+    await expect(page.locator(`[id="${lastId}"]`)).toBeInViewport();
     await open.scrollIntoViewIfNeeded();
     const reachable = await open.evaluate(button => {
       const rect = button.getBoundingClientRect();

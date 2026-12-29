@@ -1,3 +1,4 @@
+import { PanelScroll } from "../components/ui/scrollbar.tsx";
 import { browseHostFolder, folderPlaces, notifyFolderCreated, requestCreateFolder, withMetadata, type PickerListing } from "./folder-requests.ts";
 import { sameHostAddress, type HostClient } from "../host-client.ts";
 import { useMessageState } from "../ui-message.ts";
@@ -97,6 +98,7 @@ export function useFolderBrowser({ open, client: currentClient, choose = "folder
   const opening = useRef(0);
   const field = useRef<HTMLInputElement>(null);
   const crumbList = useRef<HTMLElement>(null);
+  const viewport = useRef<HTMLDivElement>(null);
   const list = useRef<HTMLUListElement>(null);
   const newFolderButton = useRef<HTMLButtonElement>(null);
 
@@ -206,7 +208,7 @@ export function useFolderBrowser({ open, client: currentClient, choose = "folder
     else {
       setFirstRow(Math.max(0, activeIndex - 10));
       const height = list.current.firstElementChild?.getBoundingClientRect().height;
-      if (height) list.current.parentElement!.scrollTop = Math.max(0, activeIndex - 3) * height;
+      if (height && viewport.current) viewport.current.scrollTop = Math.max(0, activeIndex - 3) * height;
     }
   }, [activeIndex, directory, partial]);
 
@@ -336,17 +338,17 @@ export function useFolderBrowser({ open, client: currentClient, choose = "folder
       {canCreateFolder ? <Button ref={newFolderButton} variant="ghost" size="sm" title={result ? i18n.t("New folder in {{path}}", { path: result.path }) : undefined} disabled={!result || busy} onClick={() => { setCreating(true); setCreateError(""); }}><FolderPlus />{i18n.t("New folder")}</Button> : null}
     </div>
     <div className="folder-picker-body">
-      <aside className="folder-picker-sidebar">
+      <PanelScroll viewport={<aside className="folder-picker-sidebar" />}>
         {favorites.length ? <section aria-label={i18n.t("Favorites")}><p className="folder-picker-label">{i18n.t("Favorites")}</p>{favorites.map(place => <Button key={place.path} variant="ghost" size="sm" className="folder-picker-place" title={place.path} aria-description={place.path} aria-current={place.path === currentFavorite ? "location" : undefined} disabled={busy} onClick={() => go(place.path)}><Folder /><span>{place.label}</span></Button>)}</section> : null}
         {placeList.length ? <section aria-label={i18n.t("Start from")}><p className="folder-picker-label">{i18n.t("Start from")}</p>{placeList.map(place => { const PlaceIcon = PLACE_ICONS[place.kind]; return <Button key={place.path} variant="ghost" size="sm" className="folder-picker-place" title={place.path} aria-description={place.path} aria-current={place.path === currentPlace ? "location" : undefined} disabled={busy} onClick={() => go(place.path)}><PlaceIcon /><span>{place.kind === "home" ? i18n.t("Home") : place.kind === "documents" ? i18n.t("Documents") : place.name}</span></Button>; })}</section> : null}
         {recent.length ? <section aria-label={i18n.t("Recent folders")}><p className="folder-picker-label">{i18n.t("Recent")}</p>{recent.map(folder => <Button key={folder} variant="ghost" size="sm" className="folder-picker-place" title={folder} disabled={busy} onClick={() => go(folder)}><Folder /><span>{folderName(folder)}</span></Button>)}</section> : null}
-      </aside>
+      </PanelScroll>
       <div className="folder-picker-main">
         <div className="folder-picker-columns" role="table" aria-label={i18n.t("Sort files")}><div role="row">{([["name", i18n.t("Name")], ["modifiedAt", i18n.t("Date modified")], ["size", i18n.t("Size")]] as const).map(([key, label]) => <div key={key} role="columnheader" aria-sort={sort.key === key ? sort.descending ? "descending" : "ascending" : "none"}><Button variant="ghost" size="sm" onClick={() => setSort({ key, descending: sort.key === key && !sort.descending })}>{label}{sort.key === key ? sort.descending ? " ↓" : " ↑" : ""}</Button></div>)}</div></div>
-        <div className="folder-picker-scroll" onScroll={event => {
+        <PanelScroll viewport={<div ref={viewport} className="folder-picker-scroll" onScroll={event => {
           const height = list.current?.firstElementChild?.getBoundingClientRect().height;
           if (height) setFirstRow(Math.max(0, Math.floor(event.currentTarget.scrollTop / height) - 15));
-        }}>
+        }} />}>
           {creating ? <form className="folder-picker-new" onSubmit={event => void createFolder(event)}>
             <Folder />
             <Input data-testid="new-folder-name" aria-label={i18n.t("New folder name")} value={newName}
@@ -367,7 +369,7 @@ export function useFolderBrowser({ open, client: currentClient, choose = "folder
             })}
           </ul>
           {meta ? <p className="folder-picker-meta" data-testid="folder-picker-meta" role={listing.error ? "alert" : "status"}>{meta}</p> : null}
-        </div>
+        </PanelScroll>
       </div>
       {open && activeImage && result ? <section className="folder-picker-preview" aria-label={i18n.t("Read-only image preview")}><FileImagePreview key={activeImage.path} entry={activeImage} root={result.path} quiet /></section> : null}
     </div>

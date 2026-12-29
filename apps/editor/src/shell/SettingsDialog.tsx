@@ -1,3 +1,4 @@
+import { PanelScroll } from "../components/ui/scrollbar.tsx";
 import { Row, Section } from "../components/ui/row.tsx";
 import { Status } from "../components/ui/status.tsx";
 import { brand } from "../../../../brand.ts";
@@ -283,17 +284,17 @@ function SettingsBody({ categoryControl, onAssistantSaved, assistantProviderRevi
 
   return (
     <div className="settings-body">
-      <aside className="settings-navigation">
+      <PanelScroll viewport={<aside className="settings-navigation" />}>
         <nav aria-label={i18n.t("Settings categories")}>
           {categories.map(({ id, label, icon: Icon }) => id === "manage-plugins" ?
             <Button key={id} variant="ghost" onClick={onPlugins}><Icon aria-hidden="true" />{label}<ArrowUpRight className="ml-auto" aria-hidden="true" /></Button>
             : <Button key={id} variant="ghost"
             ref={category === id ? categoryControl : undefined} aria-current={category === id ? "page" : undefined} onClick={() => onCategoryChange(id)}>
-            <Icon aria-hidden="true" />{label}
+            <Icon aria-hidden="true" /><span data-category-label={label}>{label}</span>
           </Button>)}
         </nav>
-      </aside>
-      <section key={category} className="settings-content" tabIndex={0} aria-labelledby={`settings-category-${category}`}>
+      </PanelScroll>
+      <PanelScroll key={category} viewport={<section className="settings-content" tabIndex={0} aria-labelledby={`settings-category-${category}`} />}>
         <div className="settings-content-inner">
           <header className="settings-category-header">
             <div className="settings-category-title">
@@ -433,7 +434,7 @@ function SettingsBody({ categoryControl, onAssistantSaved, assistantProviderRevi
             </>
           ) : null}
         </div>
-      </section>
+      </PanelScroll>
       {updateReview}
     </div>
   );

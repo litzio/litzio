@@ -1,11 +1,14 @@
 .screen-layout { display: grid; gap: var(--space-4); min-width: 0; width: 100%; color: var(--id-color-text); font-size: var(--font-size-sm); }
-.task-surface:has(> .screen-layout[data-fill-height]) {
+.task-surface:has(> .panel-scroll-content > .screen-layout[data-fill-height]) { padding-block-end: 0; }
+/* The fill layout needs a definite height so long panes scroll inside the tab. */
+.task-surface > .panel-scroll-content:has(> .screen-layout[data-fill-height]) { height: 100%; }
+:is(.task-surface, .task-surface > .panel-scroll-content):has(> .screen-layout[data-fill-height]) {
   display: flex;
   flex-direction: column;
   padding-block-end: 0;
 }
-.task-surface:has(> .screen-layout[data-fill-height]) > .task-header { flex: none; }
-.task-surface > .screen-layout[data-fill-height] {
+:is(.task-surface, .task-surface > .panel-scroll-content):has(> .screen-layout[data-fill-height]) > .task-header { flex: none; }
+:is(.task-surface, .task-surface > .panel-scroll-content) > .screen-layout[data-fill-height] {
   display: flex;
   flex-direction: column;
   flex: 1;

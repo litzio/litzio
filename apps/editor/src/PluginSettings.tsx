@@ -1,3 +1,4 @@
+import { PanelScroll } from "./components/ui/scrollbar.tsx";
 import { createPortal } from "react-dom";
 import { useNotifications } from "./components/ui/notification-center.tsx";
 import { GITHUB_LOGIN_HINT, GITHUB_RATE_LIMIT, GITHUB_RETRY_AFTER, GITHUB_RETRY_LATER } from "../shared/github-source-error.ts";
@@ -368,10 +369,10 @@ export function PluginSettings({ desktop, navigation, focus, detail, sources, sh
         upToDate ? <span className="plugin-batch" role="status"><Status variant="plain" tone="ok" label={i18n.t("Up to date")} /></span> : null}
     progress={!fromGitHub && registerApply && (registerApply.finishedAt === undefined || registerApply.error) ?
       <div className="plugin-register-progress"><span className="type-helper">{registerApply.target.replace(/^https:\/\/github\.com\//i, "")}</span><PluginApplySteps progress={registerApply} /></div> : null} />;
-  const sourceManager = <section onFocusCapture={() => focus("plugin-sources")} onPointerDownCapture={() => focus("plugin-sources")} className="task-surface plugin-manager">
+  const sourceManager = <PanelScroll viewport={<section onFocusCapture={() => focus("plugin-sources")} onPointerDownCapture={() => focus("plugin-sources")} className="task-surface plugin-manager" />}>
     <ScreenFrame title={i18n.t("Plugin sources")}>
       <ScreenLayout fillHeight>
-        <div className="plugin-other-sources">
+        <PanelScroll viewport={<div className="plugin-other-sources" />}>
           {official && <div className="plugin-source-location type-helper">
             <span className="plugin-source-address">{sourceTitle(official)} · {official.path}</span>
             <CopyButton text={official.path} label={i18n.t("Copy source address")} iconOnly />
@@ -381,10 +382,10 @@ export function PluginSettings({ desktop, navigation, focus, detail, sources, sh
               setBusy(true);
               try { return await change(...args); } finally { setBusy(false); reload(); }
             }} />
-        </div>
+        </PanelScroll>
       </ScreenLayout>
     </ScreenFrame>
-  </section>;
+  </PanelScroll>;
   const screen = plugin?.enabled && plugin.running && navigation.screens.find(s => s.plugin === plugin.id && s.primary);
   const version = plugin ? plugin.version : current?.entry?.version;
   const progress = current && stage(current);
@@ -412,7 +413,7 @@ export function PluginSettings({ desktop, navigation, focus, detail, sources, sh
       {plugin.source?.kind === "local" && plugin.hasRepository && <p className="type-helper">{i18n.t("Updates come from the original folder. To follow GitHub, add the plugin from GitHub.")}</p>}
     </>;
   };
-  const content = <article ref={pane} onFocusCapture={() => focus("plugins")} onPointerDownCapture={() => focus("plugins")} className="task-surface plugin-pane type-body" aria-label={current?.name}>
+  const content = <PanelScroll viewport={<article ref={pane} onFocusCapture={() => focus("plugins")} onPointerDownCapture={() => focus("plugins")} className="task-surface plugin-pane type-body" aria-label={current?.name} />}>
     {current && <header className="plugin-header">
       <div className="plugin-title">
         <h1 className="type-screen-title"><PluginHeading client={client} plugin={current.id} name={current.name}
@@ -487,7 +488,7 @@ export function PluginSettings({ desktop, navigation, focus, detail, sources, sh
         </details>}
       </div>
     </div>
-  </article>;
+  </PanelScroll>;
   return <>
     {dialogs}
     <Dialog open={!!trust} onOpenChange={open => { if (!open && !busy) setTrust(undefined); }}><DialogContent className="plugin-settings-dialog"><DialogHeader><DialogTitle>{i18n.t("Trust and enable {{name}}?", { name: trust?.name ?? trust?.id ?? "" })}</DialogTitle><DialogDescription>{i18n.t("This plugin runs with the Host OS permissions. Updates will not ask for trust again.")}</DialogDescription></DialogHeader><div className="settings-actions"><Button disabled={busy} onClick={() => { if (trust) void runRow(trust, "enable", true); }}>{i18n.t("Trust and enable")}</Button><Button disabled={busy} variant="outline" onClick={() => setTrust(undefined)}>{i18n.t("Cancel")}</Button></div></DialogContent></Dialog>

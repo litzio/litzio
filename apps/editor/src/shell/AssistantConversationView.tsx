@@ -1,3 +1,4 @@
+import { PanelScroll } from "../components/ui/scrollbar.tsx";
 import type { HostClient } from "../host-client.ts";
 import SourceCompare, { type Comparison } from "./SourceCompare.tsx";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog.tsx";
@@ -444,8 +445,8 @@ export function AssistantConversationView({ view, history }: { view: AssistantCo
       </DialogContent>
     </Dialog> : null}
     <div className="assistant-reading">
-    <div ref={transcript} className="assistant-transcript" aria-label={i18n.t("Conversation")} onScroll={readPosition}
-      onWheel={releaseOnWheel}>
+    <PanelScroll viewport={<div ref={transcript} className="assistant-transcript" aria-label={i18n.t("Conversation")} onScroll={readPosition}
+      onWheel={releaseOnWheel} />}>
     <div ref={transcriptContent}>
       {history ?? conversation?.turns.map(turn => <section key={`${conversation.id}:${turn.id}`} className="assistant-turn" data-status={turn.status}>
           {responseRows(turn.items).map(part => "user" in part ? <div key={part.user.id} data-outline-message={part.user.text.trim().split(/[\r\n\u2028\u2029]/, 1)[0]}>
@@ -491,7 +492,7 @@ export function AssistantConversationView({ view, history }: { view: AssistantCo
       {!historyOpen && !conversation && !conversationId && !target && !unresolved.length ? <div className="assistant-welcome"><EmptyState title={i18n.t("What would you like me to work on?")} description={i18n.t("With edit access, documents are edited directly.")} /></div> : null}
       {conversation?.permissionFallback ? <Tooltip><TooltipTrigger render={<span tabIndex={0} role="status" />}>{i18n.t("Favorite folders only")}</TooltipTrigger><TooltipContent>{i18n.t("Full access is not allowed in this environment. Continuing with Favorite folders only.")}</TooltipContent></Tooltip> : null}
     </div>
-    </div>
+    </PanelScroll>
     {open && !historyOpen && conversation && <TranscriptOutline key={conversation.id} turns={conversation.turns}
       transcript={transcript} content={transcriptContent} readPosition={readPosition} />}
     {!historyOpen && away ? <Button ref={jumpFocus} className="assistant-jump" variant="outline" size="sm" onClick={jumpToBottom}><ArrowDown />{i18n.t(unread ? "New content · Jump to bottom" : "Jump to bottom")}</Button> : null}

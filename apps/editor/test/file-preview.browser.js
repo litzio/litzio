@@ -207,6 +207,14 @@ async (page, { expectChildErrors, closeSettingsDialog, openDocument, screenshots
   await expect.poll(() => sheet.evaluate(el => el.getBoundingClientRect().width)).toBeGreaterThan(beforeZoom);
   const text = pdf.locator('.textLayer span').first();
   await expect(text).toHaveText("Selectable PDF text");
+  // A zoomed page must remain reachable across its full width, including with native scrollbars visible.
+  const pages = pdf.locator('.pdf-scroll');
+  await pages.hover();
+  await page.mouse.wheel(10000, 0);
+  await expect.poll(() => pages.evaluate(view => view.scrollLeft > 0 &&
+    view.querySelector('.pdf-page').getBoundingClientRect().right <= view.getBoundingClientRect().left + view.clientWidth + 1)).toBe(true);
+  await page.mouse.wheel(-10000, 0);
+  await expect.poll(() => pages.evaluate(view => view.scrollLeft)).toBe(0);
   await text.dblclick({position:{x:12,y:10}});
   await expect.poll(() => page.evaluate(() => window.getSelection()?.toString())).toContain('Selectable');
   await pdf.getByRole('spinbutton',{name:'Page',exact:true}).fill('2');
