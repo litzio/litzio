@@ -287,7 +287,8 @@ export function createAssistantHost(access: FileAccess = LOCAL_FILE_ACCESS, sett
       const catalog = await providerConnection().models(selected, { settings: next }, next.ollamaUrl ?? DEFAULT_OLLAMA_URL);
       const model = catalog.models.find(model => model.model === next.model);
       if (!model) throw new Error(`AI model: allowed values for ${selected}: ${catalog.models.map(model => model.model).join(", ") || "none available"}.`);
-      if (!model.supportedReasoningEfforts.some(effort => effort.reasoningEffort === next.reasoningEffort)) {
+      const automatic = selected === "copilot" && agent?.sdk && !model.supportedReasoningEfforts.length && next.reasoningEffort === model.defaultReasoningEffort;
+      if (!automatic && !model.supportedReasoningEfforts.some(effort => effort.reasoningEffort === next.reasoningEffort)) {
         if (selected === "ollama") next.reasoningEffort = model.defaultReasoningEffort;
         else throw new Error(`AI reasoningEffort: allowed values for ${next.model}: ${model.supportedReasoningEfforts.map(effort => effort.reasoningEffort).join(", ") || "none available"}.`);
       }

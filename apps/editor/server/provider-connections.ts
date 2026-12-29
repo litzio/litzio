@@ -8,6 +8,7 @@ import { CodexAppServer } from "./codex-app-server.ts";
 import { codexSignIn } from "./codex-login.ts";
 import { ProviderUpdates, type ProviderCliRequest, type ProviderSignIn } from "./provider-updates.ts";
 import { copilotModels, ollamaModel, ollamaModels } from "./acp-models.ts";
+import { CopilotSdk, START_MS } from "./copilot-sdk.ts";
 import { CopilotFirstRun, firstRunTimedOut } from "./copilot-first-run.ts";
 import { COPILOT_EFFORTS, CopilotAcp, copilotOptions, type CopilotOllama } from "./copilot-acp.ts";
 import { AI_PROVIDERS, providerCli, providerEngine } from "./provider-engine.ts";
@@ -34,6 +35,7 @@ export class ProviderConnections {
   readonly client: CodexAppServer;
   /** ACP connections, one Copilot CLI process each: the GitHub account and Ollama. A process starts only when used. */
   readonly copilot: CopilotAcp;
+  readonly sdk?: CopilotSdk;
   readonly ollama: CopilotAcp;
   private usageCache?: AssistantAccountUsage;
   private usageRead?: Promise<AssistantAccountUsage>;
@@ -57,9 +59,14 @@ export class ProviderConnections {
   /** CLIs whose sign-in a person opened in a terminal: a process launched before it may not see the account. */
   private terminalSignIns = new Set<AiProvider>();
   private relaunching = new Map<AiProvider, Promise<void>>();
-  constructor(readonly cwd = assistantDirectory(), options?: ConstructorParameters<typeof CodexAppServer>[1], copilotOptions?: ConstructorParameters<typeof CopilotAcp>[1] & { firstRunTimeoutMs?: number }, run: HostRun = {}, hostOrigin?: () => string | undefined) {
+  constructor(readonly cwd = assistantDirectory(), options?: ConstructorParameters<typeof CodexAppServer>[1], copilotOptions?: ConstructorParameters<typeof CopilotAcp>[1] & { firstRunTimeoutMs?: number; sdk?: ConstructorParameters<typeof CopilotSdk>[2] }, run: HostRun = {}, hostOrigin?: () => string | undefined) {
     this.client = new CodexAppServer(cwd, { ...options, env: () => assistantCliEnvironment(cwd, hostCli(run), options?.env?.() ?? process.env, hostOrigin?.()), log: this.processLog, busy: () => this.providerBusy("codex") }); const acpEnv = () => assistantCliEnvironment(cwd, hostCli(run), copilotOptions?.env?.() ?? process.env, hostOrigin?.()), firstRun = this.firstRun = new CopilotFirstRun(() => this.copilot.candidates(), copilotOptions?.firstRunTimeoutMs);
     this.copilot = new CopilotAcp(cwd, { ...copilotOptions, firstRun, env: acpEnv, log: this.processLog, busy: () => this.providerBusy("copilot") });
+    // Injected ACP transports remain ACP. Production uses the SDK unless the comparison launcher opts out.
+    if (copilotOptions?.sdk || !copilotOptions && process.env.LITZIO_COPILOT_ENGINE !== "acp") {
+      this.sdk = new CopilotSdk(cwd, { candidates: () => this.copilot.candidates(), env: acpEnv, firstRun, args: copilotOptions?.args,
+        log: line => this.log(line), disconnected: () => this.copilot.emit("disconnected", "Copilot SDK disconnected. Check changes before continuing.") }, copilotOptions?.sdk);
+    }
     this.ollama = new CopilotAcp(cwd, { ...copilotOptions, firstRun, env: acpEnv, local: true, log: this.processLog, busy: () => this.providerBusy("ollama") });
     this.client.on("notification", method => {
       // Rate-limit notifications carry only one bucket. Refetch the full snapshot.
@@ -130,7 +137,7 @@ export class ProviderConnections {
     // is not seen: each connection launched for it may be the new account's first.
     if (provider === "copilot" && this.terminalSignIns.has(provider)) this.firstRun.reset(true);
     // An unconfirmed stop fails only callers waiting on it; the next request launches anew.
-    const relaunch = (providerEngine(provider) === "acp" ? this.acp(provider).restart() : this.client.restart()).catch(error => { if (error.firstRunTimedOut) throw error; }).finally(() => this.relaunching.delete(provider));
+    const relaunch = (provider === "copilot" && this.sdk ? this.sdk.restart() : providerEngine(provider) === "acp" ? this.acp(provider).restart() : this.client.restart()).catch(error => { if (error.firstRunTimedOut) throw error; }).finally(() => this.relaunching.delete(provider));
     this.relaunching.set(provider, relaunch);
     await relaunch;
     return true;
@@ -223,6 +230,7 @@ export class ProviderConnections {
     ollamaUrl = this.ollamaUrl(), selectedOllamaModel?: string): Promise<AiModels> {
     if (providerEngine(provider) === "acp") {
       this.environment();
+      if (provider === "copilot" && this.sdk) return this.sdk.models();
       const acp = this.acp(provider);
       const panel = typeof read === "object" ? read : undefined;
       const settings = panel?.settings;
@@ -266,7 +274,7 @@ export class ProviderConnections {
    */
   async installation(provider: AiProvider = "codex"): Promise<AssistantDiagnostics> {
     this.environment();
-    return { provider, checkedAt: Date.now(), connected: false, ...await this.updates.installation(providerCli(provider)) };
+    return { provider, checkedAt: Date.now(), connected: false, ...await this.updates.installation(providerCli(provider), provider === "copilot" && this.sdk ? START_MS : undefined) };
   }
   /** The connection, account and server state on top of `installation`; the latest-release read stays out. */
   async connection(provider: AiProvider, installation: AssistantDiagnostics): Promise<AssistantDiagnostics> {
@@ -299,7 +307,7 @@ export class ProviderConnections {
       return result;
     }
     if (provider === "copilot") {
-      try { if (unanswered) throw firstRunTimedOut(); await this.getReady(() => this.copilot.diagnose(undefined, version)); result.connected = true; } catch (error) {
+      try { if (unanswered) throw firstRunTimedOut(); if (this.sdk) await this.sdk.models(); else await this.getReady(() => this.copilot.diagnose(undefined, version)); result.connected = true; } catch (error) {
         failed(error);
         // ACP's auth_required: the CLI runs, but no GitHub account is signed in.
         if ((error as { providerCode?: unknown }).providerCode === ACP_AUTH_REQUIRED) {
@@ -350,7 +358,7 @@ export class ProviderConnections {
     return servers;
   }
   async close() {
-    const results = await Promise.allSettled([this.client.close(), this.copilot.close(), this.ollama.close(), this.updates.close(), this.firstRun.close()]);
+    const results = await Promise.allSettled([this.client.close(), this.sdk?.close(), this.copilot.close(), this.ollama.close(), this.updates.close(), this.firstRun.close()]);
     this.processLog.flush();
     for (const result of results) if (result.status === "rejected") throw result.reason;
   }

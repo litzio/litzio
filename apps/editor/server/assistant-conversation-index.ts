@@ -8,7 +8,7 @@ import { conversationProvider, providerEngine } from "./provider-engine.ts";
 import { token } from "./provider-daemon-log.ts";
 import type { repeatLog } from "./daemon-log.ts";
 
-export type ConversationIndexEntry = AssistantConversationInfo & { attachments?: AttachmentRecord[]; copilotCliReasoningEffort?: string;
+export type ConversationIndexEntry = AssistantConversationInfo & { attachments?: AttachmentRecord[]; copilotCliReasoningEffort?: string; sdkSessionId?: string;
   /** Ollama conversations: the model its process served, used to reopen it. */
   ollamaModel?: string; questions?: { itemId: string; text: string; question: AssistantQuestionRecord }[] };
 
@@ -158,14 +158,14 @@ export class AssistantConversationIndex {
     this.notice = { kind: source === "empty" ? "emptied" : "restored" };
     return entries;
   }
-  save(conversation: AssistantConversation, attachments: AttachmentRecord[]) {
+  save(conversation: AssistantConversation, attachments: AttachmentRecord[], sdkSessionId?: string) {
     const { id, folders, createdAt, updatedAt, provider, permissionMode, permissionFallback, archivedAt, workflow } = conversation;
     const questions = conversation.turns.flatMap(turn => turn.items.filter(item => item.question).map(item => ({ itemId: item.id, text: item.text, question: item.question! })));
     const previous = this.read() ?? [];
     // A title is set at creation and changed only by rename; a stale conversation object never restores an old one.
     const title = previous.find(entry => entry.id === id)?.title ?? conversation.title;
     const entries = previous.filter(entry => entry.id !== id);
-    this.write([{ id, title, folders, createdAt, updatedAt, ...(provider ? { provider } : {}), ...(permissionMode ? { permissionMode } : {}), ...(permissionFallback ? { permissionFallback } : {}), ...(archivedAt ? { archivedAt } : {}),
+    this.write([{ id, title, folders, createdAt, updatedAt, ...(sdkSessionId ? { sdkSessionId } : {}), ...(provider ? { provider } : {}), ...(permissionMode ? { permissionMode } : {}), ...(permissionFallback ? { permissionFallback } : {}), ...(archivedAt ? { archivedAt } : {}),
         ...(workflow ? { workflow } : {}), ...(attachments.length ? { attachments } : {}),
         ...(questions.length ? { questions } : {}),
         ...(providerEngine(conversationProvider(conversation)) === "acp" && conversation.copilot?.reasoningEffortSource === "cli" ? { copilotCliReasoningEffort: conversation.reasoningEffort } : {}),
