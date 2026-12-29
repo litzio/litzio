@@ -291,6 +291,8 @@ Host는 daemon 데이터 폴더의 `plugin-storage`에 ID별 UTF-8 JSON 파일�
 
 `plugins list` 출력의 `pluginSdkVersion`은 `POST /api/plugins`의 `list` 응답에 포함된 대상 Host의 SDK 버전이다.
 
+HTTP, CLI와 비서 `manage_plugins`의 설치·목록 응답에서 플러그인 항목의 `installedSkills: [{ id, name, displayName }]`는 Host가 비서 작업 폴더에 배치한 스킬을 나타낸다. `id`는 신분증의 스킬 ID, `name`은 설치 폴더 이름, `displayName`은 플러그인 이름과 원본 스킬 이름을 ` · `로 연결한 표시 이름이다. 배치된 스킬이 없으면 필드를 생략한다. CLI는 `--json`을 생략하면 설치 대상 또는 목록의 플러그인별로 등록된 스킬을 표준 오류에 한 줄로 표시하고 표준 출력에는 기존처럼 JSON을 쓴다.
+
 HTTP, CLI `plugins list`, 비서 `manage_plugins list`의 플러그인 항목은 확인된 설치본 manifest의 공개 작업을 `operations: [{ id, title?, description?, effect, scope, assistant, workflow, inputSchema, outputSchema, status?, cancel? }]`로 제공한다. `id`와 `status`·`cancel`의 `operation`은 호출에 쓰는 전체 이름(`<pluginId>.<operationId>`)이며 `assistant`·`workflow`는 manifest 선언이다. 선언하지 않은 `title`·`description`·`status`·`cancel`은 생략한다. 비서는 `assistant: true`인 읽기 작업과 지정된 health check를 호출할 수 있다. 작업이 없으면 빈 배열을 반환하며, 설치본 manifest를 확인할 수 없는 등록에는 필드를 생략한다.
 
 `plugins storage-show <id>`는 ID와 저장 내용(`storage`)을 반환하고, `plugins storage-clear <id>`는 해당 ID의 내용을 지운다. 두 명령은 제거된 ID에도 적용되며, `storage-clear`로 손상된 파일을 명시적으로 지울 수 있다. 명시적 `--host`로 `POST /api/plugins`의 동명 action을 호출하며 Host 공용 receipt를 받는다.

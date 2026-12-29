@@ -1931,6 +1931,7 @@ test("subprocess isolation, fresh artifact reload, trust failure recovery and cr
     await trust(); await host.invoke("reload", { id: "fixture.reload" });
     assert.match((await host.list())[0]!.status!.message, /^final:/);
     await host.invoke("disable", { id: "fixture.reload" }); assert.equal(existsSync(installedSkill), false);
+    assert.equal((await host.list())[0]!.installedSkills, undefined);
     await host.invoke("enable", { id: "fixture.reload" }); assert.equal(existsSync(installedSkill), true);
     await host.invoke("unregister", { id: "fixture.reload" }); assert.equal(existsSync(installedSkill), false);
     await host.invoke("register", { directory }); await trust(); await host.invoke("enable", { id: "fixture.reload" });
@@ -3296,6 +3297,10 @@ test("install uses the authoring ID, preserves the active copy on failure and re
     assert.equal((await host.list())[0]!.version, "0.1.0");
     const originalCopy = registeredCopy(state, id);
     assert.equal(readFileSync(activeSkill, "utf8"), installedText("Original procedure", originalCopy));
+    const expectedSkills = [{ id: "review", name: path.basename(path.dirname(activeSkill)), displayName: `${manifest.name} · Review` }];
+    assert.deepEqual(installed.result.plugins[0].installedSkills, expectedSkills);
+    const listed: any = await executePluginTool(host, { action: "list" }, () => {}, scope);
+    assert.deepEqual(listed.result.plugins[0].installedSkills, expectedSkills);
     assert.equal(existsSync(path.join(originalCopy, ".git")), false);
     assert.equal(readFileSync(path.join(directory, "screen.bundle.js"), "utf8"), "// stale local bundle");
     const saved = JSON.parse(readFileSync(state, "utf8"))[id];

@@ -71,6 +71,11 @@ test("the plugin authoring skill is in the assistant working folder only on a Ho
       for (const name of Object.keys(PLUGIN_AUTHORING_REFERENCES)) {
         assert.equal(existsSync(path.join(skills, "litzio-authoring", "references", name)), withPlugins);
       }
+      if (withPlugins) {
+        const guide = readFileSync(path.join(skills, "litzio-authoring", "references", "skills.md"), "utf8");
+        assert.match(guide, /plugins\[\]\.installedSkills/);
+        assert.ok(Buffer.byteLength(guide) <= 12 * 1024);
+      }
       assert.equal(readFileSync(pluginFile, "utf8"), "plugin");
     }
     finally { await host.close(); }

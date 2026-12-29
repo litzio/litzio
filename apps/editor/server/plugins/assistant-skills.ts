@@ -51,7 +51,7 @@ function skillEntry(directory: string, manifest: PluginManifest, skill: PluginMa
   const displayName = `${manifest.name} · ${String(document.get("name")).trim()}`;
   document.set("name", name);
   const body = text.slice(frontmatter[0].length).replaceAll("{{pluginDirectory}}", () => pluginDirectory);
-  return { source, name, displayName, text: `---\n${document.toString()}---\n${body}` };
+  return { source, id: skill.id, name, displayName, text: `---\n${document.toString()}---\n${body}` };
 }
 
 /** Non-executing artifact validation; artifactDigest already refuses links/escapes. */
@@ -62,7 +62,17 @@ export function validateAssistantSkills(directory: string, manifest: PluginManif
 /** Only this Host's reserved prefix is managed; guide/user skill folders are preserved. */
 export class PluginAssistantSkills {
   private directory: string;
-  private labels = new Map<string, { plugin: string; displayName: string }>();
+  private labels = new Map<string, { plugin: string; id: string; name: string; displayName: string }>();
+  installed(plugin: string) {
+    const skills = [];
+    for (const [file, entry] of this.labels) {
+      if (entry.plugin === plugin && existsSync(file)) {
+        const { id, name, displayName } = entry;
+        skills.push({ id, name, displayName });
+      }
+    }
+    return skills.length ? skills : undefined;
+  }
   displayName(file: string) { return this.labels.get(path.resolve(file))?.displayName; }
   constructor(assistantDirectory: string, private warn = console.warn) { this.directory = path.join(assistantDirectory, ".agents", "skills"); }
   clear(plugin?: string) {
@@ -107,8 +117,8 @@ export class PluginAssistantSkills {
       }
       commit();
       for (const name of previous) this.labels.delete(path.resolve(this.directory, name, "SKILL.md"));
-      for (const { name, displayName } of entries) {
-        this.labels.set(path.resolve(this.directory, name, "SKILL.md"), { plugin: manifest.id, displayName });
+      for (const { id, name, displayName } of entries) {
+        this.labels.set(path.resolve(this.directory, name, "SKILL.md"), { plugin: manifest.id, id, name, displayName });
       }
     } catch (error) {
       cleanup = false;

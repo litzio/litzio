@@ -116,6 +116,7 @@ Summarize the document in three sentences.
 - Installed name is litzio-plugin- + plugin id with dots replaced by -- + --- + skills.id, at most 64 characters; shorten plugin id or skills.id if necessary.
 - Install diagnostics identify the artifact-relative SKILL.md, field and expected format.
 - Disable/removal clears the installed instructions.
+- After installation, check plugins[].installedSkills in the install or list result for the expected id, name and displayName to verify registration without assuming the assistant used the skill in a real task.
 
 ## Tools in the installed plugin
 
