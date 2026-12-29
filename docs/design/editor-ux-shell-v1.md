@@ -424,8 +424,9 @@ the existing Sidebar/Document panel insets, centered column, paper dimensions an
 header clearance. No scrollbar width is added to shell columns or panel offsets;
 overflow changes therefore leave paper, tab actions and navigation geometry unchanged.
 Base UI observes viewport/content size and native scroll events for its thumb.
-Sidebar and Outline retain their independent
-scrolling. Only the visible Visual editor subscribes to document scrolling for Outline/Tables/Figures;
+Explorer, the assistant roster, the plugin list and Outline/Tables/Figures scroll independently
+with the same overlay in their existing padding. The scrollbar adds no tab stop and leaves
+row actions, sticky headers and panel resize handles accessible. Only the visible Visual editor subscribes to document scrolling for Outline/Tables/Figures;
 the same reading line, reveal pin and bottom-of-document behavior are retained.
 
 Native DOM `scrollIntoView` and ProseMirror's ancestor scrolling now reach the owning viewport:

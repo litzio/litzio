@@ -1,3 +1,4 @@
+import { PanelScroll } from "../components/ui/scrollbar.tsx";
 import { useEffect, useRef, useState } from "react";
 import { AppWindow, PanelRightOpen, Plus } from "lucide-react";
 import type { AssistantConversationInfo, AssistantConversationListEntry, AssistantUserInput, AssistantUserInputAnswers } from "../../shared/assistant.ts";
@@ -76,7 +77,7 @@ export function AssistantRoster({ entries, seen, selected, pending, onDismiss, o
     }}>
     <PanelHeader title={i18n.t("Assistant")} actions={<Button ref={newButton} variant="ghost" size="icon-sm" title={newTitle} aria-label={newTitle}
       disabled={pending} onClick={event => onNew(event.currentTarget)}><Plus aria-hidden="true" /></Button>} />
-    <div className="assistant-roster-list">
+    <PanelScroll viewport={<div className="assistant-roster-list" />}>
       {entries && !listed.length ? <p className="type-helper">{i18n.t("No conversations yet.")}</p> : null}
       {listed.map((entry, index) => {
         const state = conversationState(entry, seen);
@@ -116,7 +117,7 @@ export function AssistantRoster({ entries, seen, selected, pending, onDismiss, o
           </div> : null}
         </div>} />;
       })}
-    </div>
+    </PanelScroll>
     {renaming ? <RenameConversation entry={renaming} returnFocus={renameReturn}
       onRename={title => onRename(renaming, title)} onClose={() => setRenaming(undefined)} /> : null}
   </div>;

@@ -3,6 +3,8 @@
 
 * {
   box-sizing: border-box;
+  scrollbar-width: thin;
+  scrollbar-color: var(--id-color-border-strong) transparent;
 }
 
 :root {
@@ -240,7 +242,6 @@ button {
   border-right: var(--border-width) solid var(--id-color-border);
   background: var(--id-color-surface-subtle);
   overflow: hidden auto;
-  scrollbar-width: thin;
   app-region: no-drag;
 }
 .activity-bar-group { display: flex; flex-direction: column; align-items: center; gap: var(--space-1); width: 100%; }
@@ -443,8 +444,8 @@ button {
   line-height: var(--line-height-meta);
 }
 
-/* A single Host passes the sidebar's height constraint through its grouping wrapper. */
-.sidebar-content > .sidebar-host {
+/* Pass the available height down to the native scroll owner, through a single folder if present. */
+.panel-scroll, .sidebar-host, .sidebar-host[data-single] > .panel-scroll-content {
   display: flex;
   flex: 1;
   min-height: 0;
@@ -460,13 +461,10 @@ button {
 }
 
 /* One opened folder keeps its heading while its tree scrolls; several scroll together as one list. */
-.sidebar-host:has(> .sidebar-folder + .sidebar-folder, > .sidebar-empty) {
-  overflow-y: auto;
-}
-
-.sidebar-host:has(> .sidebar-folder + .sidebar-folder) > .sidebar-folder {
-  flex: none;
-}
+.sidebar-folder > .panel-scroll { flex: 0 1 auto; }
+.sidebar-host[data-single] { overflow: visible; }
+.sidebar-host:not([data-single]) { overflow-y: auto; }
+.sidebar-host:not([data-single]) > .panel-scroll-content { flex: none; }
 
 .sidebar-folder-header {
   border-radius: var(--id-radius-md);
@@ -554,7 +552,7 @@ button {
 }
 
 .sidebar-folder-name,
-.sidebar-tree > .sidebar-tree-item {
+.sidebar-tree .sidebar-tree-item {
   grid-template-columns: var(--size-icon-slot) var(--size-icon-slot) minmax(0, 1fr);
 }
 
@@ -856,6 +854,10 @@ button {
 .document-scroll-frame[hidden] { display: none; }
 .document-scroll-slide { position: absolute; inset: 0; }
 .document-scroll-frame .document-scroll { pointer-events: auto; }
+:is(ul, ol).panel-scroll-content { margin: 0; padding: 0; list-style: none; }
+.panel-scroll > .scrollbar { inset-inline-end: calc(-1 * var(--space-3)); }
+/* The resize separator owns the outer 4px of the sidebar padding. */
+.sidebar .panel-scroll > .scrollbar { inset-inline-end: calc(-1 * var(--space-2)); width: var(--space-2); padding-inline: 0; }
 .scrollbar { width: var(--space-3); padding: var(--space-1) calc(var(--border-width) * 2); pointer-events: auto; }
 .scrollbar-thumb { width: 100%; border-radius: var(--radius-sm); background: var(--id-color-border-strong); }
 .scrollbar:hover .scrollbar-thumb, .scrollbar:active .scrollbar-thumb { background: var(--id-color-text-muted); }
@@ -2038,11 +2040,6 @@ body:has(.ui-portal [role="menu"]) :is(.app-titlebar, .top-bar) {
 @keyframes overflow-fade {
   from { --overflow-fade-start: 0px; --overflow-fade-end: var(--size-overflow-fade); }
   to { --overflow-fade-start: var(--size-overflow-fade); --overflow-fade-end: 0px; }
-}
-:where(.document-editor) .table-scroll,
-.equation-math {
-  scrollbar-width: thin;
-  scrollbar-color: var(--id-color-border-strong) transparent;
 }
 @supports (animation-timeline: scroll()) {
   :where(.document-editor) .table-scroll,
@@ -3415,7 +3412,7 @@ body:has(.ui-portal [role="menu"]) :is(.app-titlebar, .top-bar) {
 .folder-picker-field { flex: 1; height: var(--size-control); border: var(--border-width) solid var(--id-color-border-control); border-radius: var(--id-radius-md); padding-inline: var(--space-2); }
 .folder-picker-field:focus-within { border-color: var(--id-color-border-focus); box-shadow: var(--focus-ring); }
 .folder-picker-input { flex: 1; width: 100%; min-width: 0; border: 0; outline: none; color: var(--id-color-text); background: transparent; font: inherit; }
-.folder-picker-crumbs { overflow: auto; scrollbar-width: thin; flex: 0 1 auto; }
+.folder-picker-crumbs { overflow: auto; flex: 0 1 auto; }
 .folder-picker-crumbs > span { flex: none; }
 .folder-picker-crumbs svg, .folder-picker-name svg, .folder-picker-new > svg { width: var(--size-icon-slot); height: var(--size-icon-slot); flex: none; }
 .folder-picker-address { flex: 1; min-width: var(--size-control-compact); }

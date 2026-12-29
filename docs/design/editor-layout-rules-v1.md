@@ -16,7 +16,7 @@ Viewport support and the 640px acceptance rule follow [DESIGN.md — Layout](../
 
 ## Alignment and ownership
 
-- Document scrollbars (#1183/#1182): Base UI 1.8.0 ScrollArea retains the native
+- Document scrollbars (#1183/#1182): DocumentScroll uses the shared Scrollbar. Base UI ScrollArea retains the native
   `.document-scroll` viewport and its scrollTop/client bounds. Its 12px overlay track
   occupies the existing 16px trailing document inset, before docked navigation (or
   at the owning split group's edge), below the measured tabs. It consumes no layout
@@ -26,6 +26,16 @@ Viewport support and the 640px acceptance rule follow [DESIGN.md — Layout](../
   Overlay navigation retains its existing document occlusion and stacking priority.
   The 1424px docking boundary, 928px Standard column and centered content axis remain
   unchanged. Native print flow releases both the frame and viewport; the track is hidden.
+
+- Panel scrollbars (#2953) use the same 8px thumb and visibility rule. PanelScroll
+  keeps the original scroll owner, accessible name, role and tab order. The track
+  fits in the existing 12px trailing padding, outside the rows and sticky plugin
+  headings. In Explorer, the assistant roster and the plugin list the track uses
+  the inner 8px, leaving the outer 4px for PanelResize. Outline, Tables and Figures
+  use the full 12px since their resize handle is on the opposite side.
+  Explorer scrolls a single folder's tree below its heading, or the entire host
+  list for multiple folders and recent folders. Showing or hiding a track never
+  moves a row or changes its width.
 
 - Editing flow-block bar (#1022) reuses BlockHandles’ top-level geometry, with absolute
   top/height and no reflow or transition. Its left edge is the text edge minus the
@@ -60,7 +70,7 @@ Viewport support and the 640px acceptance rule follow [DESIGN.md — Layout](../
   [1440px, 432px minimum (light)](assets/split-ratio/1440-minimum-light.png) and
   [1440px, 432px minimum (dark)](assets/split-ratio/1440-minimum-dark.png).
   Split paper uses the existing 80px starting gutter and 16px narrow trailing inset;
-  each native scrollbar belongs to its group. The shared title strip stays 40px;
+  each overlay scrollbar belongs to its group. The shared title strip stays 40px;
   both tab rows stay 32px plus the boundary. See the [group contract](editor-ux-shell-v1.md#two-editor-groups-488).
   Floating editor controls fit and cap their size to the owning document's visible
   content viewport in both single and split layouts. Exclude Sidebar, docked or
@@ -177,9 +187,9 @@ intrinsic-ratio/no-letterbox rule above; block/inline Equation rendering is sync
 ## Controls and spacing
 
 Document scrolling belongs to the active tab's viewport below the measured tab row
-header (#488 phase 0, #694 follow-up). Its native scrollbar stays at the window's right edge
-only below that header. The DOM title-strip border spans the viewport, removing the root
-scrollbar interruption; scrollbar width is reserved only in the lower layout. Native window-control
+header (#488 phase 0, #694 follow-up). Its overlay track stays below the header in the
+[trailing inset](#alignment-and-ownership). The title-strip border spans the viewport
+and no layout width is reserved for the track. Native window-control
 overlay height and actual Windows pixels in the workbench are verified by [#694](https://github.com/litzio/litzio/issues/694).
 Navigation clearance is
 the viewport's top plus the target's scroll margin, preserving the existing physical header

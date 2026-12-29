@@ -1,3 +1,4 @@
+import { PanelScroll } from "../components/ui/scrollbar.tsx";
 import { ContextMenu } from "@/components/ui/context-menu.tsx";
 import { splitDocumentPath } from "./document-path.ts";
 import { FolderTree, folderActions } from "./FolderTree.tsx";
@@ -153,7 +154,7 @@ export function Sidebar({
           // Keep this menu's provider beside the tree: file dialogs must not inherit a closed menu's focus scope.
           blankTrigger.current?.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: event.clientX, clientY: event.clientY }));
         }}>
-        <section className="sidebar-host" data-host-id="local" aria-label={i18n.t("Local")}>
+        <PanelScroll viewport={<section className="sidebar-host" data-host-id="local" aria-label={i18n.t("Local")} data-single={only ? "" : undefined} />}>
         {folders.length > 0 ? folders.map(tree => {
           return <FolderTree onCopyPath={onCopyPath}
             key={tree.root}
@@ -209,7 +210,7 @@ export function Sidebar({
             ) : null}
           </section>
         )}
-        </section>
+        </PanelScroll>
       </div>
       <div className="plugin-slot" id="sidebar-plugins" hidden={!open || view !== "plugins"}>{pluginSlot}</div>
       {assistantRosterSlot ? <div className="assistant-roster-slot" id="sidebar-assistant" ref={assistantRosterSlot} hidden={!open || view !== "assistant"} /> : null}

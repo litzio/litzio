@@ -16,7 +16,7 @@ UI direction follows [DESIGN.md — Overview](../../DESIGN.md#overview).
 
 ## Tokens and palette
 
-Document scrollbar uses `--id-color-border-strong` for its thumb, `--id-color-text-muted` on track hover/press, and a transparent track. [Layout Rules](editor-layout-rules-v1.md#alignment-and-ownership) owns dimensions and native scroll ownership.
+Document, sidebar and Outline (including Tables and Figures) overlays use `--id-color-border-strong` for the thumb, `--id-color-text-muted` on track hover/press, and a transparent track. A shared CSS rule gives native scrollbars the same resting colors and thin width where supported, including code, wide tables and equations, inputs, menus and popovers. Explicitly hidden scrollbars stay hidden. [Layout Rules](editor-layout-rules-v1.md#alignment-and-ownership) owns dimensions and native scroll ownership.
 
 Color roles and token ownership follow [DESIGN.md — Colors](../../DESIGN.md#colors). [index.css](../../apps/editor/src/index.css) maps product roles one way to shadcn/Tailwind. Product colors/radii use `--id-*` names. No alias cycles, duplicate role definitions or `!important`.
 

@@ -1,3 +1,4 @@
+import { PanelScroll } from "../components/ui/scrollbar.tsx";
 import { requestFolder, withMetadata } from "./folder-requests.ts";
 import type { FolderEntry, FolderResponse } from "../../shared/document-protocol.ts";
 import { isHtmlPreviewFile } from "../../shared/html-preview.ts";
@@ -302,7 +303,7 @@ export function FolderTree({ onCopyPath, onAddToChat, onRenameFile, onDeleteItem
           </DropdownMenu>
         </div>
       </div>} />
-      <ul id={treeId} className="sidebar-tree" role="tree" aria-label={folderName} hidden={!tree.sectionExpanded} onKeyDown={keyDown}>
+      <PanelScroll viewport={<ul id={treeId} className="sidebar-tree" role="tree" aria-label={folderName} hidden={!tree.sectionExpanded} onKeyDown={keyDown} />}>
         {creationRow(tree.root, 1)}
         {items.map(item => {
           const { entry } = item;
@@ -418,7 +419,7 @@ export function FolderTree({ onCopyPath, onAddToChat, onRenameFile, onDeleteItem
               .then(matches => { if (request === menuRequest.current && matches.length) setReaderFile(entry.path); }).catch(() => {});
           }} disabled={fileActionsDisabled || !!deletion} />;
         })}
-      </ul>
+      </PanelScroll>
       {fileAction ? <FileActionDialog entry={fileAction.item.entry}
         root={tree.root} client={fileAction.client}
         mode={mode} dirty={isFileDirty(fileAction.item.entry.path)}

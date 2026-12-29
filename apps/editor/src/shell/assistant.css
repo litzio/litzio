@@ -49,7 +49,7 @@
 .assistant-roster-slot[hidden] { display: none; }
 .assistant-roster { gap: var(--space-4); }
 .assistant-roster-list { flex: 1; min-height: 0; overflow-y: auto; }
-.assistant-roster-list > p { margin: 0; padding: var(--space-1) var(--space-3); }
+.assistant-roster-list p { margin: 0; padding: var(--space-1) var(--space-3); }
 .assistant-roster .assistant-roster-open {
   display: grid;
   grid-template-columns: var(--size-icon-slot) minmax(0, 1fr);

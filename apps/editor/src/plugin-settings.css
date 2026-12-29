@@ -141,7 +141,7 @@
 }
 .plugin-group .type-helper, .plugin-pick .type-helper, .plugin-title .type-helper, .plugin-media .type-helper, .plugin-items p { color: var(--id-color-text-muted); }
 .plugin-group .type-helper { flex: none; }
-.plugin-items > p, .plugin-items > [role="alert"] { padding: var(--space-2); }
+.plugin-items :is(p, [role="alert"]) { padding: var(--space-2); }
 .plugin-item .plugin-pick {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr) auto;

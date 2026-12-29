@@ -1,3 +1,4 @@
+import { PanelScroll } from "./components/ui/scrollbar.tsx";
 import { Fragment, useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode } from "react";
 import { ChevronDown, ChevronRight, Search } from "lucide-react";
 import { Button } from "./components/ui/button.tsx";
@@ -92,7 +93,7 @@ export function PluginBrowser({ groups, current, viewing, request, official, que
         value={query} onChange={event => { filter(event.target.value); move(undefined); }} onKeyDown={event => navigate(event)} />
     </div>
     {progress}
-    <div ref={list} className="plugin-items" style={{ "--groups": groups.length } as CSSProperties}>
+    <PanelScroll viewport={<div ref={list} className="plugin-items" style={{ "--groups": groups.length } as CSSProperties} />}>
       {!groups.length && <p>{i18n.t("No plugins match the filter")}</p>}
       {groups.map(({ id, name, items, loading, problem, retry }, index) => {
         const folded = collapsed.has(id);
@@ -133,6 +134,6 @@ export function PluginBrowser({ groups, current, viewing, request, official, que
             }))}
         </Fragment>;
       })}
-    </div>
+    </PanelScroll>
   </section>;
 }

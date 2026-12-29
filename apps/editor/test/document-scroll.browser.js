@@ -23,6 +23,42 @@ async (page, { openPath, expect, screenshots, waitForExplorerLayout }) => {
   await expect(scrollbar).toHaveCount(0);
   await expect.poll(layout).toEqual(longLayout);
   await page.getByRole('button', {name:'Close other.md',exact:true}).click();
+  // Two open folders scroll together. Change only the available height, keeping the same rows.
+  const sidebar = page.getByTestId('sidebar');
+  const folders = sidebar.locator('.sidebar-host');
+  const row = sidebar.getByRole('treeitem', {name:'outline.md',exact:true}).locator('.sidebar-tree-name');
+  const rowBounds = () => row.evaluate(node => {
+    const {x,width} = node.getBoundingClientRect();
+    return {x,width};
+  });
+  const overflows = () => folders.evaluate(node => node.scrollHeight > node.clientHeight);
+  expect(await overflows()).toBe(false);
+  const full = await rowBounds();
+  expect(await row.evaluate(node => node.scrollWidth <= node.clientWidth), 'The short filename must fit').toBe(true);
+  await page.setViewportSize({width:1440,height:240});
+  await expect.poll(overflows).toBe(true);
+  expect(await rowBounds()).toEqual(full);
+  const grip = sidebar.getByRole('separator');
+  const bar = sidebar.locator('.scrollbar:visible');
+  await expect(bar).toHaveCount(1);
+  const track = await bar.boundingBox(), separator = await grip.boundingBox();
+  expect(track.x+track.width).toBeLessThanOrEqual(separator.x);
+  const drag = async (target, dx, dy) => {
+    const {x,y,width,height} = await target.boundingBox();
+    await page.mouse.move(x+width/2,y+height/2);
+    await page.mouse.down();
+    try { await page.mouse.move(x+width/2+dx,y+height/2+dy,{steps:6}); }
+    finally { await page.mouse.up(); }
+  };
+  await drag(bar.locator('.scrollbar-thumb'),0,40);
+  await expect.poll(() => folders.evaluate(node => node.scrollTop)).toBeGreaterThan(0);
+  expect(await rowBounds()).toEqual(full);
+  await drag(grip,40,0);
+  await expect.poll(rowBounds).toEqual({...full,width:full.width+40});
+  await grip.dblclick();
+  await page.setViewportSize({width:1440,height:900});
+  await expect.poll(rowBounds).toEqual(full);
+  await expect(bar).toHaveCount(0);
   const shortFolder = page.getByTestId('folder').filter({has:page.getByRole('treeitem', {name:'other.md',exact:true})});
   await shortFolder.getByRole('button', {name:'More actions',exact:true}).click();
   await page.getByRole('menuitem', {name:'Close folder',exact:true}).click();
