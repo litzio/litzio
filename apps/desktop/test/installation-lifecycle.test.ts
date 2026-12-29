@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import { test, type TestContext } from "node:test";
-import { spawn } from "node:child_process";
+import childProcess, { spawn } from "node:child_process";
 import { once } from "node:events";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, unlinkSync, rmdirSync, writeFileSync } from "node:fs";
+import fs, { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, unlinkSync, rmdirSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { checkInstallation, prepareInstallation, installationPort, type InstallationPort, type InstalledProcess } from "../src/installation-lifecycle.ts";
@@ -15,7 +15,7 @@ function fixture(records = [record]) {
   const closed: number[][] = [];
   let queries = 0;
   const port: InstallationPort = { records: () => records, processes: () => { queries++; return processes; },
-    closeWindows: owners => { closed.push(owners.map(p => p.pid)); processes = []; }, cleanUpRecords: () => true };
+    closeWindows: owners => { closed.push(owners.map(p => p.pid)); processes = []; }, cleanUpRecords: async () => true };
   return { port, closed, queries: () => queries, setProcesses: (value: InstalledProcess[]) => { processes = value; } };
 }
 
@@ -51,9 +51,10 @@ function daemonFiles(t: TestContext) {
   });
   // One closing process, so that a record can change during the close request.
   let processes: InstalledProcess[] = [{ pid: 9, started: "desktop", command: "app.exe" }];
-  const port = { ...installationPort(process.execPath), closeWindows: () => {},
+  const logs: string[] = [];
+  const port = { ...installationPort(process.execPath, message => logs.push(message)), closeWindows: () => {},
     processes: () => { const current = processes; processes = []; return current; } };
-  return { port, write: (channel: "stable" | "beta", changes: Partial<DaemonRecord> = {}, lockChanges: Partial<DaemonRecord> = {}) => {
+  return { port, logs, write: (channel: "stable" | "beta", changes: Partial<DaemonRecord> = {}, lockChanges: Partial<DaemonRecord> = {}) => {
     const daemonHome = daemonDirectory(channel);
     const discovery = path.join(daemonHome, "instance.json"), lock = path.join(daemonHome, "daemon.lock");
     const owner: DaemonRecord = {
@@ -77,8 +78,8 @@ test("installation reclaims the dead generation across channels for this executa
   assert.deepEqual(other.map(file => existsSync(file)), [true, true]);
 });
 
-test("installation preserves live or inconsistent records and gives recovery instructions", async t => {
-  const { port, write } = daemonFiles(t);
+test("installation stops for a live owner and preserves inconsistent records without blocking", async t => {
+  const { port, write, logs } = daemonFiles(t);
   const started = processStart(process.pid);
   assert.ok(started);
   for (const [discoveryChanges, lockChanges] of [
@@ -88,9 +89,73 @@ test("installation preserves live or inconsistent records and gives recovery ins
   ]) {
     const files = write("beta", discoveryChanges, lockChanges);
     const before = files.map(file => readFileSync(file, "utf8"));
-    await assert.rejects(prepareInstallation(port), /Open the existing app and quit it fully.*then run this installer again\./);
+    if (discoveryChanges.processStartedAt) {
+      await assert.rejects(prepareInstallation(port), new RegExp(`PID ${process.pid}.*restart`, "i"));
+    } else {
+      assert.equal(await prepareInstallation(port), "records-retained");
+      assert.match(logs.at(-1)!, /beta.*daemon.lock.*differ/);
+    }
     assert.deepEqual(files.map(file => readFileSync(file, "utf8")), before);
   }
+});
+
+test("invalid discovery or lock does not prevent cleanup in another channel", async t => {
+  const { port, write, logs } = daemonFiles(t);
+  for (const index of [0, 1]) {
+    const files = write("stable");
+    writeFileSync(files[index], index ? "" : "\0");
+    const before = files.map(file => readFileSync(file));
+    const stale = write("beta", { pid: 2147483647 });
+    assert.equal(await prepareInstallation(port), "records-retained");
+    assert.deepEqual(files.map(file => readFileSync(file)), before);
+    assert.deepEqual(stale.map(file => existsSync(file)), [false, false]);
+    assert.ok(logs.at(-1)!.includes(path.basename(files[index])));
+  }
+});
+
+test("an inaccessible PID permits deletion only with matching discovery and lock", async t => {
+  const { port, write, logs } = daemonFiles(t);
+  const pair = write("beta", { pid: 2147483647 });
+  const [single, lock] = write("stable", { pid: 2147483647 });
+  unlinkSync(lock);
+  t.mock.method(process, "kill", () => { throw Object.assign(new Error("kill EPERM"), { code: "EPERM" }); });
+  assert.equal(await prepareInstallation(port), "records-retained");
+  assert.deepEqual(pair.map(file => existsSync(file)), [false, false]);
+  assert.ok(existsSync(single));
+  assert.match(logs.join("\n"), /beta.*EPERM/);
+  assert.match(logs.join("\n"), /stable.*EPERM/);
+});
+
+test("a busy file is retried and a replacement during the retry survives", async t => {
+  const { port, write, logs } = daemonFiles(t);
+  const files = write("beta", { pid: 2147483647 });
+  let calls = 0;
+  t.mock.method(fs, "unlinkSync", (file: string) => {
+    if (file === files[0] && ++calls !== 2) {
+      if (calls === 3) write("beta", { executable: import.meta.filename, instanceId: "replacement" });
+      throw Object.assign(new Error("busy"), { code: "EBUSY" });
+    }
+    unlinkSync(file);
+  });
+  assert.equal(await prepareInstallation(port), "ready");
+  assert.deepEqual(files.map(file => existsSync(file)), [false, false]);
+  write("beta", { pid: 2147483647 });
+  assert.equal(await prepareInstallation(port), "records-retained");
+  assert.match(logs.join("\n"), /instance.json.*EBUSY/);
+  assert.deepEqual(files.map(file => JSON.parse(readFileSync(file, "utf8")).instanceId), ["replacement", "replacement"]);
+});
+
+test("a persistently busy discovery leaves both files and a diagnostic", async t => {
+  const { port, write, logs } = daemonFiles(t);
+  const files = write("beta", { pid: 2147483647 });
+  const before = files.map(file => readFileSync(file));
+  t.mock.method(fs, "unlinkSync", (file: string) => {
+    if (file === files[0]) throw Object.assign(new Error("busy"), { code: "EBUSY" });
+    unlinkSync(file);
+  });
+  assert.equal(await prepareInstallation(port), "records-retained");
+  assert.match(logs.at(-1)!, /beta.*instance.json.*EBUSY/);
+  assert.deepEqual(files.map(file => readFileSync(file)), before);
 });
 
 test("installation preserves a replacement daemon record published by another installation during close", async t => {
@@ -101,7 +166,7 @@ test("installation preserves a replacement daemon record published by another in
     write("beta", { executable: import.meta.filename, instanceId: "replacement" });
     replacement = files.map(file => readFileSync(file, "utf8"));
   };
-  await assert.rejects(prepareInstallation(port), /discovery\/lock cleanup was not confirmed/);
+  assert.equal(await prepareInstallation(port), "records-retained");
   assert.deepEqual(files.map(file => readFileSync(file, "utf8")), replacement);
 });
 
@@ -127,6 +192,17 @@ test("a reused PID never proves Desktop ownership of a CLI process", () => {
   assert.throws(() => checkInstallation(h.port), /CLI daemon/);
 });
 
+test("a failed query or unreadable same-name image blocks before record cleanup", async t => {
+  const { write } = daemonFiles(t);
+  const files = write("beta");
+  const port = installationPort(process.execPath);
+  const query = t.mock.method(childProcess, "execFileSync", () => JSON.stringify([{ pid: 99, executable: null }]));
+  await assert.rejects(prepareInstallation(port), /executable path.*PID 99.*restart/);
+  query.mock.mockImplementation(() => { throw Object.assign(new Error(), { code: "EACCES" }); });
+  await assert.rejects(prepareInstallation(port), /list running processes.*EACCES.*restart/);
+  assert.deepEqual(files.map(file => existsSync(file)), [true, true]);
+});
+
 test("mandatory Windows process query survives damaged optional-cleanup environment without repairing it", { skip: process.platform !== "win32" }, () => {
   const key = Object.keys(process.env).find(name => name.toLowerCase() === "systemroot");
   const saved = key && process.env[key];
@@ -144,20 +220,30 @@ test("mandatory Windows process query survives damaged optional-cleanup environm
   }
 });
 
-test("Windows identifies the same executable launched through the CLI junction", { skip: process.platform !== "win32" }, async () => {
+test("Windows identifies the same executable launched through the CLI junction", { skip: process.platform !== "win32" }, async t => {
   // CIM and process.execPath preserve the junction spelling. A port-only test cannot
   // establish this OS behavior; use one owned Node child, never a packaged installation.
   const base = mkdtempSync(path.join(os.tmpdir(), "litzio-1164-alias-"));
   const link = path.join(base, "app");
-  symlinkSync(path.dirname(process.execPath), link, "junction");
-  const child = spawn(path.join(link, path.basename(process.execPath)), ["-e", "process.send({ready:true});setInterval(()=>{},1000)"], {
+  // Unrelated node.exe processes can have unreadable paths during concurrent test runs.
+  const installed = path.join(base, "installed");
+  const executable = path.join(installed, `junction-probe-${process.pid}.exe`);
+  t.after(() => {
+    if (existsSync(link)) unlinkSync(link);
+    rmSync(installed, { recursive: true, force: true });
+    rmdirSync(base);
+  });
+  mkdirSync(installed);
+  copyFileSync(process.execPath, executable);
+  symlinkSync(installed, link, "junction");
+  const child = spawn(path.join(link, path.basename(executable)), ["-e", "process.send({ready:true});setInterval(()=>{},1000)"], {
     windowsHide: true, stdio: ["ignore", "ignore", "ignore", "ipc"],
   });
   const exited = once(child, "exit");
   const timer = setTimeout(() => child.kill(), 15_000);
   try {
     await Promise.race([once(child, "message"), exited.then(() => { throw new Error("Alias probe exited before ready"); })]);
-    const port = installationPort(process.execPath);
+    const port = installationPort(executable);
     const owner = port.processes().find(p => p.pid === child.pid);
     assert.ok(owner, "canonical executable query includes the junction alias");
     assert.throws(() => checkInstallation({ ...port, records: () => [{ ...record, pid: owner.pid, processStartedAt: owner.started, launcher: "cli-run" }] }), /CLI daemon/);
@@ -167,7 +253,5 @@ test("Windows identifies the same executable launched through the CLI junction",
     clearTimeout(timer);
     if (child.exitCode === null && child.signalCode === null) child.kill();
     await exited;
-    if (existsSync(link)) unlinkSync(link);
-    rmdirSync(base);
   }
 });

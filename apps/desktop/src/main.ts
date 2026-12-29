@@ -315,8 +315,9 @@ async function installUpdate(): Promise<RestartCheck> {
   target.setEnabled(false);
   const check = await askEditorToRestart(target);
   if (check.ok && app.isPackaged && process.platform === "win32") {
-    try { checkInstallation(installationPort(process.execPath)); }
+    try { checkInstallation(installationPort(process.execPath, log)); }
     catch (error) {
+      log(`Update preparation failed: ${(error as Error).message}`);
       if (!target.isDestroyed()) target.setEnabled(true);
       return { ok: false, reason: (error as Error).message };
     }

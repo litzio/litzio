@@ -1,9 +1,9 @@
 # ADR-0016: 공유 로컬 daemon Host
 
 - Status: Accepted
-- Amended by: [ADR-0017](0017-bundled-client-and-official-ai.md) — 공식 AI·Desktop 번들 UI. [ADR-0020](0020-plugin-architecture.md)·[ADR-0022](0022-plugin-screen-code.md) — 플러그인 실행·화면. [#2221](https://github.com/litzio/litzio/issues/2221) (2026-12-04) — [떼어낸 문서 창](../design/desktop-distribution-v1.md#detached-document-windows-2221).
+- Amended by: [ADR-0017](0017-bundled-client-and-official-ai.md) — 공식 AI·Desktop 번들 UI. [ADR-0020](0020-plugin-architecture.md)·[ADR-0022](0022-plugin-screen-code.md) — 플러그인 실행·화면. [#2221](https://github.com/litzio/litzio/issues/2221) (2026-12-04) — [떼어낸 문서 창](../design/desktop-distribution-v1.md#detached-document-windows-2221). [#2961](https://github.com/litzio/litzio/issues/2961) (2026-12-29) — Windows 설치·제거 준비.
 - Decision date: 2026-11-04
-- Last verified: 2026-11-16 — 현재 계약·코드와 삭제된 기능의 잔재를 정적으로 대조했다. 제품·브라우저·Desktop·AI 실행 재검증 없음.
+- Last verified: 2026-12-29 — Windows 설치·제거 준비의 개정 범위를 격리 단위 시험과 NSIS 코드로 대조했다. 실제 설치·제거는 실행하지 않았다.
 - Authority: [#1142 소유자 결정](https://github.com/litzio/litzio/issues/1142), [#834 S1 승인 조건](https://github.com/litzio/litzio/discussions/834#discussioncomment-19389153), under [AGENTS.md](../../AGENTS.md).
 - Scope: 같은 PC의 Desktop·브라우저가 사용하는 공유 로컬 HTTP Host로의 1단계 전환. 독립 HTTP Host의 접근 범위는 ③을 따른다.
 - Amends: [ADR-0004](0004-desktop-host-distribution.md), [ADR-0005](0005-http-host.md), [ADR-0012](0012-plugin-runtime-and-ui-contributions.md), [ADR-0015](0015-shared-host-operations.md)의 아래 명시한 경계. 나머지 결정은 유지한다.
@@ -81,6 +81,8 @@ plain-text SSOT, Core의 editor-neutral 문서 의미·valid write와 File commi
 화면과 분리된 daemon 수명은 미저장 편집·Undo·selection을 공유 세션으로 옮긴다는 결정이 아니다. 클라이언트 복구와 명시적 Save는 계속 ADR-0007을 따른다. 플러그인·AI 수명은 현재 [실행 계약](../design/plugin-stage1-v1.md)과 [비서 계약](../design/main-agent-v1.md)을 따른다.
 
 ## 2단계: 업데이트·제거 (#1164)
+
+**소유자 결정(2026-12-29, [#2961](https://github.com/litzio/litzio/issues/2961))**에 따라 ①과 이 절의 기록 회수·정리 확인 조건 중 Windows 설치기·제거기가 대상 프로세스 종료를 확인한 뒤의 판정은 [설치·제거 계약](../design/desktop-distribution-v1.md#update-and-removal-daemon-gate-1164)을 따른다.
 
 업데이트 설치와 제거 전에 Desktop이 띄운 daemon을 정지하며 탐색 기록·lock 정리와 프로세스 종료를 모두 확인한다. 설치 폴더가 같은 실행 파일을 쓰는 CLI daemon은 자동 종료하지 않는다. 사용자가 matching CLI의 `daemon stop --confirm --channel <channel>` 또는 전경 터미널의 Ctrl+C로 종료한 뒤 다시 시도하도록 안내하고 교체·제거를 중단한다. 같은 설치 폴더를 사용하는 다른 채널도 종료 대신 중단하며, 다른 설치 폴더의 Stable·Beta daemon은 건드리지 않는다.
 
