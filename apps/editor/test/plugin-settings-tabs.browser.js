@@ -384,10 +384,14 @@ async (page, { expect, screenshots, pluginFixture, openPath, waitForExplorerLayo
   await page.getByRole("button", { name: "Close Plugin: Official fixture", exact: true }).click();
   await expect(manager).toHaveCount(0);
   await expect(bar.getByRole("button", { name: /Official fixture/ })).toHaveCount(0);
+  const documentTab = page.getByRole("tablist", { name: "Documents" }).getByRole("tab", { selected: true });
+  await expect(documentTab).toBeFocused();
   await page.keyboard.press("Control+/");
   await page.getByRole("combobox").fill(">fixture.official");
   await expect(page.getByRole("option", { name: /fixture\.official/ })).toHaveCount(0);
   await page.keyboard.press("Escape");
+  // Wait for Command Center to return focus before search.clear() sends Delete.
+  await expect(documentTab).toBeFocused();
 
   // A failed check affects only the detail. An apply failure stays with its item.
   const samples = ["A", "B", "C"].map(name => ({ id: "sample." + name, name, enabled: false, update: { available: true } }));

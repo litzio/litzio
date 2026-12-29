@@ -1,3 +1,4 @@
+import { PanelScroll } from "../components/ui/scrollbar.tsx";
 import { PanelResize } from "./PanelResize.tsx";
 import { usePanelWidthBounds } from "./panel-width.ts";
 import { useTranslation } from "react-i18next";
@@ -111,7 +112,7 @@ function Outline({ kind, active, outline, onSelect }: { kind: ListKind; active: 
     const numbered: NumberedHeading[] = headings.flatMap(item => item.number ? [{ level: item.level, number: `${item.number} ` }] : []);
     const fit = () => applyNumberColumns(element, "--outline-number-column-h", numbered, level => {
       const index = headings.findIndex(item => item.number && item.level === level);
-      const number = element.children[index]?.querySelector(".document-outline-number");
+      const number = element.querySelectorAll(".document-outline-item")[index]?.querySelector(".document-outline-number");
       if (!number) return undefined;
       const style = getComputedStyle(number);
       return [numberFont(style), numberFont(style, { "font-weight": style.getPropertyValue("--font-weight-semibold").trim() })];
@@ -154,9 +155,9 @@ function Outline({ kind, active, outline, onSelect }: { kind: ListKind; active: 
   return (
     <section className="document-outline" role="tabpanel" hidden={!active} id={`document-panel-list-${kind}`} aria-labelledby={`document-panel-tab-${kind}`} data-testid={kind}>
       {!active ? null : outline.items.length === 0 ? <p className="document-outline-empty">{i18n.t(kind === "tables" ? "No tables" : kind === "figures" ? "No figures" : "No headings")}</p> : (
-        <ol ref={list} className="document-outline-list" data-number-columns={kind === "outline" ? "" : undefined} onKeyDown={move}>
+        <PanelScroll viewport={<ol ref={list} className="document-outline-list" data-number-columns={kind === "outline" ? "" : undefined} onKeyDown={move} />}>
           {outline.items.map((item, index) => (
-            <li key={item.index}>
+            <li role="listitem" key={item.index}>
               <button
                 type="button"
                 className="document-outline-item"
@@ -184,7 +185,7 @@ function Outline({ kind, active, outline, onSelect }: { kind: ListKind; active: 
               </button>
             </li>
           ))}
-        </ol>
+        </PanelScroll>
       )}
     </section>
   );

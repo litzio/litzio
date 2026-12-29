@@ -10,6 +10,9 @@
   --duration-fast: 250ms;
   --duration-normal: 250ms;
   --duration-panel: 200ms; /* A side panel sliding in or out together with the document beside it. */
+  --duration-scrollbar-in: 120ms;
+  --duration-scrollbar-out: 600ms;
+  --duration-scrollbar-color: 150ms;
   --ease-motion: cubic-bezier(0.2, 0, 0, 1);
   /* Initial assistant dock width; an explicit 340–560px user resize overrides it. */
   --layout-assistant-width: 24.5rem;
@@ -332,6 +335,8 @@
   --id-color-border-subtle-paper: #e7eaf0;
   --id-color-border-subtle: var(--id-color-border-subtle-paper);
   --id-color-border-strong: #bbc2cd;
+  --id-color-scrollbar-hover: #9aa3b1;
+  --opacity-scrollbar-rest: 70%;
   /* Recognizable fields and outlined input-like controls; >=3:1 on adjacent surfaces. */
   --id-color-border-control: #7b8390;
   --id-color-border-focus: var(--id-color-interaction);
@@ -499,6 +504,8 @@
   --id-color-border: #737f90;
   --id-color-border-subtle: #363e4a;
   --id-color-border-strong: #8491a3;
+  --id-color-scrollbar-hover: #a5b0c0;
+  --opacity-scrollbar-rest: 45%;
   --id-color-border-control: #9aa6b7;
   --id-color-success: #70d4a5;
   --id-color-danger: #ffa4aa;

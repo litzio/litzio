@@ -15,7 +15,7 @@ async (page, { openPath, expect, screenshots, waitForExplorerLayout }) => {
     return {gutter:node.offsetWidth-node.clientWidth, paper:rect('.document-scroll[data-active="true"] .document-column'),
       header:rect('.app-header'), panel:rect('.document-panel'), sidebar:rect('.sidebar')};
   });
-  const scrollbar = page.locator('.document-scroll-frame:not([hidden]) .document-scrollbar');
+  const scrollbar = page.locator('.document-scroll-frame:not([hidden]) .scrollbar');
   await expect(scrollbar).toBeVisible();
   const longLayout = await layout();
   expect(longLayout.gutter, 'Overlay scrollbar must not consume native layout width').toBe(0);
@@ -23,12 +23,73 @@ async (page, { openPath, expect, screenshots, waitForExplorerLayout }) => {
   await expect(scrollbar).toHaveCount(0);
   await expect.poll(layout).toEqual(longLayout);
   await page.getByRole('button', {name:'Close other.md',exact:true}).click();
+  // Two open folders scroll together. Change only the available height, keeping the same rows.
+  const sidebar = page.getByTestId('sidebar');
+  const folders = sidebar.locator('.sidebar-host');
+  const row = sidebar.getByRole('treeitem', {name:'outline.md',exact:true}).locator('.sidebar-tree-name');
+  const rowBounds = () => row.evaluate(node => {
+    const {x,width} = node.getBoundingClientRect();
+    return {x,width};
+  });
+  const overflows = () => folders.evaluate(node => node.scrollHeight > node.clientHeight);
+  expect(await overflows()).toBe(false);
+  const full = await rowBounds();
+  expect(await row.evaluate(node => node.scrollWidth <= node.clientWidth), 'The short filename must fit').toBe(true);
+  await page.setViewportSize({width:1440,height:240});
+  await expect.poll(overflows).toBe(true);
+  expect(await rowBounds()).toEqual(full);
+  const grip = sidebar.getByRole('separator');
+  const bar = sidebar.locator('.scrollbar:visible');
+  await expect(bar).toHaveCount(1);
+  const track = await bar.boundingBox(), separator = await grip.boundingBox();
+  expect(track.x+track.width).toBeLessThanOrEqual(separator.x);
+  const drag = async (target, dx, dy) => {
+    const {x,y,width,height} = await target.boundingBox();
+    await page.mouse.move(x+width/2,y+height/2);
+    await page.mouse.down();
+    try { await page.mouse.move(x+width/2+dx,y+height/2+dy,{steps:6}); }
+    finally { await page.mouse.up(); }
+  };
+  const sidebarThumb = bar.locator('.scrollbar-thumb');
+  const face = node => {
+    const style = getComputedStyle(node, '::before');
+    return {hit:node.offsetWidth, paint:style.width, left:style.left, color:style.backgroundColor};
+  };
+  const dark = await page.locator('html').getAttribute('data-theme') === 'dark';
+  const resting = {hit:8, paint:'6px', left:'2px', color:dark ? 'rgb(132, 145, 163)' : 'rgb(187, 194, 205)'};
+  await page.mouse.move(0,0);
+  await expect(sidebarThumb).toHaveCSS('opacity',dark ? '0.45' : '0.7');
+  expect(await sidebarThumb.evaluate(face)).toEqual(resting);
+  await folders.hover();
+  await expect(sidebarThumb).toHaveCSS('opacity','1');
+  expect(await sidebarThumb.evaluate(face)).toEqual(resting);
+  await sidebarThumb.hover();
+  await expect.poll(() => sidebarThumb.evaluate(face)).toEqual({...resting,color:dark ? 'rgb(165, 176, 192)' : 'rgb(154, 163, 177)'});
+  await drag(sidebarThumb,0,40);
+  await expect.poll(() => folders.evaluate(node => node.scrollTop)).toBeGreaterThan(0);
+  expect(await rowBounds()).toEqual(full);
+  await drag(grip,40,0);
+  await expect.poll(rowBounds).toEqual({...full,width:full.width+40});
+  await grip.dblclick();
+  await page.setViewportSize({width:1440,height:900});
+  await expect.poll(rowBounds).toEqual(full);
+  await expect(bar).toHaveCount(0);
   const shortFolder = page.getByTestId('folder').filter({has:page.getByRole('treeitem', {name:'other.md',exact:true})});
   await shortFolder.getByRole('button', {name:'More actions',exact:true}).click();
   await page.getByRole('menuitem', {name:'Close folder',exact:true}).click();
+  // With one folder, collapsing the tree must hide its overflow track too.
+  await page.setViewportSize({width:1440,height:200});
+  const toggleFolder = sidebar.locator('.sidebar-folder-toggle');
+  await expect(bar).toHaveCount(1);
+  await toggleFolder.click();
+  await expect(bar).toHaveCount(0);
+  await toggleFolder.click();
+  await expect(bar).toHaveCount(1);
+  await page.setViewportSize({width:1440,height:900});
   await expect(scrollbar).toBeVisible();
   // Exercise the actual library thumb and track rather than assigning scrollTop.
-  const thumb = scrollbar.locator('.document-scrollbar-thumb');
+  const thumb = scrollbar.locator('.scrollbar-thumb');
+  expect(await thumb.evaluate(face)).toMatchObject({hit:8, paint:'6px', left:'1px'});
   const thumbBox = await thumb.boundingBox();
   await page.mouse.move(thumbBox.x+thumbBox.width/2,thumbBox.y+thumbBox.height/2);
   await page.mouse.down();
