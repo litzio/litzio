@@ -152,13 +152,18 @@ path and creation identity before the request). The existing unsaved-work confir
 It queries processes by executable name and compiles its window lookup only to close windows.
 With no same-name process other than itself it does not query again.
 The helper excludes itself and waits for all other processes using that executable to exit.
-A failed process query blocks immediately. Windows can briefly hide the executable path of an
-exiting process. For an unreadable same-name path, the initial helper check and the in-app
-update check requery for up to two seconds from the first unreadable result. After requesting window closure, the helper uses
-the remaining time in the existing ten-second exit deadline. A path still unreadable at the
-deadline blocks with the PID, even if the process might belong to another installation.
-An execution failure, unknown CLI listener
-or window that stays open also blocks it. The installer reports the reason, PID when available
+A failed process query blocks immediately. A supplied executable path is checked regardless
+of Windows session. For this per-user installation, a same-name process with an empty path
+is ignored only when its session ID and the caller's own PID row in the same CIM result
+identify different sessions. This can miss an elevated instance of this installation run by
+the same account in another session if Windows hides its path.
+
+Windows can briefly hide an exiting process's path. In the same or an unknown session, the
+initial helper and in-app update checks requery for up to two seconds from the first missing
+path. After requesting window closure, the helper uses the remaining time in the existing
+ten-second exit deadline. An unresolved path at the deadline blocks with the PID.
+An execution failure, unknown CLI listener or window that stays open also blocks it.
+The installer reports the reason, PID when available
 and recovery steps that work without launching the app. It never forcibly stops a process.
 
 After confirmed exit, setup, update and removal use the following rules

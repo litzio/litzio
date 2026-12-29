@@ -193,6 +193,24 @@ test("a reused PID never proves Desktop ownership of a CLI process", async () =>
   await assert.rejects(checkInstallation(h.port), /CLI daemon/);
 });
 
+test("only an empty path in a known different Windows session is ignored without requery", async t => {
+  daemonFiles(t);
+  const port = installationPort(process.execPath);
+  const self = { pid: process.pid, sessionId: 1 };
+  const other = { ...daemon, pid: process.pid + 1, sessionId: 0 };
+  const missing = { ...other, executable: null };
+  const query = t.mock.method(childProcess, "execFileSync", () => JSON.stringify([missing, self]));
+  assert.equal(await prepareInstallation(port), "ready");
+  assert.equal(query.mock.callCount(), 1);
+
+  query.mock.mockImplementation(() => JSON.stringify([{ ...other, executable: process.execPath }, self]));
+  await assert.rejects(checkInstallation(port), /CLI daemon/);
+  for (const rows of [[missing], [missing, { ...self, sessionId: null }], [{ ...missing, sessionId: null }, self]]) {
+    query.mock.mockImplementation(() => JSON.stringify(rows));
+    assert.throws(() => port.processes(), /executable path.*PID/);
+  }
+});
+
 for (const closing of [false, true]) {
   test(`a missing executable path can clear but blocks at the ${closing ? "shutdown" : "initial"} deadline`, async t => {
     const { write } = daemonFiles(t);
@@ -205,7 +223,7 @@ for (const closing of [false, true]) {
     const limit = closing ? 10_000 : firstMissing + 2_000;
     const pid = process.pid + 1;
     const running = [{ pid, started: "creation", command: "app.exe", executable: process.execPath }];
-    const missing = [{ pid, executable: null }];
+    const missing = [{ pid, executable: null, sessionId: 1 }];
     const snapshots = (persistent: boolean) => [
       // A readable process first consumes part of the shutdown budget.
       ...(closing ? [{ at: 0, rows: running }, { at: 4_000, rows: running }] : []),
@@ -218,7 +236,8 @@ for (const closing of [false, true]) {
       const snapshot = pending.shift();
       assert.ok(snapshot, "queried past deadline");
       now = snapshot.at;
-      return JSON.stringify(snapshot.rows);
+      // Same session at the first check, no helper row during the shutdown check.
+      return JSON.stringify(closing ? snapshot.rows : [...snapshot.rows, { pid: process.pid, sessionId: 1 }]);
     });
     assert.equal(await prepareInstallation(port), "ready");
     assert.deepEqual(closeWindows.mock.calls.map(call => call.arguments[0]), closing ? [running] : []);

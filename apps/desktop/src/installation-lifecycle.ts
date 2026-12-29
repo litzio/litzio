@@ -148,19 +148,24 @@ export function installationPort(executable: string, log: Log = () => {}): Insta
     catch (error) { if ((error as NodeJS.ErrnoException).code === "ENOENT") return false; throw error; }
   };
   return {
-    processes: () => JSON.parse(ps(
-      "ConvertTo-Json -Compress -InputObject @(Get-CimInstance Win32_Process -Filter $inputText | ForEach-Object { " +
-      "@{ pid = $_.ProcessId; executable = $_.ExecutablePath; started = [string]$_.CreationDate.ToUniversalTime().Ticks; command = $_.CommandLine } })", `Name = '${path.basename(executable).replaceAll("'", "\\'")}'`))
-      // A live image whose alias disappeared is uncertain, not evidence of another install.
-      .filter((p: InstalledProcess) => {
+    processes: () => {
+      const rows: (InstalledProcess & { sessionId: number | null })[] = JSON.parse(ps(
+        "ConvertTo-Json -Compress -InputObject @(Get-CimInstance Win32_Process -Filter $inputText | ForEach-Object { " +
+        "@{ pid = $_.ProcessId; sessionId = $_.SessionId; executable = $_.ExecutablePath; started = [string]$_.CreationDate.ToUniversalTime().Ticks; command = $_.CommandLine } })", `Name = '${path.basename(executable).replaceAll("'", "\\'")}'`));
+      const ownSession = rows.find(p => p.pid === process.pid)?.sessionId;
+      return rows.filter(p => {
         if (p.pid === process.pid) return false;
+        // A supplied path always takes precedence, even if its alias no longer resolves.
         try {
           if (p.executable) return realpathSync.native(p.executable).toLowerCase() === target;
         } catch (cause) {
           throw Object.assign(new UnreadableProcessPath(`Cannot resolve the executable path for PID ${p.pid} (${reason(cause)}). ${recovery}`, { cause }), { code: (cause as NodeJS.ErrnoException).code });
         }
+        // Per-user installations can see another session's process name without its path.
+        if (Number.isInteger(ownSession) && Number.isInteger(p.sessionId) && p.sessionId !== ownSession) return false;
         throw new UnreadableProcessPath(`Windows did not provide the executable path for PID ${p.pid}. ${recovery}`);
-      }),
+      });
+    },
     records: onRetained => (["stable", "beta", "development"] as const).flatMap(channel => {
       const directory = daemonDirectory(channel);
       try {
