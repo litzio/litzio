@@ -36,7 +36,9 @@ export class BootWindow {
     return !this.unavailable && (connecting || (connected && this.minimum !== undefined));
   }
 
-  focus() { if (this.window?.isVisible()) this.window.focus(); }
+  get visible() { return this.window?.isVisible() ?? false; }
+
+  focus() { if (this.visible) this.window?.focus(); }
 
   open() {
     clearTimeout(this.delay);

@@ -1096,6 +1096,77 @@ test("the first connection alone decides whether to skip boot, then both windows
   assert.equal(h.timers.size, 0);
 });
 
+test("the Editor deadline keeps a visible boot window through late paint and a pending connection", async () => {
+  const h = await start({ daemonPending: true });
+  h.timeout(300);
+  const boot = h.windows[1]!;
+  boot.emit("ready-to-show"); h.timeout(700);
+  h.timeout(15_000);
+  assert.equal(h.window.shows, 0);
+  assert.equal(boot.destroyed, false);
+  h.window.emit("ready-to-show"); h.appearance();
+  assert.equal(h.window.shows, 0);
+  h.finishConnection(); await setImmediate();
+  assert.equal(h.window.shows, 1);
+  assert.equal(boot.destroyed, true);
+});
+
+test("a connected service keeps the opening step until actual Editor paint across the deadline", async () => {
+  for (const connectedFirst of [true, false]) {
+    const h = await start({ daemonPending: true });
+    h.timeout(300);
+    const boot = h.windows[1]!;
+    boot.emit("ready-to-show"); h.timeout(700);
+    h.appearance();
+    if (!connectedFirst) h.timeout(15_000);
+    h.finishConnection(); await setImmediate();
+    if (connectedFirst) h.timeout(15_000);
+    assert.equal(h.window.shows, 0);
+    assert.equal(boot.destroyed, false);
+    assert.equal(boot.webContents.steps.at(-1), "opening");
+    h.window.emit("ready-to-show");
+    assert.equal(h.window.shows, 1);
+    assert.equal(boot.destroyed, true);
+    assert.equal(h.timers.size, 0);
+  }
+});
+
+test("boot failure and the Editor deadline reveal once when both have occurred in either order", async () => {
+  for (const failedFirst of [true, false]) {
+    const h = await start({ daemonPending: true });
+    h.timeout(300);
+    const boot = h.windows[1]!;
+    boot.emit("ready-to-show"); h.timeout(700);
+    const fail = () => boot.webContents.emit("render-process-gone", {}, { reason: "crashed" });
+    if (failedFirst) fail(); else h.timeout(15_000);
+    assert.equal(h.window.shows, 0);
+    if (failedFirst) h.timeout(15_000); else fail();
+    assert.equal(boot.destroyed, true);
+    assert.equal(h.window.shows, 1);
+    assert.deepEqual(h.alerts, []);
+    h.window.emit("ready-to-show"); h.appearance();
+    h.finishConnection(); await setImmediate();
+    assert.equal(h.window.shows, 1);
+  }
+});
+
+test("opening from the tray after the Editor deadline still starts boot during connection", async () => {
+  const h = await start({ packaged: true, args: ["litzio-launch-at-login"], daemonPending: true });
+  h.timeout(15_000);
+  assert.equal(h.windows.length, 1);
+  assert.equal(h.window.shows, 0);
+  h.menu.find(item => item.label === "열기").click();
+  assert.equal(h.windows.length, 2);
+  const boot = h.windows[1]!;
+  boot.emit("ready-to-show"); h.timeout(700);
+  assert.equal(boot.visible, true);
+  h.finishConnection(); await setImmediate();
+  assert.equal(h.window.shows, 0);
+  h.window.emit("ready-to-show");
+  assert.equal(h.window.shows, 1);
+  assert.equal(boot.destroyed, true);
+});
+
 test("a slow boot paint has no deadline while the service is pending", async () => {
   const h = await start({ daemonPending: true });
   h.timeout(300);

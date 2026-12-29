@@ -68,7 +68,7 @@ let appearanceTimer: ReturnType<typeof setTimeout> | undefined;
 let startupTimer: ReturnType<typeof setTimeout> | undefined;
 // Local CSS/IPC normally finishes before mounting. Bound the cosmetic wait after first paint.
 const APPEARANCE_TIMEOUT_MS = 5_000;
-// Allow ten seconds for first paint plus the cosmetic wait, even if paint never arrives.
+// Bound the cosmetic wait and provide a fallback if no startup window is visible.
 const STARTUP_TIMEOUT_MS = 15_000;
 
 let boot: BootWindow;
@@ -90,7 +90,15 @@ function showStartupWindow(reason?: string): void {
 }
 
 function showWhenReady(): void {
-  if (!startupPending || exiting || !readyToShow || !appearanceReady) return;
+  if (!startupPending || exiting) return;
+  if (!readyToShow) {
+    // The deadline can pass before a boot failure or an explicit open from the tray.
+    if (startupTimer === undefined && !startHidden && !boot.visible) {
+      showStartupWindow(`startup timed out after ${STARTUP_TIMEOUT_MS}ms`);
+    }
+    return;
+  }
+  if (!appearanceReady) return;
   // Neither renderer deadline can expire while only the service is outstanding.
   clearTimeout(appearanceTimer);
   clearTimeout(startupTimer);
@@ -138,8 +146,9 @@ function openWindow(): void {
   startHidden = false;
   if (!window || window.isDestroyed()) return;
   if (startupPending && !exiting && !installing && !resetting) {
-    if (connecting && fromTray) boot?.open();
-    else boot?.focus();
+    if (!fromTray) boot?.focus();
+    else if (connecting) boot?.open();
+    else showWhenReady();
     return;
   }
   if (window.isMinimized()) window.restore();
@@ -766,12 +775,17 @@ function createWindow(): void {
     });
   }
   const appearanceTimeout = (reason: string) => {
-    if (!readyToShow || !connecting) return showStartupWindow(reason);
+    if (!connecting) return showStartupWindow(reason);
     log(`window startup fallback: ${reason}`);
     appearanceReady = true;
     showWhenReady();
   };
-  startupTimer = setTimeout(() => appearanceTimeout("startup timed out after 15000ms"), STARTUP_TIMEOUT_MS);
+  startupTimer = setTimeout(() => {
+    startupTimer = undefined;
+    if (readyToShow) return appearanceTimeout(`startup timed out after ${STARTUP_TIMEOUT_MS}ms`);
+    appearanceReady = true; // Release only the cosmetic wait. Paint still requires ready-to-show.
+    showWhenReady();
+  }, STARTUP_TIMEOUT_MS);
   created.once("ready-to-show", () => {
     readyToShow = true;
     showWhenReady();

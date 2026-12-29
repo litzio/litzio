@@ -766,13 +766,19 @@ sRGB bytes as six-digit hex. This handles production minification (`#ffffff` →
 without a second CSS color parser or changing tokens/design. Both bridge calls
 use the existing sender check, and carry no document data.
 
-The Editor's part of the [startup gate](#boot-window-2970) requires both `ready-to-show` and
-the first themed background. First paint starts a five-second cosmetic wait bounded by the
-15-second deadline from window creation. A missing appearance response after paint only releases
-the cosmetic wait while connection is pending. While the boot window is functional, neither timer reveals a
-painted Editor still waiting for its service. A missing first paint at the absolute deadline reveals the window
-and logs the cause. Main-frame load failure or renderer exit during hidden startup reveals
-the window and reports the reason. Tray-only sign-in stays hidden until opened.
+The Editor's part of the [startup gate](#boot-window-2970) requires `ready-to-show` and the
+first themed background. The cosmetic wait ends five seconds after first paint or 15 seconds
+after window creation, whichever comes first. A visible boot window keeps waiting for actual
+Editor paint beyond 15 seconds, including when the service has connected and the step reads
+**화면을 여는 중**. A painted Editor still waits for a pending connection. Startup cancellation
+remains available from 20 seconds.
+
+If the Editor has not painted and no boot window is visible, the 15-second deadline reveals
+the Editor and logs the cause. If the boot window fails after that deadline, the Editor opens
+immediately. Tray-only sign-in stays hidden and keeps startup pending across the deadline.
+Opening from the tray starts the boot window if the connection is still pending. Editor
+main-frame load failure or renderer exit continues to reveal the window and report the reason
+immediately on interactive startup.
 Late paint and appearance changes never reopen a hidden window. After startup a second launch
 restores and focuses the existing window. Initialization exceptions after `whenReady` are
 logged and reported in an error dialog before exit with code 1.
