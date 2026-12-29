@@ -26,7 +26,11 @@ export type FileOpenDialog = {
   entry: FolderEntry;
   root: string;
   returnFocus: HTMLElement | null;
-} & ({ kind: "preview"; csvFailure?: CsvFailure } | { kind: "plugin"; client: HostClient; placement?: TabPlacement });
+} & ({
+  kind: "preview";
+  csvFailure?: CsvFailure;
+  pending?: { client: HostClient; roots: string[]; placement?: TabPlacement; linkClient?: HostClient };
+} | { kind: "plugin"; client: HostClient; placement?: TabPlacement });
 
 export function FileOpenDialogs({ dialog, screens, disabled, onOpenPluginFile, onBrowseOfficialPlugins, onClose }: {
   dialog: FileOpenDialog;
@@ -39,11 +43,11 @@ export function FileOpenDialogs({ dialog, screens, disabled, onOpenPluginFile, o
   const { entry, root, returnFocus } = dialog;
   const focus = useRef(returnFocus);
   const [opening, setOpening] = useState(false);
-  const unsupported = dialog.kind === "preview" && entry.kind !== "image" && !viewFileActions(screens, entry.path).length;
+  const unsupported = dialog.kind === "preview" && !dialog.pending && entry.kind !== "image" && !viewFileActions(screens, entry.path).length;
   const { sources } = usePluginSources(unsupported && !!onBrowseOfficialPlugins);
   const canBrowse = unsupported && sources?.some(source => source.official);
   if (dialog.kind === "preview") return <FilePreviewDialog key={entry.path} entry={entry} root={root}
-    returnFocus={focus} onClose={onClose} csvFailure={dialog.csvFailure} browseDisabled={disabled}
+    returnFocus={focus} onClose={onClose} loading={!!dialog.pending} csvFailure={dialog.csvFailure} browseDisabled={disabled}
     onBrowseOfficialPlugins={canBrowse ? onBrowseOfficialPlugins : undefined} />;
 
   const choices = defaultFilePluginActions(screens, entry);
