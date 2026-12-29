@@ -240,6 +240,15 @@ export async function pluginCli(args: string[]): Promise<number> {
     }
     if (observationId) await readApplyStages(origin, observationId, printed, transfers);
     const value = await response.json();
+    if (!args.includes("--json") && (action === "install" || action === "list") && Array.isArray(value.plugins)) {
+      for (const plugin of value.plugins) {
+        if (action === "install" && plugin.id !== value.id) continue;
+        if (!Array.isArray(plugin.installedSkills) || !plugin.installedSkills.length) continue;
+        const names = plugin.installedSkills.map(({ name, displayName }: { name: string; displayName: string }) =>
+          `${name} (${displayName.replace(/\s+/g, " ")})`);
+        process.stderr.write(`Installed skills: ${names.join(", ")}\n`);
+      }
+    }
     if (action === "about" && value.about?.intro) {
       for (const image of value.about.intro.images) delete image.base64;
     }

@@ -505,7 +505,7 @@ export class PluginHost {
         if (m.id !== id || digest !== r.digest) {
           const { trusted, enabled } = committed();
           return { id, registrationId: r.registrationId, installed: true, trusted, enabled, running: false, status: null,
-            error: "Artifact changed; reload the plugin", artifactChanged: true, activationFailure: this.errors.get(id)?.activationFailure, source: sourceSummary(r) };
+            installedSkills: this.assistantSkills.installed(id), error: "Artifact changed; reload the plugin", artifactChanged: true, activationFailure: this.errors.get(id)?.activationFailure, source: sourceSummary(r) };
         }
         const observed = live && this.loaded.get(id) === live ? await this.status(live) : null;
         const secrets = await this.secretStatus(id, m);
@@ -513,14 +513,14 @@ export class PluginHost {
         const activation = running ? undefined : this.activation(id)?.state;
         const failure = activation ? undefined : this.errors.get(id);
         return { id, registrationId: r.registrationId, name: m.name, description: m.description, version: m.version ?? null, installed: true, trusted, enabled, running,
-          operations: m.contributes.operations.map(op => publicOperation(id, op)), extensions: pluginExtensions(m.contributes),
+          installedSkills: this.assistantSkills.installed(id), operations: m.contributes.operations.map(op => publicOperation(id, op)), extensions: pluginExtensions(m.contributes),
           iconDigest: m.icon && trusted ? digest : undefined, iconName: m.iconName, healthCheck: m.contributes.healthCheck, secrets, settings, settingsSchema: m.settingsSchema, status: running ? observed : null,
           activation, error: failure?.error, activationFailure: failure?.activationFailure, activationFailedAtStartup: failure?.activationFailedAtStartup, digest, update, source: sourceSummary(r), hasRepository: r.sourceDirectory && m.repository ? true : undefined, catalogSha256: r.catalog?.entry.sha256, installationId: r.installationId };
       } catch (e) {
         const { enabled } = committed();
         const failure = this.errors.get(id);
         const missing = (e as NodeJS.ErrnoException).code === "ENOENT";
-        return { id, registrationId: r.registrationId, installed: true, enabled, running: false, update, source: sourceSummary(r),
+        return { id, registrationId: r.registrationId, installed: true, enabled, running: false, update, source: sourceSummary(r), installedSkills: this.assistantSkills.installed(id),
           activationFailure: failure?.activationFailure, activationFailedAtStartup: missing ? undefined : failure?.activationFailedAtStartup,
           error: missing ? "Plugin artifact missing" : failure?.error ?? (e instanceof Error && e.name === "ScreenCompileError" ? e.message : "Plugin status unavailable"), status: null, errors: validationDiagnostics(e, file) };
       }

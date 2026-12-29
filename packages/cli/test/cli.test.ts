@@ -4143,6 +4143,8 @@ test("plugin CLI forwards authoring and registration consent without implicit ap
 
 test("plugin CLI reads only its own apply stages and keeps the JSON receipt", async t => {
   const origin = "http://127.0.0.1:5180";
+  const skill = { id: "review", name: "litzio-plugin-fixture--example---review", displayName: "Example · Review" };
+  const plugins = [{ id: "fixture.example", installedSkills: [skill] }, { id: "fixture.empty" }];
   const result = { id: "fixture.example", receipt: { outcome: "success" } };
   let observationId: string | undefined, reads = 0;
   t.mock.method(globalThis, "fetch", async (url: URL, init?: RequestInit) => {
@@ -4155,6 +4157,7 @@ test("plugin CLI reads only its own apply stages and keeps the JSON receipt", as
       ] });
     }
     observationId = url.searchParams.get("observationId") ?? undefined;
+    if (JSON.parse(init!.body as string).action === "list") return Response.json({ plugins });
     assert.deepEqual(JSON.parse(init!.body as string), { action: "update", id: "fixture.example" });
     return Response.json(result);
   });
@@ -4172,6 +4175,13 @@ test("plugin CLI reads only its own apply stages and keeps the JSON receipt", as
   assert.equal(reads, 1);
   assert.equal(stderr, "");
   assert.deepEqual(JSON.parse(stdout), { target: origin, ...result });
+  const list = ["plugins", "list", "--host", origin];
+  stdout = "";
+  assert.equal(await runCliAsync([...list, "--json"]), 0);
+  assert.deepEqual(JSON.parse(stdout).plugins, plugins);
+  assert.equal(stderr, "");
+  assert.equal(await runCliAsync(list), 0);
+  assert.equal(stderr, `Installed skills: ${skill.name} (${skill.displayName})\n`);
 });
 
 test("statistics and assistant requests follow the shared daemon protocol", async t => {
