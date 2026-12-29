@@ -8,8 +8,8 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { execFileSync, spawn } from "node:child_process";
-import { createRequire } from "node:module";
+import childProcess, { execFileSync, spawn } from "node:child_process";
+import { createRequire, syncBuiltinESMExports } from "node:module";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import test from "node:test";
 import { build } from "esbuild";
@@ -354,6 +354,10 @@ test("daemon CLI keeps one local instance, rejects occupied ports and warns for 
       assert.match(lifecycle, new RegExp(`parent pid=\\d+ child=${first.pid} ${stage}`));
     }
     const at = String.raw`\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z `;
+    for (const pid of [first.pid, desktop.record.pid]) {
+      const timing = new RegExp(String.raw`^${at}candidate pid=${pid} startup timeOriginMs=\d+ bootstrapMs=\d+ afterBootstrapMs=\d+ cpuMs=\d+ uptimeSec=\d+$`, "gm");
+      assert.equal(lifecycle.match(timing)?.length, 1);
+    }
     for (const launcher of ["cli-start", "desktop"]) {
       assert.match(lifecycle, new RegExp(String.raw`^${at}daemon starting: version=test-version commit=test pid=\d+ instance=[\w-]+ launcher=${launcher} protocol=${DAEMON_PROTOCOL}$`, "m"));
     }
@@ -481,6 +485,96 @@ test("startup preserves occupied or changing records and recovers stable damage 
   fs.writeFileSync(file, "{");
   await prepareDaemonStart(dir, port);
   assert.equal(fs.existsSync(file), false);
+});
+
+test("startup checks both mismatched owners and rechecks an orphaned discovery before removal", async t => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "litzio-stale-"));
+  t.after(() => removeTestDirectory(dir));
+  const lock = path.join(dir, "daemon.lock"), file = path.join(dir, "instance.json");
+  const port = 29993;
+  const live = { pid: process.pid, processStartedAt: processStart(process.pid)!, instanceId: "live", startedAt: new Date().toISOString(),
+    launcher: "desktop", productVersion: "test", protocolVersion: DAEMON_PROTOCOL, url: `http://127.0.0.1:${port}`,
+    daemonHome: dir, executable: process.execPath, roots: [], nonLoopback: false } satisfies DaemonRecord;
+  assert.ok(live.processStartedAt);
+  const stale = { ...live, pid: process.pid + 1, instanceId: "old" };
+  const other = { ...stale, pid: process.pid + 2, instanceId: "other" };
+  const exited = () => { throw Object.assign(new Error(), { code: "ESRCH" }); };
+  const kill = process.kill;
+  const probe = t.mock.method(process, "kill", (pid: number) => pid === process.pid ? kill(pid, 0) : exited());
+  const discover = () => discoverDaemonForStart(dir, port, async () => assert.fail("no matching lock"));
+  fs.writeFileSync(lock, JSON.stringify(other));
+  fs.writeFileSync(file, JSON.stringify(live));
+  await assert.rejects(discover(), /identity differ/);
+  assert.equal(fs.readFileSync(lock, "utf8"), JSON.stringify(other));
+  assert.deepEqual(readDaemonRecord(dir), live);
+
+  fs.writeFileSync(file, JSON.stringify(stale));
+  const failed = () => { throw Object.assign(new Error("lookup failed"), { code: "EACCES" }); };
+  probe.mock.mockImplementation((pid: number) => pid === stale.pid ? failed() : exited());
+  await assert.rejects(discover(), /lookup failed/);
+  assert.equal(fs.readFileSync(lock, "utf8"), JSON.stringify(other));
+  assert.deepEqual(readDaemonRecord(dir), stale);
+  probe.mock.mockImplementation((pid: number) => {
+    if (pid === stale.pid) fs.writeFileSync(file, JSON.stringify(live));
+    return exited();
+  });
+  await assert.rejects(discover(), /changed/);
+  assert.equal(fs.readFileSync(lock, "utf8"), JSON.stringify(other));
+  assert.deepEqual(readDaemonRecord(dir), live);
+  fs.writeFileSync(file, JSON.stringify(stale));
+  probe.mock.mockImplementation(exited);
+  assert.equal((await discover()).record, undefined);
+  assert.ok(!fs.existsSync(file) && !fs.existsSync(lock));
+
+  fs.writeFileSync(file, JSON.stringify(stale));
+  probe.mock.mockImplementation(failed);
+  assert.deepEqual((await discover()).record, stale);
+  probe.mock.mockImplementation(() => {
+    fs.writeFileSync(lock, JSON.stringify(live));
+    return exited();
+  });
+  await assert.rejects(discover(), /changed/);
+  assert.equal(fs.readFileSync(lock, "utf8"), JSON.stringify(live));
+  assert.deepEqual(readDaemonRecord(dir), stale);
+  fs.unlinkSync(lock);
+  probe.mock.mockImplementation(() => {
+    fs.writeFileSync(file, JSON.stringify(live));
+    return exited();
+  });
+  await assert.rejects(discover(), /changed/);
+  assert.deepEqual(readDaemonRecord(dir), live);
+  fs.writeFileSync(file, JSON.stringify(stale));
+  probe.mock.mockImplementation(exited);
+  assert.equal((await discover()).record, undefined);
+  assert.ok(!fs.existsSync(file));
+});
+
+test("Windows EPERM requires an explicit absent PID result before reclaiming records", { skip: process.platform !== "win32" }, async t => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "litzio-probe-"));
+  t.after(() => removeTestDirectory(dir));
+  const lock = path.join(dir, "daemon.lock");
+  const bytes = JSON.stringify({ pid: 42, instanceId: "old", startedAt: new Date().toISOString(), processStartedAt: "639000000000000000" });
+  fs.writeFileSync(lock, bytes);
+  t.mock.method(process, "kill", () => { throw Object.assign(new Error("kill EPERM"), { code: "EPERM" }); });
+  let output: string | undefined;
+  const query = t.mock.method(childProcess, "execFileSync", () => {
+    if (output === undefined) throw new Error("query failed");
+    return output;
+  });
+  syncBuiltinESMExports();
+  t.after(() => { query.mock.restore(); syncBuiltinESMExports(); });
+  assert.throws(() => processStart(42, "terminate"), /EPERM/);
+  assert.equal(query.mock.callCount(), 0);
+  await assert.rejects(prepareDaemonStart(dir, 29993), /query failed/);
+  for (const result of ["", "123", "invalid"]) {
+    output = result;
+    await assert.rejects(prepareDaemonStart(dir, 29993), /EPERM/);
+    assert.equal(fs.readFileSync(lock, "utf8"), bytes);
+  }
+  output = "absent\r\n";
+  assert.equal(processStart(42), undefined);
+  await prepareDaemonStart(dir, 29993);
+  assert.ok(!fs.existsSync(lock));
 });
 
 test("Windows identity and permission setup ignore same-named tools earlier in PATH", { skip: process.platform !== "win32" }, t => {

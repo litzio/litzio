@@ -816,7 +816,7 @@ test("bundled screen survives absent daemon and reconnects explicitly", async ()
   const daemonDirectory = path.join(work, "offline-daemon");
   const record = path.join(daemonDirectory,appVersion.includes("-") ? "beta" : "stable","instance.json");
   mkdirSync(path.dirname(record),{recursive:true});
-  // A damaged record with a live PID cannot be reclaimed or become a force-restart target.
+  // A damaged record with a live PID blocks automatic recovery until the fixture removes it.
   writeFileSync(record, JSON.stringify({ pid: process.pid }));
   const userData = profile("offline");
   let fake = true;

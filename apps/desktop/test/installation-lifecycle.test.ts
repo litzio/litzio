@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test, type TestContext } from "node:test";
 import childProcess, { spawn } from "node:child_process";
+import { syncBuiltinESMExports } from "node:module";
 import { once } from "node:events";
 import fs, { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, unlinkSync, rmdirSync, writeFileSync } from "node:fs";
 import os from "node:os";
@@ -120,11 +121,23 @@ test("an inaccessible PID permits deletion only with matching discovery and lock
   const [single, lock] = write("stable", { pid: 2147483647 });
   unlinkSync(lock);
   t.mock.method(process, "kill", () => { throw Object.assign(new Error("kill EPERM"), { code: "EPERM" }); });
+  let absent = false;
+  const query = t.mock.method(childProcess, "execFileSync", () => {
+    if (absent) return "absent\r\n";
+    throw Object.assign(new Error("lookup failed"), { code: "EPERM" });
+  });
+  syncBuiltinESMExports();
+  t.after(() => { query.mock.restore(); syncBuiltinESMExports(); });
   assert.equal(await prepareInstallation(port), "records-retained");
   assert.deepEqual(pair.map(file => existsSync(file)), [false, false]);
   assert.ok(existsSync(single));
   assert.match(logs.join("\n"), /beta.*EPERM/);
   assert.match(logs.join("\n"), /stable.*EPERM/);
+  if (process.platform === "win32") {
+    absent = true;
+    assert.equal(await prepareInstallation(port), "ready");
+    assert.ok(!existsSync(single));
+  }
 });
 
 test("a busy file is retried and a replacement during the retry survives", async t => {
