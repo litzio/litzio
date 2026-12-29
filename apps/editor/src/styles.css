@@ -1312,6 +1312,7 @@ body:has(.ui-portal [role="menu"]) :is(.app-titlebar, .top-bar) {
 }
 .settings-navigation nav { display: grid; gap: var(--space-1); }
 .settings-navigation nav button { justify-content: start; width: 100%; }
+.settings-body .settings-navigation nav button { white-space: normal; text-align: start; height: auto; min-height: var(--size-control); }
 .settings-navigation nav button[aria-current="page"] { background: var(--id-color-surface-selected); color: var(--id-color-text-selected); font-weight: var(--font-weight-semibold); }
 .settings-navigation nav button[aria-current="page"]:hover { background: var(--id-color-surface-selected-hover); }
 .settings-content { flex: 1; min-width: 0; overflow: auto; overscroll-behavior: contain; padding: var(--space-5) var(--space-8); }
@@ -1380,11 +1381,17 @@ body:has(.ui-portal [role="menu"]) :is(.app-titlebar, .top-bar) {
   .settings-section:not(.settings-section--stacked) > .settings-actions { justify-content: flex-start; }
 }
 
+/* Keep the English labels on one line in the fixed settings column, clear of the scroll thumb. */
+@container (width >= 35rem) {
+  .settings-body .settings-navigation:lang(en) { padding-inline: var(--space-1) var(--space-2); }
+  .settings-body .settings-navigation nav { grid-template-columns: minmax(0, 1fr); }
+  .settings-body .settings-navigation:lang(en) nav button { padding-inline: var(--space-1); gap: var(--space-1); }
+}
+
 @container (width < 35rem) {
   .settings-body { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); }
   .settings-body .settings-navigation { border-right: 0; border-bottom: var(--border-width) solid var(--id-color-border); padding-block: var(--space-2); }
   .settings-navigation nav { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .settings-navigation nav button { white-space: normal; text-align: start; height: auto; min-height: var(--size-control); }
 }
 
 .settings-heading {

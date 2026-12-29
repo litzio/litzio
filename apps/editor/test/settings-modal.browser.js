@@ -10,6 +10,7 @@ async (page, { expect, screenshots }) => {
   await opener.click();
   await expect(settings).toHaveAccessibleName('Settings');
   await expect(settings.getByRole('button', { name: 'Appearance & language' })).toBeFocused();
+  expect(await settings.locator('.settings-navigation').evaluate(nav => nav.scrollWidth - nav.clientWidth)).toBe(0);
   expect(await tabState()).toEqual(originalTabs);
   await page.keyboard.press('Shift+Tab');
   await expect(close).toBeFocused();
