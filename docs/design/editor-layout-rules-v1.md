@@ -35,7 +35,11 @@ Viewport support and the 640px acceptance rule follow [DESIGN.md — Layout](../
   use the full 12px since their resize handle is on the opposite side.
   Explorer scrolls a single folder's tree below its heading, or the entire host
   list for multiple folders and recent folders. Showing or hiding a track never
-  moves a row or changes its width.
+  moves a row or changes its width. Examples with synthetic data:
+  [Explorer and Outline](assets/shared-scrollbar-2953/after-explorer-outline-light.png),
+  [assistant roster](assets/shared-scrollbar-2953/after-assistant-dark.png),
+  [plugin list on hover](assets/shared-scrollbar-2953/after-hover-light.png) and
+  [640px overlay](assets/shared-scrollbar-2953/after-overlay-dark.png).
 
 - Editing flow-block bar (#1022) reuses BlockHandles’ top-level geometry, with absolute
   top/height and no reflow or transition. Its left edge is the text edge minus the
