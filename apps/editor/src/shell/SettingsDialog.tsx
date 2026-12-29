@@ -290,7 +290,7 @@ function SettingsBody({ categoryControl, onAssistantSaved, assistantProviderRevi
             <Button key={id} variant="ghost" onClick={onPlugins}><Icon aria-hidden="true" />{label}<ArrowUpRight className="ml-auto" aria-hidden="true" /></Button>
             : <Button key={id} variant="ghost"
             ref={category === id ? categoryControl : undefined} aria-current={category === id ? "page" : undefined} onClick={() => onCategoryChange(id)}>
-            <Icon aria-hidden="true" />{label}
+            <Icon aria-hidden="true" /><span data-category-label={label}>{label}</span>
           </Button>)}
         </nav>
       </PanelScroll>
