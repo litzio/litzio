@@ -29,6 +29,9 @@ import { ollamaAddress } from "../server/provider-daemon-log.ts";
 
 export const fakeServer = fileURLToPath(new URL("./fixtures/codex-app-server.mjs", import.meta.url));
 
+// This suite exercises the ACP CLI fixture, including Copilot rollback.
+process.env.LITZIO_COPILOT_ENGINE = "acp";
+
 test("Copilot ACP rejects unsupported interactive questions instead of acknowledging them", async t => {
   const root = mkdtempSync(path.join(tmpdir(), "copilot-question-")), log = path.join(root, "rpc.jsonl");
   const connection = new ProviderConnections(path.join(root, "assistant"), undefined, { bin: process.execPath, args: [fileURLToPath(new URL("./fixtures/copilot-acp.mjs", import.meta.url)), log, "--fixture-question"] }, {}, () => "http://127.0.0.1:12345");

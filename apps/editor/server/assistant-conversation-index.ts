@@ -4,13 +4,16 @@ import path from "node:path";
 import { replaceFile } from "@litzio/file-commit";
 import { isAiProvider, type AssistantConversationInfo, type AssistantHistoryNotice, type AssistantConversation, type AssistantQuestionRecord } from "../shared/assistant.ts";
 import type { AttachmentRecord } from "./assistant-attachments.ts";
-import { conversationProvider, providerEngine } from "./provider-engine.ts";
+import { conversationProvider } from "./provider-engine.ts";
+import { sessionIdPattern } from "./provider-session-log.ts";
 import { token } from "./provider-daemon-log.ts";
 import type { repeatLog } from "./daemon-log.ts";
 
 export type ConversationIndexEntry = AssistantConversationInfo & { attachments?: AttachmentRecord[]; copilotCliReasoningEffort?: string;
   /** Ollama conversations: the model its process served, used to reopen it. */
-  ollamaModel?: string; questions?: { itemId: string; text: string; question: AssistantQuestionRecord }[] };
+  ollamaModel?: string;
+  /** In order, including the original id and the current Copilot session. */
+  copilotSessions?: string[]; questions?: { itemId: string; text: string; question: AssistantQuestionRecord }[] };
 
 export const attachmentFileName = /^clipboard-[a-f0-9-]{36}\.(png|jpg|gif|webp)$/;
 
@@ -43,6 +46,9 @@ function invalidItem(entry: unknown, ids: Set<string>, files: Set<string>): stri
   if (!Array.isArray(entry.folders) || !entry.folders.every(folder => typeof folder === "string")) return "folders";
   if (!Number.isFinite(entry.createdAt)) return "createdAt";
   if (!Number.isFinite(entry.updatedAt)) return "updatedAt";
+  if (entry.copilotSessions !== undefined && (entry.provider !== "copilot" || !Array.isArray(entry.copilotSessions) ||
+    entry.copilotSessions[0] !== entry.id || new Set(entry.copilotSessions).size !== entry.copilotSessions.length ||
+    !entry.copilotSessions.every(id => typeof id === "string" && sessionIdPattern.test(id)))) return "copilotSessions";
   if (entry.archivedAt !== undefined && !Number.isFinite(entry.archivedAt)) return "archivedAt";
   if (entry.questions !== undefined && (!Array.isArray(entry.questions) || !entry.questions.every(record =>
     object(record) && typeof record.itemId === "string" && typeof record.text === "string" && object(record.question)))) return "questions";
@@ -163,12 +169,14 @@ export class AssistantConversationIndex {
     const questions = conversation.turns.flatMap(turn => turn.items.filter(item => item.question).map(item => ({ itemId: item.id, text: item.text, question: item.question! })));
     const previous = this.read() ?? [];
     // A title is set at creation and changed only by rename; a stale conversation object never restores an old one.
-    const title = previous.find(entry => entry.id === id)?.title ?? conversation.title;
+    const saved = previous.find(entry => entry.id === id);
+    const title = saved?.title ?? conversation.title;
     const entries = previous.filter(entry => entry.id !== id);
     this.write([{ id, title, folders, createdAt, updatedAt, ...(provider ? { provider } : {}), ...(permissionMode ? { permissionMode } : {}), ...(permissionFallback ? { permissionFallback } : {}), ...(archivedAt ? { archivedAt } : {}),
+        ...(saved?.copilotSessions ? { copilotSessions: saved.copilotSessions } : {}),
         ...(workflow ? { workflow } : {}), ...(attachments.length ? { attachments } : {}),
         ...(questions.length ? { questions } : {}),
-        ...(providerEngine(conversationProvider(conversation)) === "acp" && conversation.copilot?.reasoningEffortSource === "cli" ? { copilotCliReasoningEffort: conversation.reasoningEffort } : {}),
+        ...(provider === "copilot" ? { copilotCliReasoningEffort: conversation.reasoningEffort } : {}),
         ...(conversationProvider(conversation) === "ollama" ? { ollamaModel: conversation.model, copilotCliReasoningEffort: conversation.reasoningEffort } : {}) }, ...entries]);
   }
   /** Changes one entry in place; history order and updatedAt stay unchanged. */

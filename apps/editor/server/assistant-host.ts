@@ -8,7 +8,7 @@ import type { WorkflowAssistantStep } from "../shared/workflows.ts";
 import { createAssistantSettings, checkedAssistantSettings } from "./assistant-settings.ts";
 import { ACP_AUTH_REQUIRED, ProviderConnections, type DiagnosticsParts } from "./provider-connections.ts";
 import type { ProviderCliRequest } from "./provider-updates.ts";
-import { AI_PROVIDERS, providerCli, providerEngine } from "./provider-engine.ts";
+import { AI_PROVIDERS, providerCli } from "./provider-engine.ts";
 import { AssistantConversations, AssistantModelUnavailable, conversationForDisplay } from "./assistant-conversations.ts";
 import { AssistantConversationIndex } from "./assistant-conversation-index.ts";
 import { conversationField } from "./provider-daemon-log.ts";
@@ -27,7 +27,7 @@ export function createAssistantHost(access: FileAccess = LOCAL_FILE_ACCESS, sett
     if (watched !== agent) {
       watched = agent;
       // A lost connection is checked again at the next entry: its remembered checks no longer stand.
-      for (const [provider, connection] of [["codex", agent.client], ["copilot", agent.copilot], ["ollama", agent.ollama]] as const) connection?.on?.("disconnected", () => { lostConnections.add(provider); forgetChecks(provider); });
+      for (const [provider, connection] of [["codex", agent.client], ["copilot", agent.sdk ?? agent.copilot], ["ollama", agent.ollama]] as const) connection?.on?.("disconnected", () => { lostConnections.add(provider); forgetChecks(provider); });
     }
     // The Ollama address is read when an Ollama process launches, never pushed into a running one.
     agent.ollamaUrl = () => settings().ollamaUrl ?? DEFAULT_OLLAMA_URL;
@@ -45,7 +45,7 @@ export function createAssistantHost(access: FileAccess = LOCAL_FILE_ACCESS, sett
       return providerConnection().models(selected, { settings: settings(), force, prepare: () => history().prepareSession(selected) });
     };
     // A restore that waits for the CLI's first run and the read after it wait for the same one.
-    return restoring && providerEngine(selected) === "acp" ? providerConnection().firstRun.share(read) : read();
+    return restoring && providerCli(selected) === "copilot" ? providerConnection().firstRun.share(read) : read();
   });
   /** Providers whose connection was lost since their last check. */
   const lostConnections = new Set<AiProvider>();
@@ -151,7 +151,7 @@ export function createAssistantHost(access: FileAccess = LOCAL_FILE_ACCESS, sett
     }, request);
   const assistantOperations = {
     assistantSkills: async (args?: { provider?: AiProvider }) => {
-      if (providerEngine(provider(args)) !== "codex") throw new Error("Skill selection is available only with Codex.");
+      if (providerCli(provider(args)) !== "codex") throw new Error("Skill selection is available only with Codex.");
       plugins?.begin();
       const catalog = await providerConnection().skills();
       return { ...catalog, skills: catalog.skills.map(skill => {
@@ -288,7 +288,7 @@ export function createAssistantHost(access: FileAccess = LOCAL_FILE_ACCESS, sett
       const model = catalog.models.find(model => model.model === next.model);
       if (!model) throw new Error(`AI model: allowed values for ${selected}: ${catalog.models.map(model => model.model).join(", ") || "none available"}.`);
       if (!model.supportedReasoningEfforts.some(effort => effort.reasoningEffort === next.reasoningEffort)) {
-        if (selected === "ollama") next.reasoningEffort = model.defaultReasoningEffort;
+        if (selected === "ollama" || (selected === "copilot" && !model.supportedReasoningEfforts.length && next.reasoningEffort === model.defaultReasoningEffort)) next.reasoningEffort = model.defaultReasoningEffort;
         else throw new Error(`AI reasoningEffort: allowed values for ${next.model}: ${model.supportedReasoningEfforts.map(effort => effort.reasoningEffort).join(", ") || "none available"}.`);
       }
     }

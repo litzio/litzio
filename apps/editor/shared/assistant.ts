@@ -8,18 +8,14 @@ type AssistantResponseLanguage = "ko" | "en" | "ja";
 export const AI_PROVIDERS = ["codex", "copilot", "ollama"] as const;
 export type AiProvider = typeof AI_PROVIDERS[number];
 export function isAiProvider(value: unknown): value is AiProvider { return AI_PROVIDERS.includes(value as AiProvider); }
-/**
- * How a provider's connection speaks: the Codex app-server, or ACP through the Copilot CLI (GitHub account or Ollama).
- * Protocol questions (resume, prompt, cancel, approvals, questions, skills, session modes, provider logs) branch on the engine;
- * whose models and account (catalog, account, usage, display) branch on the provider.
- */
-export type ProviderEngine = "codex" | "acp";
-const ENGINES: Record<AiProvider, ProviderEngine> = { codex: "codex", copilot: "acp", ollama: "acp" };
+/** Default transport. Only the Host can select the Copilot rollback. */
+export type ProviderEngine = "codex" | "acp" | "sdk";
+const ENGINES: Record<AiProvider, ProviderEngine> = { codex: "codex", copilot: "sdk", ollama: "acp" };
 export function providerEngine(provider: AiProvider): ProviderEngine { return ENGINES[provider]; }
 /** The executable a provider runs; CLI version checks and updates are per executable. */
 export type ProviderCli = "codex" | "copilot";
 export const PROVIDER_CLIS: readonly ProviderCli[] = ["codex", "copilot"];
-export function providerCli(provider: AiProvider): ProviderCli { return providerEngine(provider) === "acp" ? "copilot" : "codex"; }
+export function providerCli(provider: AiProvider): ProviderCli { return provider === "codex" ? "codex" : "copilot"; }
 /** What the Host did about unreadable or missing conversation history: earlier contents or an empty list replaced the file, or single conversations were left out. */
 export type AssistantHistoryNotice = { kind: "restored" | "emptied" } | { kind: "skipped"; count: number };
 export type AssistantSettings = AssistantExecutionSettings & { provider: AiProvider | ""; permissionMode: "opened-folders" | "read-only" | "full-access";

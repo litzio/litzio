@@ -1,0 +1,84 @@
+import { appendFileSync, existsSync, readFileSync } from "node:fs";
+import { randomUUID } from "node:crypto";
+import { createRequire } from "node:module";
+
+// Use the exact JSON-RPC framing shipped with the SDK.
+const require = createRequire(import.meta.resolve("@microsoft/copilot-sdk"));
+const { createMessageConnection, StreamMessageReader, StreamMessageWriter, ResponseError } = require("vscode-jsonrpc/node");
+const rpc = createMessageConnection(new StreamMessageReader(process.stdin), new StreamMessageWriter(process.stdout));
+const log = process.argv[2];
+const pending = new Map();
+const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
+const record = value => appendFileSync(log, JSON.stringify(value) + "\n");
+const rows = () => readFileSync(log, "utf8").trim().split("\n").map(line => JSON.parse(line));
+process.stderr.write("fixture private stderr\n");
+process.stdin.on("end", () => process.exit());
+rpc.onRequest(async (method, params) => {
+  const { sessionId, clientTurnId, prompt } = params ?? {};
+  const message = prompt?.split("User message:\n")[1]?.split("\n")[0];
+  record({ method, sessionId, message, pid: process.pid, result: params?.result, task: params?.id });
+  function emit(type, data = {}) {
+    const event = { id: randomUUID(), type, data, timestamp: new Date().toISOString(), parentId: null };
+    if (["user.message", "assistant.message"].includes(type)) record({ sessionId, event });
+    void rpc.sendNotification("session.event", { sessionId, event });
+  }
+  const events = () => rows().filter(row => row.sessionId === sessionId && row.event).map(row => row.event);
+  function answer(content) {
+    const messageId = randomUUID();
+    emit("assistant.message_delta", { messageId, deltaContent: "partial" });
+    emit("assistant.message", { messageId, content });
+    emit("session.idle");
+  }
+  switch (method) {
+    case "connect":
+      if (existsSync(log + ".restart")) await wait(450);
+      return { protocolVersion: 4 };
+    case "auth.getStatus": return { isAuthenticated: !existsSync(log + ".signed-out") };
+    case "models.list": return { models: [{ id: "auto", name: "Auto" }] };
+    case "session.detach": return { success: true };
+    case "session.create": return { sessionId };
+    case "session.resume":
+      if (existsSync(log + ".slow")) await wait(490);
+      if (existsSync(log + "." + sessionId)) throw new ResponseError(-32603, "Session not found: " + sessionId);
+      return { sessionId };
+    case "session.getMessages": return { events: events() };
+    case "sessions.readPersistedEvents":
+      if (existsSync(log + "." + sessionId)) throw new ResponseError(-32603, "No journal");
+      return { cursorStatus: "ok", cursor: "next", hasMore: !params.cursor, events: params.cursor ? events().slice(1) : events().slice(0, 1) };
+    case "session.model.getCurrent": return { modelId: "auto" };
+    case "session.mode.get": return "interactive";
+    case "session.permissions.setMode": return { mode: "manual" };
+    case "session.mode.set": return { modeApplied: true };
+    case "session.model.switchTo": return { status: "unchanged" };
+    case "session.send": {
+      const user = () => emit("user.message", { content: prompt, clientTurnId });
+      pending.set(sessionId, { message, user });
+      if (message === "blocked") emit("session.warning", { warningType: "policy_blocked", message: "Policy refused input" });
+      else if (message === "exit") process.exit(9);
+      else if (message !== "early") {
+        user();
+        if (message === "retry" || message === "error") emit("session.error", { message: "Server error", errorType: "network" });
+        if (message === "hold") setTimeout(answer, 630, "still here");
+        else if (message === "background") emit("assistant.idle");
+        else if (message === "permission") emit("permission.requested", { requestId: "approve", permissionRequest: { kind: "shell", fullCommandText: "echo test", possiblePaths: [], commands: [] } });
+        else if (message === "tool") {
+          emit("tool.execution_start", { toolCallId: "tool", toolName: "run" });
+          setTimeout(() => { emit("tool.execution_complete", { toolCallId: "tool", success: true }); answer("finished"); }, 400);
+        } else if (!["error", "stuck"].includes(message)) answer("answer " + message);
+      }
+      return { messageId: randomUUID() };
+    }
+    case "session.permissions.handlePendingPermissionRequest": answer(params.result.kind); return {};
+    case "session.abort": {
+      const turn = pending.get(sessionId);
+      if (turn.message === "early" && !turn.stopped) { turn.stopped = true; turn.user(); }
+      else if (turn.message === "stuck") return new Promise(() => {});
+      else if (turn.message !== "background") emit("session.idle", { aborted: true });
+      return {};
+    }
+    case "session.tasks.list": return { tasks: pending.get(sessionId)?.message === "background" ? [{ id: "shell", status: "running" }] : [] };
+    case "session.tasks.cancel": emit("session.idle", { aborted: true }); return { success: true };
+    default: return {};
+  }
+});
+rpc.listen();
