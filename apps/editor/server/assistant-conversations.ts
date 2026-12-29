@@ -21,7 +21,7 @@ import type { Hooks, OllamaSession } from "./copilot-sdk.ts";
 import { ACP_AUTH_REQUIRED, type ProviderConnections } from "./provider-connections.ts";
 import { AI_PROVIDERS, conversationProvider, providerCli } from "./provider-engine.ts";
 import { ollamaModels, ollamaModel } from "./acp-models.ts";
-import { accessPath, type FileAccess } from "./file-access.ts";
+import { accessPath, canonicalFilePath, RootAccess, type FileAccess } from "./file-access.ts";
 
 import { documentFolders, documentTools, executeDocumentTool, type DocumentToolScope } from "./assistant-document-tools.ts";
 import type { NewSessionResponse, SessionNotification, RequestPermissionRequest, RequestPermissionResponse } from "@agentclientprotocol/sdk";
@@ -1043,6 +1043,7 @@ export class AssistantConversations {
       }
     } catch { allowed = false; }
     const fullAccess = !!scope && !!active && scope.permissionMode === "full-access";
+    if (!allowed && active && scope && !fullAccess && reading) allowed = isSkillRead(this.connection.cwd, tool);
     const network = !!scope && !!active && scope.permissionMode === "opened-folders" && tool.kind === "fetch" && !tool.locations?.length;
     const hostTool = !!scope && !!active && tool.kind !== "execute" && this.mcp.permission(request.sessionId, tool.rawInput);
     const option = allowed || network || fullAccess || hostTool ? request.options.find(option => option.kind === "allow_once") ?? (fullAccess ? request.options.find(option => option.kind === "allow_always") : undefined) : undefined;
@@ -1181,6 +1182,31 @@ export class AssistantConversations {
     if ((method === "turn/completed" || method === "error" && !params.willRetry) && conversation.turns.some(turn => turn.items.some(item => item.question))) this.saveFromProviderEvent(conversation);
   }
 }
+/** A separate grant for the whole request, never combined with document roots. */
+function isSkillRead(cwd: string, tool: RequestPermissionRequest["toolCall"]): boolean {
+  if (!tool.locations?.length) return false;
+  try {
+    const directory = path.join(cwd, ".agents", "skills");
+    const skills = new RootAccess([directory]);
+    // RootAccess accepts a redirected root. The skill directory itself must stay under the assistant cwd.
+    if (canonicalFilePath(directory) !== path.join(canonicalFilePath(cwd), ".agents", "skills")) return false;
+    const paths = tool.locations.map(location => location.path);
+    const input = tool.rawInput;
+    if (input && typeof input === "object") {
+      if ("requestSandboxBypass" in input && input.requestSandboxBypass) return false;
+      if ("resolvedPath" in input && input.resolvedPath !== undefined) {
+        if (typeof input.resolvedPath !== "string") return false;
+        paths.push(input.resolvedPath);
+      }
+    }
+    return paths.every(file => {
+      if (!path.isAbsolute(file) || file !== file.trim() || file.split(/[\\/]/).includes("..")) return false;
+      accessPath(file, skills);
+      return true;
+    });
+  } catch { return false; }
+}
+
 function workflowTitle(workflow: AssistantWorkflowOrigin) {
   return `${workflow.workflowName} · ${workflow.stepId}`;
 }

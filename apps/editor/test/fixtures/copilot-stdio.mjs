@@ -1,6 +1,7 @@
 import { appendFileSync, existsSync, readFileSync } from "node:fs";
 import { randomUUID } from "node:crypto";
 import { createRequire } from "node:module";
+import path from "node:path";
 
 // Use the exact JSON-RPC framing shipped with the SDK.
 const require = createRequire(import.meta.resolve("@microsoft/copilot-sdk"));
@@ -87,6 +88,14 @@ rpc.onRequest(async (method, params) => {
           if (message === "hold") setTimeout(answer, 630, "still here");
           else if (message === "background") emit("assistant.idle");
           else if (message === "permission") emit("permission.requested", { requestId: "approve", permissionRequest: { kind: "shell", fullCommandText: "echo test", possiblePaths: [], commands: [] } });
+          else if (message?.startsWith("skill read")) {
+            const directory = path.resolve(".agents", "skills", "litzio-guide");
+            const file = message === "skill read directory" ? directory : path.join(directory, "SKILL.md");
+            emit("permission.requested", { requestId: randomUUID(), permissionRequest: {
+              kind: "read", intention: "Read guide", path: file, managedApprovalRequired: message === "skill read manual",
+              resolvedPath: message === "skill read outside" ? path.resolve("AGENTS.md") : file,
+            } });
+          }
           else if (message === "tool") {
             emit("tool.execution_start", { toolCallId: "tool", toolName: "run" });
             setTimeout(() => { emit("tool.execution_complete", { toolCallId: "tool", success: true }); answer("finished"); }, 400);
