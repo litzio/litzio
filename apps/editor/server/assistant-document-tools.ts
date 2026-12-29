@@ -21,7 +21,7 @@ export const documentTools = [
     { type: "object", properties: { type: { const: "paragraph" }, text: string }, required: ["type", "text"], additionalProperties: false },
     { type: "object", properties: { type: { const: "heading" }, text: string, level: { type: "integer", minimum: 1, maximum: 6 } }, required: ["type", "text", "level"], additionalProperties: false },
   ] } } }, required: ["path", "title"], oneOf: [{ required: ["operations"] }, { required: ["blocks"] }], additionalProperties: false } },
-  { type: "function", name: "read_document", description: "Read a document's disk source and revision within this turn's folders in restricted modes, or within Host Roots in full-access.", inputSchema: { type: "object", properties: { path: string }, required: ["path"], additionalProperties: false } },
+  { type: "function", name: "read_document", description: "Read a document's disk source and revision within this turn's folders in restricted modes, or within Host Roots in full-access. In opened-folders, also read Markdown sources named in this turn's workflow references.", inputSchema: { type: "object", properties: { path: string }, required: ["path"], additionalProperties: false } },
   { type: "function", name: "list_documents", description: "List documents and child folders one level within this turn's folders in restricted modes, or within Host Roots in full-access; hidden entries and symlinks are omitted.", inputSchema: { type: "object", properties: { path: string }, required: ["path"], additionalProperties: false } },
 ];
 
