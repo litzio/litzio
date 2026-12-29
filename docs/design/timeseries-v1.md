@@ -1,7 +1,7 @@
 # 시계열 조회
 
 - Status: Implemented
-- Last verified: 2026-12-28 로그별 연결 조회와 연결 없는 CSV의 플러그인 미시작을 Host와 CLI에서 검사했다. 같은 날 검사용 해석기로 값 이름 검증, 첫 조회와 변환본 재사용 시 `info` 응답, `view`·`measure`의 값 이름 생략을 Host 시험에서 확인했다. 2026-12-23 합성 CSV와 검사용 해석기로 구간 바로 앞뒤 표본과 결측 경계를 검사했다. 2026-12-14 합성 CSV로 같은 시각의 행 순서와 결측, 중복 머리글, 비유한 신호의 부분 변환·보기·측정, 시간축 거절과 CLI 연결을 검사했다.
+- Last verified: 2026-12-29 Host 시험에서 상위 묶음 이름의 검증과 변환본 재사용, info·view·measure 응답을 확인했다.
 - Scope: [ADR-0026 결정 2~5](../adr/0026-timeseries-viewer.md)와 [ADR-0028 3절](../adr/0028-timeseries-open-paths.md)에 따른 [Host 공용 작업](../adr/0015-shared-host-operations.md). CSV의 시각과 값은 원본 열의 단위를 따르고 해석기의 시각은 초다.
 
 ## 호출
@@ -45,6 +45,7 @@ litzio timeseries view --input query.json --host http://127.0.0.1:8080 --json
 ```
 
 - info는 모든 묶음을 주고 view와 measure는 요청한 신호가 속한 묶음별로 같은 구간을 조회한다. `groups`의 `group`은 최초 선언 순번이다. 해석기가 묶음에 `name`을 지정하면 info·view·measure에 그 이름도 담는다. 이름은 공백 외 문자가 있는 한 줄 문자열이고 중복을 허용한다. 묶음 이름을 보내는 해석기는 `--min-sdk 0.55.0` 이상으로 게시한다. 신호 이름은 모든 묶음에서 고유하다. 각 묶음의 data는 요청한 순서다. preset-list도 전체 신호 이름을 비교하며 CSV 읽기 설정이나 축을 지정한 배치는 제외한다.
+- 해석기가 보낸 [상위 묶음 이름](plugin-stage1-v1.md#시계열-해석기-2467) `parent`는 변환본에 보존하고 `info`·`view`·`measure`의 해당 묶음에 그대로 싣는다. 이 항목이 없는 변환본도 그대로 읽으며 묶음 순번과 신호 이름은 바뀌지 않는다.
 - `info`의 `groups[].signals[]`에는 해석기가 `step`·`digital` 신호에 보낸 `valueNames`가 있으면 변환본을 다시 열 때도 그대로 담는다. 각 항목은 `{value, name}`이며 `value`는 행의 물리값, `name`은 그 값의 이름이다. `view`와 `measure`의 신호 설명에는 `valueNames`를 싣지 않는다.
 - 첫 전송을 시간순 Parquet 조각으로 닫고 partial로 공개한다. 이후에는 묶음별로 행을 모아 시각을 포함한 65,536칸에 도달한 전송 뒤 그 묶음만 조각으로 닫는다. 완료 시 남은 행도 닫는다. conversion은 state만 준다. 공개된 행이 있으면 axis에 초 단위 start와 end가 있고 uniform은 interval도 준다. 행이 없으면 start와 end를 생략한다. 부분 변환 중 선택한 어느 한 묶음이라도 요청 구간을 덮지 못하면 측정 전체를 converting으로 거절한다. 명시한 null에만 기존 결측 규칙을 적용한다.
 - 변환본은 원본 revision, 해석기 전체 이름과 설치본 digest, 정의 파일 revision으로 구별한다. 각 revision은 정규 경로·크기·수정 시각을 반영한다. 변환 중 입력이 바뀌면 중단한다. 마지막 상태와 남은 행을 확인한 뒤 ready가 된다.

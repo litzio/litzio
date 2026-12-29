@@ -7,6 +7,12 @@ export function groupTitle({ name, axis }: Pick<Info["groups"][number], "name" |
 
 const separator = /[._\-/:\s]/u;
 
+/** Only shorten a group inside its declared parent, at a word boundary. */
+export function childTitle(label: string, parent?: string) {
+  if (!parent || !label.startsWith(parent) || !separator.test(label.charAt(parent.length))) return label;
+  return label.slice(parent.length + 1).trimStart() || label;
+}
+
 /** Lengths of the prefixes that end with a separator, longest first. */
 function boundaries(text: string) {
   return [...text.matchAll(/[._\-/:\s]/gu)].map(match => match.index + 1).reverse();

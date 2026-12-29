@@ -24,6 +24,15 @@ export function writeSeriesReader(directory: string, id: string, simple = false)
           {axis:{kind:"uniform",start:0,interval:0.5},signals:[{name:"b",kind:"digital"}]}
         ];
         const input = readFileSync(path, "utf8"), y = definition ? Number(readFileSync(definition)) : 3;
+        if (input === "mixed") {
+          const groups = [["A","A.Status","A.Status.Vout"],["B","B.Status","B.Status.Vout"],
+            ["A","Shared","First"],["B","Shared","Second"],[undefined,"A.Other","Other"]]
+            .map(([parent,name,signal])=>({parent,name,axis:{kind:"uniform",start:0,interval:1},signals:[{name:signal,kind:"analog"}]}));
+          for (let group=0; group<groups.length; group++) {
+            await context.appendTimeseries(id,{...(!group && {groups}),group,rows:[[group],[group+1]]});
+          }
+          return;
+        }
         if (input === "many") {
           const groups = Array.from({length:200}, (_,i)=>({
             ...(i < 2 && {name:"Auxiliary"}), axis:{kind:"uniform",start:i,interval:1},signals:[{name:"Sensor " + (i+1),kind:"analog"}]

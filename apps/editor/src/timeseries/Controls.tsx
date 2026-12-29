@@ -1,6 +1,7 @@
+import { GroupBranch, ParentToggles, sections } from "./Parents.tsx";
 import { PanelScroll } from "../components/ui/scrollbar.tsx";
 import { useSignalPreference } from "./SignalPanel.tsx";
-import { GroupHeading, GroupPicker, groupId, useHiddenGroups } from "./Groups.tsx";
+import { GroupHeading, GroupPicker, groupId, parentOff, useHiddenGroups } from "./Groups.tsx";
 import { useMemo, useRef, useState } from "react";
 import { Popover as BasePopover } from "@base-ui/react/popover";
 import { Popover, PopoverContent } from "../components/ui/popover.tsx";
@@ -265,61 +266,68 @@ export function Signals({
   const chosen = graphs[graph].names;
   const path = source?.path;
   const input = useRef<HTMLInputElement>(null);
-  const hideable = groups.length > 1 && groups.some(group => group.name);
-  const [hidden, show] = useHiddenGroups(groups, hideable ? source : undefined);
+  const parents = useMemo(() => source ? [...new Set(groups.flatMap(g => g.parent ? [g.parent] : []))] : [], [groups, source]);
+  const [off, setOff] = useState<ReadonlySet<string>>(new Set());
+  const hideable = parents.length > 0 || (groups.length > 1 && groups.some(group => group.name));
+  const [hidden, show] = useHiddenGroups(groups, off, hideable ? source : undefined);
   const picker = useRef<HTMLButtonElement>(null);
   const [picking, pick] = useState(false);
   const [filter, setFilter] = useSignalPreference(path && "search." + path);
   const [order, setOrder] = useSignalPreference(path && "order");
   const [empty, setEmpty] = useSignalPreference(path && "empty");
   const [hide, setHide] = useState(true);
-  const [folds, setFolds] = useState<ReadonlyMap<number, boolean>>(new Map());
-  const [seen, setSeen] = useState<{ graph: number; chosen: string[] }>({ graph, chosen: [] });
+  const [folds, setFolds] = useState<ReadonlyMap<string | number, boolean>>(new Map());
+  const [seen, setSeen] = useState<{ graph: number; chosen?: string[] }>({ graph });
   if (seen.graph !== graph || seen.chosen !== chosen) {
     // Newly selected signals open their group. Switching graphs leaves groups the user folded.
-    const added = new Set(chosen.filter(name => !seen.chosen.includes(name)));
+    const added = new Set(!seen.chosen && parents.length ? graphs.flatMap(g => g.names) :
+      chosen.filter(name => !seen.chosen?.includes(name)));
     const next = new Map(folds);
-    groups.forEach(({ signals }, index) => {
-      if ((seen.graph === graph || !next.has(index)) && signals.some(signal => added.has(signal.name))) next.set(index, true);
+    groups.forEach(({ signals, parent }, index) => {
+      if (!signals.some(signal => added.has(signal.name))) return;
+      if (seen.graph === graph || !next.has(index)) next.set(index, true);
+      if (parent && (seen.graph === graph || !next.has(parent))) next.set(parent, true);
     });
     setSeen({ graph, chosen });
     setFolds(next);
   }
-  const unfolded = (index: number) => folds.get(index) ?? groups.length <= 10;
+  const unfolded = (index: string | number) => folds.get(index) ?? groups.length <= 10;
   const alphabetical = order === "name";
   const hideEmpty = !!path && empty !== "show";
   const search = filter.trim().toLowerCase();
   const words = search.split(/\s+/);
-  const grouped = groups.length > 1 || !!groups[0]?.name;
+  const grouped = parents.length > 0 || groups.length > 1 || !!groups[0]?.name;
   const language = i18n.language;
   const ordered = useMemo(() => {
     const compare = new Intl.Collator(language, { numeric: true, sensitivity: "base" }).compare;
-    const result = groups.map(({ name, signals, axis }, index) => {
+    const result = groups.map(({ name, signals, axis, parent }, index) => {
       const label = groupTitle({ name, axis }, index);
       const names = signals.map(signal => signal.name);
       if (alphabetical) names.sort(compare);
-      return { id: groupId({ name }, index), index, label, names };
+      return { id: groupId({ name }, index), index, label, names, parent: source ? parent : undefined };
     });
-    if (alphabetical) result.sort((a, b) => compare(a.label, b.label));
+    if (alphabetical) result.sort((a, b) => compare(a.parent ?? a.label, b.parent ?? b.label) || compare(a.label, b.label));
     return result;
-  }, [groups, alphabetical, language]);
+  }, [groups, alphabetical, language, source]);
   const found = ordered.map(group => {
     const label = group.label.toLowerCase();
-    const all = !search || (grouped && words.every(word => label.includes(word)));
+    const parent = group.parent?.toLowerCase();
+    const all = !search || (grouped && words.every(word => label.includes(word) || parent?.includes(word)));
     const names = group.names.filter(name => {
       if ((hide && foldable.constants.has(name)) || (hideEmpty && foldable.empty.has(name))) return false;
       if (all) return true;
       const original = name.toLowerCase();
       const alias = displayName(name, displayNames).toLowerCase();
-      return words.every(word => original.includes(word) || alias.includes(word));
+      return words.every(word => original.includes(word) || alias.includes(word) || parent?.includes(word));
     });
     return { ...group, names };
   }).filter(g => g.names.length);
-  const visible = found.filter(g => !hidden.has(g.id));
+  const isHidden = (g: typeof ordered[number]) => hidden.has(g.id) || parentOff(g, off);
+  const concealed = ordered.filter(isHidden);
+  const visible = found.filter(g => !isHidden(g));
   const matches = visible.flatMap(g => g.names);
-  const hiddenMatches = found.reduce((n, g) => hidden.has(g.id) ? n + g.names.length : n, 0);
+  const hiddenMatches = found.reduce((n, g) => n + g.names.length, 0) - matches.length;
   // A signal in a hidden group stays hidden when its checkbox below is cleared, so that count leaves it out.
-  const concealed = ordered.filter(g => hidden.has(g.id));
   const remaining = (names: ReadonlySet<string>) =>
     concealed.reduce((n, g) => n - g.names.filter(name => names.has(name)).length, names.size);
   const constants = remaining(foldable.constants);
@@ -359,6 +367,13 @@ export function Signals({
     return result;
   }, [ordered, chosen, graphs, colors, styles, displayNames, shortNames, toggle, drag]);
   const row = (name: string) => rows.get(name);
+  const allOff = off.size > 0 && off.size === parents.length && !matches.length &&
+    !ordered.some(g => !g.parent && hidden.has(g.id));
+  const hiddenEmpty = parents.length > 0 && !matches.length && (concealed.length === groups.length || hiddenMatches > 0);
+  const branch = (key: string | number) => ({
+    open: unfolded(key),
+    toggle: () => setFolds(previous => new Map(previous).set(key, !unfolded(key))),
+  });
   return (
     <>
       <div className="flex items-center gap-1">
@@ -405,12 +420,31 @@ export function Signals({
       </label>}
       {source && hideable && <GroupPicker open={picking} setOpen={pick} trigger={picker} groups={ordered}
         hidden={hidden} show={show} definition={!!source.definition} />}
+      {parents.length > 0 && <ParentToggles parents={parents} off={off} change={setOff} />}
       <PanelScroll key={grouped && search ? "search" : "all"} viewport={<div className="series-list" />}>
-        {!matches.length && (!search && concealed.length === groups.length ? <div className="grid justify-items-start gap-2">
+        {allOff ? <span role="status" className="type-helper break-keep">{i18n.t("Turn on a parent group to see signals.")}</span>
+        : hiddenEmpty ? <div className="grid justify-items-start gap-2">
+          <span role="status" className="type-helper break-keep">{i18n.t("Hidden groups leave no visible signals.")}</span>
+          <Tooltip>
+            <TooltipTrigger render={<Button size="sm" variant="outline" onClick={() => {
+              show(ordered.map(g => g.id), true);
+              setOff(new Set());
+              input.current?.focus();
+            }} />}>{i18n.t("Show all groups")}</TooltipTrigger>
+            <TooltipContent>{i18n.t(source?.definition ? "Show these groups in all logs using this definition" : "Show all groups")}</TooltipContent>
+          </Tooltip>
+        </div> : !matches.length && (!search && concealed.length === groups.length ? <div className="grid justify-items-start gap-2">
           <span className="type-helper">{i18n.t("All groups are hidden.")}</span>
           <Button size="sm" variant="outline" onClick={() => pick(true)}>{i18n.t("Choose groups")}</Button>
         </div> : <span className="type-helper">{i18n.t("No matches")}</span>)}
-        {!grouped ? matches.map(row) : visible.map(({ id, index, label, names }) =>
+        {!grouped ? matches.map(row) : parents.length ? sections(visible).map(({ parent, items }) => {
+          const leaves = items.map(({ id, index, label, names }) =>
+            <GroupBranch key={index} label={label} parent={typeof id === "string" ? parent : undefined} search={search} {...branch(index)}>
+              {names.map(row)}
+            </GroupBranch>);
+          return parent ? <GroupBranch key={"parent:" + parent} label={parent} count={items.length} search={search}
+            {...branch(parent)}>{leaves}</GroupBranch> : leaves[0];
+        }) : visible.map(({ id, index, label, names }) =>
           <details key={index} open={!!search || unfolded(index)}
             onToggle={event => {
               const { open } = event.currentTarget;
