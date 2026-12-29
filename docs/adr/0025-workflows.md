@@ -1,7 +1,7 @@
 # ADR-0025: 업무 흐름
 
 - Status: Accepted
-- Last verified: 2026-12-11. 플러그인 신분증 형식(`packages/plugin-sdk`), 비서 제출·질문 경로, 탐색기 폴더 감시, 공개 작업 계약과 정적으로 대조했다. 실행 근거는 [스파이크 기록](../spikes/2026-12-11-workflow-runner.md)이다.
+- Last verified: 2026-12-29 — 격리 Host에서 실제 Codex가 승인 뒤 지정 폴더 밖의 Markdown을 참조해 보고서를 만들었다. Copilot Auto는 스킬을 읽는 셸 명령에서 승인을 기다렸다.
 - Authority: [#2375](https://github.com/litzio/litzio/issues/2375), 2026-12-11 소유자 승인.
 - Related: [ADR-0015](0015-shared-host-operations.md), [ADR-0016](0016-shared-local-daemon-host.md), [ADR-0020](0020-plugin-architecture.md), [ADR-0021](0021-general-agent-assistant.md), [플러그인 실행 계약](../design/plugin-stage1-v1.md), [비서 계약](../design/main-agent-v1.md)
 
@@ -68,6 +68,8 @@ Host를 다시 시작하면 승인 단계의 대기는 그대로 복원한다. �
 ### 6. 비서 단계
 
 실행기가 기존 비서 제출 경로(`assistantConversation`의 `send`와 `submissionId`)로 공식 비서에 새 대화를 시작한다. 흐름 파일은 공급자·모델·추론 강도와 권한 모드(`read-only`·`opened-folders`·`full-access`), 붙일 폴더와 참조를 정한다. 공급자·모델·추론 강도를 생략하면 실행할 때 사용자의 현재 비서 설정을 쓴다. 기본 공급자가 미지정이면 단계에 공급자를 지정해야 한다. 단계의 공급자가 기본 공급자와 다르거나 기본 공급자가 미지정이면, 생략한 모델과 추론 강도는 해당 공급자 목록의 첫 모델과 선택한 모델의 기본 강도를 쓴다.
+
+[#2973의 소유자 결정](https://github.com/litzio/litzio/issues/2973)에 따라 [ADR-0009의 읽기 범위](0009-multiple-opened-folders.md)에 예외를 둔다. 실행기가 `opened-folders`로 새 턴을 시작할 때 `references`에 지정한 Markdown 원본은 `folders` 밖이어도 첨부하고 그 턴의 `read_document`로 읽을 수 있다. 원본 폴더 전체에 쓰기를 허용하지 않고도 결과를 다른 폴더에 저장하기 위해서다. Host의 파일 검사와 공급자 자체 도구의 승인 정책은 유지한다.
 
 턴이 끝나고 답을 기다리는 질문이 없으면 단계의 결과를 판정한다. 단계가 성공하려면 마지막 턴이 `completed`이고 흐름이 지시문에 넣은 산출물 경로(`output`)에 이 단계 동안 쓰인 파일이 있어야 한다. 파일을 썼는지는 파일 수정 시각이 단계 시작 시각보다 늦은지로 확인한다. 비서의 권한 요청(턴 진행 중)과 질문(턴을 끝내고 답을 기다림)은 그 실행의 기다리는 것에 승인 대기와 함께 보이며, 기존 대화의 답하기 경로로 답하면 이어 간다. 질문에 답해 이어진 턴도 같은 단계다. 흐름이 시작한 대화는 대화 목록에 보통 대화로 보이고 어느 흐름의 어느 실행이 시작했는지 표시한다.
 

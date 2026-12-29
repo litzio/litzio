@@ -1,10 +1,10 @@
 import { statSync, lstatSync } from "node:fs";
 import path from "node:path";
 import type { AssistantAttachments } from "./assistant-attachments.ts";
-import { accessPath, RootAccess, type FileAccess } from "./file-access.ts";
-import { listFolder, MEDIA_TYPES } from "./document-reader.ts";
+import { accessPath, canonicalFilePath, FileAccessError, inside, RootAccess, type FileAccess } from "./file-access.ts";
+import { linkedFile, listFolder, MEDIA_TYPES } from "./document-reader.ts";
 import { isEditorFile } from "../shared/text-files.ts";
-import type { AssistantConversationInput, AssistantFileGroups, AssistantFileReference, AssistantReferenceInput } from "../shared/assistant.ts";
+import type { AssistantConversationInput, AssistantFileGroups, AssistantFileReference, AssistantReferenceInput, AssistantWorkflowOrigin } from "../shared/assistant.ts";
 import { DOCUMENT_GROUPS_LIMIT } from "../shared/assistant-limits.ts";
 
 /** Only full-access chat treats opened folders as optional location hints. */
@@ -56,11 +56,22 @@ export function shownReference({ hiddenGroups: _, shownGroups: __, ...file }: As
   return file;
 }
 
-/** Restricted turns reuse Explorer visibility; full access still rejects links and respects Host Roots. */
-export function checkedReferences(value: AssistantReferenceInput[], folders: string[], access: FileAccess, permissionMode: string | undefined, attachments?: AssistantAttachments, owner?: string) {
+/** Check the exact visible entry both at submission and at each Host read. */
+export function checkedWorkflowSource(file: string, access: FileAccess) {
+  if (path.extname(file).toLowerCase() !== ".md" || !linkedFile(file, access)) throw new FileAccessError("File reference is unavailable.");
+  // Check actual names too: a Windows short path can hide a leading dot on a parent.
+  const real = canonicalFilePath(file);
+  const root = access ? canonicalFilePath(access.boundary(file)) : path.parse(real).root;
+  if (path.relative(root, real).split(path.sep).some(name => name.startsWith("."))) throw new FileAccessError("File reference is unavailable.");
+  return file;
+}
+
+/** Only the server's workflow submission can grant extra reads, never the saved conversation. */
+export function checkedReferences(value: AssistantReferenceInput[], folders: string[], access: FileAccess, permissionMode: string | undefined, attachments?: AssistantAttachments, owner?: string, workflow?: AssistantWorkflowOrigin) {
   if (!Array.isArray(value)) throw new Error("Invalid file references.");
   const scope = permissionMode !== "full-access" && folders.length ? new RootAccess(folders) : null;
   const references: (AssistantFileReference & AssistantFileGroups)[] = [];
+  const workflowSources = new Set<string>();
   for (const reference of value) {
     const requested = referencePath(reference), groups = typeof reference === "string" ? {} : checkedGroups(reference ?? {});
     const attachment = attachments?.reference(requested, owner);
@@ -77,7 +88,14 @@ export function checkedReferences(value: AssistantReferenceInput[], folders: str
       if (!references.some(file => path.relative(file.path, resolved) === "")) references.push({ path: resolved, name: path.basename(resolved), kind, ...groups });
       continue;
     }
-    if (typeof requested !== "string" || !path.isAbsolute(requested) || !scope) throw new Error("File reference is outside opened folders.");
+    if (typeof requested !== "string" || !path.isAbsolute(requested)) throw new Error("File reference is outside opened folders.");
+    if (workflow && permissionMode === "opened-folders" && path.extname(requested).toLowerCase() === ".md" && !folders.some(folder => inside(folder, requested))) {
+      const file = checkedWorkflowSource(path.resolve(requested), access);
+      if (!workflowSources.has(file)) references.push({ path: file, name: path.basename(file), kind: "document", ...groups });
+      workflowSources.add(file);
+      continue;
+    }
+    if (!scope) throw new Error("File reference is outside opened folders.");
     const resolved = accessPath(accessPath(requested, scope), access);
     const root = folders.find(folder => { const relative = path.relative(folder, resolved); return relative && relative !== ".." && !relative.startsWith(`..${path.sep}`) && !path.isAbsolute(relative); });
     if (!root) throw new Error("File reference is outside opened folders.");
@@ -91,5 +109,5 @@ export function checkedReferences(value: AssistantReferenceInput[], folders: str
     }
     if (!references.some(file => path.relative(file.path, resolved) === "")) references.push({ path: resolved, name: entry!.name, kind: entry!.kind, ...groups });
   }
-  return references;
+  return { references, workflowSources };
 }

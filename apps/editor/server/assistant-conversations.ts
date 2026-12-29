@@ -557,9 +557,11 @@ export class AssistantConversations {
     const referenceMode = existing?.turns.some(turn => turn.status === "inProgress") ? existing.permissionMode : settings.permissionMode;
     const skipped: string[] | undefined = referenceMode === "full-access" && !workflow && !existing?.workflow ? [] : undefined;
     let folders = checkedFolders(input.folders, this.access, skipped);
-    let references = checkedReferences(input.references ?? [], folders, this.access, referenceMode, this.attachments, input.id);
+    const checkReferences = (mode: string | undefined, owner?: string) =>
+      checkedReferences(input.references ?? [], folders, this.access, mode, this.attachments, owner, workflow);
+    const initial = checkReferences(referenceMode, input.id);
     const document = checkedDocument(input.document, this.access);
-    checkGroupsLimit([document, ...references]);
+    checkGroupsLimit([document, ...initial.references]);
 
     let conversation = input.id ? this.current(input.id) : undefined;
     const key = this.sendKey(settings.provider, input.id);
@@ -572,7 +574,7 @@ export class AssistantConversations {
       if (conversation && conversationProvider(conversation) !== settings.provider) throw new Error("Start a conversation with the selected provider.");
       if (providerCli(settings.provider) === "copilot") {
         if (input.skills?.length) throw new Error("Skill selection is available only with Codex.");
-        return await this.sendCopilot(input, document, settings, folders, references, conversation, attempt, key, workflow, skipped);
+        return await this.sendCopilot(input, document, settings, folders, initial.references, conversation, attempt, key, workflow, skipped);
       }
       // The ACP path already prepares the environment in models() before creating or checking a session.
       this.connection.environment();
@@ -598,7 +600,7 @@ export class AssistantConversations {
         const result = await this.connection.client.request("thread/start", { model: input.model, cwd: this.connection.cwd,
           approvalPolicy: settings.permissionMode === "full-access" ? "never" : "on-request", sandbox: "read-only", ephemeral: false, dynamicTools: this.tools });
         conversation = { id: result.thread.id, supportsSteering: true, ...(workflow ? { workflow } : {}),
-          title: workflow ? workflowTitle(workflow) : (input.message.trim() || [...references, ...skills].map(file => file.name).join(", ")).slice(0, ASSISTANT.conversationTitleLimit), folders, createdAt: Date.now(), updatedAt: Date.now(),
+          title: workflow ? workflowTitle(workflow) : (input.message.trim() || [...initial.references, ...skills].map(file => file.name).join(", ")).slice(0, ASSISTANT.conversationTitleLimit), folders, createdAt: Date.now(), updatedAt: Date.now(),
           turns: [], provider: settings.provider, permissionMode: settings.permissionMode, model: input.model, reasoningEffort: input.reasoningEffort };
         this.conversations.set(conversation.id, conversation);
         this.loaded.add(conversation.id);
@@ -607,7 +609,7 @@ export class AssistantConversations {
       const permissionMode = active ? conversation!.permissionMode : settings.permissionMode;
       if (permissionMode === "full-access") folders = checkedFolders(folders, this.access, skipped);
       else if (skipped) folders = checkedFolders(input.folders, this.access); // The active full-access turn ended during preparation.
-      references = checkedReferences(input.references ?? [], folders, this.access, permissionMode, this.attachments, conversation.id);
+      const { references } = checkReferences(permissionMode, conversation.id);
       // Keep all injected text inside the envelope: Codex may flatten text inputs in history.
       const context = { permissionMode, conversationId: conversation?.id, userMessage: input.message, ...(input.submissionId ? { submissionId: input.submissionId } : {}), document: document ?? null,
         folders: !document && permissionMode !== "read-only" ? folders : undefined, references: [...references, ...skills.map(skill => ({ ...skill, kind: "skill" }))] };
@@ -621,11 +623,11 @@ export class AssistantConversations {
       } else {
         if (input.permissionMode !== undefined && input.permissionMode !== conversation.permissionMode) delete conversation.permissionFallback;
         conversation.model = input.model; conversation.reasoningEffort = input.reasoningEffort; conversation.permissionMode = settings.permissionMode;
-        this.scopes.set(conversation.id, { folders: documentFolders(folders, settings.permissionMode, this.access), permissionMode: settings.permissionMode, access: this.access });
         // A writable OS temp folder keeps Windows PowerShell out of ConstrainedLanguage,
         // where Codex cannot switch shell output to UTF-8 (#2234).
         const start = () => {
-          checkedReferences(input.references ?? [], folders, this.access, settings.permissionMode, this.attachments, conversation?.id);
+          const { workflowSources } = checkReferences(settings.permissionMode, conversation!.id);
+          this.scopes.set(conversation!.id, { folders: documentFolders(folders, settings.permissionMode, this.access), permissionMode: settings.permissionMode, access: this.access, workflowSources });
           const writableRoots = [...folders];
           const directory = settings.permissionMode === "opened-folders" && this.plugins?.authoringPath();
           if (directory) writableRoots.push(directory);
@@ -654,11 +656,6 @@ export class AssistantConversations {
           folders = checkedFolders(folders, this.access, skipped);
           if (context.folders) context.folders = folders;
           conversation.folders = folders;
-          const scope = this.scopes.get(conversation.id);
-          if (scope) {
-            scope.permissionMode = "opened-folders";
-            scope.folders = documentFolders(folders, "opened-folders", this.access);
-          }
           this.save(conversation);
           result = await start();
         }
@@ -804,7 +801,7 @@ export class AssistantConversations {
     return conversation;
   }
   private copilotMessage(conversation: AssistantConversation, input: AssistantConversationInput, document: AssistantConversationInput["document"],
-    permissionMode: AssistantSettings["permissionMode"], folders: string[], references: ReturnType<typeof checkedReferences>, sdk: boolean) {
+    permissionMode: AssistantSettings["permissionMode"], folders: string[], references: ReturnType<typeof checkedReferences>["references"], sdk: boolean) {
     const images = this.attachments.images(references);
     const context = { permissionMode, conversationId: conversation.id, userMessage: input.message, ...(input.submissionId ? { submissionId: input.submissionId } : {}), document: document ?? null,
       folders: !document && permissionMode !== "read-only" ? folders : undefined, references };
@@ -819,7 +816,7 @@ export class AssistantConversations {
     const prompt = guide + (sdk ? "" : " Native ACP question extensions are not supported.") + "\nUser message:\n" + input.message + "\n\n" + CONTEXT + JSON.stringify(context);
     return { item, prompt, images };
   }
-  private async sendCopilot(input: AssistantConversationInput, document: AssistantConversationInput["document"], settings: AssistantSettings & { provider: AiProvider }, folders: string[], references: ReturnType<typeof checkedReferences>, conversation: AssistantConversation | undefined, attempt: SendAttempt, key: string, workflow?: AssistantWorkflowOrigin, skipped?: string[]) {
+  private async sendCopilot(input: AssistantConversationInput, document: AssistantConversationInput["document"], settings: AssistantSettings & { provider: AiProvider }, folders: string[], initialReferences: ReturnType<typeof checkedReferences>["references"], conversation: AssistantConversation | undefined, attempt: SendAttempt, key: string, workflow?: AssistantWorkflowOrigin, skipped?: string[]) {
     const acp = this.connection.acp(settings.provider), sdk = this.connection.sdkFor(settings.provider);
     const active = conversation?.turns.find(turn => turn.status === "inProgress");
     if (conversation && active) {
@@ -827,7 +824,7 @@ export class AssistantConversations {
       if (input.model !== conversation.model || input.reasoningEffort !== conversation.reasoningEffort) throw new Error("Model and reasoning effort are locked while running.");
       const mode = conversation.permissionMode ?? "read-only";
       const scope = checkedFolders(conversation.folders, this.access, skipped);
-      const files = checkedReferences(input.references ?? [], scope, this.access, mode, this.attachments, conversation.id);
+      const { references: files } = checkedReferences(input.references ?? [], scope, this.access, mode, this.attachments, conversation.id);
       const { item, prompt, images } = this.copilotMessage(conversation, input, document, mode, scope, files, true);
       await sdk.steer(this.sessionId(conversation.id), { prompt, attachments: images.map(image => ({ ...image, type: "blob" })) }, read => {
         this.dispatch(input, conversation!);
@@ -895,7 +892,7 @@ export class AssistantConversations {
         const created = sdk ? await sdk.open(undefined, lease.servers, this.sdkCallbacks(() => conversation!.id), input.model) : undefined;
         const session = created ? undefined : prepared?.session ?? acp.remember(await acp.call(() => client!.newSession({ cwd: this.connection.cwd, mcpServers: lease.servers }), true));
         conversation = { id: created?.id ?? session!.sessionId, supportsSteering: !!sdk, provider: settings.provider, ...(workflow ? { workflow } : {}),
-          title: workflow ? workflowTitle(workflow) : (input.message.trim() || references.map(file => file.name).join(", ")).slice(0, ASSISTANT.conversationTitleLimit),
+          title: workflow ? workflowTitle(workflow) : (input.message.trim() || initialReferences.map(file => file.name).join(", ")).slice(0, ASSISTANT.conversationTitleLimit),
           folders, createdAt: Date.now(), updatedAt: Date.now(), permissionMode: settings.permissionMode, turns: [], model: input.model, reasoningEffort: input.reasoningEffort, copilot: created?.copilot ?? copilotOptions(session!, !!acp.ollama) };
         this.conversations.set(conversation.id, conversation); this.loaded.add(conversation.id);
         attempt.conversation = conversation.id;
@@ -912,7 +909,7 @@ export class AssistantConversations {
         conversation.copilot = { ...catalog.copilot!, currentMode: mode };
       } else await this.configureAcp(acp, client!, conversation, input, source, fullAccess);
       if (settings.permissionMode === "full-access") folders = checkedFolders(folders, this.access, skipped);
-      references = checkedReferences(input.references ?? [], folders, this.access, settings.permissionMode, this.attachments, conversation?.id);
+      const { references, workflowSources } = checkedReferences(input.references ?? [], folders, this.access, settings.permissionMode, this.attachments, id, workflow);
       const { item, prompt, images } = this.copilotMessage(conversation, input, document, settings.permissionMode, folders, references, !!sdk);
       const turn: AssistantConversationTurn = { id: randomUUID(), status: "inProgress", items: [item] };
       this.dispatch(input, conversation);
@@ -922,7 +919,7 @@ export class AssistantConversations {
       conversation.skippedFolders = skipped?.length ? skipped : undefined;
       conversation.folders = folders; conversation.updatedAt = Date.now(); conversation.permissionMode = settings.permissionMode; delete conversation.archivedAt;
       lease.turnId = turn.id;
-      this.scopes.set(id, { folders: documentFolders(folders, settings.permissionMode, this.access), access: this.access, permissionMode: settings.permissionMode, turnId: turn.id });
+      this.scopes.set(id, { folders: documentFolders(folders, settings.permissionMode, this.access), access: this.access, permissionMode: settings.permissionMode, turnId: turn.id, workflowSources });
       this.save(conversation, sdk ? sessionId : undefined);
       this.turnStarted(conversation, turn.id, attempt);
       // ACP prompt resolves at turn completion; return the snapshot immediately for existing panel polling.
