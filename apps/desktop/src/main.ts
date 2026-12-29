@@ -879,6 +879,7 @@ if (login.removing) {
     initialConnection = daemon.connect();
     // The renderer reports connection/protocol errors; the bundled window stays usable.
     void initialConnection.then(() => trayStatus(true), error => {
+      if (daemonShutdown && error?.name === "AbortError") return;
       trayStatus(false);
       log(`daemon connection failed: ${String(error)}`);
       if (startHidden) tray?.displayBalloon({ iconType: "error", title: brand.name.ko,

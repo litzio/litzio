@@ -105,8 +105,11 @@ export async function daemonCli(action: string, args: string[], editorDir: strin
       daemonLog(`${brand.name.en} HTTP: ${host.url}`);
       daemonLog(`Allowed folders: ${host.roots.length ? host.roots.join(", ") : "unrestricted access"}`);
       ready = true;
-      process.send?.({ ready: true, identity });
-      if (!desktopOwned) process.disconnect?.();
+      // The pipe may already be gone while the disconnect event is still queued.
+      process.send?.({ ready: true, identity }, (error: Error | null) => {
+        if (error && desktopOwned) parentDisconnected();
+      });
+      if (!desktopOwned && process.connected) process.disconnect();
     } catch (error) { await stop(`startup failed: ${describeError(error)}`); throw error; }
     return;
   }

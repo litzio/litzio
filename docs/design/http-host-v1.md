@@ -5,7 +5,7 @@
 AI는 daemon 공식 기능이며 현재 계약은 [비서 계약](main-agent-v1.md)을 따른다.
 
 - Status: Implemented
-- Last verified: 2026-12-27 — Windows HTTP Host에서 그림 이름 변경과 참조 문서 열기를 겹쳐 실행하고, 대기 중 참조 문서가 바뀌면 게시 전에 거절하는지 확인했다.
+- Last verified: 2026-12-29 — Windows에서 가상 시계로 Desktop의 느린 시작과 준비 중 종료를 확인했다. 실제 CLI 자식이 준비 신호를 보낼 때 IPC를 끊어 정상 종료와 두 파일 정리를 확인했다.
 - Daemon verification: 2026-11-04 (#1142 PR2: Windows CLI concurrent start/stop, Host/Origin boundaries and production browser Save/Reload/conflict; Linux remains required CI).
 - CI artifact policy verification: 2026-10-30 (#808; tarball upload removed, screen evidence retained on failure; workflow policy regressions and docs check, no local HTTP/browser execution).
 - Documentation verification: 2026-10-26 (pathless Host response versus Editor startup/restoration compared with document-api.ts, App.tsx and the session contract; no new HTTP/browser execution).
@@ -174,7 +174,9 @@ Discovery and health also carry launcher (`desktop`, `cli-start`, `cli-run`), OS
 
 On Windows, the process creation identity uses UTC ticks truncated to microsecond precision so `Get-Process` and CIM yield the same identity for a live process. When `Get-Process` cannot read the creation time, the lookup uses CIM.
 
-Desktop invokes the same local `run`/lock path with a private IPC pipe (`LITZIO_DESKTOP_DAEMON=1`, requiring an IPC parent). Pipe disconnection requests shutdown, including after a parent crash. A stalled event loop may prevent shutdown. CLI `start`/`run` have no Desktop parent lifetime. Normal Desktop close stops only its spawned generation and waits for its process exit as well as discovery removal. Update/removal gates and CLI-daemon refusal follow the [Desktop installation contract](desktop-distribution-v1.md#update-and-removal-daemon-gate-1164). Explicit Desktop Stop uses the existing confirmed identity-checked stop RPC regardless of launcher. See [Desktop contract](desktop-distribution-v1.md#shared-daemon-desktop).
+Desktop invokes the same local `run`/lock path with a private IPC pipe (`LITZIO_DESKTOP_DAEMON=1`, requiring an IPC parent). Connection requests share one pending launch. Desktop waits for the child's ready message, exit or error without a startup deadline. CLI `start` limits its wait for that signal to 15 seconds. A CLI daemon runs independently of its parent even if the parent stops waiting.
+
+Desktop exit cancels the pending launch and disconnects its own pipe. Pipe loss, including a failed ready send or a parent crash, requests shutdown and cleanup of the child's matching discovery record and lock. A stalled event loop may prevent shutdown. Desktop waits up to 10 seconds for child exit and checks that its records are gone. Before ready, a record with the child's PID blocks shutdown confirmation, and Desktop cannot force termination without a verified identity. Update/removal gates and CLI-daemon refusal follow the [Desktop installation contract](desktop-distribution-v1.md#update-and-removal-daemon-gate-1164). Explicit Desktop Stop uses the existing confirmed identity-checked stop RPC regardless of launcher. See [Desktop contract](desktop-distribution-v1.md#shared-daemon-desktop).
 
 ### Daemon log (#1915)
 

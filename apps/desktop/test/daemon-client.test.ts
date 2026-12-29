@@ -1,11 +1,80 @@
 import assert from "node:assert/strict";
+import childProcess from "node:child_process";
+import { EventEmitter } from "node:events";
 import fs from "node:fs";
+import { syncBuiltinESMExports } from "node:module";
 import os from "node:os";
 import path from "node:path";
-import { test } from "node:test";
+import { test, type TestContext } from "node:test";
+import { testDirectory } from "../../../test/helpers/test-directory.ts";
 import { DesktopDaemon } from "../src/daemon-client.ts";
 import { DAEMON_PROTOCOL } from "../../editor/server/daemon-protocol.ts";
 import { daemonDirectory, daemonPort, processStart, processStartAsync, type DaemonRecord } from "../../editor/server/daemon-state.ts";
+
+async function pendingDesktop(t: TestContext) {
+  const previous = process.env.LITZIO_DAEMON_DIR;
+  process.env.LITZIO_DAEMON_DIR = testDirectory(t, "litzio-pending-");
+  const child = Object.assign(new EventEmitter(), {
+    pid: 123, connected: true, exitCode: null as number | null,
+    disconnect() { this.connected = false; },
+  });
+  const spawn = t.mock.method(childProcess, "spawn", () => child);
+  syncBuiltinESMExports();
+  t.after(() => {
+    spawn.mock.restore(); syncBuiltinESMExports();
+    if (previous === undefined) delete process.env.LITZIO_DAEMON_DIR; else process.env.LITZIO_DAEMON_DIR = previous;
+  });
+  t.mock.timers.enable({ apis: ["Date", "setTimeout"] });
+  const daemon = new DesktopDaemon("development", "unused", "unused");
+  const connecting = daemon.connect();
+  await new Promise<void>(resolve => setImmediate(resolve));
+  assert.equal(spawn.mock.callCount(), 1);
+  return { daemon, child, connecting, spawn };
+}
+
+test("Desktop keeps one slow startup until its ready message", async t => {
+  const { daemon, child, connecting, spawn } = await pendingDesktop(t);
+  t.mock.timers.tick(42_000);
+  await new Promise<void>(resolve => setImmediate(resolve));
+  assert.equal(child.connected, true);
+  assert.equal(daemon.connect(), connecting);
+  assert.equal(spawn.mock.callCount(), 1);
+  const daemonHome = daemonDirectory(daemon.channel);
+  const record: DaemonRecord = {
+    pid: child.pid, startedAt: new Date().toISOString(), instanceId: "slow", processStartedAt: "fixture",
+    launcher: "desktop", productVersion: daemon.version, protocolVersion: DAEMON_PROTOCOL, daemonHome,
+    executable: process.execPath, nonLoopback: false, roots: [], url: `http://127.0.0.1:${daemonPort(daemon.channel)}`,
+  };
+  fs.writeFileSync(path.join(daemonHome, "instance.json"), JSON.stringify(record));
+  t.mock.method(globalThis, "fetch", async () => Response.json(record));
+  child.emit("message", { ready: true, identity: record });
+  await connecting;
+  assert.equal(daemon.health.instanceId, record.instanceId);
+});
+
+test("Desktop close cancels startup and waits for the unready child to exit", async t => {
+  const { daemon, child, connecting } = await pendingDesktop(t);
+  const cancelled = assert.rejects(connecting, { name: "AbortError" });
+  let closed = false;
+  const closing = daemon.close().then(() => { closed = true; });
+  await new Promise<void>(resolve => setImmediate(resolve));
+  assert.equal(child.connected, false);
+  assert.equal(closed, false);
+  child.exitCode = 0;
+  child.emit("exit", 0, null);
+  t.mock.timers.tick(100);
+  await Promise.all([closing, cancelled]);
+});
+
+test("tray exit refuses to confirm a stalled child without a ready identity", async t => {
+  const { daemon, child, connecting } = await pendingDesktop(t);
+  const cancelled = assert.rejects(connecting, { name: "AbortError" });
+  const closing = assert.rejects(daemon.close(true), /shutdown was not confirmed/);
+  await cancelled;
+  assert.equal(child.connected, false);
+  t.mock.timers.tick(10_000);
+  await closing;
+});
 
 test("Desktop startup inspects a matching daemon once and checks OS ownership only on failure", async t => {
   const previous = process.env.LITZIO_DAEMON_DIR;
