@@ -142,10 +142,11 @@ async (page, { closeSettingsDialog, expect, openPath, openDocument, reloadDocume
           const result = { submission: { id: body.submissionId, status: 'rejected', error: 'Fixture skill submission rejected' } };
           receipts.set(body.submissionId, result); return route.fulfill({ json: result });
         }
-        if (!body.id) { selected = { provider: body.provider ?? settings.provider, permissionMode: body.permissionMode ?? settings.permissionMode, id: 'thread-' + (++sequence), title: body.message, folders: body.folders, createdAt: 1793590000000,
+        if (!body.id) { selected = { provider: body.provider ?? settings.provider,
+          supportsSteering: (body.provider ?? settings.provider) === 'codex', permissionMode: body.permissionMode ?? settings.permissionMode, id: 'thread-' + (++sequence), title: body.message, folders: body.folders, createdAt: 1793590000000,
           updatedAt: 1793590000000, model: body.model, reasoningEffort: body.reasoningEffort, turns: [] }; conversations.set(selected.id, selected); }
         else { selected = conversations.get(body.id); delete selected.archivedAt; if (!selected.turns.some(turn => turn.status === 'inProgress')) selected.permissionMode = body.permissionMode ?? selected.permissionMode; }
-        if (body.message === 'After provider switch') { selected.supportsSteering = false; selected.tokenUsage = { used: 15000, limit: 200000 }; selected.copilotUsage = { cost: { amount: 0.25, currency: 'USD' }, prompt: { totalTokens: 14000, inputTokens: 13995, outputTokens: 5 } }; }
+        if (body.message === 'After provider switch') { selected.tokenUsage = { used: 15000, limit: 200000 }; selected.copilotUsage = { cost: { amount: 0.25, currency: 'USD' }, prompt: { totalTokens: 14000, inputTokens: 13995, outputTokens: 5 } }; }
         if (body.message === 'After provider switch') selected.copilot = { ...copilotOptions, reasoningEffortSource: 'config', reasoningEfforts: [] };
         if (body.message === 'Recover supported model') {
           selected.model = body.model; selected.reasoningEffort = 'max';
@@ -1531,7 +1532,7 @@ async (page, { closeSettingsDialog, expect, openPath, openDocument, reloadDocume
   if (await expandExplorerForReference.isVisible()) await expandExplorerForReference.click();
   await referenceRow.click({ button: 'right' });
   await page.getByRole('menuitem', { name: 'Add to chat', exact: true }).click();
-  selected.copilot.accountUsage = true;
+  selected.supportsSteering = true; selected.copilot.accountUsage = true;
   await message.fill('Prompt lost before provider record');
   await message.press('Enter');
   await expect(panel.getByRole('group', { name: 'Your message', exact: true }).filter({ hasText: 'Prompt lost before provider record' })).toHaveCount(1);
