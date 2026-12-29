@@ -354,6 +354,10 @@ test("daemon CLI keeps one local instance, rejects occupied ports and warns for 
       assert.match(lifecycle, new RegExp(`parent pid=\\d+ child=${first.pid} ${stage}`));
     }
     const at = String.raw`\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z `;
+    for (const pid of [first.pid, desktop.record.pid]) {
+      const timing = new RegExp(String.raw`^${at}candidate pid=${pid} startup timeOriginMs=\d+ bootstrapMs=\d+ afterBootstrapMs=\d+ cpuMs=\d+ uptimeSec=\d+$`, "gm");
+      assert.equal(lifecycle.match(timing)?.length, 1);
+    }
     for (const launcher of ["cli-start", "desktop"]) {
       assert.match(lifecycle, new RegExp(String.raw`^${at}daemon starting: version=test-version commit=test pid=\d+ instance=[\w-]+ launcher=${launcher} protocol=${DAEMON_PROTOCOL}$`, "m"));
     }

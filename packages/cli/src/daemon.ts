@@ -3,6 +3,8 @@ import path from "node:path";
 import { randomUUID } from "node:crypto";
 import { parseArgs } from "node:util";
 import { isIP } from "node:net";
+import { uptime } from "node:os";
+import { performance } from "node:perf_hooks";
 import { brand } from "../../../brand.ts";
 import { startHttpHost } from "../../../apps/editor/server/http-host.ts";
 import { DAEMON_PROTOCOL, sameInstance } from "../../../apps/editor/server/daemon-protocol.ts";
@@ -43,6 +45,14 @@ export async function daemonCli(action: string, args: string[], editorDir: strin
     const trace = (event: string) => {
       if (desktopOwned || fromStart) daemonLog(`candidate pid=${process.pid} ${event}`);
     };
+    if (desktopOwned || fromStart) {
+      try {
+        const bootstrap = performance.nodeTiming.bootstrapComplete;
+        const afterBootstrap = performance.now() - bootstrap;
+        const cpu = process.cpuUsage();
+        trace(`startup timeOriginMs=${Math.round(performance.timeOrigin)} bootstrapMs=${Math.round(bootstrap)} afterBootstrapMs=${Math.round(afterBootstrap)} cpuMs=${Math.round((cpu.user + cpu.system) / 1000)} uptimeSec=${Math.floor(uptime())}`);
+      } catch { /* Startup diagnostics are best effort. */ }
+    }
     trace("preparing directory");
     prepareDaemonDirectory(directory);
     const launcher = desktopOwned ? "desktop" as const : fromStart ? "cli-start" as const : "cli-run" as const;
