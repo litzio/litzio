@@ -7,8 +7,9 @@ import { createDocumentSourceFile } from "./document-create.ts";
 import { accessPath, FileAccessError, RootAccess, type FileAccess } from "./file-access.ts";
 import { figureReadiness } from "./figure-readiness.ts";
 import { loadEditorFile, listFolder } from "./document-reader.ts";
+import { checkedWorkflowSource } from "./assistant-references.ts";
 
-export type DocumentToolScope = { folders: RootAccess | null; permissionMode: string; access: FileAccess };
+export type DocumentToolScope = { folders: RootAccess | null; permissionMode: string; access: FileAccess; workflowSources?: ReadonlySet<string> };
 const string = { type: "string" };
 const operations = { type: "array", minItems: 1, items: { type: "object", properties: { command: { type: "string", enum: Object.keys(COMMAND_OPTIONS).filter(isEditCommand) } }, required: ["command"], additionalProperties: true } };
 const operationsExample = 'Example "operations":[{"command":"insert-block","at":"end","text":"Resistor loss"},{"command":"insert-equation","at":"end","latex":"P=I^2R"},{"command":"insert-admonition","at":"end","variant":"warning","text":"Use RMS current."}]. ';
@@ -54,6 +55,15 @@ function execute(name: string, input: unknown, scope: DocumentToolScope) {
   const keys = name === "import_document_image" ? ["path", "source"] : name === "create_document" ? ["path", "title", "blocks", "operations"] : ["path"];
   const unsupported = Object.keys(value).find(key => !keys.includes(key));
   if (unsupported) invalid(`Unsupported field: ${unsupported}. Allowed fields: ${keys.join(", ")}.`);
+  if (name === "read_document") {
+    const requested = path.resolve(value.path);
+    const file = scope.permissionMode === "opened-folders" && scope.workflowSources?.has(requested)
+      ? checkedWorkflowSource(requested, scope.access)
+      : scope.folders?.resolve(accessPath(value.path, scope.access));
+    if (!file) throw new FileAccessError("No folders are allowed for this turn.");
+    const { path: filePath, source, revision } = loadEditorFile(file, scope.access);
+    return { path: filePath, source, revision };
+  }
   if (!scope.folders) throw Object.assign(new Error("No folders are allowed for this turn."),{errorKind:"forbidden"});
   if (name === "import_document_image") {
     if (!["opened-folders", "full-access"].includes(scope.permissionMode)) throw Object.assign(new Error("Image import is read-only for this turn."), { errorKind: "forbidden" });
@@ -64,10 +74,6 @@ function execute(name: string, input: unknown, scope: DocumentToolScope) {
     return importDocumentImageAsset(target, file, scope.access);
   }
   const file = creationPath ?? scope.folders.resolve(accessPath(value.path, scope.access));
-  if (name === "read_document") {
-    const { path, source, revision } = loadEditorFile(file, scope.access);
-    return { path, source, revision };
-  }
   if (name === "list_documents") {
     const listing = listFolder(scope.folders.boundary(file), file, scope.access);
     return { ...listing, entries: listing.entries.filter(entry => entry.kind === "document" || entry.kind === "folder") };

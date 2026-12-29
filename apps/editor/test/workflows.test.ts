@@ -721,6 +721,54 @@ test("workflow assistant uses a normal conversation and its lane stays occupied 
   assert.equal(explicit.conversation?.provider, "codex");
   await connection.client.request("fixture/finish", { threadId: explicit.conversation!.id });
   const settings = await assistant.invoke("configure", { provider: "codex", permissionMode: "read-only", model: "gpt-6.1-sol", reasoningEffort: "medium" });
+  await t.test("only the workflow submission can read its named Markdown outside the output folder", async t => {
+    const reports = path.join(root, "reports"), inputs = path.join(root, "inputs");
+    mkdirSync(reports); mkdirSync(inputs);
+    const file = path.join(inputs, "notes.md");
+    writeFileSync(file, "# Notes\n");
+    const draft = { ...step, permission: "opened-folders" as const, folders: [reports], references: [file], output: path.join(reports, "draft.md") };
+    const submitted = await assistant.submitWorkflow(draft, origin, "draft");
+    assert.equal(submitted.submission.status, "accepted", submitted.submission.error);
+    const threadId = submitted.conversation!.id;
+    assert.deepEqual(submitted.conversation!.folders, [reports]);
+    const tool = async (tool: string, target: string, args = {}) => (await connection.client.request("fixture/tool", {
+      threadId, tool, arguments: { path: target, ...args },
+    })).result;
+    const read = await tool("read_document", file);
+    assert.equal(read.success, true);
+    assert.equal(JSON.parse(read.contentItems[0].text).source, "# Notes\n");
+    writeFileSync(path.join(inputs, "other.md"), "# Other\n");
+    assert.equal((await tool("read_document", path.join(inputs, "other.md"))).success, false);
+    assert.equal((await tool("list_documents", inputs)).success, false);
+    const write = await tool("create_document", path.join(inputs, "new.md"), { title: "New", blocks: [] });
+    assert.equal(JSON.parse(write.contentItems[0].text).errorKind, "forbidden");
+    const chat = { action: "send", message: "Follow up", folders: [reports], permissionMode: draft.permission,
+      model: settings.model, reasoningEffort: settings.reasoningEffort };
+    await assert.rejects(assistant.invoke("assistantConversation", { ...chat, workflow: origin, references: [file] }), /outside/);
+    await assert.rejects(assistant.invoke("assistantConversation", { ...chat, id: threadId, references: [file] }), /outside/);
+    renameSync(inputs, path.join(root, "moved"));
+    symlinkSync(path.join(root, "moved"), inputs, process.platform === "win32" ? "junction" : "dir");
+    assert.equal((await tool("read_document", file)).success, false, "recheck the path after submission");
+    await connection.client.request("fixture/finish", { threadId });
+    const outside = path.join(testDirectory(t, "other-root-", fixtureRoot), "source.md");
+    writeFileSync(outside, "# Outside\n");
+    const invalid = ["image.png", "data.csv", "text.txt", ".hidden.md", ".private/source.md"];
+    mkdirSync(path.join(root, ".private"));
+    for (const name of invalid) writeFileSync(path.join(root, name), "data");
+    mkdirSync(path.join(root, "folder.md"));
+    const refused = [file, outside, ...[...invalid, "folder.md"].map(name => path.join(root, name))];
+    for (const [index, target] of refused.entries()) {
+      const result = await assistant.submitWorkflow({ ...draft, references: [target] }, origin, `invalid-${index}`);
+      assert.equal(result.submission.status, "rejected", target);
+    }
+    const restricted = await assistant.submitWorkflow({ ...draft, permission: "read-only", references: [source] }, origin, "read-only");
+    assert.equal(restricted.submission.status, "rejected");
+    unlinkSync(inputs);
+    renameSync(path.join(root, "moved"), inputs);
+    await assistant.invoke("assistantConversation", { ...chat, id: threadId });
+    assert.equal((await tool("read_document", file)).success, false, "the next turn has no source grant");
+    await connection.client.request("fixture/finish", { threadId });
+  });
   // A step naming another provider uses that provider's first model and its default effort, not the default provider's model.
   let sent: { model?: string; reasoningEffort?: string } | undefined;
   const models = t.mock.method(connection, "models", async (_provider: string, options?: { settings?: { model?: string; reasoningEffort?: string }; prepare?: unknown }) => {
