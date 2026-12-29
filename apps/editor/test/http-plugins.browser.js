@@ -582,6 +582,40 @@ async (page, { expect, pluginFixture, screenshots, openFolderPicker, openDocumen
         await page.screenshot({ path: `tmp/plugin-stage1/secrets-${width}.png` });
       }
     }
+    // Exercise a damaged replacement with two fields without writing another secret.
+    await page.route("**/api/plugins", async route => {
+      const response = await route.fetch({ headers: { ...route.request().headers(), Connection: "close" } });
+      const json = await response.json();
+      const { declarations } = json.plugins.find(p => p.id === "fixture.drive").secrets;
+      declarations[0].error = "Damaged";
+      declarations.push({ id: "backup", title: "Backup token", configured: false });
+      await route.fulfill({ response, json });
+    }, { times: 1 });
+    await page.evaluate(() => window.dispatchEvent(new Event("plugins-changed")));
+    const backup = page.getByLabel("Backup token", { exact: true });
+    const tokenForm = page.locator(".plugin-secret-form").filter({ has: secretInput });
+    const damage = tokenForm.getByRole("button", { name: "Plugin status details" });
+    await expect(damage).toBeVisible();
+    await expect(backup).toHaveAccessibleDescription("Not configured");
+    const release = Promise.withResolvers();
+    await page.route("**/api/plugins/secrets", async route => {
+      await release.promise;
+      await route.fulfill({ json: {} });
+    }, { times: 1 });
+    try {
+      await secretInput.fill("replacement-token");
+      await tokenForm.getByRole("button", { name: "Save secret" }).click();
+      await expectSecretState("Saving…");
+      await expect(tokenForm.locator('[data-tone="progress"]')).toBeVisible();
+      await expect(damage).toHaveCount(0);
+      await expect(tokenForm.getByRole("button", { name: "Delete secret" })).toBeDisabled();
+      await expect(backup).toHaveAccessibleDescription("Not configured");
+      await expect(backup).toBeDisabled();
+    } finally {
+      release.resolve();
+    }
+    await expect(backup).toHaveCount(0);
+    await expectSecretState("Configured");
     pluginFixture.corruptSecret();
     await page.reload(); await openManager();
     await pickDrive();

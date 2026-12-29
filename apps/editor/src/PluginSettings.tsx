@@ -803,24 +803,28 @@ function ConnectionSettings({ plugin, change, busy }: { plugin: Plugin; change: 
 function PluginSecrets({ plugin, busy, change }: { plugin?: Plugin; busy: boolean; change: (action: string, args: Record<string, unknown>) => Promise<unknown> }) {
   const client = useHostClient();
   const prefix = useId();
-  const [values, setValues] = useState<Record<string, string>>({}), [problems, setProblems] = useState<Record<string, string>>({}), [saving, setSaving] = useState(false);
+  const [values, setValues] = useState<Record<string, string>>({}), [problems, setProblems] = useState<Record<string, string>>({}), [savingId, setSaving] = useState<string>();
   const [deleting, setDeleting] = useState<{ id: string; title: string }>(), [deletePending, setDeletePending] = useState(false), [deleteProblem, setDeleteProblem] = useState("");
   const deleteButton = useRef<HTMLButtonElement | null>(null);
   if (!plugin?.secrets?.declarations.length) return null;
-  const supported = plugin.secrets.supported;
+  const supported = plugin.secrets.supported, saving = savingId !== undefined;
   return <section className="settings-section settings-section--stacked" aria-label={i18n.t("Plugin secrets")}>
     {!supported ? <Status variant="plain" tone="warning" label={i18n.t("Plugin secrets require a Windows Host")} /> : null}
     {plugin.secrets.declarations.map(secret => {
-      const id = `${prefix}-${secret.id}`, problem = problems[secret.id];
+      const id = `${prefix}-${secret.id}`, problem = problems[secret.id], pending = savingId === secret.id;
       return <form key={secret.id} className="plugin-secret-form" onSubmit={async event => {
-        event.preventDefault(); setSaving(true); setProblems(p => ({ ...p, [secret.id]: "" })); const value = values[secret.id]; setValues(v => ({ ...v, [secret.id]: "" }));
+        event.preventDefault(); setSaving(secret.id); setProblems(p => ({ ...p, [secret.id]: "" })); const value = values[secret.id]; setValues(v => ({ ...v, [secret.id]: "" }));
         try {
           const response = await client.request("/api/plugins/secrets", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id: plugin.id, name: secret.id, value }) });
           if (!response.ok) { const result = await response.json(); throw new Error(result.error ?? i18n.t("Unable to store plugin secret")); }
-        } catch (error) { setProblems(p => ({ ...p, [secret.id]: error instanceof Error ? error.message : i18n.t("Unable to store plugin secret") })); } finally { window.dispatchEvent(new Event("plugins-changed")); setSaving(false); }
+        } catch (error) { setProblems(p => ({ ...p, [secret.id]: error instanceof Error ? error.message : i18n.t("Unable to store plugin secret") })); } finally { window.dispatchEvent(new Event("plugins-changed")); setSaving(undefined); }
       }}>
         <Row label={<label htmlFor={id}><SettingLabel title={secret.title} description={secret.description} /></label>} description={<>
-          <span id={`${id}-status`} role="status"><Status variant="plain" tone={secret.error ? "error" : secret.configured ? "ok" : "neutral"} label={i18n.t(secret.error ? "Unavailable or damaged" : secret.configured ? "Configured" : "Not configured")} /></span>{secret.error ? <PluginDetail>{i18n.t("Unable to read this secret. Delete or replace it.")}</PluginDetail> : null}
+          <span id={`${id}-status`} role="status">{
+            pending ? <Status variant="plain" tone="progress" label={i18n.t("Saving…")} />
+              : <Status variant="plain" tone={secret.error ? "error" : secret.configured ? "ok" : "neutral"} label={i18n.t(secret.error ? "Unavailable or damaged" : secret.configured ? "Configured" : "Not configured")} />
+          }</span>
+          {!pending && secret.error ? <PluginDetail>{i18n.t("Unable to read this secret. Delete or replace it.")}</PluginDetail> : null}
           <FieldError inline id={`${id}-error`}>{problem}</FieldError>
         </>}><Input id={id} type="password" aria-invalid={!!problem} aria-describedby={problem ? `${id}-status ${id}-error` : `${id}-status`} autoComplete="new-password" disabled={!supported || busy || saving} value={values[secret.id] ?? ""} onChange={e => setValues(v => ({ ...v, [secret.id]: e.target.value }))} /></Row>
         <div className="settings-actions"><Button type="submit" size="sm" disabled={!supported || busy || saving || !values[secret.id]}>{i18n.t("Save secret")}</Button>
