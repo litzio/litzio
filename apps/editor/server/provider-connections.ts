@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { mkdirSync, writeFileSync, readdirSync, existsSync, readFileSync, lstatSync, rmSync } from "node:fs";
+import { closeSync, mkdirSync, openSync, readSync, writeFileSync, readdirSync, existsSync, readFileSync, lstatSync, rmSync } from "node:fs";
 import path from "node:path";
 import { hostPaths, type HostRun } from "./host-paths.ts";
 import { assistantCliEnvironment, hostCli } from "./assistant-cli.ts";
@@ -26,42 +26,32 @@ export const ASSISTANT_INSTRUCTIONS = typeof __LITZIO_ASSISTANT_INSTRUCTIONS__ =
 export function assistantDirectory() {
   return hostPaths().assistant;
 }
-// Only generated references carry this marker. Leave other Markdown and subdirectories alone.
+
+// Only retired names need a marker check. An interrupted write can leave a current file empty.
 const referenceMarker = "<!-- litzio-authoring -->\n";
 
 function prepareAuthoringSkill(directory: string, enabled: boolean) {
   const references = path.join(directory, "references");
   const entry = path.join(directory, "SKILL.md");
-  for (const folder of [directory, references]) {
-    const current = lstatSync(folder, { throwIfNoEntry: false });
-    if (current && !current.isDirectory()) throw new Error("Expected a plugin authoring skill directory.");
-    if (!current && enabled) mkdirSync(folder);
+  if (enabled) mkdirSync(references, { recursive: true });
+  else rmSync(entry, { force: true });
+  for (const [name, text] of Object.entries(PLUGIN_AUTHORING_REFERENCES)) {
+    const file = path.join(references, name);
+    if (enabled) writeFileSync(file, referenceMarker + text);
+    else rmSync(file, { force: true });
   }
-  const current = lstatSync(entry, { throwIfNoEntry: false });
-  if (current && (!current.isFile() || current.nlink !== 1)) throw new Error("Expected a plugin authoring entry file.");
-  if (!enabled) rmSync(entry, { force: true });
+  if (enabled) writeFileSync(entry, PLUGIN_AUTHORING_SKILL_FILE);
 
-  const pending = new Map(enabled ? Object.entries(PLUGIN_AUTHORING_REFERENCES) : []);
-  if (existsSync(references)) {
-    for (const name of readdirSync(references)) {
-      if (!name.endsWith(".md")) continue;
-      const file = path.join(references, name);
-      const stat = lstatSync(file);
-      const previous = stat.isFile() && stat.nlink === 1 && stat.size <= 12 * 1024 ? readFileSync(file, "utf8") : "";
-      if (!previous.startsWith(referenceMarker)) continue;
-      const text = pending.get(name);
-      if (text === undefined) rmSync(file);
-      else {
-        if (previous !== referenceMarker + text) writeFileSync(file, referenceMarker + text);
-        pending.delete(name);
-      }
-    }
+  if (!existsSync(references)) return;
+  for (const item of readdirSync(references, { withFileTypes: true })) {
+    if (!item.isFile() || !item.name.endsWith(".md") || Object.hasOwn(PLUGIN_AUTHORING_REFERENCES, item.name)) continue;
+    const file = path.join(references, item.name);
+    const prefix = Buffer.alloc(Buffer.byteLength(referenceMarker));
+    const fd = openSync(file, "r");
+    try { readSync(fd, prefix); }
+    finally { closeSync(fd); }
+    if (prefix.toString() === referenceMarker) rmSync(file);
   }
-  if (!enabled) return;
-  for (const [name, text] of pending) {
-    writeFileSync(path.join(references, name), referenceMarker + text, { flag: "wx" });
-  }
-  writeFileSync(entry, PLUGIN_AUTHORING_SKILL_FILE);
 }
 
 /** ACP's error code for a request that needs a signed-in account. */

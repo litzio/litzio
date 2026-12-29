@@ -146,8 +146,8 @@ const exceptions: Record<string, string[]> = {
   "plugins/screen-code.ts": ['readFileSync(path.join(directory, "litzio-plugin.json"), "utf8")'],
   // 모듈 초기화 시 내장 안내 파일 로드, 세션 비교 시 스킬 본문과 내장 제작 참조 해시
   "provider-connections.ts": [
-    // 동기 환경 준비 중 제작 참조 폴더의 Markdown을 파일당 12 KiB까지 읽어 소유·변경 확인
-    'readFileSync(file, "utf8")',
+    // 동기 환경 준비 중 제작 참조 목록 밖의 Markdown만 파일 앞의 소유 표시 길이만큼 확인
+    'readSync(fd, prefix)',
     'readFileSync(new URL("./assistant/AGENTS.md", import.meta.url), "utf8")',
     'readFileSync(file)',
     'readFileSync(new URL("./assistant/litzio-guide/SKILL.md", import.meta.url), "utf8")',

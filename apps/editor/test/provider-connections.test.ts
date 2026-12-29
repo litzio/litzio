@@ -860,7 +860,10 @@ test("one lazy process initializes once, preserves caller home and cwd, pages mo
   writeFileSync(screens, readFileSync(screens, "utf8") + "changed");
   assert.ok(connection.skillSnapshot());
   assert.notEqual(connection.skillSnapshot(), snapshot);
+  const skills = path.join(folder, "references/skills.md");
+  writeFileSync(skills, ""); // An interrupted write may leave no ownership marker.
   connection.environment();
+  assert.equal(readFileSync(skills, "utf8"), files.get("references/skills.md"));
   assert.equal(connection.skillSnapshot(), snapshot);
   assert.equal(existsSync(old), false);
   connection.pluginAuthoring = false;
