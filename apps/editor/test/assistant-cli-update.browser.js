@@ -233,7 +233,7 @@ async (page, { expect, screenshots, brand, closeSettingsDialog }) => {
   copilot = { ...copilot, connected: true, account: undefined, error: undefined, copilotAccountUsage: true };
   await page.getByRole('button', { name: '다시 진단', exact: true }).click();
   await expect(login).toHaveCount(0);
-  await expect(page.getByTestId('settings-dialog')).toContainText('남은 62.5%');
+  await expect(page.getByTestId('settings-dialog')).toContainText('37.5% 사용');
   if (screenshots) {
     for (const [width, theme] of [[1440, 'light'], [1440, 'dark'], [640, 'dark']]) {
       await page.setViewportSize({ width, height: 900 });

@@ -105,7 +105,7 @@ async (page, { closeSettingsDialog, expect, openPath, openDocument, reloadDocume
     const url = route.request().url();
     if (url.includes('provider=copilot') && url.includes('summary=account-usage')) {
       summaryReads++;
-      return route.fulfill({ json: { provider: 'copilot', checkedAt: Date.now(), copilotLimits: [{ kind: 'chat', remaining: 62.5 }] } });
+      return route.fulfill({ json: { provider: 'copilot', checkedAt: Date.now(), copilotLimits: [{ kind: 'chat', remaining: 97.7 }] } });
     }
     if (url.includes('summary=account-usage')) return diagnosticReply(route);
     if (url.includes('provider=copilot')) return route.fulfill({ json: { provider: 'copilot', connected: true } });
@@ -1538,7 +1538,7 @@ async (page, { closeSettingsDialog, expect, openPath, openDocument, reloadDocume
   await expect(panel.getByRole('group', { name: 'Your message', exact: true }).filter({ hasText: 'Prompt lost before provider record' })).toHaveCount(1);
   await expect(panel.locator('.assistant-turn .assistant-user').filter({ hasText: 'Prompt lost before provider record' })).toHaveCount(1);
   await panel.getByRole('img', { name: 'Context usage' }).hover();
-  await expect(contextTooltip).toContainText('62.5% remaining');
+  await expect(contextTooltip).toContainText('2.3% used');
   await expect(contextTooltip).not.toContainText('Copilot does not provide account limit information.');
   await page.mouse.move(0, 0);
   const failedPrompt = selected.turns.at(-1);

@@ -322,7 +322,7 @@ async (page, { expect, brand, screenshots, openPath, assistantFixture, activeDoc
       await page.setViewportSize({ width, height });
       await page.locator('html').evaluate((html, value) => { html.dataset.theme = value; }, theme);
       await panel.getByRole('img', { name: '컨텍스트 사용량' }).hover();
-      await expect(page.locator('[data-slot=tooltip-content][data-open]')).toContainText('남은 62.5%');
+      await expect(page.locator('[data-slot=tooltip-content][data-open]')).toContainText('37.5% 사용');
       await page.screenshot({ path: `tmp/2971/after-ring-${width}-${theme}-ko.png`, style: '.activity-bar-status { visibility: hidden !important; }' });
       await page.mouse.move(0, 0);
     }

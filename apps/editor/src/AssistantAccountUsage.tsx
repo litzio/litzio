@@ -29,6 +29,10 @@ function resetTime(seconds: number) {
   }).format(date);
 }
 
+function formatUsed(percent: number | string) {
+  return `${percent}% ${i18n.t("used")}`;
+}
+
 export function AssistantRateLimits({ value }: { value?: AssistantAccountUsage }) {
   if (!value || value.rateLimitsError || !value.rateLimits) return <>{i18n.t("Unavailable")}</>;
   if (!value?.rateLimits?.length) return <>{i18n.t("No usage information")}</>;
@@ -39,11 +43,11 @@ export function AssistantRateLimits({ value }: { value?: AssistantAccountUsage }
     const usedPercent = individual?.remainingPercent != null ? 100 - individual.remainingPercent
       : individual?.used != null && individual.limit != null && individual.limit > 0 ? individual.used / individual.limit * 100 : undefined;
     return <div key={bucket.name}><strong>{[bucket.name, bucket.planType].filter(Boolean).join(" · ")}</strong>
-    {bucket.windows.map((window, index) => <p className="whitespace-nowrap" key={index}>{windowDuration(window.windowDurationMins)} · {window.usedPercent}% {i18n.t("used")}
+    {bucket.windows.map((window, index) => <p className="whitespace-nowrap" key={index}>{windowDuration(window.windowDurationMins)} · {formatUsed(window.usedPercent)}
       {window.resetsAt ? ` · ${i18n.t("Resets {{time}}", { time: resetTime(window.resetsAt) })}` : ""}</p>)}
     {hasIndividual ? <>
       <p className="whitespace-nowrap">{i18n.t("Individual limit")} · {number(individual.used, true)} / {number(individual.limit)}
-        {usedPercent !== undefined ? ` · ${Math.round(usedPercent)}% ${i18n.t("used")}` : ""}
+        {usedPercent !== undefined ? ` · ${formatUsed(Math.round(usedPercent))}` : ""}
         {individual.resetsAt ? ` · ${i18n.t("Resets {{time}}", { time: resetTime(individual.resetsAt) })}` : ""}</p>
       {individual.remainingPercent !== null ? <p>{i18n.t("{{percent}}% remaining", { percent: number(individual.remainingPercent) })}</p> : null}
     </> : null}
@@ -86,7 +90,7 @@ export function CopilotLimits({ value, failed }: ReturnType<typeof useAccountUsa
   return <>{value.copilotLimits.map(({ kind, remaining, resetsAt }) =>
     <div key={kind}>
       <strong>{i18n.t(kind === "chat" ? "Copilot chat" : "Premium requests")}</strong>
-      <p>{remaining === "unlimited" ? i18n.t("Unlimited") : i18n.t("{{percent}}% remaining", { percent: remaining.toLocaleString(i18n.resolvedLanguage) })}
+      <p>{remaining === "unlimited" ? i18n.t("Unlimited") : formatUsed((100 - remaining).toLocaleString(i18n.resolvedLanguage))}
         {resetsAt && resetsAt * 1000 > Date.now() ? ` · ${i18n.t("Resets {{time}}", { time: resetTime(resetsAt) })}` : ""}</p>
     </div>)}</>;
 }
