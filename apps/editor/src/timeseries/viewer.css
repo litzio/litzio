@@ -451,3 +451,14 @@
 .series-table tbody th {
   background: var(--id-color-surface);
 }
+
+.series-list .series-branch[aria-expanded="true"]:not(:hover) {
+  background: transparent;
+}
+.series-parent-toggles button[aria-pressed="true"]:not(:first-child) {
+  text-decoration: underline 2px;
+  text-underline-offset: var(--space-1);
+}
+.series-parent-toggles button[aria-pressed="false"] {
+  color: var(--id-color-text-muted);
+}

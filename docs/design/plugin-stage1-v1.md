@@ -2,7 +2,7 @@
 
 - Status: Implemented
 - Authority: [ADR-0022](../adr/0022-plugin-screen-code.md), [ADR-0028 §4](../adr/0028-timeseries-open-paths.md#4-모든-플러그인에서-화면은-선택-사항이다), [AGENTS.md](../../AGENTS.md).
-- Last verified: 2026-12-29 SDK 0.65.0 단위 시험과 Host의 스킬 설치·업데이트·실패 시 경로 보존을 확인했다. Windows에서 합성 플러그인의 실행 파일을 스킬 폴더에 복사하지 않고 업데이트 전후에 실행했다.
+- Last verified: 2026-12-29 SDK 0.66.0과 합성 해석기로 상위 묶음의 선언과 Host 검사를 확인했다.
 
 ## 현재 범위
 
@@ -55,6 +55,7 @@
 | 시계열 프리셋의 신호 색 | 0.53.0 | 배치에 `colors`를 담으면 `--min-sdk 0.53.0` 이상으로 게시한다. |
 | 시계열 프리셋의 CSV 설정 | 0.51.0 | 배치에 `csv`를 담으면 `--min-sdk 0.51.0` 이상으로 게시한다. |
 | 시계열 해석기 | 0.54.0 | `timeseriesReaders`와 `context.appendTimeseries`를 쓰면 `--min-sdk 0.54.0` 이상으로 게시한다. |
+| 시계열 상위 묶음 | 0.66.0 | `TimeseriesGroup.parent`를 보내면 `--min-sdk 0.66.0` 이상으로 게시한다. 이전 Host는 모르는 항목이 든 묶음 설명을 거절해 파일을 열 수 없다. |
 | 시계열 묶음 이름 | 0.55.0 | `TimeseriesGroup.name`을 보내면 `--min-sdk 0.55.0` 이상으로 게시한다. |
 | 화면 우클릭 메뉴의 하위 메뉴와 체크 항목 | 0.56.0 | `ui.ContextMenu`의 `children`·`checked`가 필요하면 `--min-sdk 0.56.0` 이상으로 게시한다. [화면 부품](plugin-screens-v1.md#화면-부품)을 따른다. |
 | 시계열 프리셋의 신호 표시 이름 | 0.57.0 | 배치에 `displayNames`를 담으면 `--min-sdk 0.57.0` 이상으로 게시한다. |
@@ -143,6 +144,8 @@ await context.appendTimeseries(id, {group:1, rows:[[1],[0]]})
 ```
 
 첫 `TimeseriesBatch`에만 전체 `TimeseriesGroup[]`을 싣는다. `group`은 0부터 센 배열 위치다. 각 묶음의 선택 항목 `name`은 사람이 읽는 이름이다. 공백만 있거나 비어 있는 문자열과 줄바꿈이 든 문자열은 거절한다. 여러 묶음에 같은 이름을 쓸 수 있다. 신호 이름은 파일 전체에서 고유하며 `kind`는 analog, step, digital 중 하나다. 문자열 unit과 description은 선택 사항이다. 각 호출은 1~65,536행이고 신호 칸 수(행 수 × 신호 수)는 1,048,576 이하로 제한한다. 명시 시각은 제외하고 결측은 센다. SDK의 `TIMESERIES_BATCH_LIMITS`가 두 상한을 rows와 cells로 제공한다. 어느 한도를 넘어도 거절하므로 플러그인이 미리 나누어 보내고 매번 확인을 기다린다. 모든 축은 같은 기준점의 초다. explicit 행은 첫 칸에 시각을 두고 uniform 행은 값만 보낸다. uniform 시각은 start에 양수 interval과 묶음별 누적 행 번호(0부터)의 곱을 더한다. 시각은 조각 경계에서도 엄격히 증가해야 한다. 값은 신호 순서대로 유한한 수 또는 결측 `null`이다.
+
+선택 항목 `parent`는 [신호 목록](timeseries-viewer-v1.md)의 상위 묶음 이름이다. `name`과 독립적으로 지정하며 같은 한 줄 문자열 규칙을 따른다. 예를 들어 `{parent:"CH1", name:"CH1.Status", …}`로 보낸다. 숨김을 따로 기억하려면 상위 묶음이 달라도 서로 다른 전체 `name`을 쓴다.
 
 `step`과 `digital` 신호에는 `valueNames` 배열을 보낼 수 있다. 각 항목의 `value`는 행에 쓰는 물리값과 같은 유한한 수이며 한 신호 안에서 중복될 수 없다. `name`은 묶음 이름처럼 공백 외 문자가 있는 한 줄 문자열이다. 위 예에서 B가 1이면 이름은 ‘열림’이고 0에는 이름이 없다. 빈 배열은 이름이 없는 것과 같다. `analog`에 이 필드를 넣거나 규칙을 어기면 Host가 묶음 설명을 거절한다.
 

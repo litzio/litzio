@@ -93,7 +93,7 @@ export async function readerGroups(cache: Cache, request: Query | undefined,
   const names = new Set(snapshot.groups.flatMap(g => g.signals.map(s => s.name)));
   if (request?.signals.some(name => !names.has(name))) throw new SeriesError("column", "신호 이름을 확인하세요.");
   const groups = [];
-  for (const [group, { name, signals, indices, ranges, axis, start, end }] of snapshot.groups.entries()) {
+  for (const [group, { name, parent, signals, indices, ranges, axis, start, end }] of snapshot.groups.entries()) {
     const columns = signals.map(s => s.name);
     const selected = request?.signals.filter(name => columns.includes(name));
     if (request && !selected?.length) continue;
@@ -102,7 +102,7 @@ export async function readerGroups(cache: Cache, request: Query | undefined,
       indices.map(i => files[i]), !snapshot.ready) : undefined;
     // Only info carries the value dictionaries. Zooming and measuring reuse the same signal metadata.
     const descriptions = request ? signals.map(({ valueNames, ...signal }) => signal) : signals;
-    groups.push({ group, name, signals: descriptions, axis: { ...axis, start, end, name: axis.kind === "explicit" ? axis.name : undefined }, data });
+    groups.push({ group, name, parent, signals: descriptions, axis: { ...axis, start, end, name: axis.kind === "explicit" ? axis.name : undefined }, data });
   }
   return groups;
 }
