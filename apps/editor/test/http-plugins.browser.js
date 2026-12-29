@@ -582,15 +582,18 @@ async (page, { expect, pluginFixture, screenshots, openFolderPicker, openDocumen
         await page.screenshot({ path: `tmp/plugin-stage1/secrets-${width}.png` });
       }
     }
-    // Exercise a damaged replacement with two fields without writing another secret.
-    await page.route("**/api/plugins", async route => {
+    // Keep the two-field fixture across periodic list refreshes until the replacement responds.
+    let replacing = true;
+    const damagedList = async route => {
+      if (!replacing) return route.continue();
       const response = await route.fetch({ headers: { ...route.request().headers(), Connection: "close" } });
       const json = await response.json();
       const { declarations } = json.plugins.find(p => p.id === "fixture.drive").secrets;
       declarations[0].error = "Damaged";
       declarations.push({ id: "backup", title: "Backup token", configured: false });
       await route.fulfill({ response, json });
-    }, { times: 1 });
+    };
+    await page.route("**/api/plugins", damagedList);
     await page.evaluate(() => window.dispatchEvent(new Event("plugins-changed")));
     const backup = page.getByLabel("Backup token", { exact: true });
     const tokenForm = page.locator(".plugin-secret-form").filter({ has: secretInput });
@@ -612,9 +615,11 @@ async (page, { expect, pluginFixture, screenshots, openFolderPicker, openDocumen
       await expect(backup).toHaveAccessibleDescription("Not configured");
       await expect(backup).toBeDisabled();
     } finally {
+      replacing = false;
       release.resolve();
     }
     await expect(backup).toHaveCount(0);
+    await page.unroute("**/api/plugins", damagedList);
     await expectSecretState("Configured");
     pluginFixture.corruptSecret();
     await page.reload(); await openManager();
