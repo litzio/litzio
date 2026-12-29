@@ -775,41 +775,7 @@ export class AssistantConversations {
       attempt.stage = "configure";
       const id = conversation.id;
       this.mcp.bind(lease, id);
-      const session = acp.sessions.get(id)!;
-      const modelOption = copilotModelOption(session);
-      try {
-        if (modelOption) await acp.setOption(client, session, modelOption.id, input.model);
-        else if (session.models?.currentModelId !== input.model) {
-          // The legacy setter returns no model state. Do not reuse an earlier value after a change.
-          if (session.models) session.models.currentModelId = "";
-          await acp.call(() => client.unstable_setSessionModel({ sessionId: id, modelId: input.model }));
-        }
-        conversation.model = input.model;
-        const reasoning = copilotReasoning(session);
-        if (reasoning) {
-          if (!copilotChoices(reasoning).some(value => value.value === input.reasoningEffort)) throw new Error("Invalid Copilot reasoning effort for this session.");
-          await acp.setOption(client, session, reasoning.id, input.reasoningEffort);
-        } else if (!modelOption && source === "cli" && acp.reasoningEffort !== input.reasoningEffort) throw new Error("Start a new conversation to change Copilot reasoning effort.");
-        const options = copilotOptions(session, !!acp.ollama);
-        const mode = input.mode ?? options.modes.find(mode => /(?:^|#)agent$/.test(mode.id))?.id;
-        if (mode) {
-          if (!options.modes.some(value => value.id === mode)) throw new Error("Invalid Copilot session mode.");
-          if (options.currentMode !== mode) {
-            // Only the provider's mode notification or config response supplies the current value.
-            if (session.modes) session.modes.currentModeId = "";
-            const modeConfig = session.configOptions?.find(option => option.category === "mode");
-            if (modeConfig?.type === "select") modeConfig.currentValue = "";
-            await acp.call(() => client.setSessionMode({ sessionId: id, modeId: mode }));
-          }
-        }
-        // Paseo's Allow All is Agent/Plan plus allow_all=on, not an autopilot mode.
-        await acp.setAllowAll(client, session, fullAccess ? "on" : "off");
-      } finally {
-        // A successful model change is real even if a later setting is rejected.
-        // Keep polling truthful so the user can choose from the new model's options.
-        conversation.copilot = copilotOptions(session, !!acp.ollama);
-        conversation.reasoningEffort = copilotReasoning(session)?.currentValue ?? conversation.reasoningEffort;
-      }
+      const session = await this.configureAcp(acp, client, conversation, input, source, fullAccess);
       if (settings.permissionMode === "full-access") folders = checkedFolders(folders, this.access, skipped);
       references = checkedReferences(input.references ?? [], folders, this.access, settings.permissionMode, this.attachments, conversation?.id);
       const context = { permissionMode: settings.permissionMode, conversationId: conversation?.id, userMessage: input.message, ...(input.submissionId ? { submissionId: input.submissionId } : {}), document: document ?? null,
@@ -868,6 +834,46 @@ export class AssistantConversations {
       }
       throw error;
     }
+  }
+  private async configureAcp(acp: ReturnType<ProviderConnections["acp"]>, client: Awaited<ReturnType<typeof acp.connect>>,
+    conversation: AssistantConversation, input: AssistantConversationInput, source: string | undefined, fullAccess: boolean) {
+    const id = conversation.id;
+    const session = acp.sessions.get(id)!;
+    const modelOption = copilotModelOption(session);
+    try {
+      if (modelOption) await acp.setOption(client, session, modelOption.id, input.model);
+      else if (session.models?.currentModelId !== input.model) {
+        // The legacy setter returns no model state. Do not reuse an earlier value after a change.
+        if (session.models) session.models.currentModelId = "";
+        await acp.call(() => client.unstable_setSessionModel({ sessionId: id, modelId: input.model }));
+      }
+      conversation.model = input.model;
+      const reasoning = copilotReasoning(session);
+      if (reasoning) {
+        if (!copilotChoices(reasoning).some(value => value.value === input.reasoningEffort)) throw new Error("Invalid Copilot reasoning effort for this session.");
+        await acp.setOption(client, session, reasoning.id, input.reasoningEffort);
+      } else if (!modelOption && source === "cli" && acp.reasoningEffort !== input.reasoningEffort) throw new Error("Start a new conversation to change Copilot reasoning effort.");
+      const options = copilotOptions(session, !!acp.ollama);
+      const mode = input.mode ?? options.modes.find(mode => /(?:^|#)agent$/.test(mode.id))?.id;
+      if (mode) {
+        if (!options.modes.some(value => value.id === mode)) throw new Error("Invalid Copilot session mode.");
+        if (options.currentMode !== mode) {
+          // Only the provider's mode notification or config response supplies the current value.
+          if (session.modes) session.modes.currentModeId = "";
+          const modeConfig = session.configOptions?.find(option => option.category === "mode");
+          if (modeConfig?.type === "select") modeConfig.currentValue = "";
+          await acp.call(() => client.setSessionMode({ sessionId: id, modeId: mode }));
+        }
+      }
+      // Paseo's Allow All is Agent/Plan plus allow_all=on, not an autopilot mode.
+      await acp.setAllowAll(client, session, fullAccess ? "on" : "off");
+    } finally {
+      // A successful model change is real even if a later setting is rejected.
+      // Keep polling truthful so the user can choose from the new model's options.
+      conversation.copilot = copilotOptions(session, !!acp.ollama);
+      conversation.reasoningEffort = copilotReasoning(session)?.currentValue ?? conversation.reasoningEffort;
+    }
+    return session;
   }
   private async prepareCopilotLaunch(effort: string, settings: AssistantSettings & { provider: AiProvider }, ollama: CopilotOllama | undefined) {
     const acp = this.connection.acp(settings.provider);
