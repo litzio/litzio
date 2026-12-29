@@ -50,7 +50,22 @@ async (page, { openPath, expect, screenshots, waitForExplorerLayout }) => {
     try { await page.mouse.move(x+width/2+dx,y+height/2+dy,{steps:6}); }
     finally { await page.mouse.up(); }
   };
-  await drag(bar.locator('.scrollbar-thumb'),0,40);
+  const sidebarThumb = bar.locator('.scrollbar-thumb');
+  const face = node => {
+    const style = getComputedStyle(node, '::before');
+    return {hit:node.offsetWidth, paint:style.width, left:style.left, color:style.backgroundColor};
+  };
+  const dark = await page.locator('html').getAttribute('data-theme') === 'dark';
+  const resting = {hit:8, paint:'6px', left:'2px', color:dark ? 'rgb(132, 145, 163)' : 'rgb(187, 194, 205)'};
+  await page.mouse.move(0,0);
+  await expect(sidebarThumb).toHaveCSS('opacity',dark ? '0.45' : '0.7');
+  expect(await sidebarThumb.evaluate(face)).toEqual(resting);
+  await folders.hover();
+  await expect(sidebarThumb).toHaveCSS('opacity','1');
+  expect(await sidebarThumb.evaluate(face)).toEqual(resting);
+  await sidebarThumb.hover();
+  await expect.poll(() => sidebarThumb.evaluate(face)).toEqual({...resting,color:dark ? 'rgb(165, 176, 192)' : 'rgb(154, 163, 177)'});
+  await drag(sidebarThumb,0,40);
   await expect.poll(() => folders.evaluate(node => node.scrollTop)).toBeGreaterThan(0);
   expect(await rowBounds()).toEqual(full);
   await drag(grip,40,0);
@@ -65,6 +80,7 @@ async (page, { openPath, expect, screenshots, waitForExplorerLayout }) => {
   await expect(scrollbar).toBeVisible();
   // Exercise the actual library thumb and track rather than assigning scrollTop.
   const thumb = scrollbar.locator('.scrollbar-thumb');
+  expect(await thumb.evaluate(face)).toMatchObject({hit:8, paint:'6px', left:'1px'});
   const thumbBox = await thumb.boundingBox();
   await page.mouse.move(thumbBox.x+thumbBox.width/2,thumbBox.y+thumbBox.height/2);
   await page.mouse.down();

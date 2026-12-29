@@ -16,7 +16,9 @@ UI direction follows [DESIGN.md — Overview](../../DESIGN.md#overview).
 
 ## Tokens and palette
 
-Document, sidebar and Outline (including Tables and Figures) overlays use `--id-color-border-strong` for the thumb, `--id-color-text-muted` on track hover/press, and a transparent track. A shared CSS rule gives native scrollbars the same resting colors and thin width where supported, including code, wide tables and equations, inputs, menus and popovers. Explicitly hidden scrollbars stay hidden. [Layout Rules](editor-layout-rules-v1.md#alignment-and-ownership) owns dimensions and native scroll ownership.
+Document, sidebar and Outline (including Tables and Figures) overlays use a transparent track and a `--id-color-border-strong` thumb at 70% opacity in light mode and 45% in dark mode. Hovering the scroll area, scrolling or dragging raises opacity to 100% in 120ms. After scrolling stops for 500ms and the pointer is outside the area with no drag in progress, opacity returns to rest in 600ms. Track hover and dragging use `--id-color-scrollbar-hover` with a 150ms color transition. Reduced motion disables transitions. Increased contrast and forced colors keep full opacity. Forced colors use system colors.
+
+A shared CSS rule gives native scrollbars the same resting colors and thin width where supported, including code, wide tables and equations, inputs, menus and popovers. Explicitly hidden scrollbars stay hidden. [Layout Rules](editor-layout-rules-v1.md#alignment-and-ownership) owns dimensions and native scroll ownership.
 
 Color roles and token ownership follow [DESIGN.md — Colors](../../DESIGN.md#colors). [index.css](../../apps/editor/src/index.css) maps product roles one way to shadcn/Tailwind. Product colors/radii use `--id-*` names. No alias cycles, duplicate role definitions or `!important`.
 
@@ -41,6 +43,7 @@ The table lists `--id-color-` roles; selected roles come from the preset tables 
 | `text-on-accent` | `#ffffff` | `#14171c` | Primary-action text |
 | `content-link` | Alias `accent-blue` | Alias `accent-blue` | Fixed blue for document links and resolved reference, citation and endnote numbers |
 | `border` / `border-subtle` / `border-strong` | `#d9dde4` / `#e7eaf0` / `#bbc2cd` | `#737f90` / `#363e4a` / `#8491a3` | Structural separators / quiet edges / stronger rules |
+| `scrollbar-hover` | `#9aa3b1` | `#a5b0c0` | Track hover and thumb drag |
 | `border-control` | `#7b8390` | `#9aa6b7` | Text fields and selection controls |
 | `paper-border` | Alias `border-subtle` | `#485363` | Independent paper edge |
 | `danger` / `surface-danger` | `#a12b32` / `#fff1f0` | `#ffa4aa` / `#422b30` | Errors and destructive actions |
@@ -265,6 +268,7 @@ Values tuned by hand or changed by taste live under **Adjustable values** in `st
 | Settings | `--layout-sidebar-width-narrow` (category rail), `--layout-settings-content-width`, `--layout-settings-control-width`, `--layout-document-settings-label-width`, `--layout-document-settings-label-width-narrow`, `--space-document-settings-after` |
 | Figure metadata | `--layout-figure-popover-width`, `--size-figure-property-thumbnail-max-width/height`, `--space-figure-popover-gap`; preview retains intrinsic ratio |
 | Motion | `--duration-fast` (250ms, control colors), `--duration-normal` (250ms, surfaces, progress, disclosure), `--duration-panel` (200ms, [side panel slide](editor-ux-shell-v1.md#side-panel-slide-2803)), `--ease-motion` (deceleration); at most 250ms, reduced motion disables every duration |
+| Scrollbar | `--opacity-scrollbar-rest`, `--duration-scrollbar-in` (120ms), `--duration-scrollbar-out` (600ms exception to the 250ms limit), `--duration-scrollbar-color` (150ms), linear |
 | Highlight sets | `--id-color-highlight-blue/green/teal/violet/pink/amber/red/gray`, `--font-weight-highlight` (650), `--id-color-highlight-*-paper`, `--pdf-highlight-strength`; see the palette above |
 | Heading depth | `--font-size-heading-level`, `--id-color-heading-level`, `--space-heading-level-gap`, `--layout-reading-heading-gutter`, `--space-heading-level-reading-gap`; all in Adjustable values, using existing metadata/theme tokens |
 | Folder/image picker | `--layout-folder-picker-width`, `--layout-folder-picker-height` |

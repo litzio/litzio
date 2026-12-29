@@ -1,6 +1,26 @@
 import { ScrollArea } from "@base-ui/react/scroll-area";
 import type { ReactElement, ReactNode } from "react";
 
+/** Base UI skips data-scrolling for scrollTo (including PageDown from the shell).
+ * Follow actual viewport movement with the same 500ms idle interval for every input. */
+export function observeScrollActivity(viewport: HTMLElement | null) {
+  const root = viewport?.closest(".document-scroll-frame, .panel-scroll");
+  if (!viewport || !root) return;
+  let idle: number | undefined;
+  const rest = () => root.removeAttribute("data-scroll-active");
+  const scroll = () => {
+    root.toggleAttribute("data-scroll-active", true);
+    window.clearTimeout(idle);
+    idle = window.setTimeout(rest, 500);
+  };
+  viewport.addEventListener("scroll", scroll);
+  return () => {
+    viewport.removeEventListener("scroll", scroll);
+    window.clearTimeout(idle);
+    rest();
+  };
+}
+
 /** A vertical overlay. Base UI owns thumb measurement and native viewport interaction. */
 export function Scrollbar({ inset }: { inset?: string }) {
   return <ScrollArea.Scrollbar className="scrollbar" style={{ insetInlineEnd: inset, bottom: 0 }}>
@@ -16,7 +36,7 @@ export function PanelScroll({ viewport, children }: { viewport: ReactElement; ch
     {children}
   </ScrollArea.Content>;
   return <ScrollArea.Root className="panel-scroll">
-    <ScrollArea.Viewport render={viewport} role={undefined} tabIndex={undefined} style={{ overflow: undefined }}>
+    <ScrollArea.Viewport ref={observeScrollActivity} render={viewport} role={undefined} tabIndex={undefined} style={{ overflow: undefined }}>
       {list ? <li role="none">{content}</li> : content}
     </ScrollArea.Viewport>
     <Scrollbar />

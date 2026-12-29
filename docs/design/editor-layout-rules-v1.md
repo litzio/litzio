@@ -27,12 +27,13 @@ Viewport support and the 640px acceptance rule follow [DESIGN.md — Layout](../
   The 1424px docking boundary, 928px Standard column and centered content axis remain
   unchanged. Native print flow releases both the frame and viewport; the track is hidden.
 
-- Panel scrollbars (#2953) use the same 8px thumb and visibility rule. PanelScroll
+- Panel scrollbars (#2953) share the document's 6px visible thumb, 8px drag target and visibility rule. PanelScroll
   keeps the original scroll owner, accessible name, role and tab order. The track
   fits in the existing 12px trailing padding, outside the rows and sticky plugin
   headings. In Explorer, the assistant roster and the plugin list the track uses
-  the inner 8px, leaving the outer 4px for PanelResize. Outline, Tables and Figures
-  use the full 12px since their resize handle is on the opposite side.
+  the inner 8px, leaving the outer 4px for PanelResize. The visible thumb sits
+  against the track's outer edge, 2px from the row. The document, Outline, Tables
+  and Figures center both the thumb and its drag target in a 12px track.
   Explorer scrolls a single folder's tree below its heading, or the entire host
   list for multiple folders and recent folders. Showing or hiding a track never
   moves a row or changes its width. Examples with synthetic data:

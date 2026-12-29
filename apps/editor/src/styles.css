@@ -4,7 +4,7 @@
 * {
   box-sizing: border-box;
   scrollbar-width: thin;
-  scrollbar-color: var(--id-color-border-strong) transparent;
+  scrollbar-color: color-mix(in srgb, var(--id-color-border-strong) var(--opacity-scrollbar-rest), transparent) transparent;
 }
 
 :root {
@@ -859,8 +859,35 @@ button {
 /* The resize separator owns the outer 4px of the sidebar padding. */
 .sidebar .panel-scroll > .scrollbar { inset-inline-end: calc(-1 * var(--space-2)); width: var(--space-2); padding-inline: 0; }
 .scrollbar { width: var(--space-3); padding: var(--space-1) calc(var(--border-width) * 2); pointer-events: auto; }
-.scrollbar-thumb { width: 100%; border-radius: var(--radius-sm); background: var(--id-color-border-strong); }
-.scrollbar:hover .scrollbar-thumb, .scrollbar:active .scrollbar-thumb { background: var(--id-color-text-muted); }
+/* Keep the library's full 8px drag target. Only its painted face is narrower. */
+.scrollbar-thumb {
+  position: relative;
+  width: 100%;
+  opacity: var(--opacity-scrollbar-rest);
+  transition: opacity var(--duration-scrollbar-out) linear;
+}
+.scrollbar-thumb::before {
+  content: "";
+  position: absolute;
+  inset: 0 var(--border-width);
+  border-radius: var(--radius-sm);
+  background-color: var(--id-color-border-strong);
+  transition: background-color var(--duration-scrollbar-color) linear;
+}
+.sidebar .scrollbar-thumb::before { inset-inline: calc(2 * var(--border-width)) 0; }
+[data-scroll-active] > .scrollbar .scrollbar-thumb,
+.scrollbar:is([data-hovering], :hover, :active) .scrollbar-thumb {
+  opacity: 1;
+  transition-duration: var(--duration-scrollbar-in);
+}
+.scrollbar:is(:hover, :active) .scrollbar-thumb::before { background-color: var(--id-color-scrollbar-hover); }
+@media (prefers-contrast: more), (forced-colors: active) {
+  :root, :root[data-theme] { --opacity-scrollbar-rest: 100%; }
+}
+@media (forced-colors: active) {
+  .scrollbar-thumb::before { forced-color-adjust: none; background-color: CanvasText; }
+  .scrollbar:is(:hover, :active) .scrollbar-thumb::before { background-color: Highlight; }
+}
 .text-document-scroll > .document-scroll-content { height: 100%; }
 .document-stage { flex: 1; min-height: 0; }
 
@@ -3957,7 +3984,10 @@ html[data-theme="dark"] [data-brand-dark] { display: block; }
 .settings-progress > span { display: block; height: 100%; background: var(--id-color-accent); transform-origin: left; transition: transform var(--duration-normal) var(--ease-motion); }
 
 @media (prefers-reduced-motion: reduce) {
-  :root { --duration-fast: 0s; --duration-normal: 0s; --duration-panel: 0s; }
+  :root {
+    --duration-fast: 0s; --duration-normal: 0s; --duration-panel: 0s;
+    --duration-scrollbar-in: 0s; --duration-scrollbar-out: 0s; --duration-scrollbar-color: 0s;
+  }
   /* Base UI clears starting/ending attributes on its lifecycle frame. Zero
    * duration alone must not leave that frame scaled or transparent. */
   :is([data-slot="dialog-content"], [data-slot="dropdown-menu-content"],
