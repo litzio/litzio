@@ -41,8 +41,10 @@ async (page, { expect, pluginFixture, screenshots, openFolderPicker, openDocumen
   };
   const saveSecret = async () => {
     const start = Date.now();
-    const saved = page.waitForResponse(response => response.url().endsWith("/api/plugins/secrets") && response.request().method() === "POST");
-    const refreshed = page.waitForResponse(response => response.url().endsWith("/api/plugins") && response.request().method() === "GET");
+    // The enabled fixture protects once and reads once on restart (60s each), then refreshes.
+    const wait = { timeout: 2 * 60_000 + 15_000 };
+    const saved = page.waitForResponse(response => response.url().endsWith("/api/plugins/secrets") && response.request().method() === "POST", wait);
+    const refreshed = page.waitForResponse(response => response.url().endsWith("/api/plugins") && response.request().method() === "GET", wait);
     await page.getByRole("button", { name: "Save secret", exact: true }).click();
     expect((await saved).ok()).toBe(true);
     const storedMs = Date.now() - start;

@@ -1094,7 +1094,7 @@ Image preview and file information open a transient
 shared Dialog, preserving the existing editor, selection, Undo, dirty work and property drafts.
 File information shows the name and path. A rejected CSV shows the reading error in place of the editing-unavailable explanation. Image loading/failure stays
 inside the dialog. Closing or Escape returns focus to the tree row if it still exists. The modal blocks Save shortcuts.
-Removing the folder keeps the preview, file information or plugin chooser open. Choosing a plugin
+Removing the folder keeps a resolved preview, file information or plugin chooser open. Choosing a plugin
 checks the file in its parent folder on the original connection and rechecks the selected action.
 The image picker remains independent. HTML and HTM dispatch to [read-only HTML tabs](#read-only-html-tabs-2115). See the [Host preview contract](filesystem-host-boundary-v1.md#read-only-folder-preview-217).
 
@@ -1121,6 +1121,17 @@ plugin, **Read-only image preview** (for image files) or **File information** (f
 double-click never delivers the action again. The dialog lists the file name and the screen/action
 buttons. When the user chooses a plugin, the Host [rechecks the exact file](filesystem-host-boundary-v1.md#linked-files-2662)
 before handing it to the screen. Escape or Cancel returns focus to the Explorer row.
+
+When default opening would otherwise report that the file cannot be edited, the Editor waits for
+the [file action catalog](plugin-screens-v1.md#파일-동작으로-열기-2018) if the first list has not arrived or
+`fileActionsState` is `loading`. Explorer omits that description and **File information** shows **Loading**
+without **Browse official plugins**. Available actions, readers, built-in views and CSV errors do not wait.
+When the list settles, the same request opens the matching default action or chooser. With no match,
+the dialog shows the usual file information. An `unavailable` list does not keep the request waiting.
+Closing the dialog, opening another file, changing the opened folders or losing the connection cancels the request.
+See the 1440px [Korean light](assets/plugin-file-loading-2978/after-1440-ko-light.png),
+[Korean dark](assets/plugin-file-loading-2978/after-1440-ko-dark.png) and
+[English light](assets/plugin-file-loading-2978/after-1440-en-light.png) captures.
 
 In the main window, if no plugin action supports the file and the Host has an official source, **File information**
 offers **Browse official plugins**, which exits tab full screen if needed and reveals the official group in the [Plugins sidebar](#plugin-settings-2125).

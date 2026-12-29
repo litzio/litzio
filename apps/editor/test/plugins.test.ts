@@ -1622,7 +1622,7 @@ test("disable drains admitted status observations and their late results cannot 
   } finally { await host.close(); rmSync(root, { recursive: true, force: true }); }
 });
 
-test("Windows DPAPI uses an isolated Host/account namespace, persists ciphertext and rejects other OSes", async () => {
+test("Windows DPAPI uses an isolated Host/account namespace, persists ciphertext and rejects other OSes", async t => {
   const { WindowsPluginSecretStore } = await import("../server/plugins/secret-store.ts");
   const root = mkdtempSync(path.join(os.tmpdir(), "litzio-secrets-"));
   const unsupported = new WindowsPluginSecretStore(root, "linux");
@@ -1646,8 +1646,41 @@ test("Windows DPAPI uses an isolated Host/account namespace, persists ciphertext
     await assert.rejects(envelopeStore.status("p", "token"), /unavailable/);
     await envelopeStore.delete("p", "token");
     if (process.platform !== "win32") return;
-    const store = new WindowsPluginSecretStore(root), value = 'isolated-token-"-한글';
-    await store.set("p", "token", value);
+    const warnings: string[] = [];
+    const store = new WindowsPluginSecretStore(root, "win32", message => warnings.push(message)), value = 'isolated-token-"-한글';
+    const { default: processes } = await import("node:child_process");
+    const { spawn } = processes;
+    t.mock.timers.enable({ apis: ["setTimeout"] });
+    let scenario: "slow" | "timeout" | "missing" | "killed" = "slow";
+    const fault = t.mock.method(processes, "spawn", ((...args: Parameters<typeof spawn>) => {
+      if (scenario === "missing") args[0] = path.join(root, "missing.exe");
+      const child = spawn(...args);
+      child.once("spawn", () => {
+        if (scenario === "killed") child.kill();
+        else t.mock.timers.tick(scenario === "timeout" ? 60_000 : 40_000);
+      });
+      return child;
+    }) as typeof spawn);
+    syncBuiltinESMExports();
+    try {
+      await store.set("p", "token", value);
+      scenario = "timeout";
+      await assert.rejects(store.read("p", "token"), /unavailable/);
+      assert.equal(await store.status("p", "token"), true);
+      await assert.rejects(store.set("p", "token", "replacement"), /unavailable/);
+      for (const call of fault.mock.calls.slice(1)) {
+        assert.equal(call.result!.killed, true);
+        assert.ok(call.result!.exitCode !== null || call.result!.signalCode !== null);
+      }
+      for (scenario of ["missing", "killed"] as const) {
+        await assert.rejects(store.read("p", "token"), /unavailable/);
+        assert.equal(await store.status("p", "token"), true);
+      }
+      scenario = "slow";
+      assert.equal(await store.read("p", "token"), value);
+    } finally {
+      fault.mock.restore(); syncBuiltinESMExports(); t.mock.timers.reset();
+    }
     const originalRead = store.read.bind(store);
     store.read = async () => { throw new Error("status must not decrypt"); };
     assert.equal(await store.status("p", "token"), true);
@@ -1683,6 +1716,8 @@ test("Windows DPAPI uses an isolated Host/account namespace, persists ciphertext
     assert.equal(await store.status("p", "token"), true);
     await assert.rejects(store.read("p", "token"), /unavailable/);
     await assert.rejects(store.status("p", "token"), /unavailable/);
+    assert.deepEqual(warnings.map(line => line.replace(/ elapsedMs=\d+$/, "")),
+      ["timeout", "timeout", "execution", "execution", "decrypt"].map(reason => `plugin secret store failure=${reason}`));
     writeFileSync(file, ciphertext);
     assert.equal(await store.status("p", "token"), true);
     writeFileSync(file, "malformed");

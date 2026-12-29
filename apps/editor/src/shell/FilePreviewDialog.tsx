@@ -4,6 +4,7 @@ import { useTranslation } from "react-i18next";
 import { i18n } from "../i18n.ts";
 import type { FolderEntry } from "../../shared/document-protocol.ts";
 import { Button } from "@/components/ui/button.tsx";
+import { Status } from "@/components/ui/status.tsx";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog.tsx";
 
 /** Shared bounded Host preview. Key by entry path to retire both the image and its load state. */
@@ -23,13 +24,14 @@ export function FileImagePreview({ entry, root, quiet = false }: { entry: Folder
 export type CsvFailure = { message: string; openSettings?(): void };
 
 /** A transient view only: never enters document/tab, save, draft or image-choice state. */
-export function FilePreviewDialog({ entry, root, returnFocus, onClose, onBrowseOfficialPlugins, browseDisabled, csvFailure }: {
+export function FilePreviewDialog({ entry, root, returnFocus, onClose, onBrowseOfficialPlugins, browseDisabled, loading, csvFailure }: {
   entry: FolderEntry;
   root: string;
   returnFocus: RefObject<HTMLElement | null>;
   onClose(): void;
   onBrowseOfficialPlugins?(): void;
   browseDisabled: boolean;
+  loading: boolean;
   csvFailure?: CsvFailure;
 }) {
   useTranslation();
@@ -43,6 +45,7 @@ export function FilePreviewDialog({ entry, root, returnFocus, onClose, onBrowseO
         </DialogHeader>
         <p className="[overflow-wrap:anywhere] text-muted-foreground">{entry.path}</p>
         {image ? <FileImagePreview key={entry.path} entry={entry} root={root} /> :
+          loading ? <span role="status"><Status tone="progress" variant="plain" label={i18n.t("Loading")} /></span> :
           csvFailure ? <p className="break-keep [overflow-wrap:anywhere]">{csvFailure.message}</p> :
           <p>{i18n.t("This file cannot be edited in {{product}}.")}</p>}
         {csvFailure?.openSettings || onBrowseOfficialPlugins ? <DialogFooter>

@@ -519,6 +519,7 @@ const checked=await exec(cli.bin,[...cli.args,"check",target,"--format","json"],
 - Group name is optional, must be a non-blank single line, and may repeat.
 - Address groups by array position.
 - Publish with --min-sdk 0.55.0 or higher when sending group names, or 0.54.0 or higher for unnamed groups.
+- Use an optional non-blank single-line parent on each group for two levels in the signal list. Use distinct full group names across parents for independent hiding. Publish with --min-sdk 0.66.0 or higher when sending parent. Older Hosts reject the group.
 
 ## Value names
 

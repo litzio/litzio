@@ -1682,7 +1682,8 @@ test("Codex requirements disable full access; policy rejection retries once befo
   assert.equal(changed.permissionMode, "read-only");
   assert.equal(changed.permissionFallback, undefined, "explicit changed permission clears the fallback notice");
   await conversations.interrupt(changed.id);
-  const reopened = await new AssistantConversations(connection, null).resume(changed.id, settings);
+  const current = new AssistantConversations(connection, null);
+  const reopened = await current.resume(changed.id, settings);
   assert.equal(reopened.permissionFallback, undefined, "cleared notice stays cleared on resume");
   assert.equal(reopened.permissionMode, "read-only");
   writeFileSync(outside, "outside reference");
@@ -1692,6 +1693,13 @@ test("Codex requirements disable full access; policy rejection retries once befo
   assert.match(rejected.submission.error!, /outside/);
   assert.equal(rejected.submission.status, "rejected");
   assert.equal(policies.length, beforeReferenceFallback + 1, "a policy downgrade must reject outside attachments before restricted submission");
+  const workflow = await current.send({ ...input, permissionMode: "full-access", references: [outside] }, settings,
+    { workflowId: "report", workflowName: "Report", runId: "run", stepId: "draft" });
+  assert.equal(workflow.permissionFallback, true);
+  assert.deepEqual(policies.slice(-2), ["dangerFullAccess", "workspaceWrite"]);
+  const read = await connection.client.request("fixture/tool", { threadId: workflow.id, tool: "read_document", arguments: { path: outside } });
+  assert.equal(read.result.success, true, "the reduced workflow scope still permits the named source");
+  await current.interrupt(workflow.id);
   uncertain = "dangerFullAccess";
   const attempts = policies.length;
   await assert.rejects(conversations.send({ ...input, id: restored.id, permissionMode: "full-access" }, settings), /Connection closed before response/);
@@ -1785,6 +1793,16 @@ test("Copilot HTTP MCP reuses loaded sessions and isolates active turn scopes", 
   const two = await connect(endpoint());
   assert.equal((await two.callTool({ name: "invoke_plugin_operation", arguments: { operation: "fixture.read", input: {} } })).isError, false, "read-only MCP dispatch uses the same Host plugin operation path");
   assert.equal((await two.callTool({ name: "list_documents", arguments: { path: root } })).isError, true, "a second conversation cannot inherit the first folder scope");
+  const workflow = await conversations.send({ ...input, folders: [], references: [original] }, settings,
+    { workflowId: "report", workflowName: "Report", runId: "run", stepId: "draft" });
+  const reader = await connect(endpoint());
+  assert.equal((await reader.callTool({ name: "read_document", arguments: { path: original } })).isError, false);
+  for (const [kind, target] of [["read", original], ["edit", original], ["edit", path.join(root, "new.md")]] as const) {
+    const result = await resolvePermission(connection, conversations, { sessionId: workflow.id,
+      toolCall: { toolCallId: `native-${kind}-${path.basename(target)}`, kind, locations: [{ path: target }] },
+      options: [{ optionId: "once", kind: "allow_once", name: "Once" }] });
+    assert.equal(result.outcome.outcome, "cancelled", "the reference cannot auto-approve a native file operation");
+  }
   assert.equal((await one.callTool({ name: "request_litzio_user_input", arguments: {} })).isError, true, "text questions must not create review image approval");
   const asked = await one.callTool({ name: "request_litzio_user_input", arguments: { questions: [{ title: "Which result?", options: ["Summary", "Details"] }] } });
   assert.equal(asked.isError, false, "Copilot supports the shared structured question tool over HTTP MCP");

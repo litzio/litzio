@@ -4,7 +4,7 @@ import { captureScreen } from "./screen-capture.ts";
 import { ScreenDiagnostics, type PendingScreenCheck } from "./screen-diagnostics.ts";
 import { ScreenFrame } from "../components/ui/task-header.tsx";
 import { NotificationScope, useNotifications } from "../components/ui/notification-center.tsx";
-import { PluginScreenCode, ScreenBoundary } from "./PluginScreenCode.tsx";
+import { PluginScreenCode, ScreenBoundary, ScreenLoading } from "./PluginScreenCode.tsx";
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ComponentProps } from "react";
 import { desktopConnection } from "../desktop-connection.ts";
 import { hostConnection, type HostClient } from "../host-client.ts";
@@ -138,7 +138,8 @@ export function ViewWorkspace({ windowScreens, check, roots = [], id, root, owne
               onOpenScreen={onOpenScreen} onCurrentFile={onCurrentFile} onUnsaved={onUnsaved} newFileDirectory={newFileDirectory} onInitialDisplay={finishDisplay} />
           </NotificationScope>
         </ScreenVisibility.Provider> :
-          <InPlaceStatus tone={problem ? "error" : "info"}>{problem || i18n.t(loading ? "Loading" : "Unavailable")}</InPlaceStatus>}
+          loading ? <ScreenLoading fileOpen={fileOpen} /> :
+          <InPlaceStatus tone={problem ? "error" : "info"}>{problem || i18n.t("Unavailable")}</InPlaceStatus>}
       </ScreenBoundary>
     </ScreenFrame></PanelScroll>;
 }
