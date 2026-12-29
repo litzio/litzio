@@ -77,7 +77,7 @@ export const DocumentSettings = forwardRef<DocumentSettingsHandle, Props>(functi
         ...Object.entries(REFERENCE_STYLES).map(([value, option]) => ({value, label: `${i18n.t(option.label)} · ${preview(option.templates)}`}))]}
       onChange={value => props.onReferenceStyleChange(value as ReferenceStyle)} />
     {bibliography.length > 0 ? <SettingsRow label={i18n.t("Bibliography")}>
-      <span className="document-settings-bibliography" title={bibliography.join(" · ")}>{bibliography.map(file => file.split(/[\\/]/u).at(-1)).join(" · ")}</span>
+      <span className="document-settings-bibliography type-value-name" title={bibliography.join(" · ")}>{bibliography.map(file => file.split(/[\\/]/u).at(-1)).join(" · ")}</span>
       <Button variant="outline" disabled={disabled} aria-label={i18n.t("Connect bibliography…")} onClick={event => props.onConnectBibliography(event.currentTarget)}>{i18n.t("Connect")}</Button>
     </SettingsRow> : null}
   </div>;

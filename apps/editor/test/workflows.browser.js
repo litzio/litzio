@@ -490,6 +490,15 @@ async (page, { expect, openFolderPicker, openPath, pluginFixture, screenshots, b
   await waiting.getByRole("button", { name: "Run details", exact: true }).click();
   const steps = panel.getByRole("region", { name: "Steps", exact: true });
   const review = panel.getByRole("region", { name: "Check recording", exact: true });
+  const headingStyle = node => {
+    const { fontSize, fontWeight, color } = getComputedStyle(node);
+    return [fontSize, fontWeight, color];
+  };
+  const stepTitle = await steps.getByRole("heading", { name: "Steps", exact: true }).evaluate(headingStyle);
+  for (const selector of [".workflow-map-title", ".workflow-map-toggle"]) {
+    expect(await map.locator(selector).evaluate(headingStyle)).toEqual(stepTitle);
+  }
+  await expect(map.locator(".workflow-map-title")).toHaveCSS("border-bottom-width", "0px");
   await expect(review.getByText("Confirm the notes for Monday before sending the summary.")).toBeVisible();
   await expect(review.getByRole("button", { name: /meeting-notes\.md$/ })).toBeVisible();
   const message = steps.getByText("Confirm the notes for Monday before sending the summary.");

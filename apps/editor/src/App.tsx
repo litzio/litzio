@@ -1756,7 +1756,7 @@ function EditorApp() {
   /** The question the update restart waits for, and the button that asked for the restart. */
   const [updateReview, setUpdateReview] = useState<{ kind: "assistant"; close(update: boolean): void } | { kind: "save"; close(problem: string): void } | null>(null);
   const updateReturnFocus = useRef<HTMLElement | null>(null);
-  const settingsReturnFocus = useRef<HTMLElement | null | false>(null);
+  const settingsReturnFocus = useRef<HTMLElement | null>(null);
   /** `assistantProvider` opens Assistant settings on that provider's diagnostics, without checking the other providers. */
   function openSettings(category: SettingsCategory, returnFocus: HTMLElement | null, options?: { highlightUpdate?: boolean; assistantProvider?: AiProvider }): void {
     if (operationRef.current || settingsDisabled) return;
@@ -3047,17 +3047,10 @@ function EditorApp() {
           // An install or sign-in finished in Assistant settings: each Assistant view checks its own provider again.
           if (settingsCategory === "assistant") assistant.recheckProviders();
         }}
-        finalFocus={() => settingsReturnFocus.current !== false && shellReturnFocus(settingsReturnFocus.current)}
+        finalFocus={() => shellReturnFocus(settingsReturnFocus.current)}
         onAssistantSaved={assistant.settingsSaved} assistantProviderRevision={assistant.providerRevision} assistantProvider={assistantSettingsProvider}
         theme={theme} themeProblem={themeProblem} onThemeChange={changeTheme}
         category={settingsCategory}
-        onPlugins={detached ? undefined : () => {
-          if (busy || continuation) return;
-          if (settingsCategory === "assistant") assistant.recheckProviders();
-          settingsReturnFocus.current = false; // The plugin search field takes focus.
-          setSettingsOpen(false);
-          showPlugins();
-        }}
         highlightUpdate={highlightUpdate}
         onCategoryChange={category => { setSettingsCategory(category); setHighlightUpdate(false); setAssistantSettingsProvider(undefined); viewSettingsCategory(category); }}
         recoveryCount={recoveryRecords.length}

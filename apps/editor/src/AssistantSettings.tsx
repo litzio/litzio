@@ -1,5 +1,5 @@
 import { useNotifications } from "./components/ui/notification-center.tsx";
-import { Row, Section } from "./components/ui/row.tsx";
+import { Row, Section, SectionCard } from "./components/ui/row.tsx";
 import { Status } from "./components/ui/status.tsx";
 import { Tooltip, TooltipTrigger, TooltipContent } from "./components/ui/tooltip.tsx";
 import { AssistantAccount, AssistantRateLimits, CopilotLimits, useAccountUsage } from "./AssistantAccountUsage.tsx";
@@ -419,7 +419,7 @@ export function AssistantSettings({ onSaved, providerReadRevision, provider: tar
     </TooltipTrigger><TooltipContent>{t("Set Ollama's context length to 64k or more.")}</TooltipContent></Tooltip>;
     const providerOpen = (provider: AiProvider) => <Tooltip disabled={provider !== "copilot"}><TooltipTrigger render={<Button variant="ghost" className="agent-provider-open justify-start" data-default-provider={provider === settings?.provider || undefined}
         onClick={event => { focus.current = event.currentTarget; opened.current.add(provider); setInspecting(provider); void loadModels(provider).catch(report); if (provider !== settings?.provider) void check(provider); setSearch(""); setDialog(true); }} aria-label={t(modelsTitle(provider))} />}>
-        <span aria-hidden="true">›</span><span className="type-item-name">{providerLabel(provider)}</span>
+        <span aria-hidden="true">›</span><span className="type-body">{providerLabel(provider)}</span>
       </TooltipTrigger><TooltipContent>{t("You can finish installing and signing in inside the app.")}</TooltipContent></Tooltip>;
     const providerRow = (provider: AiProvider) => {
       const value = checked(provider), current = status(provider), reason = statusReason(provider), cli = providerCli(provider);
@@ -442,9 +442,9 @@ export function AssistantSettings({ onSaved, providerReadRevision, provider: tar
     return <section className="agent-settings" aria-label={t("Assistant")}>
       {view === "diagnostics" ? <>
         <div><Button variant="ghost" onClick={backToSettings}>← {t("Assistant")}</Button></div>
-        <div className="agent-heading"><h3 className="settings-heading">{t(ollama ? "Ollama diagnostics" : copilot ? "Copilot diagnostics" : "Codex diagnostics")}</h3><Button variant="outline" title={ollama ? t("Start Ollama on the Host and pull a model, then run diagnostics again.") : copilot ? t("Sign in with Copilot CLI on the Host. Connection does not verify model access or quota.") : undefined} disabled={loading} onClick={() => void refresh()}>{t("Run diagnostics")}</Button></div>
+        <div className="agent-heading"><h3 className="settings-heading type-section-title">{t(ollama ? "Ollama diagnostics" : copilot ? "Copilot diagnostics" : "Codex diagnostics")}</h3><Button variant="outline" title={ollama ? t("Start Ollama on the Host and pull a model, then run diagnostics again.") : copilot ? t("Sign in with Copilot CLI on the Host. Connection does not verify model access or quota.") : undefined} disabled={loading} onClick={() => void refresh()}>{t("Run diagnostics")}</Button></div>
         <p className="type-helper">{t("Last checked")}: {date(diagnostics?.checkedAt)}</p>
-        <div className="agent-diagnostics">
+        <div className="agent-diagnostics shared-section-card">
           {ollama ? <>{ollamaAddress}
             {row(t("Connection"), !linked ? installed ? accountPending : pendingLabel : ollamaModelCount > 0 ? i18n.t("Connected · Models: {{count}}", { count: ollamaModelCount }) : <DiagnosticStatus label={t(diagnostics?.timedOut ? "Slow to respond" : "Unavailable")} reason={diagnostics?.error ? unavailableReason(diagnostics) : undefined} tone={diagnostics?.timedOut ? "warning" : "error"} />)}
             {row(t("Runtime"), t("Runs through the Copilot CLI"))}</> : null}
@@ -464,7 +464,7 @@ export function AssistantSettings({ onSaved, providerReadRevision, provider: tar
 
       </> : settings?.provider === "" ? <section ref={chooser} className="agent-first-setup" aria-labelledby={`${othersId}-question`}>
         <h3 id={`${othersId}-question`} className="type-section-title">{t("Which AI would you like to use?")}</h3>
-        <div>{PROVIDER_CHOICES.map(provider => <Fragment key={provider}>
+        <SectionCard>{PROVIDER_CHOICES.map(provider => <Fragment key={provider}>
           <Row label={providerLabel(provider)} description={providerDescription(provider)}>
             {provider === choice ? null : <Button variant="outline" size="sm" data-choice={provider} aria-label={i18n.t("Select {{name}}", { name: providerLabel(provider) })} onClick={() => choose(provider)}>{t("Select")}</Button>}
           </Row>
@@ -475,12 +475,12 @@ export function AssistantSettings({ onSaved, providerReadRevision, provider: tar
             {chosen?.error && !chosen.readiness ? <InPlaceStatus tone="error">{i18n.t(chosen.error, { defaultValue: chosen.error })}</InPlaceStatus> : null}
             {choice === "ollama" && chosenStep?.address ? <div className="agent-diagnostics">{ollamaAddress}</div> : null}
           </div> : null}
-        </Fragment>)}</div>
+        </Fragment>)}</SectionCard>
       </section> : <>
         <Section title={t("Providers")}>
         <div ref={providersSection} className="agent-providers">
         {settings?.provider ? providerRow(settings.provider) : null}
-        <Button variant="ghost" size="sm" className="agent-provider-group type-group-title" aria-expanded={othersOpen} aria-controls={othersId} onClick={() => setOthersOpen(value => !value)}>
+        <Button variant="ghost" size="sm" className="agent-provider-group type-body" aria-expanded={othersOpen} aria-controls={othersId} onClick={() => setOthersOpen(value => !value)}>
           {othersOpen ? <ChevronDown aria-hidden="true" /> : <ChevronRight aria-hidden="true" />}{t("Connect another AI")}
         </Button>
         <div id={othersId} hidden={!othersOpen}>{PROVIDER_CHOICES.filter(provider => provider !== settings?.provider).map(providerRow)}</div>

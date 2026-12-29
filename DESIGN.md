@@ -63,6 +63,9 @@ Indigo·Blue·Violet·Plum·Teal·Green·Graphite 프리셋은 같은 역할을 
 ## Typography
 
 앱 서체는 `--font-family-sans`의 Pretendard 계열, 코드·식별자는 `--font-family-mono`를 쓴다.
+크기와 굵기는 정보의 층을 나타낸다. 부모는 자식보다 강하게, 같은 층은 같은 모습으로 표시한다.
+같은 묶음의 줄 이름을 조작 여부에 따라 다르게 강조하면 항목 사이에 위계가 있는 것처럼 보인다.
+조작할 수 있는지는 오른쪽의 버튼·스위치·선택 칸으로 알린다.
 화면마다 크기·굵기·색을 직접 조합하지 않고 아래 역할을 고른다.
 토큰의 px 값은 [tokens.css](apps/editor/src/styles/tokens.css), 공용 class와 기존 class의 연결은
 [type-roles.css](apps/editor/src/styles/type-roles.css) 한 곳에서 정한다.
@@ -71,11 +74,11 @@ Indigo·Blue·Violet·Plum·Teal·Green·Graphite 프리셋은 같은 역할을 
 | --- | --- | --- | --- |
 | 화면 제목 / `type-screen-title` (화면에 한 번) | `--font-size-xl` | `--font-weight-semibold` | `text` |
 | 범주 제목 / `type-category-title` | `--font-size-lg` | `--font-weight-semibold` | `text` |
-| 구역 이름 / `type-section-title` | `--font-size-md` | `--font-weight-semibold` | `text` |
-| 묶음 이름 / `type-group-title` | `--font-size-xs` | `--font-weight-semibold` | `text-muted`, 아래 `border-subtle` 구분선 |
-| 다루는 항목의 이름 / `type-item-name` | `--font-size-sm` | `--font-weight-semibold` | `text` |
-| 읽기만 하는 값의 이름 / `type-value-name` | `--font-size-sm` | `--font-weight-normal` | `text-muted` |
-| 본문·값 / `type-body` | `--font-size-sm` | `--font-weight-normal` | `text` |
+| 구역·Section 묶음 이름 / `type-section-title` | `--font-size-md` | `--font-weight-semibold` | `text` |
+| 메뉴·목록 등의 작은 구분 이름 / `type-group-title` | `--font-size-xs` | `--font-weight-semibold` | `text-muted`, 아래 `border-subtle` 구분선 |
+| 필드 이름·소제목 / `type-item-name` | `--font-size-sm` | `--font-weight-semibold` | `text` |
+| 읽기 전용 값·열 이름 / `type-value-name` | `--font-size-sm` | `--font-weight-normal` | `text-muted` |
+| 본문·줄 이름 / `type-body` | `--font-size-sm` | `--font-weight-normal` | `text` |
 | 보조 / `type-helper` | `--font-size-xs` | `--font-weight-normal` | `text-muted` |
 | 버튼·탭·메뉴 항목 / `type-control` | `--font-size-sm` | `--font-weight-medium` | 상태에 따름 |
 
@@ -215,8 +218,8 @@ Tooltip이 입력 이름표나 필수 오류 안내를 대신하지 않는다.
 
 공용 부품으로 충분히 표현할 수 있는 같은 종류의 정보는 본체와 플러그인에서 같은 공용 부품으로 만든다.
 
-- 줄은 `Row`(`SettingsRow`는 같은 구현의 별칭, 플러그인은 `ui.Row`)다. 이름은 왼쪽 선, 값·컨트롤은 오른쪽 끝 선에 맞춘다. 비교할 위치를 일정하게 하기 위해서다. 좁은 부모에서는 값이 이름 아래의 왼쪽 선으로 내려간다.
-- 여러 줄의 묶음은 `Section`(`ui.Section`)이다. 묶음 이름과 항목 이름을 중복하지 않고, 항목 하나에는 묶음을 만들지 않는다. 불필요한 위계를 줄이기 위해서다. 설명은 결과를 바꾸는 경우만 상시 표시한다.
+- 줄은 `Row`(`SettingsRow`는 같은 구현의 별칭, 플러그인은 `ui.Row`)다. item과 fact의 이름은 모두 `type-body`다. 줄의 종류와 관계없이 읽기 전용 값은 `type-value-name`으로 흐리게 표시한다. 상태·오류·버튼·링크는 각자의 색을 유지한다. 이름은 왼쪽 선, 값·컨트롤은 오른쪽 끝 선에 맞춘다. 비교할 위치를 일정하게 하기 위해서다. 좁은 부모에서는 값이 이름 아래의 왼쪽 선으로 내려간다.
+- 여러 줄의 묶음은 `Section`(`ui.Section`)이다. 묶음 이름은 밑줄 없는 `type-section-title`로 표시한다. 결과를 바꾸는 설명만 이름 아래에 두고, 그 아래 줄은 카드 하나에 담는다. 구분선은 줄 사이에만 둔다. 카드 경계로 묶음과 그 안의 줄을 구별하기 위해서다. 설정에서 범주 이름만으로 충분하면 이름 없는 카드 하나를 쓴다. 항목 하나에는 묶음을 만들지 않고 항목 이름을 묶음 이름으로 반복하지 않는다.
 - 패널 머리는 `PanelHeader`다. 구역 이름은 왼쪽, 동작은 오른쪽이다. 패널 머리는 문서 탭 줄과 같은 높이로 세 열의 아래 경계를 한 선에 맞추며, `TaskHeader`와는 좌우 여백과 구분선을 공유한다. 좌우 여백은 패널 내용의 기존 시작선에 맞춘다. 같은 구역 경계를 같은 모양으로 읽게 하기 위해서다. 대화상자는 Dialog 구조를 유지하고 제목만 `type-section-title`을 쓴다.
 - 상태는 `Status`(`ui.Status`)의 점과 사람의 말로 표시하고 원래 상태 값을 그대로 보이지 않는다. 색에 의존하지 않고 이해하게 하기 위해서다. `ok`는 정상·완료, `progress`는 처리 중(도는 고리), `warning`은 확인 필요, `error`는 실패, `neutral`은 대기·중립이다. 기본 알약 `pill`, 바탕 없는 `plain`, 상태색을 옅게 채운 `tinted`는 같은 표시를 쓴다.
 

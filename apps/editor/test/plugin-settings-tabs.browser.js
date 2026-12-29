@@ -1,4 +1,4 @@
-async (page, { expect, screenshots, pluginFixture, openPath, waitForExplorerLayout }) => {
+async (page, { expect, screenshots, pluginFixture, openPath, waitForExplorerLayout, closeSettingsDialog }) => {
   const manage = async body => {
     const result = await page.evaluate(async body => {
       const response = await fetch("/api/plugins", {
@@ -121,10 +121,6 @@ async (page, { expect, screenshots, pluginFixture, openPath, waitForExplorerLayo
           maskColor: await page.getByTestId("activity-bar").evaluate(bar => getComputedStyle(bar).backgroundColor) });
       }
     };
-    await page.getByTestId("activity-bar").getByRole("button", { name: "설정", exact: true }).click();
-    await expect(page.getByTestId("settings-dialog").getByRole("button", { name: "플러그인 관리" })).toBeVisible();
-    await capture("shortcut");
-    await page.keyboard.press("Escape");
     await bar.click();
     const sidebar = page.locator("#sidebar-plugins");
     const pick = name => sidebar.getByRole("button", { name, exact: true }).click();
@@ -241,11 +237,17 @@ async (page, { expect, screenshots, pluginFixture, openPath, waitForExplorerLayo
     return route.fulfill({ json: { id, sourceId, sha256, receipt: { outcome: "success" },
       about: id === "fixture.old" ? null : { formatVersion: 1, id, usage, intro } } });
   });
+  const openPlugins = async () => {
+    await page.keyboard.press("Control+/");
+    await page.getByRole("combobox").fill(">Plugins");
+    await page.getByRole("option", { name: "Plugins", exact: true }).click();
+  };
   await page.getByRole("button", { name: "Settings", exact: true }).click();
-  const shortcut = page.getByTestId("settings-dialog").getByRole("button", { name: "Manage plugins", exact: true });
-  await expect(shortcut).not.toHaveAttribute("aria-current", "page");
-  await shortcut.click();
-  await expect(page.getByTestId("settings-dialog")).toHaveCount(0);
+  const categories = page.getByRole("navigation", { name: "Settings categories" });
+  await expect(categories).toBeVisible();
+  await expect(categories.getByRole("button", { name: "Manage plugins", exact: true })).toHaveCount(0);
+  await closeSettingsDialog(page);
+  await openPlugins();
   const panel = page.locator("#panel-plugins");
   const sidebar = page.locator("#sidebar-plugins");
   const bar = page.getByTestId("activity-bar");
@@ -301,8 +303,12 @@ async (page, { expect, screenshots, pluginFixture, openPath, waitForExplorerLayo
   await page.keyboard.press("Control+/");
   await page.getByRole("combobox").fill(">Settings");
   await page.getByRole("option", { name: "Settings", exact: true }).click();
-  await shortcut.click();
+  await expect(categories).toBeVisible();
+  await closeSettingsDialog(page);
+  await expect(fullscreen).toBeVisible();
+  await page.keyboard.press("F11");
   await expect(fullscreen).toHaveCount(0);
+  await openPlugins();
   await expect(search).toBeFocused();
   await expect(manager).toHaveText("Plugin: Reader");
   await search.fill("official");
