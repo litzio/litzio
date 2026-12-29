@@ -16,6 +16,8 @@ packageExtensions:
       punycode: 2.3.1
 
 patchedDependencies:
+  # #2971; docs/contributing/dependency-patches.md
+  '@microsoft/copilot-sdk@2.0.16': patches/@microsoft__copilot-sdk@2.0.16.patch
   # #2835; docs/contributing/dependency-patches.md
   '@tiptap/react@3.34.0': patches/@tiptap__react@3.34.0.patch
   # #2757; docs/contributing/dependency-patches.md
@@ -34,3 +36,15 @@ patchedDependencies:
   myst-to-md@1.0.17: patches/myst-to-md@1.0.17.patch
   # #542, #144, #1827, #1856; docs/contributing/dependency-patches.md
   prosemirror-view@1.44.4: patches/prosemirror-view@1.44.4.patch
+
+# The Host only runs the user's installed Copilot CLI.
+overrides:
+  '@microsoft/copilot-sdk@2.0.16>koffi': '-'
+  '@microsoft/copilot-sdk@2.0.16>@microsoft/copilot-sdk-darwin-arm64': '-'
+  '@microsoft/copilot-sdk@2.0.16>@microsoft/copilot-sdk-darwin-x64': '-'
+  '@microsoft/copilot-sdk@2.0.16>@microsoft/copilot-sdk-linux-arm64': '-'
+  '@microsoft/copilot-sdk@2.0.16>@microsoft/copilot-sdk-linux-x64': '-'
+  '@microsoft/copilot-sdk@2.0.16>@microsoft/copilot-sdk-linuxmusl-arm64': '-'
+  '@microsoft/copilot-sdk@2.0.16>@microsoft/copilot-sdk-linuxmusl-x64': '-'
+  '@microsoft/copilot-sdk@2.0.16>@microsoft/copilot-sdk-win32-arm64': '-'
+  '@microsoft/copilot-sdk@2.0.16>@microsoft/copilot-sdk-win32-x64': '-'

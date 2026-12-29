@@ -1,0 +1,39 @@
+diff --git a/dist/client.js b/dist/client.js
+--- a/dist/client.js
++++ b/dist/client.js
+@@ -3859,4 +3859,5 @@
+         this.cliProcess = spawn(getNodeExecPath(), [this.resolvedCliPath, ...args], {
+           stdio: stdioConfig,
++          detached: process.platform !== "win32",
+           cwd: this.options.workingDirectory,
+           env: envWithoutNodeDebug,
+@@ -3866,4 +3867,5 @@
+         this.cliProcess = spawn(this.resolvedCliPath, args, {
+           stdio: stdioConfig,
++          detached: process.platform !== "win32",
+           cwd: this.options.workingDirectory,
+           env: envWithoutNodeDebug,
+@@ -3887,14 +3889,6 @@
+         });
+       }
+-      this.cliProcess.stderr?.on("data", (data) => {
+-        this.stderrBuffer = (this.stderrBuffer + data.toString()).slice(-8192);
+-        const lines = data.toString().split("\n");
+-        for (const line of lines) {
+-          if (line.trim()) {
+-            process.stderr.write(`[CLI subprocess] ${line}
+-`);
+-          }
+-        }
+-      });
++      this.cliProcess.stderr?.resume();
++      this.onSpawn?.(this.cliProcess);
+       this.cliProcess.on("error", (error) => {
+         if (!resolved) {
+@@ -3975,5 +3969,5 @@
+     const cliLoginSyncIntegrationId = this.resolvedEnv.GITHUB_COPILOT_INTEGRATION_ID?.trim() || void 0;
+     const runtimeLibrary = await resolveInProcessRuntimeLibraryPath(explicitEntrypoint);
+-    const { FfiRuntimeHost } = await import("./ffiRuntimeHost.js");
++    throw new Error("In-process hosting disabled");
+     const environment = this.buildRuntimeEnv();
+     const args = [];

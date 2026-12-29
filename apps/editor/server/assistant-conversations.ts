@@ -16,8 +16,10 @@ import { randomUUID } from "node:crypto";
 import path from "node:path";
 import { ASSISTANT, DEFAULT_OLLAMA_URL, isAiProvider } from "../shared/assistant.ts";
 import type { AssistantConversationInfo, AssistantConversationListEntry, AssistantQuestionRecord, AssistantSubmission, AssistantSubmissionResult, AssistantUserInputAnswers, AssistantSettings, AssistantConversation, AssistantConversationInput, AssistantConversationItem, AssistantConversationTurn, AssistantWorkflowOrigin, AiProvider } from "../shared/assistant.ts";
+import { approval, transcript } from "./copilot-events.ts";
+import type { Hooks } from "./copilot-sdk.ts";
 import { ACP_AUTH_REQUIRED, type ProviderConnections } from "./provider-connections.ts";
-import { AI_PROVIDERS, conversationProvider, providerEngine } from "./provider-engine.ts";
+import { AI_PROVIDERS, conversationProvider, providerCli } from "./provider-engine.ts";
 import { ollamaModels, ollamaModel } from "./acp-models.ts";
 import { accessPath, type FileAccess } from "./file-access.ts";
 
@@ -36,7 +38,7 @@ const COPILOT_SIGN_IN = "Sign in to GitHub Copilot to start a conversation.";
 /** Where one send stopped if it starts no turn, for the daemon log. */
 type SendAttempt = { stage: "check" | "prepare" | "resume" | "session" | "configure" | "turn"; session: "new" | "resumed" | "continued"; started: number; conversation?: string; admitted?: boolean;
   /** Runs when the message is about to reach the provider; a failure before this was never sent. */
-  onDispatch?: () => void };
+  onDispatch?: (read?: Promise<boolean>) => void };
 
 /** Providers own message content. Litzio's index also owns correlated question interactions. */
 export class AssistantConversations {
@@ -151,23 +153,34 @@ export class AssistantConversations {
     } catch (error) { this.mcp.revoke(lease); throw error; }
   }
   private loaded = new Set<string>();
+  // Litzio keeps the original id (attachments, questions and receipts) across session boundaries.
+  private replacements = new Map<string, string>();
+  private sessionId(id: string) { return this.replacements.get(id) ?? id; }
+  private conversationId(session: string) {
+    for (const [id, active] of this.replacements) if (active === session) return id;
+    return session;
+  }
+  private opening = new Map<string, Promise<AssistantConversation>>();
   /** A provider is busy with an admitted turn or a send already on its way to it; `except` is the caller's own send. */
   private busy(provider: AiProvider, except?: string) {
     return [...this.conversations.values()].some(value => conversationProvider(value) === provider && value.turns.some(turn => turn.status === "inProgress"))
       || [...this.pending].some(([key, owner]) => key !== except && owner === provider);
   }
   /** An ACP connection's launch settings are process-wide: one send at a time per connection. Codex sends are per conversation. */
-  private sendKey(provider: AiProvider, id?: string) { return providerEngine(provider) === "acp" ? provider : id ?? "new"; }
+  private sendKey(provider: AiProvider, id?: string) {
+    if (this.connection.sdkFor(provider)) return id ?? randomUUID();
+    return providerCli(provider) === "copilot" ? provider : id ?? "new";
+  }
   private get plugins() { return this.pluginHost?.(); }
 
   constructor(private connection: ProviderConnections, private access: FileAccess, private pluginHost?: () => PluginHost | undefined, private recheck?: (provider: AiProvider) => void,
     initial = AssistantConversationIndex.open(connection.cwd, connection.processLog)) {
     this.index = initial.index;
     this.attachments = new AssistantAttachments(connection.cwd, initial);
-    for (const provider of AI_PROVIDERS) if (providerEngine(provider) === "acp") {
+    for (const provider of AI_PROVIDERS) if (providerCli(provider) === "copilot") {
       const acp = connection.acp(provider);
-      acp.on("update", (params: SessionNotification) => this.copilotUpdate(provider, params));
-      acp.on("disconnected", (message: string) => {
+      acp.on("update", (params: SessionNotification) => this.copilotUpdate(provider, { ...params, sessionId: this.conversationId(params.sessionId) }));
+      (connection.sdkFor(provider) ?? acp).on("disconnected", (message: string) => {
         this.discardPrepared(provider);
         for (const conversation of this.conversations.values()) if (conversationProvider(conversation) === provider) {
 
@@ -176,7 +189,7 @@ export class AssistantConversations {
           if (this.expireQuestion(conversation)) this.saveFromProviderEvent(conversation);
         }
       });
-      acp.permission = request => this.copilotPermission(provider, request);
+      acp.permission = request => this.copilotPermission(provider, { ...request, sessionId: this.conversationId(request.sessionId) });
     }
     connection.providerBusy = provider => this.busy(provider);
     connection.client.userInput = (requestId, params, respond) => {
@@ -201,8 +214,8 @@ export class AssistantConversations {
     connection.client.toolCall = params => this.executeTool(params);
     connection.client.on("notification", (method, params) => this.notification(method, params));
     connection.client.on("disconnected", (message: string) => {
-      for (const [id, conversation] of this.conversations) if (providerEngine(conversationProvider(conversation)) === "codex") { this.loaded.delete(id); this.scopes.delete(id); }
-      for (const conversation of this.conversations.values()) if (providerEngine(conversationProvider(conversation)) === "codex") {
+      for (const [id, conversation] of this.conversations) if (providerCli(conversationProvider(conversation)) === "codex") { this.loaded.delete(id); this.scopes.delete(id); }
+      for (const conversation of this.conversations.values()) if (providerCli(conversationProvider(conversation)) === "codex") {
         for (const turn of conversation.turns) if (turn.status === "inProgress") { turn.status = "failed"; turn.error = message; this.turnEnded(conversation.id, turn.id, "failed", "stage=process error=disconnected"); }
         if (this.expireQuestion(conversation)) this.saveFromProviderEvent(conversation);
       }
@@ -251,7 +264,9 @@ export class AssistantConversations {
         return activity ? { ...info, activity } : info;
       });
   }
-  private save(conversation: AssistantConversation) { this.index.save(conversation, this.attachments.owned(conversation.id)); }
+  private save(conversation: AssistantConversation, sendingSession?: string) {
+    this.index.save(conversation, this.attachments.owned(conversation.id), sendingSession);
+  }
   private saveFromProviderEvent(conversation: AssistantConversation) {
     try { this.save(conversation); }
     catch (error) {
@@ -260,10 +275,12 @@ export class AssistantConversations {
     }
   }
   remove(id: string) {
-    if (this.conversations.get(id)?.turns.some(turn => turn.status === "inProgress")) throw new Error("Stop the Assistant response before deleting the conversation.");
+    if (this.opening.has(id) || this.pending.has(id) || this.conversations.get(id)?.turns.some(turn => turn.status === "inProgress")) throw new Error("Stop the Assistant response before deleting the conversation.");
     this.attachments.remove(id);
     this.index.remove(id);
     this.mcp.revokeConversation(id);
+    if (this.conversations.get(id)?.provider === "copilot") this.connection.sdk?.release(this.sessionId(id));
+    this.replacements.delete(id);
     this.fileChanges.delete(id); this.conversations.delete(id); this.loaded.delete(id); this.scopes.delete(id);
   }
   /** Rename, archive and unarchive keep the history position and updatedAt. */
@@ -320,7 +337,7 @@ export class AssistantConversations {
     }
     const questions = conversation.turns.flatMap(turn => turn.items.map(item => item.question));
     // ACP replay provides message content but does not retain the Host's original turn IDs.
-    const copilotRecords = providerEngine(conversationProvider(conversation)) === "acp" ? saved ?? [] : [];
+    const copilotRecords = providerCli(conversationProvider(conversation)) === "copilot" ? saved ?? [] : [];
     for (const turn of conversation.turns) for (const item of turn.items.slice()) {
       const reply = item.questionAnswer;
       if (!reply || item.userMessageSource !== "provider-history") continue;
@@ -345,7 +362,7 @@ export class AssistantConversations {
     const owner = conversationProvider(info);
     try {
       let file: string;
-      if (providerEngine(owner) === "codex") {
+      if (providerCli(owner) === "codex") {
         const result = await this.connection.client.request("thread/read", { threadId: id, includeTurns: false });
         if (result.thread?.id !== id || typeof result.thread.path !== "string") throw new Error("No provider log location.");
         file = result.thread.path;
@@ -365,8 +382,15 @@ export class AssistantConversations {
     const info = this.list().find(entry => entry.id === id);
     if (!info) throw new Error("Conversation was not found.");
     const provider = conversationProvider(info);
+    if (this.connection.sdkFor(provider)) {
+      const running = this.opening.get(id);
+      if (running) return running;
+      const open = this.restoreConversation(info, settings, turnPermissionMode, launchModel);
+      this.opening.set(id, open);
+      try { return await open; } finally { this.opening.delete(id); }
+    }
     const pending = this.restoreConversation(info, settings, turnPermissionMode, launchModel);
-    if (providerEngine(provider) !== "acp") return pending;
+    if (providerCli(provider) !== "copilot") return pending;
     this.restoring.set(provider, pending);
     try { return await pending; }
     finally { if (this.restoring.get(provider) === pending) this.restoring.delete(provider); }
@@ -383,8 +407,8 @@ export class AssistantConversations {
     const provider = conversationProvider(info);
     settings = { ...settings, provider, permissionMode: turnPermissionMode ?? this.conversations.get(id)?.permissionMode ?? restored };
     if (this.conversations.get(id)?.turns.some(turn => turn.status === "inProgress")) return this.current(id);
-    const acp = providerEngine(provider) === "acp" ? this.connection.acp(provider) : undefined;
-    if (acp && (provider !== "ollama" || !launchModel)) {
+    const acp = providerCli(provider) === "copilot" ? this.connection.acp(provider) : undefined;
+    if (acp && !this.connection.sdkFor(provider) && (provider !== "ollama" || !launchModel)) {
       const launch = provider === "ollama" ? await this.ollamaLaunch(info, settings) : undefined;
       let effort = info.copilotCliReasoningEffort ?? acp.reasoningEffort;
       if (launch) {
@@ -395,7 +419,7 @@ export class AssistantConversations {
       await this.prepareCopilotLaunch(effort, { ...settings, provider }, launch);
     }
     if (acp && this.loaded.has(id)) return this.current(id);
-    const conversation: AssistantConversation = { ...info, permissionMode: settings.permissionMode, turns: [], model: settings.model, reasoningEffort: settings.reasoningEffort,
+    const conversation: AssistantConversation = { ...info, supportsSteering: !acp || !!this.connection.sdkFor(provider), permissionMode: settings.permissionMode, turns: [], model: settings.model, reasoningEffort: settings.reasoningEffort,
       tokenUsage: this.conversations.get(id)?.tokenUsage, copilotUsage: this.conversations.get(id)?.copilotUsage };
     // Install before the RPC so token-usage notifications during resume are retained.
     const previous = this.recorded(id);
@@ -419,11 +443,20 @@ export class AssistantConversations {
   }
   private async loadHistory(conversation: AssistantConversation, info: ConversationIndexEntry, settings: AssistantSettings) {
     const { id } = info, provider = conversationProvider(info);
-    const acp = providerEngine(provider) === "acp" ? this.connection.acp(provider) : undefined;
+    const acp = providerCli(provider) === "copilot" ? this.connection.acp(provider) : undefined;
     if (acp) {
       try {
         this.loaded.delete(id);
-        const session = await acp.restore({ sessionId: id, cwd: this.connection.cwd, mcpServers: this.mcp.servers(id) });
+        const sessionId = info.copilotSessions?.at(-1) ?? id;
+        if (sessionId !== id) this.replacements.set(id, sessionId);
+        if (this.connection.sdkFor(provider)) {
+          await this.loadCopilot(conversation, info, sessionId);
+          this.loaded.add(id);
+          this.latestInfo(conversation);
+          this.restoreQuestions(conversation, info.questions);
+          return conversation;
+        }
+        const session = await acp.restore({ sessionId, cwd: this.connection.cwd, mcpServers: this.mcp.servers(id) });
         conversation.model = session.models?.currentModelId ?? settings.model;
         conversation.copilot = copilotOptions(session, !!acp.ollama);
         const reasoning = copilotReasoning(session);
@@ -436,6 +469,8 @@ export class AssistantConversations {
         this.restoreQuestions(conversation, info.questions);
         return conversation;
       } catch (error) {
+        this.connection.sdkFor(provider)?.release(this.sessionId(id));
+        this.loaded.delete(id);
         this.mcp.revokeConversation(id);
         if (provider === "copilot" && (error as { providerCode?: number }).providerCode === ACP_AUTH_REQUIRED) {
           this.recheck?.(provider);
@@ -460,13 +495,55 @@ export class AssistantConversations {
     this.loaded.add(id);
     return conversation;
   }
+  private sdkCallbacks(owner: () => string): Pick<Hooks, "permission" | "question"> {
+    return {
+      permission: async (request, invocation) => {
+        const id = owner();
+        if (invocation.sessionId !== this.sessionId(id)) return { kind: "user-not-available" };
+        const result = await this.copilotPermission("copilot", approval(id, request), invocation.requiresHumanApproval);
+        return result.outcome.outcome === "selected" ? { kind: "approve-once" } : { kind: "reject", feedback: "The user did not approve this action." };
+      },
+      question: request => new Promise((resolve, reject) => {
+        const id = owner(), turn = this.scopes.get(id)?.turnId;
+        if (!turn) throw new Error("Question expired.");
+        this.blockingCard(id, turn, request.requestId ?? randomUUID(), [{ id: "reply", header: "", question: request.question,
+          isOther: request.allowFreeform !== false, isSecret: false, options: request.choices?.map(label => ({ label, description: "" })) ?? null }],
+          answers => {
+            const answer = answers.reply!.answers[0]!;
+            resolve({ answer, wasFreeform: !request.choices?.includes(answer) });
+          }, () => reject(new Error("Question expired.")), undefined, false);
+      }),
+    };
+  }
+  private sdkTranscript(conversation: AssistantConversation) {
+    return transcript(conversation, update => this.copilotUpdate("copilot", { sessionId: conversation.id, update }));
+  }
+  private async loadCopilot(conversation: AssistantConversation, info: ConversationIndexEntry, current: string) {
+    const sdk = this.connection.sdk!, { id } = conversation;
+    const session = await sdk.open(current, this.mcp.servers(id), this.sdkCallbacks(() => id));
+    const replaced = current !== session.id;
+    if (replaced) this.replacements.set(id, session.id);
+    const earlier = replaced ? info.copilotSessions ?? [id] : info.copilotSessions?.slice(0, -1) ?? [];
+    const notice = (error: string) => conversation.turns.push({ id: randomUUID(), status: "completed", error, items: [] });
+    for (const previous of earlier) {
+      const events = await sdk.history(previous).catch(() => undefined);
+      if (events?.length) events.forEach(this.sdkTranscript(conversation));
+      else notice("Earlier messages are unavailable in Copilot.");
+      notice("Copilot started a new session. It does not remember earlier messages.");
+    }
+    session.events.forEach(this.sdkTranscript(conversation));
+    if (!sdk.has(session.id)) throw new Error("Copilot CLI disconnected.");
+    conversation.copilot = session.copilot;
+    conversation.model = session.model ?? "auto";
+    conversation.reasoningEffort = session.effort ?? info.copilotCliReasoningEffort ?? "medium";
+  }
   /** An Ollama process serves one model: the conversation's model must still be in Ollama, never silently another one. */
   private async ollamaLaunch(info: ConversationIndexEntry, settings: AssistantSettings): Promise<CopilotOllama> {
     const url = ollamaUrl(settings), model = info.ollamaModel ?? "";
     if (!(await ollamaModels(url)).includes(model)) throw new Error(`This conversation's model ${model} is not in Ollama.`);
     return { url, model };
   }
-  async send(input: AssistantConversationInput, defaults: AssistantSettings, workflow?: AssistantWorkflowOrigin, onDispatch?: () => void) {
+  async send(input: AssistantConversationInput, defaults: AssistantSettings, workflow?: AssistantWorkflowOrigin, onDispatch?: (read?: Promise<boolean>) => void) {
     if (!input || typeof input.message !== "string" || (!input.message.trim() && !input.references?.length) ||
       typeof input.model !== "string" || typeof input.reasoningEffort !== "string" || !Array.isArray(input.folders)) throw new Error("Invalid conversation input.");
     const existing = input.id ? this.current(input.id) : undefined;
@@ -493,9 +570,9 @@ export class AssistantConversations {
     const attempt: SendAttempt = { stage: "prepare", session: conversation ? "continued" : "new", started: performance.now(), onDispatch };
     try {
       if (conversation && conversationProvider(conversation) !== settings.provider) throw new Error("Start a conversation with the selected provider.");
-      if (providerEngine(settings.provider) === "acp") {
+      if (providerCli(settings.provider) === "copilot") {
         if (input.skills?.length) throw new Error("Skill selection is available only with Codex.");
-        return await this.sendCopilot(input, document, settings, folders, references, conversation, attempt, workflow, skipped);
+        return await this.sendCopilot(input, document, settings, folders, references, conversation, attempt, key, workflow, skipped);
       }
       // The ACP path already prepares the environment in models() before creating or checking a session.
       this.connection.environment();
@@ -520,7 +597,7 @@ export class AssistantConversations {
         attempt.stage = "session";
         const result = await this.connection.client.request("thread/start", { model: input.model, cwd: this.connection.cwd,
           approvalPolicy: settings.permissionMode === "full-access" ? "never" : "on-request", sandbox: "read-only", ephemeral: false, dynamicTools: this.tools });
-        conversation = { id: result.thread.id, ...(workflow ? { workflow } : {}),
+        conversation = { id: result.thread.id, supportsSteering: true, ...(workflow ? { workflow } : {}),
           title: workflow ? workflowTitle(workflow) : (input.message.trim() || [...references, ...skills].map(file => file.name).join(", ")).slice(0, ASSISTANT.conversationTitleLimit), folders, createdAt: Date.now(), updatedAt: Date.now(),
           turns: [], provider: settings.provider, permissionMode: settings.permissionMode, model: input.model, reasoningEffort: input.reasoningEffort };
         this.conversations.set(conversation.id, conversation);
@@ -606,7 +683,7 @@ export class AssistantConversations {
       if (error instanceof AssistantModelUnavailable) throw error;
       // The CLI's first run used up its limit: checking again by itself would wait as long again.
       if ((error as { firstRunTimedOut?: boolean }).firstRunTimedOut) throw error;
-      if (providerEngine(settings.provider) === "acp" && !steering && (attempt.stage !== "prepare" || providerCode !== undefined)) {
+      if (providerCli(settings.provider) === "copilot" && !steering && (attempt.stage !== "prepare" || providerCode !== undefined)) {
         this.recheck?.(settings.provider);
       }
       if (signedOut) throw new Error(COPILOT_SIGN_IN);
@@ -672,11 +749,11 @@ export class AssistantConversations {
   }
   /** ACP has no steering: a follow-up message, and so an async answer, waits for the running turn to end. */
   private awaitsTurnEnd(conversation: AssistantConversation) {
-    return providerEngine(conversationProvider(conversation)) === "acp" && conversation.turns.some(turn => turn.status === "inProgress");
+    return conversation.supportsSteering === false && conversation.turns.some(turn => turn.status === "inProgress");
   }
   private async answerAsync(conversation: AssistantConversation, question: AssistantQuestionRecord, answers: AssistantUserInputAnswers) {
     const { id } = conversation, { turnId, requestId } = question;
-    let dispatched = false;
+    let dispatched = false, read: Promise<boolean> | undefined;
     const settle = (status: AssistantQuestionRecord["status"], error?: string) => {
       // The send may have reopened the conversation, which replaces its question records.
       const live = this.recorded(id) ?? conversation;
@@ -694,8 +771,12 @@ export class AssistantConversations {
       const message = QUESTION_ANSWER_CONTEXT + JSON.stringify({ requestId, turnId, questions: question.questions, answers });
       await this.send({ id, message, folders: conversation.folders, model: conversation.model, reasoningEffort: conversation.reasoningEffort },
         { provider: conversationProvider(conversation), permissionMode: conversation.permissionMode ?? "read-only", model: conversation.model, reasoningEffort: conversation.reasoningEffort },
-        undefined, () => { dispatched = true; });
-      return settle("answered");
+        undefined, receipt => { dispatched = true; read = receipt; });
+      if (!read) return settle("answered");
+      // An immediate send may be acknowledged before the CLI consumes it. Keep the card
+      // in flight without blocking another send or the Stop button.
+      void read.then(received => settle(received ? "answered" : "unknown")).catch(() => {});
+      return conversation;
     } catch (error) {
       // An answer that never left the Host stays answerable. After dispatch its delivery is uncertain; never replay it.
       try { if (dispatched) settle("unknown", (error as Error).message); else settle("pending"); }
@@ -709,16 +790,62 @@ export class AssistantConversations {
     this.save(conversation);
 
     const provider = conversationProvider(conversation);
-    if (turn && providerEngine(provider) === "acp") {
+    if (turn && providerCli(provider) === "copilot") {
       this.mcp.endTurn(id);
-      const acp = this.connection.acp(provider), client = await acp.connect();
-      await acp.call(() => client.cancel({ sessionId: id }));
+      const sdk = this.connection.sdkFor(provider);
+      if (sdk) {
+        this.scopes.delete(id);
+        sdk.stop(this.sessionId(id));
+      } else {
+        const acp = this.connection.acp(provider), client = await acp.connect();
+        await acp.call(() => client.cancel({ sessionId: this.sessionId(id) }));
+      }
     } else if (turn) await this.connection.client.request("turn/interrupt", { threadId: id, turnId: turn.id });
     return conversation;
   }
-  private async sendCopilot(input: AssistantConversationInput, document: AssistantConversationInput["document"], settings: AssistantSettings & { provider: AiProvider }, folders: string[], references: ReturnType<typeof checkedReferences>, conversation: AssistantConversation | undefined, attempt: SendAttempt, workflow?: AssistantWorkflowOrigin, skipped?: string[]) {
-    const acp = this.connection.acp(settings.provider);
-    if (conversation?.turns.some(turn => turn.status === "inProgress")) throw new Error("Stop the Copilot response before sending another message.");
+  private copilotMessage(conversation: AssistantConversation, input: AssistantConversationInput, document: AssistantConversationInput["document"],
+    permissionMode: AssistantSettings["permissionMode"], folders: string[], references: ReturnType<typeof checkedReferences>, sdk: boolean) {
+    const images = this.attachments.images(references);
+    const context = { permissionMode, conversationId: conversation.id, userMessage: input.message, ...(input.submissionId ? { submissionId: input.submissionId } : {}), document: document ?? null,
+      folders: !document && permissionMode !== "read-only" ? folders : undefined, references };
+    const item: AssistantConversationItem = { id: randomUUID(), kind: "user", userMessageSource: "host",
+      ...(input.submissionId ? { submissionId: input.submissionId } : {}), text: input.message, references: references.map(shownReference) };
+    const questionAnswer = questionAnswerFrom(input.message);
+    if (questionAnswer) {
+      item.questionAnswer = questionAnswer;
+      this.validateQuestionAnswer(item, conversation.turns.flatMap(turn => turn.items.map(item => item.question)));
+    }
+    const guide = "Use request_litzio_user_input through the Litzio Host MCP server for structured questions.";
+    const prompt = guide + (sdk ? "" : " Native ACP question extensions are not supported.") + "\nUser message:\n" + input.message + "\n\n" + CONTEXT + JSON.stringify(context);
+    return { item, prompt, images };
+  }
+  private async sendCopilot(input: AssistantConversationInput, document: AssistantConversationInput["document"], settings: AssistantSettings & { provider: AiProvider }, folders: string[], references: ReturnType<typeof checkedReferences>, conversation: AssistantConversation | undefined, attempt: SendAttempt, key: string, workflow?: AssistantWorkflowOrigin, skipped?: string[]) {
+    const acp = this.connection.acp(settings.provider), sdk = this.connection.sdkFor(settings.provider);
+    const active = conversation?.turns.find(turn => turn.status === "inProgress");
+    if (conversation && active) {
+      if (!sdk) throw new Error("Stop the Copilot response before sending another message.");
+      if (input.model !== conversation.model || input.reasoningEffort !== conversation.reasoningEffort) throw new Error("Model and reasoning effort are locked while running.");
+      const mode = conversation.permissionMode ?? "read-only";
+      const scope = checkedFolders(conversation.folders, this.access, skipped);
+      const files = checkedReferences(input.references ?? [], scope, this.access, mode, this.attachments, conversation.id);
+      const { item, prompt, images } = this.copilotMessage(conversation, input, document, mode, scope, files, true);
+      await sdk.steer(this.sessionId(conversation.id), { prompt, attachments: images.map(image => ({ ...image, type: "blob" })) }, read => {
+        this.dispatch(input, conversation!);
+        attempt.onDispatch?.(read);
+        active.items.push(item);
+        void read.then(received => {
+          if (received) item.userMessageSource = "provider-live";
+          else if (item.questionAnswer) active.items = active.items.filter(row => row !== item);
+        });
+      }).catch(error => {
+        // A rejected send returns to the composer. Keep accepted text even if stopped before read.
+        active.items = active.items.filter(row => row !== item);
+        throw error;
+      });
+      conversation.updatedAt = Date.now();
+      this.save(conversation);
+      return conversation;
+    }
     // Read the Ollama address once: validation and launch use the address this send started with.
     const ollama = settings.provider === "ollama" ? ollamaUrl(settings) : undefined;
     attempt.stage = "check";
@@ -739,8 +866,8 @@ export class AssistantConversations {
     const effort = launchEffort ? input.reasoningEffort : acp.reasoningEffort;
     const fullAccess = settings.permissionMode === "full-access";
     // One Ollama model per process. Permissions belong to the session and the admitted turn.
-    await this.prepareCopilotLaunch(effort, settings, ollama ? { url: ollama, model: input.model, supportsVision: selected.supportsVision } : undefined);
-    await this.connection.relaunchUpdated(settings.provider, this.busy(settings.provider, this.sendKey(settings.provider)));
+    if (!sdk) await this.prepareCopilotLaunch(effort, settings, ollama ? { url: ollama, model: input.model, supportsVision: selected.supportsVision } : undefined);
+    await this.connection.relaunchUpdated(settings.provider, this.busy(settings.provider, key));
     if (conversation && !this.loaded.has(conversation.id)) {
       // A running ACP process already owns the session and its MCP endpoint.
       // Retain the snapshot object held by callers while rebuilding provider-owned content.
@@ -754,7 +881,7 @@ export class AssistantConversations {
       conversation = previous; this.conversations.set(previous.id, previous);
     }
     attempt.stage = "prepare";
-    const client = await acp.connect();
+    const client = sdk ? undefined : await acp.connect();
     let prepared = !conversation ? this.prepared.get(settings.provider) : undefined;
     if (prepared && (!prepared.skills || prepared.skills !== this.connection.skillSnapshot())) {
       this.discardPrepared(settings.provider);
@@ -765,78 +892,50 @@ export class AssistantConversations {
     try {
       if (!conversation) {
         attempt.stage = "session";
-        const session = prepared?.session ?? acp.remember(await acp.call(() => client.newSession({ cwd: this.connection.cwd, mcpServers: lease.servers }), true));
-        conversation = { id: session.sessionId, provider: settings.provider, ...(workflow ? { workflow } : {}),
+        const created = sdk ? await sdk.open(undefined, lease.servers, this.sdkCallbacks(() => conversation!.id), input.model) : undefined;
+        const session = created ? undefined : prepared?.session ?? acp.remember(await acp.call(() => client!.newSession({ cwd: this.connection.cwd, mcpServers: lease.servers }), true));
+        conversation = { id: created?.id ?? session!.sessionId, supportsSteering: !!sdk, provider: settings.provider, ...(workflow ? { workflow } : {}),
           title: workflow ? workflowTitle(workflow) : (input.message.trim() || references.map(file => file.name).join(", ")).slice(0, ASSISTANT.conversationTitleLimit),
-          folders, createdAt: Date.now(), updatedAt: Date.now(), permissionMode: settings.permissionMode, turns: [], model: input.model, reasoningEffort: input.reasoningEffort, copilot: copilotOptions(session, !!acp.ollama) };
+          folders, createdAt: Date.now(), updatedAt: Date.now(), permissionMode: settings.permissionMode, turns: [], model: input.model, reasoningEffort: input.reasoningEffort, copilot: created?.copilot ?? copilotOptions(session!, !!acp.ollama) };
         this.conversations.set(conversation.id, conversation); this.loaded.add(conversation.id);
         attempt.conversation = conversation.id;
       }
       attempt.stage = "configure";
       const id = conversation.id;
       this.mcp.bind(lease, id);
-      const session = acp.sessions.get(id)!;
-      const modelOption = copilotModelOption(session);
-      try {
-        if (modelOption) await acp.setOption(client, session, modelOption.id, input.model);
-        else if (session.models?.currentModelId !== input.model) {
-          // The legacy setter returns no model state. Do not reuse an earlier value after a change.
-          if (session.models) session.models.currentModelId = "";
-          await acp.call(() => client.unstable_setSessionModel({ sessionId: id, modelId: input.model }));
-        }
-        conversation.model = input.model;
-        const reasoning = copilotReasoning(session);
-        if (reasoning) {
-          if (!copilotChoices(reasoning).some(value => value.value === input.reasoningEffort)) throw new Error("Invalid Copilot reasoning effort for this session.");
-          await acp.setOption(client, session, reasoning.id, input.reasoningEffort);
-        } else if (!modelOption && source === "cli" && acp.reasoningEffort !== input.reasoningEffort) throw new Error("Start a new conversation to change Copilot reasoning effort.");
-        const options = copilotOptions(session, !!acp.ollama);
-        const mode = input.mode ?? options.modes.find(mode => /(?:^|#)agent$/.test(mode.id))?.id;
-        if (mode) {
-          if (!options.modes.some(value => value.id === mode)) throw new Error("Invalid Copilot session mode.");
-          if (options.currentMode !== mode) {
-            // Only the provider's mode notification or config response supplies the current value.
-            if (session.modes) session.modes.currentModeId = "";
-            const modeConfig = session.configOptions?.find(option => option.category === "mode");
-            if (modeConfig?.type === "select") modeConfig.currentValue = "";
-            await acp.call(() => client.setSessionMode({ sessionId: id, modeId: mode }));
-          }
-        }
-        // Paseo's Allow All is Agent/Plan plus allow_all=on, not an autopilot mode.
-        await acp.setAllowAll(client, session, fullAccess ? "on" : "off");
-      } finally {
-        // A successful model change is real even if a later setting is rejected.
-        // Keep polling truthful so the user can choose from the new model's options.
-        conversation.copilot = copilotOptions(session, !!acp.ollama);
-        conversation.reasoningEffort = copilotReasoning(session)?.currentValue ?? conversation.reasoningEffort;
-      }
+      const sessionId = this.sessionId(id);
+      if (sdk) {
+        const mode = input.mode ?? "agent";
+        const effort = selected.supportedReasoningEfforts.length ? input.reasoningEffort : undefined;
+        if (effort !== undefined && !selected.supportedReasoningEfforts.some(e => e.reasoningEffort === effort)) throw new Error("Invalid Copilot reasoning effort for this session.");
+        await sdk.configure(sessionId, input.model, effort, mode);
+        conversation.copilot = { ...catalog.copilot!, currentMode: mode };
+      } else await this.configureAcp(acp, client!, conversation, input, source, fullAccess);
       if (settings.permissionMode === "full-access") folders = checkedFolders(folders, this.access, skipped);
       references = checkedReferences(input.references ?? [], folders, this.access, settings.permissionMode, this.attachments, conversation?.id);
-      const context = { permissionMode: settings.permissionMode, conversationId: conversation?.id, userMessage: input.message, ...(input.submissionId ? { submissionId: input.submissionId } : {}), document: document ?? null,
-        folders: !document && settings.permissionMode !== "read-only" ? folders : undefined, references };
-      const turn: AssistantConversationTurn = { id: randomUUID(), status: "inProgress", items: [{ id: randomUUID(), kind: "user", userMessageSource: "host", ...(input.submissionId ? { submissionId: input.submissionId } : {}), text: input.message, references: references.map(shownReference) }] };
-      const questionAnswer = questionAnswerFrom(input.message);
-      if (questionAnswer) {
-        const item = turn.items[0]!;
-        item.questionAnswer = questionAnswer;
-        this.validateQuestionAnswer(item, conversation.turns.flatMap(turn => turn.items.map(item => item.question)));
-      }
+      const { item, prompt, images } = this.copilotMessage(conversation, input, document, settings.permissionMode, folders, references, !!sdk);
+      const turn: AssistantConversationTurn = { id: randomUUID(), status: "inProgress", items: [item] };
       this.dispatch(input, conversation);
       // From here the turn is recorded as running, so a failure no longer counts as unsent.
       attempt.onDispatch?.();
-      conversation.turns.push(turn); conversation.model = input.model; conversation.reasoningEffort = copilotReasoning(session)?.currentValue ?? input.reasoningEffort;
+      conversation.turns.push(turn); conversation.model = input.model; conversation.reasoningEffort = sdk ? input.reasoningEffort : copilotReasoning(acp.sessions.get(sessionId)!)?.currentValue ?? input.reasoningEffort;
       conversation.skippedFolders = skipped?.length ? skipped : undefined;
       conversation.folders = folders; conversation.updatedAt = Date.now(); conversation.permissionMode = settings.permissionMode; delete conversation.archivedAt;
       lease.turnId = turn.id;
       this.scopes.set(id, { folders: documentFolders(folders, settings.permissionMode, this.access), access: this.access, permissionMode: settings.permissionMode, turnId: turn.id });
-      this.save(conversation);
+      this.save(conversation, sdk ? sessionId : undefined);
       this.turnStarted(conversation, turn.id, attempt);
       // ACP prompt resolves at turn completion; return the snapshot immediately for existing panel polling.
       const failedPrompt = (message: string) => {
         turn.status = "failed"; turn.error = message;
         // Turn completion failure does not revoke admission.
       };
-      void Promise.resolve().then(() => client.prompt({ sessionId: id, prompt: [{ type: "text", text: "Use request_litzio_user_input through the Litzio Host MCP server for structured questions. Native ACP question extensions are not supported.\nUser message:\n" + input.message + "\n\n" + CONTEXT + JSON.stringify(context) }, ...this.attachments.images(references)] })).then(result => {
+      const response = sdk
+        ? sdk.send(sessionId, { prompt, mode: "immediate", clientTurnId: turn.id, attachments: images.map(image => ({ ...image, type: "blob" })) },
+          { event: this.sdkTranscript(conversation), waiting: () => !!conversation!.userInput })
+          .then(status => ({ stopReason: status === "completed" ? "end_turn" : "cancelled", usage: undefined }))
+        : Promise.resolve().then(() => client!.prompt({ sessionId, prompt: [{ type: "text", text: prompt }, ...images] }));
+      void response.then(result => {
         if (result.usage) {
           const { totalTokens, inputTokens, outputTokens, thoughtTokens, cachedReadTokens, cachedWriteTokens } = result.usage;
           conversation!.copilotUsage = { ...conversation!.copilotUsage, prompt: { totalTokens, inputTokens, outputTokens, thoughtTokens, cachedReadTokens, cachedWriteTokens } };
@@ -853,20 +952,68 @@ export class AssistantConversations {
         this.turnEnded(id, turn.id, "failed", `stage=response ${errorFields(error)}`);
       }).finally(() => {
 
+        if (sdk && !sdk.has(sessionId) && this.sessionId(id) === sessionId) {
+          this.loaded.delete(id);
+          this.mcp.revoke(lease);
+        }
         if (lease.turnId === turn.id) lease.turnId = undefined;
         if (this.scopes.get(id)?.turnId === turn.id) this.scopes.delete(id);
-        if (this.expireQuestion(conversation!, turn.id)) this.save(conversation!);
+        if (this.expireQuestion(conversation!, turn.id)) this.saveFromProviderEvent(conversation!);
       });
       return conversation;
     } catch (error) {
       // Configuration rejection does not unload a successfully created session.
       // Keep its endpoint idle so a corrected send can reuse the loaded session.
-      if (!lease.conversationId) this.mcp.revoke(lease);
+      if (sdk && conversation && !attempt.admitted && (!input.id || /\bSession not found\b/i.test(String(error)))) {
+        sdk.release(this.sessionId(conversation.id), !!input.id);
+        this.loaded.delete(conversation.id);
+        if (!input.id) this.conversations.delete(conversation.id);
+        this.mcp.revoke(lease);
+      } else if (!lease.conversationId) this.mcp.revoke(lease);
       else lease.turnId = undefined;
       if (/invalid model|unknown model|model (?:is )?(?:not found|unavailable)/i.test((error as Error).message)) {
         throw new AssistantModelUnavailable("Invalid Copilot model.");
       }
       throw error;
+    }
+  }
+  private async configureAcp(acp: ReturnType<ProviderConnections["acp"]>, client: Awaited<ReturnType<typeof acp.connect>>,
+    conversation: AssistantConversation, input: AssistantConversationInput, source: string | undefined, fullAccess: boolean) {
+    const id = this.sessionId(conversation.id);
+    const session = acp.sessions.get(id)!;
+    const modelOption = copilotModelOption(session);
+    try {
+      if (modelOption) await acp.setOption(client, session, modelOption.id, input.model);
+      else if (session.models?.currentModelId !== input.model) {
+        // The legacy setter returns no model state. Do not reuse an earlier value after a change.
+        if (session.models) session.models.currentModelId = "";
+        await acp.call(() => client.unstable_setSessionModel({ sessionId: id, modelId: input.model }));
+      }
+      conversation.model = input.model;
+      const reasoning = copilotReasoning(session);
+      if (reasoning) {
+        if (!copilotChoices(reasoning).some(value => value.value === input.reasoningEffort)) throw new Error("Invalid Copilot reasoning effort for this session.");
+        await acp.setOption(client, session, reasoning.id, input.reasoningEffort);
+      } else if (!modelOption && source === "cli" && acp.reasoningEffort !== input.reasoningEffort) throw new Error("Start a new conversation to change Copilot reasoning effort.");
+      const options = copilotOptions(session, !!acp.ollama);
+      const mode = input.mode ?? options.modes.find(mode => /(?:^|#)agent$/.test(mode.id))?.id;
+      if (mode) {
+        if (!options.modes.some(value => value.id === mode)) throw new Error("Invalid Copilot session mode.");
+        if (options.currentMode !== mode) {
+          // Only the provider's mode notification or config response supplies the current value.
+          if (session.modes) session.modes.currentModeId = "";
+          const modeConfig = session.configOptions?.find(option => option.category === "mode");
+          if (modeConfig?.type === "select") modeConfig.currentValue = "";
+          await acp.call(() => client.setSessionMode({ sessionId: id, modeId: mode }));
+        }
+      }
+      // Paseo's Allow All is Agent/Plan plus allow_all=on, not an autopilot mode.
+      await acp.setAllowAll(client, session, fullAccess ? "on" : "off");
+    } finally {
+      // A successful model change is real even if a later setting is rejected.
+      // Keep polling truthful so the user can choose from the new model's options.
+      conversation.copilot = copilotOptions(session, !!acp.ollama);
+      conversation.reasoningEffort = copilotReasoning(session)?.currentValue ?? conversation.reasoningEffort;
     }
   }
   private async prepareCopilotLaunch(effort: string, settings: AssistantSettings & { provider: AiProvider }, ollama: CopilotOllama | undefined) {
@@ -885,7 +1032,7 @@ export class AssistantConversations {
     this.refreshQuestion(conversation); this.save(conversation);
   }
   /** `provider` owns the ACP connection the request came from; another provider's session is never active there. */
-  private copilotPermission(provider: AiProvider, request: RequestPermissionRequest): RequestPermissionResponse | Promise<RequestPermissionResponse> {
+  private copilotPermission(provider: AiProvider, request: RequestPermissionRequest, manual = false): RequestPermissionResponse | Promise<RequestPermissionResponse> {
     const scope = this.scopes.get(request.sessionId), tool = request.toolCall, conversation = this.conversations.get(request.sessionId);
     const active = !!conversation && conversationProvider(conversation) === provider && conversation.turns.some(turn => turn.id === scope?.turnId && turn.status === "inProgress");
     const reading = tool.kind === "read" || tool.kind === "search";
@@ -901,7 +1048,7 @@ export class AssistantConversations {
     const network = !!scope && !!active && scope.permissionMode === "opened-folders" && tool.kind === "fetch" && !tool.locations?.length;
     const hostTool = !!scope && !!active && tool.kind !== "execute" && this.mcp.permission(request.sessionId, tool.rawInput);
     const option = allowed || network || fullAccess || hostTool ? request.options.find(option => option.kind === "allow_once") ?? (fullAccess ? request.options.find(option => option.kind === "allow_always") : undefined) : undefined;
-    if (option) return { outcome: { outcome: "selected", optionId: option.optionId } };
+    if (option && !manual) return { outcome: { outcome: "selected", optionId: option.optionId } };
     if (!active) return { outcome: { outcome: "cancelled" } };
     return new Promise(resolve => {
       const choices: { label: string; description: string }[] = request.options.map((option, index) => ({ label: `${index + 1}. ${option.name}`, description: "" }));
@@ -921,7 +1068,7 @@ export class AssistantConversations {
       return;
     }
     if (update.sessionUpdate === "config_option_update" || update.sessionUpdate === "current_mode_update") {
-      const acp = this.connection.acp(provider), session = acp.sessions.get(sessionId);
+      const acp = this.connection.acp(provider), session = acp.sessions.get(this.sessionId(sessionId));
       if (session) { conversation.copilot = copilotOptions(session, !!acp.ollama); conversation.reasoningEffort = copilotReasoning(session)?.currentValue ?? conversation.reasoningEffort; }
       return;
     }

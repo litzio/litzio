@@ -29,6 +29,9 @@ import { ollamaAddress } from "../server/provider-daemon-log.ts";
 
 export const fakeServer = fileURLToPath(new URL("./fixtures/codex-app-server.mjs", import.meta.url));
 
+// This suite exercises the ACP CLI fixture, including Copilot rollback.
+process.env.LITZIO_COPILOT_ENGINE = "acp";
+
 test("Copilot ACP rejects unsupported interactive questions instead of acknowledging them", async t => {
   const root = mkdtempSync(path.join(tmpdir(), "copilot-question-")), log = path.join(root, "rpc.jsonl");
   const connection = new ProviderConnections(path.join(root, "assistant"), undefined, { bin: process.execPath, args: [fileURLToPath(new URL("./fixtures/copilot-acp.mjs", import.meta.url)), log, "--fixture-question"] }, {}, () => "http://127.0.0.1:12345");
@@ -162,6 +165,8 @@ test("Ollama lists its own models, launches its process with the chosen model an
   ollama.models.push("unresponsive");
   ollama.shown.length = 0;
   const conversation = await conversations.send(input, settings);
+  assert.equal(conversation.supportsSteering, false);
+  await assert.rejects(conversations.send({ ...input, id: conversation.id }, settings), /Stop the Copilot response/);
   await turnSettled(conversation);
   assert.equal(sessionPid(conversation.id), prepared.pid, "the saved Ollama model and effective effort survive the first send");
   assert.deepEqual(ollama.shown, [input.model], "a send never waits for another model's unresponsive show endpoint");
@@ -1750,6 +1755,8 @@ test("Copilot HTTP MCP reuses loaded sessions and isolates active turn scopes", 
   assert.equal(asked.isError, false, "Copilot supports the shared structured question tool over HTTP MCP");
   assert.ok(first.turns.flatMap(t => t.items).some(item => item.question?.sourceQuestions?.[0]?.title === "Which result?"));
   const listedActivity = () => conversations.listWithActivity().find(entry => entry.id === first.id)!.activity;
+  assert.equal(first.supportsSteering, false);
+  await assert.rejects(conversations.send({ ...input, id: first.id }, settings), /Stop the Copilot response/);
   const asking = first.turns.flatMap(t => t.items).find(item => item.question?.sourceQuestions?.[0]?.title === "Which result?")!.question!;
   const summary = { "0": { answers: ["Summary"] } };
   // #2609: ACP takes the follow-up message only after the turn ends. A refused answer was never sent.

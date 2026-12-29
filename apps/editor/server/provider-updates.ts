@@ -92,13 +92,13 @@ export class ProviderUpdates {
     return installed;
   }
   /** Every candidate judged again, as part of the CLI's first run until it has been ready. */
-  private async installed(provider: ProviderCli) { return await this.options.firstRun?.(provider) ?? await installedCli(this.candidates(provider)); }
+  private async installed(provider: ProviderCli, timeoutMs?: number) { return await this.options.firstRun?.(provider) ?? await installedCli(this.candidates(provider), { timeoutMs }); }
   /**
    * Where the CLI is and its version, every candidate judged again. Without a usable CLI there is no version to compare
    * and the reason is `updateUnavailable`; the Host may install a missing or broken one, never one refused by policy.
    */
-  async installation(provider: ProviderCli): Promise<{ path: string | null; version: string | null } & ProviderVersion> {
-    const { path, version, problem } = await this.installed(provider);
+  async installation(provider: ProviderCli, timeoutMs?: number): Promise<{ path: string | null; version: string | null } & ProviderVersion> {
+    const { path, version, problem } = await this.installed(provider, timeoutMs);
     if (!problem) return { path, version };
     return { path, version, versionStatus: "unknown", updateUnavailable: problem, ...(this.installs && (problem === "missing" || problem === "broken") ? { installable: true } : {}) };
   }

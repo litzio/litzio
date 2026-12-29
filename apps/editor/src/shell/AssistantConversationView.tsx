@@ -9,7 +9,7 @@ import { AssistantUsageTooltip } from "./AssistantUsageTooltip.tsx";
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type Dispatch, type ReactNode, type RefObject, type SetStateAction } from "react";
 import { useTranslation } from "react-i18next";
 import { Paperclip, TextCursorInput, ArrowUp, ArrowDown, Square, Check, Brain, ChevronRight, Terminal, FilePen, Wrench, ListChecks } from "lucide-react";
-import { ASSISTANT, providerEngine, type AiProvider, type AssistantUserInput, type AssistantUserInputAnswers, type AssistantSettings, type AssistantConversation, type AssistantConversationItem, type AssistantConversationInfo, type AssistantConversationListEntry, type AiModels, type AssistantFileReference } from "../../shared/assistant.ts";
+import { ASSISTANT, providerCli, type AiProvider, type AssistantUserInput, type AssistantUserInputAnswers, type AssistantSettings, type AssistantConversation, type AssistantConversationItem, type AssistantConversationInfo, type AssistantConversationListEntry, type AiModels, type AssistantFileReference } from "../../shared/assistant.ts";
 import { Button } from "@/components/ui/button.tsx";
 import { EmptyState } from "@/components/ui/screen-parts.tsx";
 import { Status } from "@/components/ui/status.tsx";
@@ -115,8 +115,9 @@ export function useAssistantConversationView({ client, request, list, open, conv
   const initialFocus = useRef(false);
   const openedSettings = useRef(settingsRevision), providerVersion = useRef(0);
   const enabled = !!settings;
-  const acp = !!provider && providerEngine(provider) === "acp";
-  const showStop = active && (acp || (!message.trim() && !references.length));
+  const usesCopilotCli = !!provider && providerCli(provider) === "copilot";
+  const supportsSteering = conversation?.supportsSteering !== false;
+  const showStop = active && (!supportsSteering || (!message.trim() && !references.length));
   const composerAction = i18n.t(showStop ? "Stop response" : active ? "Steer conversation" : "Send message");
   // Read acknowledgement is local presentation state; conversation/submission owners stay unchanged.
   const lastTurn = conversation?.turns.at(-1);
@@ -214,7 +215,7 @@ export function useAssistantConversationView({ client, request, list, open, conv
   };
   const canSend = ready && enabled && !setup && !navigating && (!!target || !!provider && !!model) && !awaitingReceipt;
   const send = async () => {
-    if (busy.current || pendingAttachments.current || !canSend || active && acp) return;
+    if (busy.current || pendingAttachments.current || !canSend || active && !supportsSteering) return;
     const value = message.trim(); if (!value && !references.length) return;
     const files = references.filter(file => file.kind !== "skill" || provider === "codex" && hasSkillToken(value, file.name));
     draft.clear(); closeHistory(); input.current?.focus();
@@ -383,7 +384,7 @@ export function useAssistantConversationView({ client, request, list, open, conv
     conversationId, client, request, fileLimits, open, historyOpen, closeHistory, onOpen, onUndoChange, container, changeFocus, changeComparison, setChangeComparison, imagePreviews,
     transcript, transcriptContent, away, unread, jumpToBottom, readPosition, holdDisclosure, followLayout, releaseOnWheel,
     setConversation, enabled, draft, input, message, references, changeLabels, unresolved, submitAnswer, retrySubmission, discard, send, pasteImages,
-    attaching, uploadingImages, models, setModels, catalogModel, provider, providerControl, leaveSubmissionScope, switchProvider, active, acp, copilot, effortHelp, currentEffortHelp,
+    attaching, uploadingImages, models, setModels, catalogModel, provider, providerControl, leaveSubmissionScope, switchProvider, active, usesCopilotCli, supportsSteering, copilot, effortHelp, currentEffortHelp,
     efforts, effectiveEffort, effortLabel, model, setModel, effort, setEffort, permissionMode, setPermissionMode, settings, mode, setMode,
     fileButton, filePicked, choosingFile, setChoosingFile, fileStart, browseFiles, fileRoots, chooseFile, usage, percent, sendControl, showStop, composerAction,
   };
@@ -406,7 +407,7 @@ export function AssistantConversationView({ view, history }: { view: AssistantCo
   const { conversationId, client, request, fileLimits, open, historyOpen, closeHistory, onOpen, onUndoChange, container, changeFocus, changeComparison, setChangeComparison, imagePreviews,
     transcript, transcriptContent, away, unread, jumpToBottom, readPosition, holdDisclosure, followLayout, releaseOnWheel,
     conversation, setConversation, ready, enabled, setup, target, canSend, modelProblem, awaitingReceipt, pending, run, draft, input, message, references, changeLabels, unresolved, submitAnswer, retrySubmission, discard,
-    send, pasteImages, attaching, uploadingImages, models, setModels, catalogModel, provider, providerControl, leaveSubmissionScope, switchProvider, active, acp, copilot,
+    send, pasteImages, attaching, uploadingImages, models, setModels, catalogModel, provider, providerControl, leaveSubmissionScope, switchProvider, active, usesCopilotCli, supportsSteering, copilot,
     effortHelp, currentEffortHelp, efforts, effectiveEffort, effortLabel, model, setModel, effort, setEffort, permissionMode, setPermissionMode, settings, mode, setMode,
     choicesOpen, setChoicesOpen, providerNotice, onSettings, settingsDisabled, providerStatus, providerProblem, preparing, onProviderRecheck, resumeProblem, reopen, chooseProvider,
     fileButton, filePicked, choosingFile, setChoosingFile, fileStart, browseFiles, fileRoots, chooseFile, usage, percent, sendControl, showStop, composerAction } = view;
@@ -432,7 +433,7 @@ export function AssistantConversationView({ view, history }: { view: AssistantCo
       {status !== "pending" ? <Button variant="ghost" size="sm" disabled={pending} onClick={() => discard(value)}>{i18n.t("Discard message")}</Button> : null}
     </div>;
   };
-  const steerTurn = !acp && conversation?.turns.find(turn => turn.status === "inProgress");
+  const steerTurn = supportsSteering && conversation?.turns.find(turn => turn.status === "inProgress");
   const localRows = unresolved.map(value =>
         <div key={value.receipt.id} className="assistant-submission">
           <UserMessage text={value.text} references={value.references} previews={imagePreviews} portalContainer={panel.current} reuseDisabled={!ready || !enabled || !!setup} onReuse={draft.reuse} />
@@ -471,7 +472,7 @@ export function AssistantConversationView({ view, history }: { view: AssistantCo
             })} /> : null)}
           </div>)}
           {turn === steerTurn && localRows}
-          {turn.items.map(({ id, question }) => question && isQuestionInProgress(question) ? <AssistantQuestion key={id} question={question} disabled={pending || !ready || !enabled || !!setup} awaitingTurn={acp && active && question.delivery === "async"} composer={input} submit={(answers, control) => submitAnswer(question, answers, control)} /> : null)}
+          {turn.items.map(({ id, question }) => question && isQuestionInProgress(question) ? <AssistantQuestion key={id} question={question} disabled={pending || !ready || !enabled || !!setup} awaitingTurn={!supportsSteering && active && question.delivery === "async"} composer={input} submit={(answers, control) => submitAnswer(question, answers, control)} /> : null)}
           {conversation.userInput?.turnId === turn.id && !turn.items.some(item => item.question?.requestId === conversation.userInput?.requestId && item.question?.turnId === conversation.userInput?.turnId) ? <AssistantQuestion key={`${conversation.id}:${conversation.userInput.turnId}:${typeof conversation.userInput.requestId}:${conversation.userInput.requestId}`} question={conversation.userInput} disabled={pending || !ready || !enabled || !!setup}
             composer={input} submit={(answers, control) => submitAnswer(conversation.userInput!, answers, control)} /> : null}
           {turn.status === "inProgress" ? <p className="assistant-progress type-helper" role="status">{i18n.t(conversation.userInput?.turnId === turn.id ? "Needs your attention" : turn.items.at(-1)?.kind === "assistant" ? "Writing answer…" : "Thinking…")}</p> : null}
@@ -525,14 +526,14 @@ export function AssistantConversationView({ view, history }: { view: AssistantCo
         </InPlaceStatus> : providerNotice ? null : provider ? <AssistantChoice label={i18n.t("Model")} value={catalogModel?.displayName ?? model} help={catalogModel?.description || i18n.t(effortHelp)} disabled={active || pending || awaitingReceipt || !models} onOpenChange={setChoicesOpen} choiceOpen={choicesOpen} visible={open} selected={model} options={models?.models.map(value => ({ value: value.model, label: value.displayName })) ?? []}
           onSelect={selection => { const value = models!.models.find(model => model.model === selection)!; setModel(value.model); if (provider === "ollama" ? !value.supportedReasoningEfforts.some(option => option.reasoningEffort === effort) : !conversation || provider === "codex") setEffort(value.defaultReasoningEffort); }} /> : null}
 
-        {!!provider && (provider === "ollama" ? !!efforts?.length : copilot?.reasoningEfforts?.length !== 0) && <AssistantChoice label={i18n.t("Reasoning effort")} value={effortLabel(effectiveEffort)} help={[i18n.t(effortHelp), currentEffortHelp].filter(Boolean).join(" ")} disabled={active || pending || awaitingReceipt || !catalogModel || !!conversation && copilot?.reasoningEffortSource === "cli"} onOpenChange={setChoicesOpen} choiceOpen={choicesOpen} visible={open} selected={effectiveEffort} options={efforts?.map(value => ({ value: value.reasoningEffort, label: effortLabel(value.reasoningEffort) })) ?? []} onSelect={setEffort} />}
+        {!!provider && (usesCopilotCli ? !!efforts?.length : true) && <AssistantChoice label={i18n.t("Reasoning effort")} value={effortLabel(effectiveEffort)} help={[i18n.t(effortHelp), currentEffortHelp].filter(Boolean).join(" ")} disabled={active || pending || awaitingReceipt || !catalogModel || !!conversation && copilot?.reasoningEffortSource === "cli"} onOpenChange={setChoicesOpen} choiceOpen={choicesOpen} visible={open} selected={effectiveEffort} options={efforts?.map(value => ({ value: value.reasoningEffort, label: effortLabel(value.reasoningEffort) })) ?? []} onSelect={setEffort} />}
 
         <AssistantChoice label={i18n.t("Write access")} value={i18n.t(permissionMode === "full-access" ? "Full access" : permissionMode === "read-only" ? "Read-only" : "Favorite folders only")}
           help={i18n.t("Favorite folders only allows edits in the favorite folders opened in the explorer and network access; reads are the same as Read-only. Read-only allows reads. Provider requests beyond these defaults ask for approval. Full access automatically approves provider tools and allows Host tools outside favorite folders, within Host roots. Document edits apply directly; supported changes can be viewed and undone.") + (models?.fullAccessAllowed === false ? ` ${i18n.t("Your organization does not allow Full access. Choose Favorite folders only or Read-only and send again.")}` : "")} disabled={active || pending || awaitingReceipt || !settings} onOpenChange={setChoicesOpen} choiceOpen={choicesOpen} visible={open} selected={permissionMode} options={[
             { value: "opened-folders", label: i18n.t("Favorite folders only") }, { value: "read-only", label: i18n.t("Read-only") }, { value: "full-access", label: i18n.t("Full access"), disabled: models?.fullAccessAllowed === false },
           ]} onSelect={value => setPermissionMode(value as AssistantSettings["permissionMode"])} />
 
-        {acp && copilot?.modes.length ? <AssistantChoice label={i18n.t("Session mode")} value={copilot.modes.find(value => value.id === mode)?.name ?? mode} help={i18n.t("Model, reasoning effort and mode changes apply to the next message.")} disabled={active || pending || awaitingReceipt} onOpenChange={setChoicesOpen} choiceOpen={choicesOpen} visible={open} selected={mode} options={copilot.modes.map(value => ({ value: value.id, label: value.name }))} onSelect={setMode} /> : null}
+        {usesCopilotCli && copilot?.modes.length ? <AssistantChoice label={i18n.t("Session mode")} value={copilot.modes.find(value => value.id === mode)?.name ?? mode} help={i18n.t("Model, reasoning effort and mode changes apply to the next message.")} disabled={active || pending || awaitingReceipt} onOpenChange={setChoicesOpen} choiceOpen={choicesOpen} visible={open} selected={mode} options={copilot.modes.map(value => ({ value: value.id, label: value.name }))} onSelect={setMode} /> : null}
         {open && ready && !!provider && !models && !modelProblem && !providerNotice && !preparing ? <span role="status"><Status variant="plain" tone="progress" label={i18n.t("Loading models…")} /></span> : null}
         {!setup && (providerProblem || preparing) && provider ? <AssistantProviderSetup key={provider} client={client} provider={provider} status={providerStatus} reason={providerProblem}
           onSettings={onSettings} settingsDisabled={settingsDisabled} onRecheck={onProviderRecheck} /> : null}
@@ -545,7 +546,7 @@ export function AssistantConversationView({ view, history }: { view: AssistantCo
             <Button ref={fileButton} type="button" variant="ghost" size="icon-sm" aria-label={label} disabled={unavailable} onClick={() => { filePicked.current = false; setChoosingFile(true); }}><Paperclip /></Button>
           </TooltipTrigger><TooltipContent>{i18n.t(unavailable ? "Open a folder to add its files." : "Add file")}</TooltipContent></Tooltip>;
         })()}
-        <AssistantUsageTooltip copilotUsage={conversation?.copilotUsage} provider={provider} active={open} context={usage ? `${usage.used.toLocaleString()} / ${usage.limit?.toLocaleString() ?? "?"} ${i18n.t("tokens")}${percent !== null ? ` · ${percent}%` : ""}` : i18n.t("Context usage is not available yet.")}>
+        <AssistantUsageTooltip accountUsage={copilot?.accountUsage} copilotUsage={conversation?.copilotUsage} provider={provider} active={open} context={usage ? `${usage.used.toLocaleString()} / ${usage.limit?.toLocaleString() ?? "?"} ${i18n.t("tokens")}${percent !== null ? ` · ${percent}%` : ""}` : i18n.t("Context usage is not available yet.")}>
           <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9" /><circle cx="12" cy="12" r="9" pathLength="100" strokeDasharray={`${percent ?? 0} 100`} /></svg>
         </AssistantUsageTooltip>
         <Tooltip><TooltipTrigger render={<Button ref={sendControl} type={showStop ? "button" : "submit"} variant={showStop ? "outline" : "default"} size="icon-sm" aria-label={composerAction}

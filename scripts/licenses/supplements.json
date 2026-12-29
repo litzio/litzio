@@ -1,4 +1,8 @@
 {
+  "@microsoft/copilot-sdk@2.0.16": {
+    "file": "microsoft-copilot-sdk-2.0.16.txt",
+    "source": "https://github.com/microsoft/copilot-sdk/blob/v2.0.16/LICENSE"
+  },
   "@citation-js/date@0.5.1": {
     "file": "@citation-js-date@0.5.1.txt",
     "source": "Existing apps/editor/public/licenses/Bibliography-THIRD-PARTY.txt; npm version manifest and upstream repository contain no separate notice."

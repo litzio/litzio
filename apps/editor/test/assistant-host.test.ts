@@ -21,6 +21,9 @@ import { listenForFetch } from "../../../test/helpers/fetch-server.ts";
 import { runCliAsync } from "../../../packages/cli/src/cli.ts";
 import { fakeProviderCli, settled, useReleaseSource } from "./helpers/provider-cli.ts";
 
+// This suite exercises the ACP CLI fixture, including Copilot rollback.
+process.env.LITZIO_COPILOT_ENGINE = "acp";
+
 test("Codex history restores a command started before a steer without sorting unrelated items", () => {
   const first = { type: "userMessage", id: "first", startedAtMs: 1 };
   const steer = { type: "userMessage", id: "steer", startedAtMs: 3 };

@@ -2328,6 +2328,9 @@ test("document comparison accepts only supplied native snapshots and returns rea
 });
 
 test("Copilot MCP discovery and calls cross the real daemon Origin gate", async t => {
+  const engine = process.env.LITZIO_COPILOT_ENGINE;
+  process.env.LITZIO_COPILOT_ENGINE = "acp";
+  t.after(() => { if (engine === undefined) delete process.env.LITZIO_COPILOT_ENGINE; else process.env.LITZIO_COPILOT_ENGINE = engine; });
   const { CopilotAcp } = await import("../server/copilot-acp.ts");
   const { Client } = await import("@modelcontextprotocol/sdk/client/index.js");
   const { StreamableHTTPClientTransport } = await import("@modelcontextprotocol/sdk/client/streamableHttp.js");
