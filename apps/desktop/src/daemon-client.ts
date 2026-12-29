@@ -1,5 +1,5 @@
 import { type ChildProcess } from "node:child_process";
-import { daemonChannel, startDaemonChild, daemonDirectory, daemonPort, discoverDaemonForStart, readDaemonLock, inspectDaemon, readDaemonRecord, daemonRpc, type DaemonChannel, type DaemonRecord } from "../../editor/server/daemon-state.ts";
+import { daemonChannel, startDaemonChild, daemonDirectory, daemonPort, discoverDaemonForStart, readDaemonLock, reclaimStaleDaemon, inspectDaemon, readDaemonRecord, daemonRpc, type DaemonChannel, type DaemonRecord } from "../../editor/server/daemon-state.ts";
 import { terminateDaemon, verifyDaemonOwner } from "./daemon-termination.ts";
 import { DAEMON_PROTOCOL, sameInstance, type DaemonHealth } from "../../editor/server/daemon-protocol.ts";
 
@@ -11,6 +11,7 @@ export class DesktopDaemon {
   health!: DaemonHealth;
   private owned?: DaemonRecord;
   private child?: ChildProcess;
+  private awaitingReady?: ChildProcess;
   private readonly shutdown = new AbortController();
   private connecting?: Promise<void>;
   private unanswered?: { record: DaemonRecord; retryAt: number; confirmed: boolean };
@@ -20,8 +21,9 @@ export class DesktopDaemon {
   constructor(readonly version: string, private bin: string, private entry: string, private log: (message: string) => void = () => {}) {
     this.channel = daemonChannel(version);
   }
-  connect(restartInstance?: string): Promise<void> {
-    return this.connecting ??= this.findOrStart(restartInstance).finally(() => { this.connecting = undefined; });
+  get needsRestartProbe() { return !!this.unanswered; }
+  connect(restartInstance?: string, progress?: (stage: "starting" | "connecting") => void): Promise<void> {
+    return this.connecting ??= this.findOrStart(restartInstance, progress).finally(() => { this.connecting = undefined; });
   }
   private clearUnanswered() {
     this.unanswered = undefined;
@@ -62,7 +64,7 @@ export class DesktopDaemon {
       return target.record.instanceId;
     }
   }
-  private async findOrStart(restartInstance?: string): Promise<void> {
+  private async findOrStart(restartInstance?: string, progress?: (stage: "starting" | "connecting") => void): Promise<void> {
     const directory = daemonDirectory(this.channel);
     if (restartInstance !== undefined) {
       const target = this.unanswered?.confirmed ? this.unanswered.record : undefined;
@@ -80,7 +82,14 @@ export class DesktopDaemon {
       const result = await startDaemonChild({ directory, bin: this.bin,
         args: [this.entry, "daemon", "run", "--channel", this.channel], launcher: "desktop",
         signal: this.shutdown.signal,
-        onChild: child => { this.child = child; this.owned = undefined; } });
+        onChild: child => {
+          this.child = this.awaitingReady = child;
+          this.owned = undefined;
+          // Ready can precede discovery and ownership validation. A startup error also starts cleanup.
+          child.once("message", () => { if (this.awaitingReady === child) this.awaitingReady = undefined; });
+          if (child.pid) progress?.("starting");
+        } });
+      if (result.identity) progress?.("connecting");
       record = result.record;
       const identity = result.identity;
       if (record && identity && this.child?.pid === record.pid && sameInstance(record, identity)) {
@@ -107,7 +116,7 @@ export class DesktopDaemon {
     } finally { this.stopping = false; }
   }
   async check(): Promise<void> { await this.inspect(this.record); }
-  async close(forceAfterTimeout = false): Promise<void> {
+  async close(reason?: "tray" | "startup-cancel"): Promise<void> {
     // Cancel the handshake before waiting for connect, including a launch still in discovery.
     this.shutdown.abort();
     await this.connecting?.catch(() => {});
@@ -118,18 +127,33 @@ export class DesktopDaemon {
     const directory = daemonDirectory(this.channel);
     const exited = () => child.exitCode != null || child.signalCode != null;
     const deadline = Date.now() + 10_000;
+    let cancelledLock: ReturnType<typeof readDaemonLock>;
+    if (reason === "startup-cancel" && this.awaitingReady === child) {
+      const grace = Date.now() + 2_000;
+      while (!exited() && Date.now() < grace) await delay(100);
+      // Discovery is published just before ready. Protect it even if the IPC message was in flight.
+      if (!exited() && this.awaitingReady === child) {
+        const lock = readDaemonLock(directory);
+        if (readDaemonRecord(directory)?.pid !== child.pid) {
+          this.log(`boot cancelled: stopping unready child ${child.pid}`);
+          if (child.kill() && lock?.pid === child.pid) cancelledLock = lock;
+        }
+      }
+    }
     while (!exited() && Date.now() < deadline) await delay(100);
-    if (!exited() && forceAfterTimeout && owned) {
+    if (!exited() && reason === "tray" && owned) {
       await terminateDaemon(this.channel, owned, "Desktop shutdown timeout", this.log);
       // The OS handle can signal before Node dispatches the child exit event.
       for (let i = 0; i < 50 && !exited(); i++) await delay(100);
     }
+    // A killed child cannot release its startup lock. Recheck the exact generation after exit.
+    if (cancelledLock && exited()) reclaimStaleDaemon(directory, { ...cancelledLock, executable: this.bin });
     const record = readDaemonRecord(directory), lock = readDaemonLock(directory);
     // Before ready, a matching PID can block confirmation but never authorizes a kill or deletion.
     if (!exited() || [record, lock].some(item => item && (owned ? sameInstance(item, owned) : item.pid === child.pid))) {
       throw new Error("Desktop daemon shutdown was not confirmed; inspect its log.");
     }
     this.owned = undefined;
-    this.child = undefined;
+    this.child = this.awaitingReady = undefined;
   }
 }

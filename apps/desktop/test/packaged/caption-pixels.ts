@@ -7,8 +7,9 @@ import { expect, type ElectronApplication, type Page } from "@playwright/test";
 
 /** OS-composed pixels, never webContents.capturePage (which omits native Views). */
 export async function captionPixels(app: ElectronApplication, page: Page, output: string, proveOldHeight = false) {
-  await app.evaluate(({ BrowserWindow }) => { const window = BrowserWindow.getAllWindows()[0]!; window.show(); window.focus(); });
-  await expect.poll(() => app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.isFocused())).toBe(true);
+  const editor = await app.browserWindow(page);
+  await editor.evaluate(window => { window.show(); window.focus(); });
+  await expect.poll(() => editor.evaluate((window) => window.isFocused())).toBe(true);
   await page.mouse.move(300, 200); // Native hover paint must not affect the rest-state sample.
   const geometry = await page.evaluate(async () => {
     await new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
@@ -46,7 +47,7 @@ export async function captionPixels(app: ElectronApplication, page: Page, output
   assert.ok(geometry.captionLeft > 8 && geometry.captionLeft < geometry.width - 30);
 
   assert.equal(geometry.rowRight, geometry.width, "the title strip spans the viewport after #488 moved scrolling below the header");
-  const handle = await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.getNativeWindowHandle().readBigUInt64LE().toString());
+  const handle = await editor.evaluate((window) => window.getNativeWindowHandle().readBigUInt64LE().toString());
   const sample = (suffix: string) => {
     const result = JSON.parse(execFileSync("powershell.exe", ["-NoProfile", "-NonInteractive", "-File",
       fileURLToPath(new URL("caption-pixels.ps1", import.meta.url))], {
@@ -59,12 +60,12 @@ export async function captionPixels(app: ElectronApplication, page: Page, output
   // The negative control proves the capture sees native paint at the old 40px height.
   if (proveOldHeight) {
     try {
-      await app.evaluate(({ BrowserWindow }, height) => BrowserWindow.getAllWindows()[0]!.setTitleBarOverlay({ height }), geometry.expectedOverlay + geometry.border);
+      await editor.evaluate((window, height) => window.setTitleBarOverlay({ height }), geometry.expectedOverlay + geometry.border);
       await expect.poll(() => page.evaluate(() => (navigator as Navigator & { windowControlsOverlay: { getTitlebarAreaRect(): DOMRect } }).windowControlsOverlay.getTitlebarAreaRect().height)).toBe(geometry.expectedOverlay + geometry.border);
       const old = sample("-old-height");
       assert.ok(old.mismatches.length > old.sampled * 0.9, "old opaque overlay must cover the separator on the OS screen");
     } finally {
-      await app.evaluate(({ BrowserWindow }, height) => BrowserWindow.getAllWindows()[0]!.setTitleBarOverlay({ height }), geometry.expectedOverlay);
+      await editor.evaluate((window, height) => window.setTitleBarOverlay({ height }), geometry.expectedOverlay);
       await expect.poll(() => page.evaluate(() => (navigator as Navigator & { windowControlsOverlay: { getTitlebarAreaRect(): DOMRect } }).windowControlsOverlay.getTitlebarAreaRect().height)).toBe(geometry.expectedOverlay);
     }
   }

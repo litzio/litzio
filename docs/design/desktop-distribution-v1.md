@@ -26,13 +26,68 @@ Desktop discovers only unrestricted local-mode records at the fixed loopback ori
 
 Windows recovery (#2570) offers **Force restart** only after two health probes of the same live, compatible local generation start at least 10 seconds apart and each times out before response headers or encounters TCP connection refusal. Periodic checks and the restart probe share the same 10-second interval for matching instance identity and OS process creation time, even after reading discovery again. A response withdraws the offer immediately. A late timeout from an earlier check cannot reinstate it. An HTTP error, invalid response, explicit stop in progress or single slow check does not qualify. The recovery dialog initially focuses Close. Its destructive Button opens DangerConfirmation with initial Cancel focus. It warns that document edits remain, unsaved input in plugin screens is lost and ongoing assistant and plugin tasks stop. After confirmation main checks that same instance again for nonresponse, then terminates and reconnects. This explicit action can target a CLI launcher too.
 
-Only a confirmed tray exit enables forced shutdown after a 10-second grace period for a Desktop-owned child. Update, removal, reset, Windows session end and other shutdown paths retain their existing refusal or failure handling. Installation requires confirmed process exit and cleanup. Both force paths match the fixed channel, discovery, lock, PID, instance ID, start time and OS creation time. A Windows process handle stays open while checking creation time and executable, re-reading both identities, terminating that process alone and awaiting exit. Failure stops recovery. Desktop logs target, reason and result. No descendant tree kill is performed.
+After ready, only a confirmed tray exit enables forced shutdown after a 10-second grace period for a Desktop-owned child. Update, removal, reset, Windows session end and other shutdown paths retain their existing refusal or failure handling. Installation requires confirmed process exit and cleanup. Tray force stop and confirmed restart both match the fixed channel, discovery, lock, PID, instance ID, start time and OS creation time. A Windows process handle stays open while checking creation time and executable, re-reading both identities, terminating that process alone and awaiting exit. Failure stops recovery. Desktop logs target, reason and result. No descendant tree kill is performed.
 
 A document read that exceeds 15 seconds explains the delay in the UI language and suggests trying again. The existing [notification center](assets/daemon-recovery/read-open-after-light.png) and plugin [document view](assets/daemon-recovery/read-view-after-light.png) keep their usual actions. This deadline is independent of connection monitoring.
 
 The shipped CLI bundle includes `authoring-worker.mjs` beside its chunks. Under RunAsNode the daemon runs shared document-authoring computation on that Host-owned worker thread while its main thread keeps request ordering, file commit and health, as in [HTTP Host](http-host-v1.md#shared-local-daemon). The thread ends with the daemon process.
 
 The Desktop-launched daemon uses the [shared Windows TLS policy](http-host-v1.md#windows-outbound-tls-trust) for its HTTPS requests and Node children.
+
+### Boot window (#2970)
+
+Desktop starts the bundled Editor hidden and connects to the local service in parallel. If the
+connection is still pending after 300 ms, a separate centered 400 × 304 panel shows the current
+step. The transparent margin contains its outline and shadow. The sandboxed preload reads the
+same origin's theme and interface language, falling back to Windows settings. It uses the brand
+assets, system fonts and Editor tokens without loading the Editor bundle. The page has no
+Desktop bridge. Only its own main frame can request startup cancellation.
+
+| Event | Visible step |
+| --- | --- |
+| Discovery begins | 백그라운드 서비스를 확인하는 중 |
+| Desktop launches a child | 백그라운드 서비스를 시작하는 중 |
+| The child sends its ready identity | 서비스에 연결하는 중 |
+| Service connected, first paint or appearance still pending | 화면을 여는 중 |
+
+Elapsed seconds appear at five seconds. At twenty seconds the window explains the delay and
+offers **시작 취소**. That button, Alt+F4 and taskbar close dismiss the boot window and exit
+through the owned-child shutdown path. A separately launched service survives. Installer
+close and Windows session end keep the primary window's exit guards.
+
+Only startup cancellation allows Desktop to stop its own unresponsive child before ready.
+After disconnecting IPC, Desktop allows two seconds for voluntary exit. If the child still
+has not responded and has not published discovery, Desktop uses the original ChildProcess
+handle to stop it. A PID or file alone never authorizes termination. Desktop confirms exit
+within the existing ten-second wait and checks for leftover records. If the child held a
+startup lock, stale cleanup after exit rechecks the captured generation and OS creation time.
+A ready signal or published discovery keeps the normal service shutdown path.
+
+Boot paint has no deadline. If the service and Editor are ready before the boot window is
+visible, Desktop discards it and opens the Editor immediately. A boot window creation, load,
+preload or renderer failure is logged only in `desktop.log`. Desktop dismisses that window and
+opens the Editor as soon as its own screen is ready, even while the service is connecting.
+
+On success an already visible boot window stays visible for at least 700 ms. Desktop shows
+the ready Editor first, fading it in over about 200 ms, then closes the boot window. A background handoff
+preserves focus. Reduced motion uses a stationary dot and an immediate switch. Plugin activation
+never gates the switch. On connection failure the primary window opens with the
+[recovery dialog](#connection-and-sample-messages-1156-1157). The initial nonresponse check
+is shared with that dialog and keeps the boot window visible until the result is known.
+Desktop logs elapsed time at boot display and Editor handoff, plus cancellation and failures.
+
+A second launch during startup brings the boot window forward and keeps Explorer requests queued.
+Tray-only sign-in skips the boot window until the user opens Desktop while connection is pending.
+After startup, ordinary tray and second-instance handling resumes.
+
+| Development Electron | Light | Dark |
+| --- | --- | --- |
+| First step shown | [Light](assets/boot-2970/light-ko-1-0.png) | [Dark](assets/boot-2970/dark-ko-1-0.png) |
+| Eight seconds | [Light](assets/boot-2970/light-ko-1-8.png) | [Dark](assets/boot-2970/dark-ko-1-8.png) |
+| Twenty-four seconds | [Light](assets/boot-2970/light-ko-1-24.png) | [Dark](assets/boot-2970/dark-ko-1-24.png) |
+| Desktop background, 1440px | [Light](assets/boot-2970/light-boot.png) | [Dark](assets/boot-2970/dark-boot.png) |
+
+[English at 150%](assets/boot-2970/light-en-1.5-0.png) · [Reduced motion](assets/boot-2970/light-en-1.5-reduce.png)
 
 ### Windows startup (#2515)
 
@@ -64,7 +119,7 @@ window. The tray uses the existing packaged brand icon and a native menu (열기
 The first close displays a Windows balloon explaining background execution and the exit menu;
 `backgroundNoticeShown` in the app profile's `preferences.json` records that it was shown.
 The tooltip reports 백그라운드 실행 중 or 연결 끊김 from the existing local connection checks.
-No task count, keep-daemon preference, idle exit or login startup is added.
+There is no task count, keep-daemon preference or idle exit.
 
 Tray 종료 first warns that Desktop-owned local daemon work stops, while CLI-owned Hosts continue; cancelling preserves the app. Accepted exit uses the existing native unsaved-work
 guard and window-all-closed daemon cleanup. A refused unload restores ordinary close-to-tray.
@@ -463,7 +518,7 @@ options. The folder menu is always installed. [Plugin file actions](#open-a-plug
   document argument. `explorerArguments()` resolves each value against the launching process's working directory
   and skips a lone UTF-16 surrogate with a logged reason.
 - **Running app.** The second launch passes its resolved folders in the `additionalData` of Electron's
-  single-instance lock, because Chromium may reorder argv. The running app reveals its primary window and keeps
+  single-instance lock, because Chromium may reorder argv. The running app follows the [startup gate](#boot-window-2970) or reveals its ready primary window and keeps
   its tabs and edits.
 - **Once and in order.** Main keeps the requests in memory. The primary window's Editor takes them one at a time
   once its tabs and favorite folders are restored and the daemon is connected. A request made earlier waits,
@@ -711,23 +766,22 @@ sRGB bytes as six-digit hex. This handles production minification (`#ffffff` →
 without a second CSS color parser or changing tokens/design. Both bridge calls
 use the existing sender check, and carry no document data.
 
-Normally the hidden window appears once `ready-to-show` and the first themed background are
-ready. Main starts a **15-second absolute startup deadline when the hidden window is created**,
-before loading the renderer. It covers a missing first paint/`ready-to-show`, whether or not
-appearance IPC arrives. First paint also starts the existing five-second appearance wait:
-a local CSS/IPC cosmetic handshake requires no network. The earlier deadline wins; first paint
-never restarts or extends the absolute deadline. Fifteen seconds allows ten seconds for initial
-loading/first paint plus the existing five-second cosmetic allowance. These are bounded failure
-allowances, not startup performance targets (the existing restart handshake also allows five
-seconds). Normal readiness still reveals immediately without waiting for either deadline.
-Timeout or a trusted appearance-handler failure
-reveals the window and logs the cause. Main-frame `did-fail-load`, rejected `loadURL` or renderer
-exit during hidden startup also reveal it and show an error dialog, even before `ready-to-show`.
-The startup gate is consumed once and both timers are cancelled on normal readiness, fallback,
-second-instance reveal or close. Late first paint/appearance signals and subsequent appearance changes
-do not reveal a window the user hid. A second launch shows a hidden existing window, restores
-it if minimized and focuses it. Initialization exceptions after `whenReady` are logged, shown
-in an error dialog and terminate with exit code 1 rather than leave a windowless process.
+The Editor's part of the [startup gate](#boot-window-2970) requires `ready-to-show` and the
+first themed background. The cosmetic wait ends five seconds after first paint or 15 seconds
+after window creation, whichever comes first. A visible boot window keeps waiting for actual
+Editor paint beyond 15 seconds, including when the service has connected and the step reads
+**화면을 여는 중**. A painted Editor still waits for a pending connection. Startup cancellation
+remains available from 20 seconds.
+
+If the Editor has not painted and no boot window is visible, the 15-second deadline reveals
+the Editor and logs the cause. If the boot window fails after that deadline, the Editor opens
+immediately. Tray-only sign-in stays hidden and keeps startup pending across the deadline.
+Opening from the tray starts the boot window if the connection is still pending. Editor
+main-frame load failure or renderer exit continues to reveal the window and report the reason
+immediately on interactive startup.
+Late paint and appearance changes never reopen a hidden window. After startup a second launch
+restores and focuses the existing window. Initialization exceptions after `whenReady` are
+logged and reported in an error dialog before exit with code 1.
 
 The small external `theme-init.js` sets the renderer's initial theme and native
 color scheme before the application bundle, without weakening the self-only script CSP.

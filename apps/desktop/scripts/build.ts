@@ -39,6 +39,11 @@ export async function buildDesktop(): Promise<string> {
   if (!existsSync(path.join(editorBuild, "index.html"))) throw new Error("The Editor build has no index.html");
   // Independent app-owned UI; the CLI still serves its own browser copy.
   cpSync(editorBuild, path.join(stage, "ui"), { recursive: true });
+  const ui = path.join(stage, "ui");
+  for (const file of ["boot.html", "boot.css"]) cpSync(path.join(desktop, "src", file), path.join(ui, file));
+  cpSync(path.join(repo, "apps/editor/src/styles/tokens.css"), path.join(ui, "tokens.css"));
+  cpSync(path.join(repo, brand.icons.svg), path.join(ui, "boot.svg"));
+  cpSync(path.join(repo, brand.icons.darkSvg), path.join(ui, "boot-dark.svg"));
   const stagedCli = path.join(desktop, "build", "cli");
   rmSync(stagedCli, { recursive: true, force: true });
   cpSync(cliBuild, stagedCli, { recursive: true });
@@ -73,8 +78,8 @@ export async function buildDesktop(): Promise<string> {
   writeFileSync(path.join(stage, "THIRD_PARTY_LICENSES.txt"), packageNotices(collectPackages(Object.keys(main.metafile.inputs).map(input => path.resolve(repo, input)))));
   // A sandboxed preload is a CommonJS script that can load only `electron`.
   await build({
-    entryPoints: [path.join(desktop, "src", "preload.ts")],
-    outfile: path.join(stage, "preload.cjs"),
+    entryPoints: ["preload", "boot-preload"].map(name => path.join(desktop, "src", name + ".ts")),
+    outdir: stage, outExtension: { ".js": ".cjs" },
     bundle: true,
     platform: "node",
     format: "cjs",
