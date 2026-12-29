@@ -10,8 +10,11 @@ import { i18n } from "../i18n.ts";
 import type { Info, Source } from "./api.ts";
 import { useSignalPreference } from "./SignalPanel.tsx";
 import { trackSignalList, type GroupId } from "./shown-groups.ts";
+import { ParentCheck, sections } from "./Parents.tsx";
+import { childTitle } from "./names.ts";
 
-type Group = { id: GroupId; label: string; names: string[] };
+type Group = { parent?: string; id: GroupId; label: string; names: string[] };
+type Choice = Omit<Group, "names"> & { count: number };
 
 export function groupId({ name }: { name?: string }, index: number): GroupId {
   return name ?? index + 1;
@@ -25,11 +28,22 @@ function parseHidden(saved: string): GroupId[] {
   return [];
 }
 
-export function useHiddenGroups(groups: Info["groups"], source?: Source) {
+export function parentOff({ parent }: { parent?: string }, off: ReadonlySet<string>) {
+  return !!parent && off.has(parent);
+}
+
+export function useHiddenGroups(groups: Info["groups"], off: ReadonlySet<string>, source?: Source) {
   const [saved, remember] = useSignalPreference(source && "groups." + JSON.stringify([source.reader, source.definition ?? source.path]));
   const hidden: ReadonlySet<GroupId> = new Set(source ? parseHidden(saved) : []);
   // The assistant reads the list as it is on screen when a message is sent.
-  useLayoutEffect(() => source && trackSignalList({ client: source.client, path: source.path, ids: groups.map(groupId), hidden }));
+  useLayoutEffect(() => {
+    if (!source) return;
+    const ids = groups.map(groupId);
+    if (!off.size) return trackSignalList({ client: source.client, path: source.path, ids, hidden });
+    // The assistant can address a repeated name only as a whole. Keep it if any copy is visible.
+    const visible = new Set(ids.filter((id, i) => !hidden.has(id) && !parentOff(groups[i], off)));
+    return trackSignalList({ client: source.client, path: source.path, ids, hidden: new Set(ids.filter(id => !visible.has(id))) });
+  });
   // Saved groups that this file lacks stay hidden for the other logs.
   function show(ids: GroupId[], shown: boolean) {
     const next = new Set(hidden);
@@ -81,25 +95,30 @@ export function GroupPicker({ open, setOpen, trigger, groups, hidden, show, defi
   show(ids: GroupId[], shown: boolean): void;
   definition: boolean;
 }) {
-  // Groups with the same name are hidden together.
-  const rows = new Map<GroupId, { id: GroupId; label: string; count: number }>();
-  for (const { id, label, names } of groups) rows.set(id, { id, label, count: (rows.get(id)?.count ?? 0) + names.length });
-  const all = [...rows.values()];
-  const count = all.filter(group => hidden.has(group.id)).length;
+  // Repeated names share one saved choice, even when displayed under different parents.
+  const rows = new Map<string, Choice>();
+  const ids = new Set<GroupId>();
+  for (const { id, parent, label, names } of groups) {
+    ids.add(id);
+    const key = JSON.stringify([parent, id]);
+    rows.set(key, { id, parent, label, count: (rows.get(key)?.count ?? 0) + names.length });
+  }
+  const count = [...ids].filter(id => hidden.has(id)).length;
   return (
     <Popover open={open} onOpenChange={setOpen}>
       <BasePopover.Trigger render={<Button ref={trigger} size="sm" variant="outline" className="self-start" />}>
         <ListFilter />{count ? i18n.t("Hidden groups ({{n}})", { n: count }) : i18n.t("Choose groups")}
       </BasePopover.Trigger>
       <PopoverContent align="start" className="series-picker" aria-label={i18n.t("Choose groups")} finalFocus={trigger}>
-        <GroupChoices groups={all} hidden={hidden} show={show} count={count} definition={definition} />
+        <GroupChoices groups={[...rows.values()]} hidden={hidden} show={show} count={count} total={ids.size} definition={definition} />
       </PopoverContent>
     </Popover>
   );
 }
 
-function GroupChoices({ groups, hidden, show, count, definition }: {
-  groups: { id: GroupId; label: string; count: number }[];
+function GroupChoices({ groups, hidden, show, count, total, definition }: {
+  groups: Choice[];
+  total: number;
   hidden: ReadonlySet<GroupId>;
   show(ids: GroupId[], shown: boolean): void;
   count: number;
@@ -107,13 +126,13 @@ function GroupChoices({ groups, hidden, show, count, definition }: {
 }) {
   const [filter, setFilter] = useState("");
   const words = filter.trim().toLowerCase().split(/\s+/);
-  const found = groups.filter(({ label }) => words.every(word => label.toLowerCase().includes(word)));
+  const found = groups.filter(({ label, parent }) => words.every(word => label.toLowerCase().includes(word) || parent?.toLowerCase().includes(word)));
   const ids = found.map(group => group.id);
   return (
     <>
       <div className="flex items-baseline justify-between gap-2">
         <span className="type-item-name">{i18n.t("Choose groups")}</span>
-        <span className="type-helper" role="status">{i18n.t("{{shown}} shown · {{hidden}} hidden", { shown: groups.length - count, hidden: count })}</span>
+        <span className="type-helper" role="status">{i18n.t("{{shown}} shown · {{hidden}} hidden", { shown: total - count, hidden: count })}</span>
       </div>
       <Input placeholder={i18n.t("Search groups")} aria-label={i18n.t("Search groups")} value={filter} onChange={event => setFilter(event.target.value)} />
       <div className="flex gap-2">
@@ -122,13 +141,20 @@ function GroupChoices({ groups, hidden, show, count, definition }: {
       </div>
       <PanelScroll viewport={<div className="series-groups" />}>
         {!found.length && <span className="type-helper">{i18n.t("No matches")}</span>}
-        {found.map(({ id, label, count }) => (
-          <label key={typeof id + id}>
-            <input type="checkbox" aria-label={label} checked={!hidden.has(id)} onChange={event => show([id], event.target.checked)} />
-            <span className="min-w-0 flex-1 truncate" title={label}>{label}</span>
-            <span className="type-helper">{count}</span>
-          </label>
-        ))}
+        {sections(found).map(({ parent, items }) => {
+          const rows = items.map(({ id, label, count }) => (
+            <label key={typeof id + id}>
+              <input type="checkbox" aria-label={label} checked={!hidden.has(id)} onChange={event => show([id], event.target.checked)} />
+              <span className="min-w-0 flex-1 truncate" title={label}>{typeof id === "string" ? childTitle(label, parent) : label}</span>
+              <span className="type-helper">{count}</span>
+            </label>
+          ));
+          if (!parent) return rows[0];
+          const children = items.map(item => item.id);
+          return <ParentCheck key={"parent:" + parent} name={parent} total={children.length}
+            shown={children.filter(id => !hidden.has(id)).length} searching={!!filter.trim()}
+            set={on => show(children, on)}>{rows}</ParentCheck>;
+        })}
       </PanelScroll>
       <span className="type-helper">{i18n.t(definition ? "Applies to all logs using this definition file" : "Applies to this file")}</span>
     </>

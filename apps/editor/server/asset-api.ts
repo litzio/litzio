@@ -126,7 +126,7 @@ export function importDocumentImageAsset(document: string, source: string, acces
   if (typeof source !== "string" || !path.isAbsolute(source)) throw new AssetError("An absolute image source path is required.");
   const file = accessPath(source, access);
   const mime = MEDIA_TYPES[path.extname(file).toLowerCase()];
-  if (!isAssetMime(mime)) throw new AssetError(UNSUPPORTED);
+  if (!isAssetMime(mime)) throw new AssetError(`${UNSUPPORTED} For SVG, reference the document-relative path directly.`);
   const stat = fs.statSync(file);
   if (!stat.isFile()) throw new AssetError("The image source must be a file.");
   if (stat.size > MAX_ASSET_BYTES) throw new AssetError(`Image exceeds the ${MAX_ASSET_BYTES / 1024 / 1024} MiB limit.`, 413);
