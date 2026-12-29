@@ -87,7 +87,8 @@ export class DesktopDaemon {
         this.owned = record;
       }
     }
-    if (!record || record.url !== `http://127.0.0.1:${port}`) throw new Error("Expected the fixed local daemon origin. Remote and manual daemons are not Desktop targets.");
+    if (!record) throw new Error("Daemon startup was not confirmed. Inspect daemon.log.");
+    if (record.url !== `http://127.0.0.1:${port}`) throw new Error("Expected the fixed local daemon origin. Remote and manual daemons are not Desktop targets.");
     this.health = discovery.health ?? await this.inspect(record);
     this.record = record;
   }

@@ -110,7 +110,12 @@ export async function daemonCli(action: string, args: string[], editorDir: strin
         if (error && desktopOwned) parentDisconnected();
       });
       if (!desktopOwned && process.connected) process.disconnect();
-    } catch (error) { await stop(`startup failed: ${describeError(error)}`); throw error; }
+    } catch (error) {
+      // Send the cause before stop disconnects the private pipe. The parent still waits for exit.
+      if (desktopOwned && process.connected) process.send?.({ startupError: String(error) }, () => {});
+      await stop(`startup failed: ${describeError(error)}`);
+      throw error;
+    }
     return;
   }
   if (!["start", "stop", "status"].includes(action)) throw new Error("Unknown daemon command.");

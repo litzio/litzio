@@ -16,7 +16,7 @@ import { closeDetachedWindows, isDetachedWindowRequest } from "./detached-window
 import electronUpdater from "electron-updater";
 import { getAppCacheDir } from "electron-updater/out/AppAdapter.js";
 import { load as loadYaml } from "js-yaml";
-import type { DesktopInfo, ExplorerRequest, RestartCheck } from "../../editor/shared/desktop-bridge.ts";
+import type { DaemonFailure, DesktopInfo, ExplorerRequest, RestartCheck } from "../../editor/shared/desktop-bridge.ts";
 import { DesktopDaemon } from "./daemon-client.ts";
 import { DESKTOP_ENTRY, trustedDesktopUrl } from "../../editor/shared/desktop-origin.ts";
 import { bundledUiResponse } from "./bundled-ui.ts";
@@ -175,6 +175,11 @@ async function checkDaemon(): Promise<void> {
   }
 }
 
+function connectionFailure(error: unknown): DaemonFailure {
+  const step = (error as { daemonFailure?: unknown } | null)?.daemonFailure;
+  return { kind: step === "blocked" || step === "unconfirmed" ? step : "other", problem: shortenPaths(String(error)) };
+}
+
 async function observeDaemon() {
   const record = daemon.record;
   try { await checkDaemon(); }
@@ -182,7 +187,7 @@ async function observeDaemon() {
     let ended = false;
     try { ended = !!record && !healthTimeout(error) && await processStartAsync(record.pid) !== record.processStartedAt; }
     catch { /* An inconclusive OS check does not end the screen connection. */ }
-    return { problem: String(error), ended };
+    return { ...connectionFailure(error), ended };
   }
 }
 
@@ -452,7 +457,7 @@ function registerIpc(): void {
   });
   handle("desktop:reset-plan", () => resetPlan());
   handle("desktop:reset-app", (removeFolders, revision) => resetApp(removeFolders, revision));
-  handle("desktop:host-connection", () => hostConnection(), true);
+  handle("desktop:host-connection", () => hostConnection().catch(connectionFailure), true);
   handle("desktop:browser", () => shell.openExternal(daemon.record.url));
   handle("desktop:daemon-info", async () => {
     await initialConnection;
@@ -468,7 +473,11 @@ function registerIpc(): void {
     connectionLog.report("window-delay", "window health delayed", `window health delayed: ${daemonName(daemon.record)}`);
   }, true);
   handle("desktop:daemon-check", () => observeDaemon(), true);
-  handle("desktop:daemon-restart-target", () => daemon.restartTarget());
+  handle("desktop:daemon-restart-target", () => daemon.restartTarget().catch(error => {
+    const failure = connectionFailure(error);
+    log(`daemon restart check failed: ${failure.problem}`);
+    return failure;
+  }));
   handle("desktop:daemon-reconnect", async restartInstance => {
     if (restartInstance !== undefined && typeof restartInstance !== "string") throw new Error("Invalid daemon instance.");
     explicitlyStopped = false;
@@ -482,7 +491,12 @@ function registerIpc(): void {
       const same = previous?.instanceId === daemon.record.instanceId;
       log(`daemon reconnected: ${same ? "same" : "new"} instance ${daemonName(daemon.record)} version=${daemon.health.productVersion} launcher=${daemon.health.launcher}${previous && !same ? ` (previous ${daemonName(previous)})` : ""}`);
       return connection;
-    } catch (error) { trayStatus(false); log(`daemon reconnect failed: ${shortenPaths(String(error))}`); throw error; }
+    } catch (error) {
+      trayStatus(false);
+      const failure = connectionFailure(error);
+      log(`daemon reconnect failed: ${failure.problem}`);
+      return failure;
+    }
   });
   handle("desktop:provider-session-log", async (id, provider, action) => {
     await daemon.check();
@@ -882,7 +896,7 @@ if (login.removing) {
     void initialConnection.then(() => trayStatus(true), error => {
       if (daemonShutdown && error?.name === "AbortError") return;
       trayStatus(false);
-      log(`daemon connection failed: ${String(error)}`);
+      log(`daemon connection failed: ${shortenPaths(String(error))}`);
       if (startHidden) tray?.displayBalloon({ iconType: "error", title: brand.name.ko,
         content: "로컬 daemon에 연결하지 못했습니다. 트레이에서 ‘열기’를 선택해 다시 연결하세요." });
     });

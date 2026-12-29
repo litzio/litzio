@@ -1,6 +1,6 @@
-import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
+import { useEffect, useMemo, useState, useSyncExternalStore, type ReactNode } from "react";
 import type { DesktopBridge, SignedInUser } from "../../shared/desktop-bridge.ts";
-import { DangerConfirmation } from "@/components/ui/danger-confirmation.tsx";
+import { DaemonRecoveryDialog, recoveryState, type RecoveryState, type RecoveryProblem } from "./DaemonRecoveryDialog.tsx";
 import { Button } from "@/components/ui/button.tsx";
 import { useNotifications } from "@/components/ui/notification-center.tsx";
 import { Row } from "@/components/ui/row.tsx";
@@ -9,62 +9,47 @@ import { bindDesktopConnection, connectDesktop, desktopConnection, disconnectDes
 import { i18n } from "../i18n.ts";
 import { hostConnection } from "../host-client.ts";
 
-// Native errors include Electron wrappers; unknown failures keep a neutral explanation.
-function connectionMessage(problem = "") {
-  if (/Cannot verify daemon|Invalid daemon lock/.test(problem)) return "The background service could not be safely identified or stopped. Check the logs before trying again.";
-  if (problem.includes("Daemon no longer stalled")) return "The service responded or its status changed. Try reconnecting.";
-  if (problem.includes("EADDRINUSE")) return "The background service port is in use. Check the running service before reconnecting.";
-  if (/daemon records|Daemon records/.test(problem)) return "The startup records may still be in use. Try reconnecting later.";
-  if (problem.includes("protocol mismatch")) return "The local daemon uses an incompatible protocol.";
-  if (problem.includes("fetch failed") || problem.includes("not responding")) return "The local daemon is not responding or is incompatible.";
-  if (problem.includes("Daemon startup")) return "The local daemon could not be started.";
-  return "Cannot connect to the local daemon.";
-}
-
 /** What the service card can ask of the background service. */
 export type DaemonActions = {
   openInBrowser(): void;
   stop(): void;
   /** Resolves to whether the window is connected again. */
   reconnect(): Promise<boolean>;
-  /** Brings back a dismissed connection notification, optionally with focus on its Reconnect. */
-  showProblem(focus: boolean): void;
+  checking: boolean;
+  showProblem(): void;
 };
 
-/** Checks and reports the background service connection for as long as the window lives, whatever its children show. */
-export function DesktopDaemon({ desktop, children }: { desktop: DesktopBridge; children(actions: DaemonActions): ReactNode }) {
-  const [reveal, setReveal] = useState({ request: 0, focus: false });
+/** The primary Desktop window owns the notification, recovery dialog and health checks. */
+export function DesktopDaemon({ desktop, hasUnsavedWork, children }: {
+  desktop: DesktopBridge; hasUnsavedWork(): boolean; children(actions: DaemonActions): ReactNode;
+}) {
+  const [recovery, setRecovery] = useState<RecoveryState>("startup");
   const connection = useSyncExternalStore(desktopConnection.subscribe, desktopConnection.get);
   useSyncExternalStore(hostConnection.subscribe, hostConnection.snapshot, hostConnection.snapshot);
   const host = hostConnection.get();
-  const reconnect = useRef<HTMLButtonElement>(null);
-  useEffect(() => {
-    if (!reveal.focus) return;
-    const frame = requestAnimationFrame(() => reconnect.current?.focus());
-    return () => cancelAnimationFrame(frame);
-  }, [reveal]);
   const [problem, setProblem] = useState("");
-  const [restart, setRestart] = useState<{ instance?: string; error?: string }>({});
-  const [confirm, setConfirm] = useState<string>();
+  const [restart, setRestart] = useState<{ connection: typeof connection; instance?: string; error?: string }>();
+  const probeRequired = connection.phase === "disconnected" && !connection.ended &&
+    connection.kind !== "blocked" && connection.kind !== "unconfirmed" && !!desktop.daemonRestartTarget;
+  const checking = probeRequired && restart?.connection !== connection;
   useEffect(() => {
-    setRestart({});
-    setConfirm(undefined);
-    if (connection.phase !== "disconnected" || connection.ended || !desktop.daemonRestartTarget) return;
+    if (!probeRequired) return;
     let active = true;
     let timer: ReturnType<typeof setTimeout>;
     const probe = async () => {
       try {
         const instance = await desktop.daemonRestartTarget();
         if (!active) return;
-        setRestart({ instance });
+        if (typeof instance === "object") return setRestart({ connection, error: instance.problem });
+        setRestart({ connection, instance });
         if (instance) timer = setTimeout(probe, 5000);
       } catch (error) {
-        if (active) setRestart({ error: String(error) });
+        if (active) setRestart({ connection, error: String(error) });
       }
     };
     void probe();
     return () => { active = false; clearTimeout(timer); };
-  }, [desktop, connection]);
+  }, [desktop, connection, probeRequired]);
   const checkingConnection = !!connection.version && connection.phase !== "connecting" && !connection.ended;
   useEffect(() => {
     if (!checkingConnection || !desktop.checkDaemon) return;
@@ -76,7 +61,7 @@ export function DesktopDaemon({ desktop, children }: { desktop: DesktopBridge; c
       try {
         const failure = await desktop.checkDaemon();
         if (!isCurrent()) return;
-        if (failure) disconnectDesktop(failure.problem, failure.ended);
+        if (failure) disconnectDesktop(failure.problem, failure.ended, failure.kind);
         else if (desktopConnection.get().phase === "disconnected" && connection.version) bindDesktopConnection(connection.version);
       } catch (error) { if (isCurrent()) disconnectDesktop(String(error)); }
       finally { checking = false; }
@@ -94,32 +79,38 @@ export function DesktopDaemon({ desktop, children }: { desktop: DesktopBridge; c
       }
     } catch (error) { setProblem(String(error)); }
   };
-  const busy = connection.phase === "connecting";
-  const reason = restart.error ?? connection.problem ?? (connection.phase === "connected" ? host.reason : undefined);
-  // Keep the same notice through reconnect; its disappearance acknowledges success.
+  const busy = connection.phase === "connecting" || checking;
+  const hostFailed = host.state === "disconnected";
+  const failure = useMemo<RecoveryProblem | null | undefined>(() => {
+    if (busy) return;
+    if (connection.phase === "connected") return hostFailed ? { kind: "other", problem: host.reason } : null;
+    const target = restart?.connection === connection ? restart : undefined;
+    return { kind: connection.kind ?? "other", problem: target?.error ?? connection.problem, instance: target?.instance };
+  }, [busy, connection, restart, hostFailed, host.reason]);
+  const next = recoveryState(recovery, failure, !!connection.used);
+  if (next !== recovery) setRecovery(next);
+  const dialog = typeof next === "object" ? next : undefined;
+  const message = i18n.t(busy ? "Connecting to daemon" : "Cannot open or save documents");
+  const showProblem = () => setRecovery("requested");
   useNotifications([
-    ...(connection.phase !== "connected" || host.state === "disconnected" ? [{ id: "daemon-disconnected", showRequest: reveal.request, message: i18n.t(busy ? "Connecting to daemon" : "Disconnected from daemon"), severity: busy ? "info" as const : "error" as const,
-      testId: "daemon-disconnected", revision: JSON.stringify([busy, reason, restart.instance]), actionLabel: i18n.t("Reconnect"), render: () => <>
-        <p>{i18n.t(busy ? "Connecting to daemon" : "Disconnected from daemon")}</p>
-        {!busy ? <><p>{i18n.t(restart.instance ? "The background service is running but has stopped responding." : connectionMessage(reason))}</p>{connection.version ? <p className="break-all">{connection.version.url}</p> : null}{!restart.instance && <p>{i18n.t("Reconnect, or use the CLI matching the running daemon to stop it and start the desired version.")}</p>}</> : null}
-        {reason ? <details><summary>{i18n.t("Details")}</summary><p className="break-all">{reason}</p></details> : null}
-        <div className="mt-2 flex flex-wrap gap-2"><Button ref={reconnect} className="notification-reveal" variant="outline" size="sm" disabled={busy} onClick={() => { void connectDesktop("manual"); }}>{i18n.t("Reconnect")}</Button>
-          {!busy && restart.instance && <Button variant="destructive" size="sm" onClick={() => setConfirm(restart.instance)}>{i18n.t("Force restart")}</Button>}
-        </div></> }] : []),
+    ...(!dialog && failure !== null ? [{ id: "daemon-disconnected", message, severity: busy ? "info" as const : "error" as const,
+      testId: "daemon-disconnected", revision: String(connection.used),
+      actionLabel: i18n.t(busy ? "Reconnect" : "Troubleshoot…"), render: () => <>
+        <p>{message}</p>
+        {!busy && connection.used && <p>{i18n.t("You can keep editing. You can save once the problem is resolved.")}</p>}
+        <div className="mt-2"><Button className="notification-reveal" variant="outline" size="sm" disabled={busy}
+          onClick={showProblem}>{i18n.t(busy ? "Reconnect" : "Troubleshoot…")}</Button></div>
+      </> }] : []),
     ...(connection.version && connection.version.productVersion !== connection.version.desktopVersion ? [{ id: "daemon-version", message: i18n.t("Daemon version differs. Restart the daemon with the CLI to switch versions."), severity: "warning" as const }] : []),
     ...(problem ? [{ id: "daemon-problem", message: problem, severity: "error" as const }] : []),
   ]);
-  return <>{confirm && restart.instance === confirm && !busy && <DangerConfirmation
-    title={i18n.t("Force restart the background service?")}
-    description={i18n.t("Open documents keep your edits. Unsaved input in plugin screens will be lost. Ongoing assistant and plugin tasks will stop.")}
-    action={i18n.t("Force restart")} pending={false} error="" returnFocus={reconnect}
-    onClose={() => setConfirm(undefined)}
-    onConfirm={() => { setConfirm(undefined); void connectDesktop("manual", confirm); }} />}
+  return <>{dialog && <DaemonRecoveryDialog desktop={desktop} failure={dialog} busy={busy}
+    hasUnsavedWork={hasUnsavedWork} close={() => setRecovery("closed")} />}
   {children({
     openInBrowser: () => { void desktop.openInBrowser().catch(error => setProblem(String(error))); },
     stop: () => { void stop(); },
     reconnect: async () => { await connectDesktop("manual"); return desktopConnection.get().phase === "connected"; },
-    showProblem: focus => setReveal(({ request }) => ({ request: request + 1, focus })),
+    checking, showProblem,
   })}</>;
 }
 

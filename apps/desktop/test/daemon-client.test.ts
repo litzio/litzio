@@ -52,6 +52,17 @@ test("Desktop keeps one slow startup until its ready message", async t => {
   assert.equal(daemon.health.instanceId, record.instanceId);
 });
 
+test("Desktop preserves the startup diagnosis without treating it as ready", async t => {
+  const { child, connecting } = await pendingDesktop(t);
+  child.emit("message", { startupError: "listen EADDRINUSE" });
+  let settled = false;
+  const failed = assert.rejects(connecting, /Daemon startup failed: listen EADDRINUSE/).then(() => { settled = true; });
+  await new Promise<void>(resolve => setImmediate(resolve));
+  assert.equal(settled, false);
+  child.emit("exit", 1, null);
+  await failed;
+});
+
 test("Desktop close cancels startup and waits for the unready child to exit", async t => {
   const { daemon, child, connecting } = await pendingDesktop(t);
   const cancelled = assert.rejects(connecting, { name: "AbortError" });
@@ -111,4 +122,23 @@ test("Desktop startup inspects a matching daemon once and checks OS ownership on
   assert.equal(probe.mock.callCount(), 2);
   assert.equal(owner.mock.callCount(), 1);
   for (const file of files) assert.equal(fs.readFileSync(file, "utf8"), JSON.stringify(record));
+
+  probe.mock.mockImplementation(async () => Response.json({ ...record, protocolVersion: "incompatible" }));
+  await assert.rejects(daemon.connect(), (error: Error) => /protocol mismatch/.test(error.message) && !("daemonFailure" in error));
+  assert.equal(await daemon.restartTarget(), undefined);
+  const denied = t.mock.method(fs, "readFileSync", () => {
+    throw Object.assign(new Error("access denied"), { code: "EACCES", syscall: "open" });
+  });
+  await assert.rejects(daemon.connect(), { daemonFailure: "unconfirmed", code: "EACCES" });
+  denied.mock.restore();
+  const stale = { ...record, processStartedAt: "previous" };
+  fs.writeFileSync(files[1]!, JSON.stringify(stale));
+  await assert.rejects(daemon.connect(), { daemonFailure: "unconfirmed", message: /identity differ/ });
+  fs.writeFileSync(files[0]!, JSON.stringify(stale));
+  const locked = t.mock.method(fs, "unlinkSync", () => {
+    throw Object.assign(new Error("busy"), { code: "EBUSY", syscall: "unlink" });
+  });
+  await assert.rejects(daemon.connect(), { daemonFailure: "blocked", code: "EBUSY" });
+  locked.mock.restore();
+  for (const file of files) assert.equal(fs.readFileSync(file, "utf8"), JSON.stringify(stale));
 });

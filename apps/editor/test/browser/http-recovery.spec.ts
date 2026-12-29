@@ -245,10 +245,14 @@ test("HTTP recovery survives browser crash and daemon reconnect, then Save/Reloa
     expect((await nativeStopFinished.promise).error).toBeUndefined();
     await expect(page.getByTestId("daemon-disconnected")).toBeVisible();
     expect(stopped).toBe(true); expect(host.child.exitCode).toBe(0);
-    await page.getByRole("button", { name: "Reconnect", exact: true }).click();
-    // The notice stays while the stand-in starts a new daemon process; the product sets no
+    const recovery = page.getByRole("dialog", { name: "Cannot open or save documents" });
+    await expect(recovery).toHaveCount(0);
+    await page.getByTestId("daemon-disconnected").getByRole("button", { name: "Troubleshoot…" }).click();
+    await recovery.getByRole("button", { name: "Retry" }).click();
+    // The dialog stays while the stand-in starts a new daemon process. The product sets no
     // deadline for that. Await the native reconnect, then its acknowledgement in the window.
     expect((await nativeReconnectFinished.promise).error).toBeUndefined();
+    await expect(recovery).toHaveCount(0);
     await expect(page.getByTestId("daemon-disconnected")).toHaveCount(0);
     expect(host.child.exitCode).toBe(null);
     expect(await page.evaluate(() => performance.timeOrigin)).toBe(timeOrigin);

@@ -1,4 +1,3 @@
-import { DAEMON_PROTOCOL } from "../../../editor/server/daemon-protocol.ts";
 import { DESKTOP_ENTRY, DESKTOP_ORIGIN } from "../../../editor/shared/desktop-origin.ts";
 import { daemonPort, processStart } from "../../../editor/server/daemon-state.ts";
 import { brand } from "../../../../brand.ts";
@@ -817,22 +816,31 @@ test("bundled screen survives absent daemon and reconnects explicitly", async ()
   const daemonDirectory = path.join(work, "offline-daemon");
   const record = path.join(daemonDirectory,appVersion.includes("-") ? "beta" : "stable","instance.json");
   mkdirSync(path.dirname(record),{recursive:true});
-  writeFileSync(record,JSON.stringify({ pid:process.pid, startedAt:new Date().toISOString(), instanceId:"offline-probe", processStartedAt:"probe", launcher:"cli-start", productVersion:appVersion, protocolVersion:DAEMON_PROTOCOL, daemonHome:work, executable:process.execPath, roots:[], nonLoopback:false, url:origin }));
+  // A damaged record with a live PID cannot be reclaimed or become a force-restart target.
+  writeFileSync(record, JSON.stringify({ pid: process.pid }));
+  const userData = profile("offline");
   let fake = true;
   let app: ElectronApplication | undefined;
   try {
-    app = await electron.launch({executablePath:exe,args:["--lang=en-US",`--user-data-dir=${profile("offline")}`],env:{...process.env,LITZIO_DAEMON_DIR:daemonDirectory,LITZIO_DATA_DIR:path.join(work,"data")}});
+    app = await electron.launch({executablePath:exe,args:["--lang=en-US",`--user-data-dir=${userData}`],env:{...process.env,LITZIO_DAEMON_DIR:daemonDirectory,LITZIO_DATA_DIR:path.join(work,"data")}});
     const page = await app.firstWindow();
     await page.emulateMedia({ reducedMotion: "reduce" });
     page.on("dialog",()=>{});
     await page.waitForURL(DESKTOP_ENTRY);
     assert.equal(page.url(),DESKTOP_ENTRY);
-    await page.getByTestId("daemon-disconnected").getByRole("button",{name:"Reconnect",exact:true}).waitFor();
-    await expect(page.getByTestId("daemon-disconnected").getByRole("button",{name:"Reconnect",exact:true})).toBeEnabled();
-    await expect(page.getByTestId("daemon-disconnected")).toContainText("CLI");
+    const recovery = page.getByRole("dialog", { name: "Cannot open or save documents" });
+    const retry = recovery.getByRole("button", { name: "Check again", exact: true });
+    await retry.waitFor();
+    await expect(retry).toBeEnabled();
+    await expect(recovery).toContainText("We couldn’t confirm that the previous session ended");
+    const diagnosis = "Damaged daemon records may belong to a running process.";
+    await recovery.getByText("Details", { exact: true }).click();
+    await expect(recovery).toContainText(diagnosis);
+    assert.ok(readFileSync(path.join(userData, "logs/desktop.log"), "utf8").includes(diagnosis));
     rmSync(record); fake = false;
-    await page.getByRole("button",{name:"Reconnect",exact:true}).click();
+    await retry.click();
     await ready(page);
+    await expect(recovery).toHaveCount(0);
     await expect(page.getByTestId("daemon-disconnected")).toHaveCount(0);
     assert.equal(page.url(),DESKTOP_ENTRY);
   } finally { if (fake) rmSync(record,{force:true}); if (app) await closeApp(app); }

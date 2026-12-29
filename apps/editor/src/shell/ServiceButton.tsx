@@ -21,7 +21,7 @@ export function ServiceButton({ daemon, tabIndex }: { daemon?: DaemonActions; ta
   const host = hostConnection.get();
   // Desktop finds the service before the window observes it as a Host.
   const runtime = !daemon || connection.phase === "connected" ? host
-    : { state: connection.phase, failure: host.failure };
+    : { state: daemon.checking ? "connecting" as const : connection.phase, failure: host.failure };
   const { label: status, tone } = hostStatus(runtime);
   const { button, close, returnFocus, popover } = useCardPopover();
   const card = useRef<HTMLDivElement>(null);
@@ -31,7 +31,7 @@ export function ServiceButton({ daemon, tabIndex }: { daemon?: DaemonActions; ta
     // The button leaves with the problem, so the card keeps the focus.
     if (connected) { if (stillOpen) card.current?.focus(); return; }
     if (stillOpen) close(false);
-    daemon!.showProblem(stillOpen);
+    daemon!.showProblem();
   };
   const runAs = !daemon && host.state === "connected" ? host.identity?.runAs : undefined;
   const title = i18n.t("Background service");
@@ -53,7 +53,7 @@ export function ServiceButton({ daemon, tabIndex }: { daemon?: DaemonActions; ta
         </Row>
         {!daemon ? <Row kind="fact" label={i18n.t("Run as")}><span>{runAs ?? i18n.t("The account cannot be determined.")}</span></Row> : null}
         {daemon ? <span className="type-helper">{i18n.t("Saves files and runs the assistant on this PC.")}</span> : null}
-        {daemon && (tone === "error" || connection.phase === "connecting") ? <Button variant="outline" size="sm" disabled={connection.phase === "connecting"} focusableWhenDisabled
+        {daemon && (tone === "error" || connection.phase === "connecting") ? <Button variant="outline" size="sm" disabled={daemon.checking || connection.phase === "connecting"} focusableWhenDisabled
           onClick={() => { void reconnect(); }}>{i18n.t("Reconnect")}</Button> : null}
       </div>
       {daemon ? <div className="user-card-section user-card-actions">

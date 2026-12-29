@@ -30,6 +30,7 @@ import { readCollapsedFolderSections, readOpenTabs, visibleRecentFolders, writeC
 import { DocumentPanel } from "../src/shell/DocumentPanel.tsx";
 import { DocumentSettings } from "../src/shell/DocumentSettings.tsx";
 import { documentLocation, splitDocumentPath, unquotePath } from "../src/shell/document-path.ts";
+import { recoveryState, showCopyAdvice } from "../src/shell/DaemonRecoveryDialog.tsx";
 import { MessageArea, SaveErrorContent } from "../src/shell/MessageArea.tsx";
 import { droppedOutsideWindow } from "../src/shell/useEditorTabDrag.ts";
 import { detachedWindowPosition } from "../src/shell/detached-documents.ts";
@@ -939,6 +940,23 @@ test("an unreadable recovery store still shows guidance without records", () => 
   assert.doesNotMatch(list, /<ul/);
 });
 
+test("Desktop recovery opens once at startup, waits for a diagnosis and closes on connection", () => {
+  const failure = { kind: "blocked" } as const;
+  assert.equal(recoveryState("startup", undefined, false), "startup");
+  assert.equal(recoveryState("startup", failure, false), failure);
+  assert.equal(recoveryState("closed", failure, false), "closed");
+  assert.equal(recoveryState("startup", failure, true), "closed");
+  assert.equal(recoveryState("requested", undefined, true), "requested");
+  assert.equal(recoveryState("requested", failure, true), failure);
+  assert.equal(recoveryState(failure, undefined, false), failure);
+  assert.equal(recoveryState(failure, null, true), "closed");
+  assert.equal(showCopyAdvice(failure, () => false), false);
+  assert.equal(showCopyAdvice(failure, () => true), true);
+  assert.equal(showCopyAdvice({ kind: "unconfirmed" }, () => true), true);
+  assert.equal(showCopyAdvice({ kind: "other" }, () => true), false);
+  assert.equal(showCopyAdvice({ kind: "other", instance: "stalled" }, () => true), false);
+});
+
 test("sidebar without a folder offers only Open folder, and the Activity bar toggles it", () => {
   const open = renderToStaticMarkup(<Sidebar onCreate={async () => undefined} onWidth={() => {}} onRenameFile={async () => ""} onDeleteItem={async () => {}} fileActionsDisabled={false} isFileDirty={() => false} open documentPath={PATH} onOpenFolder={noop} />);
   assert.match(open, />Explorer</);
@@ -955,7 +973,7 @@ test("sidebar without a folder offers only Open folder, and the Activity bar tog
   assert.doesNotMatch(collapsed, /Open file…|Litzio/);
   assert.match(collapsed, /id="sidebar-files"[^>]*hidden/);
   assert.doesNotMatch(collapsed, /sidebar-tools|sidebar-display|aria-label="Display"/);
-  const bar = (explorerOpen: boolean, withScreen = false) => renderToStaticMarkup(<ActivityBar explorerOpen={explorerOpen} onExplorer={noop} explorerRef={{ current: null }} plugins={{ open: false, ref: { current: null }, onToggle: noop }} pinnedItems={[pinnedItem]}
+  const bar = (explorerOpen: boolean, withScreen = false) => renderToStaticMarkup(<ActivityBar hasUnsavedWork={() => false} explorerOpen={explorerOpen} onExplorer={noop} explorerRef={{ current: null }} plugins={{ open: false, ref: { current: null }, onToggle: noop }} pinnedItems={[pinnedItem]}
     items={withScreen ? [{ plugin: "sample", id: "sample", label: "Sample", icon: null, active: false, run: noop }] : []}
     theme="light" onThemeChange={noop} onSettings={noop} settingsActive={false} />);
   assert.match(bar(true), /activity-bar-separator/);
