@@ -116,9 +116,11 @@
 
 | 권한 | Codex | Copilot·Ollama | 전용 Host 도구 |
 | --- | --- | --- | --- |
-| 읽기 전용 | `readOnly`, 네트워크 꺼짐, `on-request` 승인 | 그 턴의 폴더·Host Roots 안 읽기/검색 자동 허용. 나머지는 승인 카드 | 제한 폴더 안 조회. 생성·이미지 가져오기 거절 |
-| 즐겨찾기 폴더만 | `workspaceWrite`, 그 턴의 폴더와 플러그인 제작 경로를 writableRoots로 전달, 네트워크 켜짐, OS 임시 폴더(`TMPDIR`·Windows `TEMP`) 쓰기 허용·`/tmp` 쓰기 예외 끔, `on-request` 승인 | 범위 안 경로 있는 파일 작업과 경로 없는 fetch 자동 허용. 셸·범위 밖·위치 불명 요청은 승인 카드 | 그 턴의 폴더와 Host Roots 안에서 작업. 업무 흐름의 지정 Markdown 원본은 `read_document`로도 읽을 수 있음 |
+| 읽기 전용 | `readOnly`, 네트워크 꺼짐, `on-request` 승인 | 그 턴의 폴더·Host Roots 안 읽기와 검색, 비서 스킬 폴더 안 파일 읽기와 검색 자동 허용. 나머지는 승인 카드 | 제한 폴더 안 조회. 생성·이미지 가져오기 거절 |
+| 즐겨찾기 폴더만 | `workspaceWrite`, 그 턴의 폴더와 플러그인 제작 경로를 writableRoots로 전달, 네트워크 켜짐, OS 임시 폴더(`TMPDIR`·Windows `TEMP`) 쓰기 허용·`/tmp` 쓰기 예외 끔, `on-request` 승인 | 범위 안 경로가 있는 파일 작업, 비서 스킬 폴더 안 파일 읽기와 검색, 경로 없는 fetch 자동 허용. 셸·범위 밖·위치 불명 요청은 승인 카드 | 그 턴의 폴더와 Host Roots 안에서 작업. 업무 흐름의 지정 Markdown 원본은 `read_document`로도 읽을 수 있음 |
 | 전체 접근 | `dangerFullAccess`, `never` 승인 | ACP에서 지원 시 `allow_all=on`, 도구·경로·네트워크 요청 자동 승인 | 열린 폴더 제한 없이 선택 Host의 파일 정책 적용 |
+
+두 제한 권한에서 Copilot SDK와 ACP(Copilot·Ollama)는 비서 작업 폴더의 `.agents/skills/`를 별도 읽기 범위로 쓴다. 파일 읽기나 검색 요청의 모든 위치가 이 폴더 안에 실제로 존재해야 한다. `..`가 든 경로, 밖으로 연결되는 심볼릭 링크·정션, 사용자 문서 등 다른 위치가 섞인 요청에는 이 예외를 적용하지 않는다. 스킬 쓰기와 셸로 읽기에도 기존 승인 규칙을 적용한다. 공급자가 사람의 확인을 요구하면 스킬을 읽을 때도 승인 카드를 연다.
 
 Windows PowerShell은 OS 임시 폴더에 쓰지 못하면 ConstrainedLanguage로 시작해 Codex가 셸 출력을 UTF-8로 바꾸지 못하고 한국어가 깨진다. 그래서 즐겨찾기 폴더만은 OS 임시 폴더 쓰기를 허용한다. 읽기 전용은 쓰기를 열지 않으므로 이 제한이 남는다.
 ACP에서 Copilot·Ollama가 세션별 `allow_all`을 지원하면 전체 접근은 `allow_all=on`, 제한 모드는 `allow_all=off`다. 권한만 바꿔도 프로세스는 유지하며, 다음 전송부터 그 세션과 Host의 해당 턴에만 적용한다. 셸 금지 실행 플래그는 없다. Copilot에는 OS sandbox가 없고 상속한 사전 승인이 승인 요청을 생략할 수 있다.

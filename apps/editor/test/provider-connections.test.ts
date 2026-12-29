@@ -355,7 +355,8 @@ test("a Copilot CLI update runs once and each connection that uses it relaunches
 });
 
 test("Copilot ACP lists its models, streams one turn, applies permission scope, cancels and reports a failed turn", async t => {
-  const root = mkdtempSync(path.join(tmpdir(), "copilot-connection-")), log = path.join(root, "acp.jsonl");
+  const base = mkdtempSync(path.join(tmpdir(), "copilot-connection-"));
+  const root = path.join(base, "documents"), log = path.join(root, "acp.jsonl");
   // Keep the exact owned processes: Windows may reuse a historical PID before
   // this test's final assertion. Include diagnostic and replacement connections.
   const children: ChildProcess[] = [];
@@ -367,10 +368,11 @@ test("Copilot ACP lists its models, streams one turn, applies permission scope, 
   });
   syncBuiltinESMExports();
   t.after(() => { spawned.mock.restore(); syncBuiltinESMExports(); });
-  const connection = new ProviderConnections(path.join(root, "assistant"), undefined, { bin: process.execPath, args: [fileURLToPath(new URL("./fixtures/copilot-acp.mjs", import.meta.url)), log] });
+  const connection = new ProviderConnections(path.join(base, "assistant"), undefined, { bin: process.execPath, args: [fileURLToPath(new URL("./fixtures/copilot-acp.mjs", import.meta.url)), log] });
+  t.after(async () => { await connection.close(); removeTestDirectory(base); });
+  mkdirSync(root);
   const conversations = new AssistantConversations(connection, new RootAccess([root]), () => ({} as any));
   const lines = daemonLines(connection);
-  t.after(async () => { await connection.close(); removeTestDirectory(root); });
   const catalog = await connection.models("copilot");
   assert.deepEqual(catalog.models.map(model => model.model), ["auto", "copilot-model"]);
   assert.deepEqual(catalog.models[0]!.supportedReasoningEfforts.map(value => value.reasoningEffort), ["none", "minimal", "low", "medium", "high", "xhigh", "max"]);
@@ -412,6 +414,14 @@ test("Copilot ACP lists its models, streams one turn, applies permission scope, 
     await assert.rejects(conversations.send({ ...input, reasoningEffort: "low" }, settings), /Stop/);
     await assert.rejects(conversations.send({ ...input, id: conversation.id }, settings), /Stop/);
     const request = { sessionId: conversation.id, toolCall: { toolCallId: "write", kind: "edit" as const, locations: [{ path: path.join(root, "new.txt") }] }, options: [{ optionId: "once", name: "Allow once", kind: "allow_once" as const }] };
+    const skills = path.join(connection.cwd, ".agents", "skills"), skill = path.join(skills, "litzio-guide", "SKILL.md");
+    const other = path.join(connection.cwd, "AGENTS.md");
+    assert.ok(existsSync(skill) && existsSync(other));
+    const skillRequest = async (kind: "read" | "search" | "edit" | "execute", ...paths: string[]) => {
+      const toolCall = { toolCallId: kind, kind, locations: paths.map(path => ({ path })) };
+      return (await resolvePermission(connection, conversations, { ...request, toolCall })).outcome.outcome;
+    };
+    assert.equal(await skillRequest("read", skill), "selected", "read-only skill outside the document roots");
     assert.deepEqual((await resolvePermission(connection, conversations, request)), { outcome: { outcome: "cancelled" } });
     for (const kind of ["read", "search", "edit", "delete", "move", "execute", "fetch"] as const) {
       const result = (await resolvePermission(connection, conversations, { ...request, toolCall: { toolCallId: kind, kind, locations: [{ path: log }] } }));
@@ -432,6 +442,21 @@ test("Copilot ACP lists its models, streams one turn, applies permission scope, 
     await connection.copilot.call(async () => (await connection.copilot.connect()).unstable_setSessionModel({ sessionId: conversation.id, modelId: input.model }));
     assert.equal(turn.status, "interrupted");
     await conversations.send({ ...input, id: conversation.id, permissionMode: "opened-folders" }, settings);
+    assert.equal(await skillRequest("read", skill), "selected", "opened-folders skill");
+    assert.equal(await skillRequest("read", skill, path.join(skills, "litzio-workflows", "SKILL.md")), "selected");
+    assert.equal(await skillRequest("search", skills), "selected");
+    assert.equal(await skillRequest("search", connection.cwd), "cancelled");
+    assert.equal(await skillRequest("read", other), "cancelled");
+    assert.equal(await skillRequest("read", skill, other), "cancelled");
+    assert.equal(await skillRequest("read", skill, log), "cancelled", "separate grants cannot be combined");
+    assert.equal(await skillRequest("edit", skill), "cancelled");
+    assert.equal(await skillRequest("execute", skill), "cancelled");
+    assert.equal(await skillRequest("read"), "cancelled");
+    assert.equal(await skillRequest("read", path.join(skills, "missing.md")), "cancelled");
+    assert.equal(await skillRequest("read", `${skills}/../../AGENTS.md`), "cancelled");
+    symlinkSync(root, path.join(skills, "escape"), process.platform === "win32" ? "junction" : "dir");
+    assert.equal(await skillRequest("read", path.join(skills, "escape", "acp.jsonl")), "cancelled");
+    assert.equal(await skillRequest("read", `${skills}/escape/../litzio-guide/SKILL.md`), "cancelled");
     assert.deepEqual((await resolvePermission(connection, conversations, request)), { outcome: { outcome: "selected", optionId: "once" } });
     writeFileSync(path.join(root, "target.txt"), "move destination fixture");
     for (const kind of ["read", "search", "edit", "delete", "move", "other", "fetch"] as const) {
@@ -492,7 +517,7 @@ test("Copilot ACP lists its models, streams one turn, applies permission scope, 
   }
   assert.ok(rpc.some(message => message.args?.includes("high")), "CLI fallback receives the selected effort at startup");
   assert.ok(lines.some(line => /^provider process started provider=copilot engine=acp role=probe version=\S+ elapsedMs=\d+$/.test(line)), "diagnostics run a probe process");
-  assertPrivate(lines, "MARKER-USER-TEXT", "Permission fixture path", "quota fixture", root);
+  assertPrivate(lines, "MARKER-USER-TEXT", "Permission fixture path", "quota fixture", base);
   assert.ok(rpc.some(message => message.method === "session/set_mode" && message.params.modeId === "plan"));
   await assert.rejects(conversations.send({ ...input, id: conversation.id, reasoningEffort: "low" }, settings), /new conversation/);
   await assert.rejects(conversations.send({ ...input, mode: "autopilot" }, settings), /mode/);

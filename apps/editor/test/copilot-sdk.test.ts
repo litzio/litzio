@@ -137,6 +137,17 @@ test("SDK does not time out silent tools or approvals and explains rejection", a
   await host.chat.answer(c.id, q.turnId, q.requestId, { decision: { answers: ["Reject"] } });
   await settled(c);
   assert.ok(f.rows("session.permissions.handlePendingPermissionRequest")[0].result.feedback);
+  await host.send("skill read", c.id);
+  await settled(c);
+  assert.equal(f.rows("session.permissions.handlePendingPermissionRequest").at(-1).result.kind, "approve-once");
+  for (const message of ["skill read manual", "skill read outside"]) {
+    await host.send(message, c.id);
+    await until(() => c.userInput, message);
+    const card = c.userInput!;
+    await host.chat.answer(c.id, card.turnId, card.requestId, { decision: { answers: ["Reject"] } });
+    await settled(c);
+    assert.equal(f.rows("session.permissions.handlePendingPermissionRequest").at(-1).result.kind, "reject");
+  }
   assert.equal(f.rows("session.abort").length, 0);
 });
 
