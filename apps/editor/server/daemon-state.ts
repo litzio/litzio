@@ -163,7 +163,16 @@ function processStartCommand(pid: number) {
         if ($rows.ProcessId -notcontains $PID) { throw 'Incomplete process lookup' }
         $p = $rows | Where-Object { $_.ProcessId -eq ${pid} }
         if ($p) { $p.CreationDate.ToUniversalTime().Ticks }
-        elseif ($process) { throw 'Inconsistent process lookup' }
+        elseif ($process) {
+          # The process may have exited between Get-Process and reading StartTime.
+          try { $null = Get-Process -Id ${pid} }
+          catch {
+            if ($_.FullyQualifiedErrorId -ne 'NoProcessFoundForGivenId,Microsoft.PowerShell.Commands.GetProcessCommand') { throw }
+            'absent'
+            return
+          }
+          throw 'Inconsistent process lookup'
+        }
         else { 'absent' }
       }
     `;

@@ -136,7 +136,7 @@ runs that file, including a CLI daemon and a process started through the CLI shi
 retries every 100ms for at most 3 seconds, because the app may still be exiting. If the file opens
 and no daemon discovery record exists in any channel, the operation continues. Otherwise,
 including when another program such as antivirus software holds the file, the helper decides.
-App startup does not remove discovery that has no lock, so any discovery record goes to the helper.
+App startup keeps discovery when it cannot confirm the owner has exited, so any discovery record goes to the helper.
 A removal checks once, right before deletion and after the registered location is known. This
 includes silent removal and the removal of the previous version during an update. If an
 interactive removal is refused, its dialog is shown.
