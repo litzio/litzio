@@ -856,6 +856,7 @@ button {
 .document-scroll-frame .document-scroll { pointer-events: auto; }
 :is(ul, ol).panel-scroll-content { margin: 0; padding: 0; list-style: none; }
 .panel-scroll > .scrollbar { inset-inline-end: calc(-1 * var(--space-3)); }
+.panel-scroll > [hidden] + .scrollbar { display: none; }
 /* The resize separator owns the outer 4px of the sidebar padding. */
 .sidebar .panel-scroll > .scrollbar { inset-inline-end: calc(-1 * var(--space-2)); width: var(--space-2); padding-inline: 0; }
 .scrollbar { width: var(--space-3); padding: var(--space-1) calc(var(--border-width) * 2); pointer-events: auto; }

@@ -77,6 +77,15 @@ async (page, { openPath, expect, screenshots, waitForExplorerLayout }) => {
   const shortFolder = page.getByTestId('folder').filter({has:page.getByRole('treeitem', {name:'other.md',exact:true})});
   await shortFolder.getByRole('button', {name:'More actions',exact:true}).click();
   await page.getByRole('menuitem', {name:'Close folder',exact:true}).click();
+  // With one folder, collapsing the tree must hide its overflow track too.
+  await page.setViewportSize({width:1440,height:200});
+  const toggleFolder = sidebar.locator('.sidebar-folder-toggle');
+  await expect(bar).toHaveCount(1);
+  await toggleFolder.click();
+  await expect(bar).toHaveCount(0);
+  await toggleFolder.click();
+  await expect(bar).toHaveCount(1);
+  await page.setViewportSize({width:1440,height:900});
   await expect(scrollbar).toBeVisible();
   // Exercise the actual library thumb and track rather than assigning scrollTop.
   const thumb = scrollbar.locator('.scrollbar-thumb');
