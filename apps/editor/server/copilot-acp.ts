@@ -35,7 +35,7 @@ export class CopilotAcp extends EventEmitter {
    * has its longer limit, and other requests keep `timeoutMs`.
    */
   constructor(readonly cwd: string, private options: { bin?: string; candidates?: () => Iterable<string>; args?: string[]; timeoutMs?: number; env?: () => NodeJS.ProcessEnv; local?: boolean; log?: ProviderDaemonLog; busy?: () => boolean; probe?: boolean; installed?: string | null; firstRun?: CopilotFirstRun } = {}) { super(); }
-  private get processLog() { return processLog(this.options.log, this.options.local ? "ollama" : "copilot", this.options.probe ? "probe" : "main"); }
+  private get processLog() { return processLog(this.options.log, this.options.local ? "ollama" : "copilot", this.options.probe ? "probe" : "main", "acp"); }
   /** The Copilot CLIs this connection may run, in the Host's search order. */
   candidates(): Iterable<string> { return this.options.candidates?.() ?? (this.options.bin ? [this.options.bin] : executableCandidates("copilot")); }
   get executable() { return findExecutable("copilot", this.candidates()); }

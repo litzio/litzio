@@ -67,8 +67,8 @@ export function codexErrorFields(error: { codexErrorInfo?: unknown } | null | un
 }
 
 /** `role`: `main` serves conversations and catalogs; `probe` is a diagnostic process that exits after its check. */
-export function processLog(log: ProviderDaemonLog | undefined, provider: AiProvider, role: "main" | "probe") {
-  const name = `provider=${provider} engine=${providerEngine(provider)} role=${role}`;
+export function processLog(log: ProviderDaemonLog | undefined, provider: AiProvider, role: "main" | "probe", engine = providerEngine(provider)) {
+  const name = `provider=${provider} engine=${engine} role=${role}`;
   return {
     started(state: Launch) {
       const key = `provider process started ${name}${versionField(state.version)}${state.fields ?? ""}`;

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type Dispatch, type SetStateAction } from "react";
 import type { createAssistantRequest } from "../assistant-api.ts";
-import { ASSISTANT, providerEngine, type AiModels, type AiProvider, type AssistantConversation, type AssistantConversationInfo, type AssistantConversationItem, type AssistantDiagnostics, type AssistantFileReference, type AssistantSettings, type AssistantSubmission, type AssistantSubmissionResult, type AssistantUserInput, type AssistantUserInputAnswers } from "../../shared/assistant.ts";
+import { ASSISTANT, providerCli, type AiModels, type AiProvider, type AssistantConversation, type AssistantConversationInfo, type AssistantConversationItem, type AssistantDiagnostics, type AssistantFileReference, type AssistantSettings, type AssistantSubmission, type AssistantSubmissionResult, type AssistantUserInput, type AssistantUserInputAnswers } from "../../shared/assistant.ts";
 import { brand } from "../../../../brand.ts";
 import { i18n } from "../i18n.ts";
 import type { MessageGroups } from "../timeseries/shown-groups.ts";
@@ -318,7 +318,7 @@ export function useAssistantConversation({ request, open, skipInitialResume, con
     const { provider: sendProvider, mode: sendMode } = choices;
     const body = { action: "send", submissionId, windowId, id, message,
       provider: sendProvider, permissionMode: choices.permissionMode, model: choices.model, reasoningEffort: choices.effort,
-      ...(sendProvider && providerEngine(sendProvider) === "acp" && sendMode ? { mode: sendMode } : {}),
+      ...(sendProvider && providerCli(sendProvider) === "copilot" && sendMode ? { mode: sendMode } : {}),
       references: attached,
       skills: files.filter(file => sendProvider === "codex" && file.kind === "skill").map(({ name, path }) => ({ name, path })), folders, document };
     const signal = AbortSignal.timeout(10_000);
