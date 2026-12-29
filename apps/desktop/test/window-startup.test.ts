@@ -31,6 +31,10 @@ const source = transformSync(readFileSync(main, "utf8"), {
   loader: "ts", format: "cjs", define: { "import.meta.url": JSON.stringify(main.href), __LITZIO_REQUIRE_SIGNED_UPDATES__: "false" },
 }).code;
 
+const bootSource = transformSync(readFileSync(new URL("../src/boot-window.ts", import.meta.url), "utf8"), {
+  loader: "ts", format: "cjs",
+}).code;
+
 const pluginSourceFolder = path.resolve("/fixture-daemon-data/plugins");
 
 async function start(options: { args?: string[]; loginWriteFails?: boolean; backgroundNoticeShown?: boolean; restartAllowed?: boolean; startupError?: boolean; logError?: boolean; openError?: string; loadError?: boolean; lock?: boolean; update?: UpdateState; daemonVersion?: string; daemonError?: string; daemonPending?: boolean; stopChoice?: number; closeError?: string; installationError?: string; packaged?: boolean; resetCloseRefused?: boolean;
@@ -49,6 +53,7 @@ async function start(options: { args?: string[]; loginWriteFails?: boolean; back
   const timers = new Map<number, { run: () => void; ms: number }>();
   const handlers = new Map<string, (event: unknown, ...args: unknown[]) => unknown>();
   const listeners = new Map<string, (event: any, ...args: unknown[]) => void>();
+  let finishConnection!: () => void;
   let timerId = 0, exits = 0, quits = 0;
   const trays: Tray[] = [];
   let menu: any[] = [];
@@ -71,16 +76,18 @@ async function start(options: { args?: string[]; loginWriteFails?: boolean; back
       action: "allow" | "deny"; outlivesOpener?: boolean; overrideBrowserWindowOptions?: unknown;
     };
     webContents = Object.assign(new EventEmitter(), {
-      mainFrame: { url: DESKTOP_ENTRY },
+      mainFrame: { url: DESKTOP_ENTRY }, ipc: new EventEmitter(),
+      steps: [] as string[],
       setWindowOpenHandler: (handler: Window["windowOpenHandler"]) => { this.windowOpenHandler = handler; },
       reopened: 0, folderRequests: 0,
-      send(channel: string, id: number) {
+      send(channel: string, id: number | string) {
+        if (channel === "boot:stage") this.steps.push(String(id));
         if (channel === "desktop:reopened") this.reopened++;
         if (channel === "desktop:explorer-request") this.folderRequests++;
         if (channel === "desktop:restart-check") restartAnswer?.({ sender: this, senderFrame: this.mainFrame }, id, options.restartAllowed === false ? { ok: false, reason: "Unsaved draft" } : { ok: true });
       },
     });
-    constructor(_options: unknown) { super(); windows.push(this); }
+    constructor(readonly options: unknown) { super(); windows.push(this); }
     openPopup(url: string, disposition = "new-window") {
       const result = this.windowOpenHandler?.({ url, disposition });
       if (result?.action !== "allow") return;
@@ -95,6 +102,9 @@ async function start(options: { args?: string[]; loginWriteFails?: boolean; back
     restore() { this.minimized = false; }
     focus() { this.focused = true; }
     show() { this.visible = true; this.shows++; }
+    isFocused() { return this.focused; }
+    showInactive() { this.show(); }
+    destroy() { this.destroyed = true; this.emit("closed"); }
     hide() { this.visible = false; }
     hookWindowMessage(message: number, callback: () => void) { this.hooks.set(message, callback); }
     enabled = true;
@@ -114,7 +124,7 @@ async function start(options: { args?: string[]; loginWriteFails?: boolean; back
     }
     setBackgroundColor(color: string) { this.background = color; }
     setTitleBarOverlay(overlay: unknown) { this.overlay = overlay; }
-    loadURL(url: string) { this.loaded = url; return options.loadError ? Promise.reject(new Error("load rejected")) : Promise.resolve(); }
+    loadURL(url: string) { this.loaded = this.webContents.mainFrame.url = url; return options.loadError ? Promise.reject(new Error("load rejected")) : Promise.resolve(); }
   }
   let applicationMenu: unknown;
   const windows: Window[] = [];
@@ -149,6 +159,7 @@ async function start(options: { args?: string[]; loginWriteFails?: boolean; back
     "electron": {
       app, BrowserWindow: Window, Tray, dialog: { showMessageBoxSync: (_target: unknown, details: any) => { confirmations.push(details); return options.stopChoice ?? 0; }, showErrorBox: (_title: string, message: string) => alerts.push(message) },
       ipcMain: { handle: (name: string, handler: (event: unknown, ...args: unknown[]) => unknown) => handlers.set(name, handler), on: (name: string, handler: (...args: any[]) => void) => { listeners.set(name, handler); if (name === "desktop:restart-check-result") restartAnswer = handler; } },
+      systemPreferences: { getAnimationSettings: () => ({ prefersReducedMotion: true }) },
       Menu: { setApplicationMenu(value: unknown) { applicationMenu = value; }, buildFromTemplate: (items: any[]) => items }, nativeTheme: {}, protocol: { registerSchemesAsPrivileged() {}, handle() {} },
       session: { defaultSession: {
         setPermissionRequestHandler(handler: typeof permissions.request) {
@@ -193,7 +204,7 @@ async function start(options: { args?: string[]; loginWriteFails?: boolean; back
     "../../editor/server/app-reset.ts": { localResetLocations: () => ({ host: "fixture-host" }), resetHostPaths: () => ({ same: true }),
       inspectAppReset: () => ({ revision: "reviewed-fixture", targets: [], retained: [] }) },
     "electron-updater": { autoUpdater: {} }, "js-yaml": {},
-    "../../editor/shared/desktop-origin.ts": { DESKTOP_ENTRY, trustedDesktopUrl },
+    "../../editor/shared/desktop-origin.ts": { DESKTOP_ENTRY, DESKTOP_ORIGIN, trustedDesktopUrl },
     "./bundled-ui.ts": { bundledUiResponse },
     "./daemon-client.ts": { DesktopDaemon: class {
       channel = "beta";
@@ -201,8 +212,9 @@ async function start(options: { args?: string[]; loginWriteFails?: boolean; back
       get health() { return { instanceId: this.record.instanceId, productVersion: options.daemonVersion ?? "0.0.3-beta.1", launcher: "cli-start" }; }
       next?: { url: string; pid: number; instanceId: string }; checkError?: string; connectError?: string;
       constructor() { daemons.push(this); }
+      needsRestartProbe = false;
       forceAfterTimeout = false;
-      async connect() { daemonCalls.push("connect"); if (options.daemonPending) await new Promise(() => {}); if (options.daemonError) throw new Error(options.daemonError);
+      async connect(_restart?: string, stage?: (value: string) => void) { daemonCalls.push("connect"); Object.assign(this, { stage }); if (options.daemonPending) await new Promise<void>(resolve => { finishConnection = resolve; }); if (options.daemonError) throw new Error(options.daemonError);
         if (this.connectError) throw new Error(this.connectError); if (this.next) this.record = this.next; } async close(forceAfterTimeout = false) { this.forceAfterTimeout = forceAfterTimeout; daemonCalls.push("close"); if (options.closeError) throw new Error(options.closeError); }
       async check() { daemonCalls.push("check"); if (this.checkError) throw new Error(this.checkError); } async stopExplicitly() { daemonCalls.push("stop"); }
     } },
@@ -235,7 +247,7 @@ async function start(options: { args?: string[]; loginWriteFails?: boolean; back
     } },
     "./update-policy.ts": {}, "./signatures.ts": {}, "./github-provider.ts": {}, "./cli-integration.ts": {}, "./windows-environment.ts": {}, "./signed-in-user.ts": { signedInUser: () => async () => null },
   };
-  runInNewContext(source, {
+  const context = {
     require: (name: string) => {
       if (name in dependencies) return dependencies[name];
       if (name === "node:path" || name === "node:url") return require(name);
@@ -245,7 +257,11 @@ async function start(options: { args?: string[]; loginWriteFails?: boolean; back
     console: { error: (...args: unknown[]) => errors.push(args) },
     setTimeout: (run: () => void, ms: number) => { timers.set(++timerId, { run, ms }); return timerId; },
     clearTimeout: (id: number) => timers.delete(id),
-  });
+  };
+  const bootModule = { exports: {} };
+  runInNewContext(bootSource, { ...context, module: bootModule });
+  dependencies["./boot-window.ts"] = bootModule.exports;
+  runInNewContext(source, context);
   await setImmediate();
   const window = windows[0]!;
   const reportPendingWork = (pending: unknown, trusted = true) => {
@@ -266,7 +282,7 @@ async function start(options: { args?: string[]; loginWriteFails?: boolean; back
   const invoke = (channel: string, args: unknown[], trusted = true, source = window) => handlers.get(channel)!({
     sender: source.webContents, senderFrame: trusted ? source.webContents.mainFrame : {},
   }, ...args);
-  return { lockData, loginWrites, loginItems, applicationMenu, daemons, reportPendingWork, trays, menu, daemonCalls, resetCalls, helper, confirmations, app, mainProcess, directories, opened, shown, window, logs, errors, alerts, timers, appearance, timeout, preferences, invoke,
+  return { windows, finishConnection: () => finishConnection(), lockData, loginWrites, loginItems, applicationMenu, daemons, reportPendingWork, trays, menu, daemonCalls, resetCalls, helper, confirmations, app, mainProcess, directories, opened, shown, window, logs, errors, alerts, timers, appearance, timeout, preferences, invoke,
     permissions, emitUpdate, exits: () => exits, quits: () => quits };
 }
 
@@ -449,6 +465,7 @@ test("folder requests wait for the Editor, open once in order and reveal a hidde
   const launch = (folders: unknown) => h.app.emit("second-instance", {}, ["--open-folder=ignored-argv"], "/elsewhere", { requests: folders });
   // The process leaves the chosen folder so that Windows can still rename or delete it.
   assert.ok(h.directories.includes(`chdir ${path.dirname("/fake-app.exe")}`));
+  h.appearance(); h.window.emit("ready-to-show");
   launch([folder("second"), folder("third")]);
   launch(["relative", 7, null]);
   h.app.emit("second-instance", {}, [], "", undefined);
@@ -470,6 +487,8 @@ test("folder requests wait for the Editor, open once in order and reveal a hidde
 
   const login = await start({ packaged: true, args: ["litzio-launch-at-login"] });
   login.app.emit("second-instance", {}, [], "", { requests: [folder("login")] });
+  assert.equal(login.window.isVisible(), false);
+  login.appearance(); login.window.emit("ready-to-show");
   assert.equal(login.window.isVisible(), true);
   assert.equal(login.invoke("desktop:next-explorer-request", []), folder("login"));
 
@@ -575,6 +594,7 @@ test("renderer startup failures notify and reveal before paint; subframe failure
 test("close cancels both timers; second launch reveals, restores and focuses the existing window", async () => {
   const h = await start();
   assert.equal(h.applicationMenu, null, "The native Close Window accelerator must leave Ctrl+W to the Editor");
+  h.appearance(); h.window.emit("ready-to-show");
   h.window.minimized = true;
   h.app.emit("second-instance");
   assert.equal(h.window.visible, true);
@@ -584,10 +604,10 @@ test("close cancels both timers; second launch reveals, restores and focuses the
   h.window.visible = false;
   h.window.emit("ready-to-show");
   h.appearance();
-  assert.equal(h.window.shows, 1, "late signals after second launch must not reveal again");
+  assert.equal(h.window.shows, 2, "late signals after second launch must not reveal again");
   assert.equal(h.timers.size, 0);
   h.app.emit("second-instance");
-  assert.equal(h.window.shows, 2, "also reveal after the startup gate was consumed");
+  assert.equal(h.window.shows, 3, "also reveal after the startup gate was consumed");
   for (const paintFirst of [false, true]) {
     const closed = await start();
     if (paintFirst) closed.window.emit("ready-to-show");
@@ -623,6 +643,7 @@ test("close hides without unloading or daemon shutdown; tray restores the same w
 
 test("closing the primary Desktop window goes through each detached window's own unload guard", async () => {
   const h = await start({ stopChoice: 1 });
+  h.appearance(); h.window.emit("ready-to-show");
   h.app.emit("second-instance");
   const first = `${DESKTOP_ENTRY}?detachedTab=de70e213-2bbe-4326-998a-af9d721b5b5f`;
   const second = `${DESKTOP_ENTRY}?detachedTab=51a6179b-118d-4cb0-92a4-fd417f4b8401`;
@@ -880,6 +901,7 @@ test("daemon controls require trusted bundled main frame, always confirm stop an
     assert.deepEqual(h.daemonCalls, ["connect"]);
     assert.equal(h.window.loaded, DESKTOP_ENTRY);
     assert.equal((await h.invoke("desktop:host-connection", []) as any).productVersion, "0.0.1");
+    h.appearance(); h.window.emit("ready-to-show");
     assert.equal(await h.invoke("desktop:daemon-stop", []), stopChoice === 1);
     assert.equal(h.confirmations[0].cancelId, 0);
     assert.match(h.confirmations[0].detail, /Connected tabs.*ongoing work/);
@@ -935,7 +957,7 @@ test("desktop.log records a lost daemon once, then whether the restored or recon
   const h = await start();
   const daemon = h.daemons[0];
   const lines = () => h.logs.filter(line => / daemon (connection|reconnect)|repeated/.test(line));
-  assert.deepEqual(lines(), [], "startup keeps `window shown` right after `started` (packaged update check)");
+  assert.deepEqual(lines(), [], "startup emits no reconnection diagnostics");
   daemon.checkError = "Recorded daemon (pid 4321) is not responding: fetch failed. Inspect C:\\Users\\private-user\\daemon.log";
   for (let i = 0; i < 3; i++) assert.match((await h.invoke("desktop:daemon-check", []) as any).problem, /not responding/);
   assert.equal(lines().length, 1, "repeated health failures add no lines while they last");
@@ -970,7 +992,7 @@ test("bundled window and IPC remain available while daemon is pending or rejecte
     const h = await start(options);
     assert.equal(h.window.loaded, DESKTOP_ENTRY);
     h.window.emit("ready-to-show"); h.appearance();
-    assert.equal(h.window.visible, true);
+    assert.equal(h.window.visible, !!options.daemonError);
     assert.equal(h.exits(), 0);
     if (options.daemonError) {
       const failure = await h.invoke("desktop:host-connection", []) as any;
@@ -1037,4 +1059,121 @@ test("update installation requires confirmed daemon exit; CLI refusal keeps the 
   assert.deepEqual(late.daemonCalls, ["connect", "cancel-install"]);
   late.window.close();
   assert.equal(late.window.visible, false, "late work veto returns update close to ordinary tray behavior");
+});
+
+test("the first connection alone decides whether to skip boot, then both windows respect paint and minimum display", async () => {
+  const fast = await start({ daemonPending: true });
+  fast.finishConnection(); await setImmediate();
+  fast.app.emit("second-instance");
+  assert.equal(fast.windows.length, 1);
+  assert.equal(fast.window.visible, false);
+  assert.ok(![...fast.timers.values()].some(t => t.ms === 300));
+  fast.window.emit("ready-to-show"); fast.appearance();
+  assert.equal(fast.window.visible, true);
+
+  const h = await start({ daemonPending: true });
+  h.timeout(300);
+  const boot = h.windows[1]!;
+  assert.match(boot.loaded, /^litzio:\/\/app\/boot.html/);
+  boot.webContents.emit("did-finish-load");
+  boot.emit("ready-to-show");
+  assert.equal(boot.visible, true);
+  assert.throws(() => h.invoke("desktop:info", [], true, boot), /Untrusted/);
+  h.daemons[0].stage("starting");
+  const file = { plugin: "fixture.sim", actionId: "read", path: path.resolve("/launch/file.sim") };
+  h.app.emit("second-instance", {}, [], "", { requests: [file] });
+  assert.equal(boot.focused, true);
+  assert.equal(h.window.visible, false);
+  h.daemons[0].stage("connecting");
+  h.finishConnection(); await setImmediate();
+  assert.deepEqual(boot.webContents.steps, ["checking", "starting", "connecting", "opening"]);
+  h.window.emit("ready-to-show"); h.appearance();
+  assert.equal(h.window.visible, false);
+  h.timeout(700);
+  assert.equal(boot.destroyed, true);
+  assert.equal(h.window.shows, 1);
+  assert.equal(h.invoke("desktop:next-explorer-request", [true]), file);
+  assert.equal(h.timers.size, 0);
+});
+
+test("a painted Editor never times out waiting for the service, including on first tray open", async () => {
+  const h = await start({ packaged: true, args: ["litzio-launch-at-login"], daemonPending: true, daemonError: "offline" });
+  h.appearance(); h.window.emit("ready-to-show");
+  assert.equal(h.windows.length, 1);
+  assert.equal(h.timers.size, 0);
+  h.menu.find(item => item.label === "열기").click();
+  const boot = h.windows[1]!;
+  boot.emit("ready-to-show");
+  assert.equal(boot.visible, true);
+  assert.equal(h.window.visible, false);
+  h.finishConnection(); await setImmediate();
+  assert.equal(h.window.visible, true);
+  assert.equal(boot.destroyed, true);
+  assert.equal(h.timers.size, 0);
+});
+
+test("boot cancel, native close, installation and session end all close the owned connection once", async () => {
+  for (const kind of ["cancel", "close", "installation", "session"]) {
+    const h = await start({ daemonPending: true });
+    h.timeout(300);
+    const boot = h.windows[1]!;
+    boot.emit("ready-to-show");
+    const cancel = (source: typeof boot, frame: unknown) =>
+      boot.webContents.ipc.emit("boot:cancel", { sender: source.webContents, senderFrame: frame });
+    cancel(h.window, h.window.webContents.mainFrame);
+    cancel(boot, {});
+    assert.equal(boot.destroyed, false);
+    if (kind === "cancel") cancel(boot, boot.webContents.mainFrame);
+    if (kind === "close") boot.close();
+    if (kind === "installation") {
+      boot.hooks.get(INSTALLATION_CLOSE_MESSAGE)!(); boot.close();
+      h.window.hooks.get(INSTALLATION_CLOSE_MESSAGE)!(); h.window.close();
+    }
+    if (kind === "session") h.window.emit("query-session-end", { preventDefault() { assert.fail(); } });
+    await setImmediate();
+    assert.equal(boot.destroyed, true, kind);
+    assert.equal(h.window.destroyed, true, kind);
+    assert.equal(h.window.shows, 0, kind);
+    assert.deepEqual(h.daemonCalls, ["connect", "close"]);
+    assert.equal(h.timers.size, 0);
+  }
+});
+
+test("a refused initial connection shares the recovery probe and reveals only when it settles", async () => {
+  const h = await start({ daemonPending: true, daemonError: "connection refused" });
+  const daemon = h.daemons[0];
+  daemon.needsRestartProbe = true;
+  let answer!: () => void;
+  let probes = 0;
+  daemon.restartTarget = () => {
+    probes++;
+    return new Promise(resolve => { answer = () => resolve("stalled"); });
+  };
+  h.timeout(300);
+  h.windows[1]!.emit("ready-to-show");
+  h.window.emit("ready-to-show"); h.appearance();
+  h.finishConnection(); await setImmediate();
+  const recovery = h.invoke("desktop:daemon-restart-target", []);
+  h.timeout(700);
+  assert.equal(probes, 1);
+  assert.equal(h.window.visible, false);
+  answer();
+  assert.equal(await recovery, "stalled");
+  await setImmediate(); // Flush the main VM’s continuation of the shared promise.
+  assert.equal(h.window.visible, true);
+  assert.equal(h.windows[1]!.destroyed, true);
+});
+
+test("renderer failure during slow connection reveals the error even after appearance, while a missing theme never bypasses connection", async () => {
+  const h = await start({ daemonPending: true });
+  h.timeout(300);
+  h.windows[1]!.emit("ready-to-show");
+  h.window.emit("ready-to-show");
+  h.timeout(5000);
+  assert.equal(h.window.visible, false);
+  h.window.webContents.emit("render-process-gone", {}, { reason: "crashed", exitCode: 1 });
+  assert.equal(h.alerts.length, 1);
+  assert.equal(h.window.visible, true);
+  assert.equal(h.windows[1]!.destroyed, true);
+  assert.equal(h.timers.size, 0);
 });

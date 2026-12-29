@@ -1,3 +1,4 @@
+import { BootWindow } from "./boot-window.ts";
 import { capturePluginScreen } from "./screen-capture.ts";
 import { openProviderSessionLog } from "./provider-session-log.ts";
 import { brand } from "../../../brand.ts";
@@ -70,21 +71,48 @@ const APPEARANCE_TIMEOUT_MS = 5_000;
 // Allow ten seconds for first paint plus the cosmetic wait, even if paint never arrives.
 const STARTUP_TIMEOUT_MS = 15_000;
 
-function showStartupWindow(reason?: string): void {
-  if (!startupPending || !window || window.isDestroyed()) return;
+let boot: BootWindow;
+let connecting = true;
+let startupProbe: ReturnType<typeof restartTarget> | undefined;
+
+function clearStartup() {
   startupPending = false;
   clearTimeout(appearanceTimer);
   clearTimeout(startupTimer);
+}
+
+function showStartupWindow(reason?: string): void {
+  if (!startupPending || !window || window.isDestroyed()) return;
+  clearStartup();
   if (reason) log(`window startup fallback: ${reason}`);
-  if (startHidden) return;
-  window.show();
-  log("window shown");
+  if (startHidden) boot?.dispose();
+  else boot.reveal(window, !!reason || !daemonConnected);
 }
 
 function showWhenReady(): void {
-  // Consume the startup gate: a later OS/theme update must not reveal a hidden window.
-  if (readyToShow && appearanceReady) showStartupWindow();
+  if (!startupPending || exiting || !readyToShow || !appearanceReady) return;
+  // Neither renderer deadline can expire while only the service is outstanding.
+  clearTimeout(appearanceTimer);
+  clearTimeout(startupTimer);
+  if (!connecting && (!daemonConnected || !boot?.waiting)) showStartupWindow();
 }
+
+function cancelStartup() {
+  if (!startupPending || !window) return;
+  log("boot cancelled");
+  boot?.dispose();
+  exiting = true;
+  window.close();
+}
+
+function restartTarget() {
+  return daemon.restartTarget().catch(error => {
+    const failure = connectionFailure(error);
+    log(`daemon restart check failed: ${failure.problem}`);
+    return failure;
+  });
+}
+
 let preferences: Preferences;
 let updates: UpdateController;
 let cliIntegration: CliIntegration | undefined;
@@ -106,10 +134,16 @@ let daemonShutdown: Promise<void> | undefined;
 let pendingWindowWork = true;
 
 function openWindow(): void {
+  const fromTray = startHidden;
   startHidden = false;
   if (!window || window.isDestroyed()) return;
+  if (startupPending && !exiting && !installing && !resetting) {
+    if (connecting && fromTray) boot?.open();
+    else boot?.focus();
+    return;
+  }
   if (window.isMinimized()) window.restore();
-  if (startupPending) showStartupWindow("open requested the hidden window");
+  if (startupPending) showStartupWindow("exit requested the hidden window");
   else window.show();
   window.focus();
 }
@@ -117,7 +151,7 @@ function openWindow(): void {
 let explicitlyStopped = false;
 function reopenWindow() {
   openWindow();
-  if (!explicitlyStopped && !exiting && window && !window.isDestroyed()) window.webContents.send("desktop:reopened");
+  if (!startupPending && !explicitlyStopped && !exiting && window && !window.isDestroyed()) window.webContents.send("desktop:reopened");
 }
 
 /** Another launch reached this one. It resolved its own path arguments, which Chromium may reorder in argv. */
@@ -473,14 +507,16 @@ function registerIpc(): void {
     connectionLog.report("window-delay", "window health delayed", `window health delayed: ${daemonName(daemon.record)}`);
   }, true);
   handle("desktop:daemon-check", () => observeDaemon(), true);
-  handle("desktop:daemon-restart-target", () => daemon.restartTarget().catch(error => {
-    const failure = connectionFailure(error);
-    log(`daemon restart check failed: ${failure.problem}`);
-    return failure;
-  }));
+  handle("desktop:daemon-restart-target", () => {
+    // The hidden renderer and first reveal share the same nonresponse check.
+    const probe = startupProbe;
+    startupProbe = undefined;
+    return probe ?? restartTarget();
+  });
   handle("desktop:daemon-reconnect", async restartInstance => {
     if (restartInstance !== undefined && typeof restartInstance !== "string") throw new Error("Invalid daemon instance.");
     explicitlyStopped = false;
+    startupProbe = undefined;
     const previous = daemon.record;
     connectionLog.end("delay");
     connectionLog.end("window-delay");
@@ -576,7 +612,8 @@ function registerIpc(): void {
       showWhenReady();
     } catch (error) {
       log(`window appearance failed: ${String(error)}`);
-      showStartupWindow("window appearance failed");
+      if (connecting) { appearanceReady = true; showWhenReady(); }
+      else showStartupWindow("window appearance failed");
       throw error;
     }
   });
@@ -695,13 +732,12 @@ function createWindow(): void {
     }
     if (exiting || installing || resetting) {
       // A native unsaved-work dialog must be visible even when removal starts in the tray.
-      openWindow();
+      if (!startupPending) openWindow();
       return;
     }
     event.preventDefault();
-    startupPending = false;
-    clearTimeout(appearanceTimer);
-    clearTimeout(startupTimer);
+    clearStartup();
+    boot?.dispose();
     created.hide();
     if (!preferences.backgroundNoticeShown) {
       tray?.displayBalloon({ iconType: "info", title: `${brand.name.ko}가 백그라운드에서 실행 중입니다.`,
@@ -729,14 +765,20 @@ function createWindow(): void {
       void closeDaemon().catch(error => log(`session daemon shutdown failed: ${String(error)}`));
     });
   }
-  startupTimer = setTimeout(() => showStartupWindow("startup timed out after 15000ms"), STARTUP_TIMEOUT_MS);
+  const appearanceTimeout = (reason: string) => {
+    if (!readyToShow || !connecting) return showStartupWindow(reason);
+    log(`window startup fallback: ${reason}`);
+    appearanceReady = true;
+    showWhenReady();
+  };
+  startupTimer = setTimeout(() => appearanceTimeout("startup timed out after 15000ms"), STARTUP_TIMEOUT_MS);
   created.once("ready-to-show", () => {
     readyToShow = true;
     showWhenReady();
-    if (startupPending) appearanceTimer = setTimeout(() => showStartupWindow("appearance timed out after 5000ms"), APPEARANCE_TIMEOUT_MS);
+    if (startupPending && !appearanceReady) appearanceTimer = setTimeout(() => appearanceTimeout("appearance timed out after 5000ms"), APPEARANCE_TIMEOUT_MS);
   });
   const failed = (reason: string) => {
-    if (!startupPending) return;
+    if (!startupPending || exiting) return;
     showStartupWindow(reason);
     dialog.showErrorBox(brand.name.en, `The editor could not start.\n${reason}`);
   };
@@ -767,6 +809,7 @@ function createWindow(): void {
       created.setEnabled(true);
       return;
     }
+    if (startupPending) openWindow();
     if (confirmWindowUnload(created)) event.preventDefault();
     else exiting = false;
   });
@@ -787,9 +830,8 @@ function createWindow(): void {
   created.webContents.on("did-create-window", trackDetachedWindow);
   guardWindowNavigation(created.webContents);
   created.on("closed", () => {
-    clearTimeout(appearanceTimer);
-    clearTimeout(startupTimer);
-    startupPending = false;
+    clearStartup();
+    boot?.dispose();
     if (window === created) window = null;
   });
   void created.loadURL(DESKTOP_ENTRY).catch(error => failed(`renderer load failed: ${String(error)}`));
@@ -891,12 +933,25 @@ if (login.removing) {
     log(`started ${app.getVersion()} (${preferences.channel}); ${unsupported ?? "updates on"}`);
     createWindow();
     createTray();
-    initialConnection = daemon.connect();
+    boot = new BootWindow(appRoot, startHidden, log, cancelStartup, showWhenReady);
+    initialConnection = daemon.connect(undefined, stage => boot?.progress(stage));
     // The renderer reports connection/protocol errors; the bundled window stays usable.
-    void initialConnection.then(() => trayStatus(true), error => {
+    void initialConnection.then(() => {
+      trayStatus(true);
+      connecting = false;
+      boot.settled(!readyToShow || !appearanceReady);
+      showWhenReady();
+    }, async error => {
       if (daemonShutdown && error?.name === "AbortError") return;
       trayStatus(false);
       log(`daemon connection failed: ${shortenPaths(String(error))}`);
+      if (daemon.needsRestartProbe && connectionFailure(error).kind === "other") {
+        startupProbe = restartTarget();
+        await startupProbe;
+      }
+      connecting = false;
+      boot.settled(false);
+      showWhenReady();
       if (startHidden) tray?.displayBalloon({ iconType: "error", title: brand.name.ko,
         content: "로컬 daemon에 연결하지 못했습니다. 트레이에서 ‘열기’를 선택해 다시 연결하세요." });
     });

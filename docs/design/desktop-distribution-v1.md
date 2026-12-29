@@ -34,6 +34,48 @@ The shipped CLI bundle includes `authoring-worker.mjs` beside its chunks. Under 
 
 The Desktop-launched daemon uses the [shared Windows TLS policy](http-host-v1.md#windows-outbound-tls-trust) for its HTTPS requests and Node children.
 
+### Boot window (#2970)
+
+Desktop starts the bundled Editor hidden and connects to the local service in parallel. If the
+connection is still pending after 300 ms, a separate centered 400 × 304 panel shows the current
+step. The transparent margin contains its outline and shadow. The sandboxed preload reads the
+same origin's theme and interface language, falling back to Windows settings. It uses the brand
+assets, system fonts and Editor tokens without loading the Editor bundle. The page has no
+Desktop bridge. Only its own main frame can request startup cancellation.
+
+| Event | Visible step |
+| --- | --- |
+| Discovery begins | 백그라운드 서비스를 확인하는 중 |
+| Desktop launches a child | 백그라운드 서비스를 시작하는 중 |
+| The child sends its ready identity | 서비스에 연결하는 중 |
+| Service connected, first paint or appearance still pending | 화면을 여는 중 |
+
+Elapsed seconds appear at five seconds. At twenty seconds the window explains the delay and
+offers **시작 취소**. That button, Alt+F4 and taskbar close dismiss the boot window and exit
+through the owned-child shutdown path, including before the ready signal. A separately launched
+service survives. Installer close and Windows session end keep the primary window's exit guards.
+
+On success the boot window stays visible for at least 700 ms. Desktop shows the ready Editor
+first, fading it in over about 200 ms, then closes the boot window. A background handoff
+preserves focus. Reduced motion uses a stationary dot and an immediate switch. Plugin activation
+never gates the switch. On connection failure the primary window opens with the
+[recovery dialog](#connection-and-sample-messages-1156-1157). The initial nonresponse check
+is shared with that dialog and keeps the boot window visible until the result is known.
+Desktop logs elapsed time at boot display and Editor handoff, plus cancellation and failures.
+
+A second launch during startup brings the boot window forward and keeps Explorer requests queued.
+Tray-only sign-in skips the boot window until the user opens Desktop while connection is pending.
+After startup, ordinary tray and second-instance handling resumes.
+
+| Development Electron | Light | Dark |
+| --- | --- | --- |
+| First step shown | [Light](assets/boot-2970/light-ko-1-0.png) | [Dark](assets/boot-2970/dark-ko-1-0.png) |
+| Eight seconds | [Light](assets/boot-2970/light-ko-1-8.png) | [Dark](assets/boot-2970/dark-ko-1-8.png) |
+| Twenty-four seconds | [Light](assets/boot-2970/light-ko-1-24.png) | [Dark](assets/boot-2970/dark-ko-1-24.png) |
+| Desktop background, 1440px | [Light](assets/boot-2970/light-boot.png) | [Dark](assets/boot-2970/dark-boot.png) |
+
+[English at 150%](assets/boot-2970/light-en-1.5-0.png) · [Reduced motion](assets/boot-2970/light-en-1.5-reduce.png)
+
 ### Windows startup (#2515)
 
 [Settings → About](assets/settings-about-updates-2795/about-none-1440-light.png) offers **Windows 시작 시 자동 실행** only in packaged Windows Desktop.
@@ -64,7 +106,7 @@ window. The tray uses the existing packaged brand icon and a native menu (열기
 The first close displays a Windows balloon explaining background execution and the exit menu;
 `backgroundNoticeShown` in the app profile's `preferences.json` records that it was shown.
 The tooltip reports 백그라운드 실행 중 or 연결 끊김 from the existing local connection checks.
-No task count, keep-daemon preference, idle exit or login startup is added.
+There is no task count, keep-daemon preference or idle exit.
 
 Tray 종료 first warns that Desktop-owned local daemon work stops, while CLI-owned Hosts continue; cancelling preserves the app. Accepted exit uses the existing native unsaved-work
 guard and window-all-closed daemon cleanup. A refused unload restores ordinary close-to-tray.
@@ -463,7 +505,7 @@ options. The folder menu is always installed. [Plugin file actions](#open-a-plug
   document argument. `explorerArguments()` resolves each value against the launching process's working directory
   and skips a lone UTF-16 surrogate with a logged reason.
 - **Running app.** The second launch passes its resolved folders in the `additionalData` of Electron's
-  single-instance lock, because Chromium may reorder argv. The running app reveals its primary window and keeps
+  single-instance lock, because Chromium may reorder argv. The running app follows the [startup gate](#boot-window-2970) or reveals its ready primary window and keeps
   its tabs and edits.
 - **Once and in order.** Main keeps the requests in memory. The primary window's Editor takes them one at a time
   once its tabs and favorite folders are restored and the daemon is connected. A request made earlier waits,
@@ -711,23 +753,16 @@ sRGB bytes as six-digit hex. This handles production minification (`#ffffff` →
 without a second CSS color parser or changing tokens/design. Both bridge calls
 use the existing sender check, and carry no document data.
 
-Normally the hidden window appears once `ready-to-show` and the first themed background are
-ready. Main starts a **15-second absolute startup deadline when the hidden window is created**,
-before loading the renderer. It covers a missing first paint/`ready-to-show`, whether or not
-appearance IPC arrives. First paint also starts the existing five-second appearance wait:
-a local CSS/IPC cosmetic handshake requires no network. The earlier deadline wins; first paint
-never restarts or extends the absolute deadline. Fifteen seconds allows ten seconds for initial
-loading/first paint plus the existing five-second cosmetic allowance. These are bounded failure
-allowances, not startup performance targets (the existing restart handshake also allows five
-seconds). Normal readiness still reveals immediately without waiting for either deadline.
-Timeout or a trusted appearance-handler failure
-reveals the window and logs the cause. Main-frame `did-fail-load`, rejected `loadURL` or renderer
-exit during hidden startup also reveal it and show an error dialog, even before `ready-to-show`.
-The startup gate is consumed once and both timers are cancelled on normal readiness, fallback,
-second-instance reveal or close. Late first paint/appearance signals and subsequent appearance changes
-do not reveal a window the user hid. A second launch shows a hidden existing window, restores
-it if minimized and focuses it. Initialization exceptions after `whenReady` are logged, shown
-in an error dialog and terminate with exit code 1 rather than leave a windowless process.
+The Editor's part of the [startup gate](#boot-window-2970) requires both `ready-to-show` and
+the first themed background. First paint starts a five-second cosmetic wait bounded by the
+15-second deadline from window creation. A missing appearance response after paint only releases
+the cosmetic wait while connection is pending. Neither timer reveals a painted Editor still
+waiting for its service. A missing first paint at the absolute deadline reveals the window
+and logs the cause. Main-frame load failure or renderer exit during hidden startup reveals
+the window and reports the reason. Tray-only sign-in stays hidden until opened.
+Late paint and appearance changes never reopen a hidden window. After startup a second launch
+restores and focuses the existing window. Initialization exceptions after `whenReady` are
+logged and reported in an error dialog before exit with code 1.
 
 The small external `theme-init.js` sets the renderer's initial theme and native
 color scheme before the application bundle, without weakening the self-only script CSP.

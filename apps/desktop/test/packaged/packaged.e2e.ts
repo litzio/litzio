@@ -1,3 +1,4 @@
+import { editorPage, editorShown } from "./editor-page.ts";
 import { DESKTOP_ENTRY, DESKTOP_ORIGIN } from "../../../editor/shared/desktop-origin.ts";
 import { daemonPort, processStart } from "../../../editor/server/daemon-state.ts";
 import { brand } from "../../../../brand.ts";
@@ -58,13 +59,15 @@ function documentFolder(name: string): { folder: string; file: string } {
 async function launch(userData: string, args: string[] = [], environment: Record<string, string> = {}): Promise<{ app: ElectronApplication; page: Page; requests: string[] }> {
   const env = Object.fromEntries(Object.entries({ ...process.env, LITZIO_DAEMON_DIR: path.join(work, "daemon"), LITZIO_DATA_DIR: path.join(work, "data"), LITZIO_PLUGINS_SETTINGS_FILE: path.join(work, "data", "plugins.json"), ...environment }).filter((entry): entry is [string, string] => entry[1] !== undefined));
   const app = await electron.launch({ executablePath: exe, args: ["--lang=en-US", `--user-data-dir=${userData}`, ...args], env, timeout: 60_000 });
-  const page = await app.firstWindow();
+  const page = await editorPage(app);
   await page.emulateMedia({ reducedMotion: "reduce" });
   // The app, not Playwright, answers beforeunload (will-prevent-unload); a listener stops Playwright's auto-dismiss.
   page.on("dialog", () => {});
   const requests: string[] = [];
   page.on("request", (request) => requests.push(request.url()));
   await ready(page);
+  const editor = await app.browserWindow(page);
+  await expect.poll(() => editor.evaluate(window => window.isVisible() && window.getOpacity() === 1), { timeout: 30_000 }).toBe(true);
   // Reset once per test, never on its restart. Prior successful close tests intentionally
   // leave records; those must not open a recovery modal in the next suite invocation.
   if (resetProfiles.has(userData)) {
@@ -160,6 +163,7 @@ test("started without a document, it opens none; the sample opens with its figur
   mkdirSync(path.dirname(oldSample), { recursive: true });
   writeFileSync(oldSample, "User-modified legacy sample.\n");
   const { app, page, requests } = await launch(userData);
+  const editor = await app.browserWindow(page);
   const external = mkdtempSync(path.join(tmpdir(), "litzio-desktop-sdk-"));
   try { await verifyExternalPlugin(origin, external, path.join(path.dirname(exe), "resources/cli")); }
   catch (error) { await closeApp(app); throw error; }
@@ -179,7 +183,7 @@ test("started without a document, it opens none; the sample opens with its figur
     assert.match(notices.main, /Copyright \(c\) 2015 Loopline Systems/);
     assert.match(notices.cli, /Tiptap GmbH/);
     assert.equal(page.url(), DESKTOP_ENTRY);
-    assert.deepEqual(await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.getMinimumSize()), [640, 480], "native minimum size follows ADR-0010");
+    assert.deepEqual(await editor.evaluate((window) => window.getMinimumSize()), [640, 480], "native minimum size follows ADR-0010");
     const expectedVersion = process.env.LITZIO_TEST_VERSION ?? JSON.parse(readFileSync(path.join(desktop, "package.json"), "utf8")).version;
     assert.equal(await page.evaluate(async () => (await window.litzioDesktop!.info()).version), expectedVersion, "the packaged version matches its source");
     await page.getByTestId("document-start").waitFor();
@@ -192,12 +196,12 @@ test("started without a document, it opens none; the sample opens with its figur
     await page.getByRole("button", { name: "Open sample document", exact: true }).click();
     await page.locator(".ProseMirror h1").first().waitFor();
     await expect(page).toHaveTitle(`converter-control.md — ${brand.name.en}`);
-    await expect.poll(() => app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.getTitle()),
+    await expect.poll(() => editor.evaluate((window) => window.getTitle()),
       { message: "native taskbar title follows the active file" }).toBe(`converter-control.md — ${brand.name.en}`);
     assert.equal(await figuresLoaded(page), true);
     await page.evaluate(async () => { await document.fonts.ready; });
     for (const width of [1440, 640]) {
-      await app.evaluate(({ BrowserWindow }, width) => BrowserWindow.getAllWindows()[0]!.setContentSize(width, 900), width);
+      await editor.evaluate((window, width) => window.setContentSize(width, 900), width);
       await expect.poll(() => page.evaluate(() => innerWidth)).toBe(width);
       // Native env(titlebar-area-*) is the unique packaged risk; the browser matrix uses a stand-in.
       const outlineToggle = page.getByRole("button", { name: "Outline", exact: true });
@@ -262,15 +266,14 @@ test("started without a document, it opens none; the sample opens with its figur
         { width: 640, outline: false }, { width: 0, outline: true }]
       : [{ width: 1440, outline: false }, { width: 640, outline: false }];
     for (const state of captionStates) {
-      await app.evaluate(({ BrowserWindow, screen }, width) => {
-        const window = BrowserWindow.getAllWindows()[0]!;
+      await app.evaluate(({ screen }, { window, width }) => {
         if (!width) { window.maximize(); return; }
         window.unmaximize();
         window.setContentSize(width, width === 640 ? 720 : 900);
         const area = screen.getPrimaryDisplay().workArea, bounds = window.getBounds();
         window.setPosition(area.x + area.width - bounds.width - 16, area.y + 16);
-      }, state.width);
-      await expect.poll(() => app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.isMaximized())).toBe(state.width === 0);
+      }, { window: editor, width: state.width });
+      await expect.poll(() => editor.evaluate((window) => window.isMaximized())).toBe(state.width === 0);
       if (state.width) await expect.poll(() => page.evaluate(() => innerWidth)).toBe(state.width);
       const toggle = page.getByRole("button", { name: "Outline", exact: true });
       if (await toggle.getAttribute("aria-pressed") !== String(state.outline)) await toggle.click();
@@ -298,15 +301,14 @@ test("started without a document, it opens none; the sample opens with its figur
         assert.equal(await page.evaluate(() => document.querySelector<HTMLElement>('.document-scroll[data-active="true"]')!.scrollTop), scrollBeforeWheel, "Settings wheel input does not scroll the document behind it");
         if (state.width === 1440 && theme === "light" && !state.outline) {
           // Exercise the native inset change while the Settings surface stays open.
-          await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.maximize());
-          await expect.poll(() => app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.isMaximized())).toBe(true);
+          await editor.evaluate((window) => window.maximize());
+          await expect.poll(() => editor.evaluate((window) => window.isMaximized())).toBe(true);
           await assertSettingsBounds();
-          await app.evaluate(({ BrowserWindow, screen }) => {
-            const window = BrowserWindow.getAllWindows()[0]!;
+          await app.evaluate(({ screen }, window) => {
             window.unmaximize(); window.setContentSize(1440, 900);
             const area = screen.getPrimaryDisplay().workArea, bounds = window.getBounds();
             window.setPosition(area.x + area.width - bounds.width - 16, area.y + 16);
-          });
+          }, editor);
           await expect.poll(() => page.evaluate(() => innerWidth)).toBe(1440);
           await assertSettingsBounds();
         }
@@ -332,10 +334,10 @@ test("tab full screen preserves the native window state", async () => {
   const second = path.join(folder, "second.md");
   writeFileSync(second, "# Second full-screen tab\n");
   const { app, page } = await launch(profile("tab-full-screen"), [file]);
+  const editor = await app.browserWindow(page);
   try {
     await openFile(page, second);
-    const nativeState = () => app.evaluate(({ BrowserWindow }) => {
-      const window = BrowserWindow.getAllWindows()[0]!;
+    const nativeState = () => editor.evaluate(window => {
       return { fullscreen: window.isFullScreen(), maximized: window.isMaximized(), bounds: window.getBounds() };
     });
     const overlayVisible = () => page.evaluate(() => (navigator as Navigator & { windowControlsOverlay: { visible: boolean } }).windowControlsOverlay.visible);
@@ -375,7 +377,7 @@ test("tab full screen preserves the native window state", async () => {
     await expect(page.locator(".app-titlebar")).toBeVisible();
     await expect.poll(overlayVisible).toBe(true);
 
-    await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.maximize());
+    await editor.evaluate((window) => window.maximize());
     await expect.poll(async () => (await nativeState()).maximized).toBe(true);
     const maximized = await nativeState();
     await page.getByRole("button", { name: "File actions", exact: true }).click();
@@ -411,6 +413,7 @@ test("a .md argument opens; edits save to disk and reopen", async () => {
   const userData = profile("argument");
   let { app, page } = await launch(userData, [file]);
   try {
+    const editor = await app.browserWindow(page);
     assert.equal(await page.getByTestId("current-file").getAttribute("title"), file);
     assert.equal(await figuresLoaded(page), true);
     await typeAtStart(page, "DESKTOP ");
@@ -430,25 +433,25 @@ test("a .md argument opens; edits save to disk and reopen", async () => {
         context.fillStyle = getComputedStyle(document.documentElement).getPropertyValue("--id-color-canvas").trim();
         return context.fillStyle;
       });
-      await expect.poll(() => app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.getBackgroundColor().toLowerCase())).toBe(background);
+      await expect.poll(() => editor.evaluate((window) => window.getBackgroundColor().toLowerCase())).toBe(background);
       assert.equal(await page.evaluate(() => getComputedStyle(document.documentElement).colorScheme), dark ? "dark" : "light");
     }
-    await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.hide());
+    await editor.evaluate((window) => window.hide());
     await page.evaluate(() => {
       const style = getComputedStyle(document.documentElement);
       return window.litzioDesktop!.setWindowBackground(style.getPropertyValue("--id-color-canvas").trim(), {
         color: style.getPropertyValue("--id-color-surface-subtle").trim(), symbolColor: style.getPropertyValue("--id-color-text").trim(),
       });
     });
-    assert.equal(await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.isVisible()), false, "later appearance updates must not show a hidden window");
-    await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.show());
+    assert.equal(await editor.evaluate((window) => window.isVisible()), false, "later appearance updates must not show a hidden window");
+    await editor.evaluate((window) => window.show());
     await page.keyboard.press("Escape");
     assert.equal(await page.evaluate(prefix => localStorage.getItem(`${prefix}.theme`), brand.storagePrefix), "dark");
     // Persist the production-shortened #fff combination that used to leave the next launch hidden.
     await page.getByRole("button", { name: "Settings", exact: true }).click();
     await page.getByTestId("theme").selectOption("light");
     await page.getByTestId("page-background").selectOption("flat");
-    await expect.poll(() => app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.getBackgroundColor().toLowerCase())).toBe("#ffffff");
+    await expect.poll(() => editor.evaluate((window) => window.getBackgroundColor().toLowerCase())).toBe("#ffffff");
     await page.keyboard.press("Escape");
     const preferencesFile = path.join(userData, "preferences.json");
     assert.ok(!existsSync(preferencesFile) || !readFileSync(preferencesFile, "utf8").includes('"theme"'), "the Host must not persist appearance");
@@ -457,12 +460,13 @@ test("a .md argument opens; edits save to disk and reopen", async () => {
   }
   ({ app, page } = await launch(userData, [file]));
   try {
+    const editor = await app.browserWindow(page);
     assert.match(await page.locator(".ProseMirror").innerText(), /DESKTOP /);
     assert.equal(await page.locator("html").getAttribute("data-theme"), "light", "saved appearance is ready when the Editor mounts");
     assert.equal(await page.locator("html").getAttribute("data-page"), "flat");
     assert.equal(await app.evaluate(({ nativeTheme }) => nativeTheme.themeSource), "light");
-    await expect.poll(() => app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.isVisible())).toBe(true);
-    assert.equal(await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.getBackgroundColor().toLowerCase()), "#ffffff");
+    await expect.poll(() => editor.evaluate((window) => window.isVisible())).toBe(true);
+    assert.equal(await editor.evaluate((window) => window.getBackgroundColor().toLowerCase()), "#ffffff");
     assert.doesNotMatch(readFileSync(path.join(userData, "logs/desktop.log"), "utf8"), /window startup fallback|window appearance failed/);
   } finally {
     await closeApp(app);
@@ -653,24 +657,25 @@ test("a file changed outside the app is a Save conflict and is not overwritten",
 test("close hides the same editing session; actual quit still protects unsaved work", async () => {
   const { file } = documentFolder("close");
   const { app, page } = await launch(profile("close"), [file]);
+  const editor = await app.browserWindow(page);
   try {
     await typeAtStart(page, "UNSAVED ");
     await answerClose(app, 1);
-    await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.close());
-    assert.equal(await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.isVisible()), false);
+    await editor.evaluate((window) => window.close());
+    assert.equal(await editor.evaluate((window) => window.isVisible()), false);
     // Same page and daemon survive hiding; reopening preserves Undo without recovery/reload.
     const daemonBefore = await page.evaluate(() => window.litzioDesktop!.daemonInfo());
     await app.evaluate(({ app }) => app.emit("second-instance", {}, [], ""));
-    await expect.poll(() => app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.isVisible())).toBe(true);
+    await expect.poll(() => editor.evaluate((window) => window.isVisible())).toBe(true);
     assert.deepEqual(await page.evaluate(() => window.litzioDesktop!.daemonInfo()), daemonBefore);
     await page.locator(".ProseMirror").press("Control+z");
     await expect(page.locator(".ProseMirror")).not.toContainText("UNSAVED ");
     await page.locator(".ProseMirror").press("Control+y");
     await expect(page.locator(".ProseMirror")).toContainText("UNSAVED ");
-    await app.evaluate(({ app, BrowserWindow }) => new Promise<void>(resolve => {
-      BrowserWindow.getAllWindows()[0]!.webContents.once("will-prevent-unload", () => resolve());
+    await app.evaluate(({ app }, window) => new Promise<void>(resolve => {
+      window.webContents.once("will-prevent-unload", () => resolve());
       app.quit();
-    }));
+    }), editor);
     assert.equal(await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().length), 1);
     assert.match(await page.locator(".ProseMirror").innerText(), /UNSAVED /);
     assert.doesNotMatch(readFileSync(file, "utf8"), /UNSAVED /);
@@ -689,6 +694,7 @@ test("a folder argument opens at first launch and from a second launch, keeping 
   // The shared reset reloads the page, which could drop the folder it is opening. The document argument wins over old tabs.
   resetProfiles.delete(userData);
   const { app, page } = await launch(userData, [file, `--open-folder=${chosen}\\.`]);
+  const editor = await app.browserWindow(page);
   const section = page.locator('[data-testid="folder"]');
   const secondLaunch = (argument: string) => new Promise<void>((resolve, reject) => {
     const second = spawn(exe, [`--user-data-dir=${userData}`, argument], { cwd: chosen, stdio: "ignore", timeout: 30_000,
@@ -703,10 +709,10 @@ test("a folder argument opens at first launch and from a second launch, keeping 
     assert.equal(await page.getByTestId("current-file").getAttribute("title"), file);
     assert.equal(await app.evaluate(() => process.cwd()), path.dirname(exe), "the app does not hold the chosen folder");
     await typeAtStart(page, "UNSAVED ");
-    await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.close());
+    await editor.evaluate((window) => window.close());
     // A relative folder belongs to the second process's directory.
     await secondLaunch("--open-folder=하위 폴더");
-    await expect.poll(() => app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.isVisible())).toBe(true);
+    await expect.poll(() => editor.evaluate((window) => window.isVisible())).toBe(true);
     await expect(section.getByRole("treeitem", { name: "하위 폴더", exact: true })).toBeFocused();
     await expect(section).toHaveCount(1);
     await secondLaunch(`--open-folder=${path.join(folder, "missing")}`);
@@ -793,7 +799,7 @@ test("started directly, the app owns one loopback daemon; start time and memory 
   const started = Date.now();
   const child = spawn(exe, ["--lang=en-US", `--user-data-dir=${userData}`], { stdio: "ignore", env: { ...process.env, LITZIO_DAEMON_DIR: path.join(work, "daemon"), LITZIO_DATA_DIR: path.join(work, "data") } });
   try {
-    while (!(existsSync(log) && readFileSync(log, "utf8").includes("window shown"))) {
+    while (!(existsSync(log) && editorShown(readFileSync(log, "utf8"), appVersion))) {
       if (Date.now() - started > 30_000) throw new Error("The window did not show within 30 seconds");
       await new Promise((resolve) => setTimeout(resolve, 50));
     }
@@ -823,7 +829,7 @@ test("bundled screen survives absent daemon and reconnects explicitly", async ()
   let app: ElectronApplication | undefined;
   try {
     app = await electron.launch({executablePath:exe,args:["--lang=en-US",`--user-data-dir=${userData}`],env:{...process.env,LITZIO_DAEMON_DIR:daemonDirectory,LITZIO_DATA_DIR:path.join(work,"data")}});
-    const page = await app.firstWindow();
+    const page = await editorPage(app);
     await page.emulateMedia({ reducedMotion: "reduce" });
     page.on("dialog",()=>{});
     await page.waitForURL(DESKTOP_ENTRY);
@@ -912,7 +918,9 @@ test("complete reset closes the packaged app, deletes isolated owned data and re
     proof.stage = "parent-closed";
     await expect.poll(() => { restarted = currentOwner(); return !!restarted; }, { timeout: 60_000 }).toBe(true);
     proof.restartedPid = restarted!.pid;
-    // A process lease does not prove a visible interactive window.
+    // The native handle may still belong to the boot window.
+    const restartedLog = path.join(userData, "logs", "desktop.log");
+    await expect.poll(() => existsSync(restartedLog) && editorShown(readFileSync(restartedLog, "utf8"), appVersion), { timeout: 15_000 }).toBe(true);
     await expect.poll(() => Number(execFileSync("powershell.exe", ["-NoProfile", "-NonInteractive", "-Command", `(Get-Process -Id ${restarted!.pid} -ErrorAction Stop).MainWindowHandle.ToInt64()`], { windowsHide: true, encoding: "utf8" }).trim()), { timeout: 15_000 }).not.toBe(0);
     proof.stage = "visible-restart";
     assert.equal(existsSync(path.join(userData, "owned-canary")), false);

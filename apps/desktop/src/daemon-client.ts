@@ -20,8 +20,9 @@ export class DesktopDaemon {
   constructor(readonly version: string, private bin: string, private entry: string, private log: (message: string) => void = () => {}) {
     this.channel = daemonChannel(version);
   }
-  connect(restartInstance?: string): Promise<void> {
-    return this.connecting ??= this.findOrStart(restartInstance).finally(() => { this.connecting = undefined; });
+  get needsRestartProbe() { return !!this.unanswered; }
+  connect(restartInstance?: string, progress?: (stage: "starting" | "connecting") => void): Promise<void> {
+    return this.connecting ??= this.findOrStart(restartInstance, progress).finally(() => { this.connecting = undefined; });
   }
   private clearUnanswered() {
     this.unanswered = undefined;
@@ -62,7 +63,7 @@ export class DesktopDaemon {
       return target.record.instanceId;
     }
   }
-  private async findOrStart(restartInstance?: string): Promise<void> {
+  private async findOrStart(restartInstance?: string, progress?: (stage: "starting" | "connecting") => void): Promise<void> {
     const directory = daemonDirectory(this.channel);
     if (restartInstance !== undefined) {
       const target = this.unanswered?.confirmed ? this.unanswered.record : undefined;
@@ -80,7 +81,8 @@ export class DesktopDaemon {
       const result = await startDaemonChild({ directory, bin: this.bin,
         args: [this.entry, "daemon", "run", "--channel", this.channel], launcher: "desktop",
         signal: this.shutdown.signal,
-        onChild: child => { this.child = child; this.owned = undefined; } });
+        onChild: child => { this.child = child; this.owned = undefined; if (child.pid) progress?.("starting"); } });
+      if (result.identity) progress?.("connecting");
       record = result.record;
       const identity = result.identity;
       if (record && identity && this.child?.pid === record.pid && sameInstance(record, identity)) {

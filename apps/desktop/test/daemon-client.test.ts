@@ -26,14 +26,15 @@ async function pendingDesktop(t: TestContext) {
   });
   t.mock.timers.enable({ apis: ["Date", "setTimeout"] });
   const daemon = new DesktopDaemon("development", "unused", "unused");
-  const connecting = daemon.connect();
+  const stages: string[] = [];
+  const connecting = daemon.connect(undefined, stage => stages.push(stage));
   await new Promise<void>(resolve => setImmediate(resolve));
   assert.equal(spawn.mock.callCount(), 1);
-  return { daemon, child, connecting, spawn };
+  return { daemon, child, connecting, spawn, stages };
 }
 
 test("Desktop keeps one slow startup until its ready message", async t => {
-  const { daemon, child, connecting, spawn } = await pendingDesktop(t);
+  const { daemon, child, connecting, spawn, stages } = await pendingDesktop(t);
   t.mock.timers.tick(42_000);
   await new Promise<void>(resolve => setImmediate(resolve));
   assert.equal(child.connected, true);
@@ -49,6 +50,7 @@ test("Desktop keeps one slow startup until its ready message", async t => {
   t.mock.method(globalThis, "fetch", async () => Response.json(record));
   child.emit("message", { ready: true, identity: record });
   await connecting;
+  assert.deepEqual(stages, ["starting", "connecting"]);
   assert.equal(daemon.health.instanceId, record.instanceId);
 });
 
