@@ -142,6 +142,27 @@ test("SDK does not time out silent tools or approvals and explains rejection", a
   await host.chat.answer(c.id, q.turnId, q.requestId, { decision: { answers: ["Reject"] } });
   await settled(c);
   assert.ok(f.rows("session.permissions.handlePendingPermissionRequest")[0].result.feedback);
+  const shell = async (message: string, id?: string, permissionMode: "read-only" | "opened-folders" = "read-only") => {
+    const chat = await host.chat.send({ id, ...settings, message, folders: [], permissionMode }, settings);
+    await until(() => chat.userInput || chat.turns.at(-1)?.status !== "inProgress", message);
+    return chat;
+  };
+  const answer = async (chat: AssistantConversation, choice: string, session = true) => {
+    const card = chat.userInput!;
+    assert.deepEqual(card?.questions[0]?.options?.map(o => o.label), ["1. Allow once", ...(session ? ["Allow for this session"] : []), "Reject"]);
+    await host.chat.answer(chat.id, card.turnId, card.requestId, { decision: { answers: [choice] } });
+    await settled(chat);
+  };
+  await answer(await shell("permission", c.id), "Allow for this session");
+  assert.equal(f.rows("session.permissions.handlePendingPermissionRequest").at(-1).result.kind, "approve-once");
+  await answer(await shell("permission manual", c.id), "Reject", false);
+  await answer(await shell("permission bypass", c.id), "Reject", false);
+  await answer(await shell("permission"), "Reject");
+  const next = await shell("permission", c.id);
+  assert.equal(next.userInput, undefined);
+  assert.equal(next.turns.at(-1)?.items.at(-1)?.text, "approve-once");
+  await answer(await shell("permission", c.id, "opened-folders"), "Reject");
+  await answer(await shell("permission", c.id), "Reject");
   await host.send("skill read", c.id);
   await settled(c);
   assert.equal(f.rows("session.permissions.handlePendingPermissionRequest").at(-1).result.kind, "approve-once");

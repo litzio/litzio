@@ -87,13 +87,14 @@ rpc.onRequest(async (method, params) => {
           if (message === "retry" || message === "error") emit("session.error", { message: "Server error", errorType: "network" });
           if (message === "hold") setTimeout(answer, 630, "still here");
           else if (message === "background") emit("assistant.idle");
-          else if (message === "permission") emit("permission.requested", { requestId: "approve", permissionRequest: { kind: "shell", fullCommandText: "echo test", possiblePaths: [], commands: [] } });
+          else if (message?.startsWith("permission")) emit("permission.requested", { requestId: randomUUID(), permissionRequest: { kind: "shell",
+            managedApprovalRequired: message === "permission manual", requestSandboxBypass: message === "permission bypass", fullCommandText: "echo test", possiblePaths: [], commands: [] } });
           else if (message?.startsWith("skill read")) {
             const directory = path.resolve(".agents", "skills", "litzio-guide");
             const file = message === "skill read directory" ? directory : path.join(directory, "SKILL.md");
             emit("permission.requested", { requestId: randomUUID(), permissionRequest: {
               kind: "read", intention: "Read guide", path: file, managedApprovalRequired: message === "skill read manual",
-              resolvedPath: message === "skill read outside" ? path.resolve("AGENTS.md") : file,
+              resolvedPath: message === "skill read outside" ? path.resolve("..", "rpc") : file,
             } });
           }
           else if (message === "tool") {

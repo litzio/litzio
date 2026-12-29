@@ -3,7 +3,7 @@ import type { RequestPermissionRequest, SessionNotification } from "@agentclient
 import type { AssistantConversation } from "../shared/assistant.ts";
 import { itemFrom } from "./assistant-provider-items.ts";
 
-/** Use the same Host path checks and single-use approval card on both transports. */
+/** Use the same Host path checks and approval card on both transports. */
 export function approval(id: string, request: PermissionRequest): RequestPermissionRequest {
   const files: string[] = [];
   let title: string = "intention" in request ? request.intention : request.kind;

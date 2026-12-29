@@ -11,6 +11,7 @@ import { AssistantMcp, type HostToolCall, type HostToolResult } from "./assistan
 import { copilotLogRoot, sessionIdPattern, validateProviderLog } from "./provider-session-log.ts";
 import { pluginTools, executePluginTool, pluginOperationTools, executePluginOperationTool } from "./assistant-plugin-tools.ts";
 import type { PluginHost } from "./plugins/plugin-host.ts";
+import { lstatSync } from "node:fs";
 import { performance } from "node:perf_hooks";
 import { randomUUID } from "node:crypto";
 import path from "node:path";
@@ -21,7 +22,7 @@ import type { Hooks, OllamaSession } from "./copilot-sdk.ts";
 import { ACP_AUTH_REQUIRED, type ProviderConnections } from "./provider-connections.ts";
 import { AI_PROVIDERS, conversationProvider, providerCli } from "./provider-engine.ts";
 import { ollamaModels, ollamaModel } from "./acp-models.ts";
-import { accessPath, canonicalFilePath, RootAccess, type FileAccess } from "./file-access.ts";
+import { accessPath, canonicalFilePath, inside, RootAccess, type FileAccess } from "./file-access.ts";
 
 import { documentFolders, documentTools, executeDocumentTool, type DocumentToolScope } from "./assistant-document-tools.ts";
 import type { NewSessionResponse, SessionNotification, RequestPermissionRequest, RequestPermissionResponse } from "@agentclientprotocol/sdk";
@@ -105,6 +106,8 @@ export class AssistantConversations {
     const entry = input.submissionId ? this.submissions.get(input.submissionId) : undefined;
     if (entry) { entry.dispatched = true; entry.receipt.conversationId = conversation.id; }
   }
+  // Keyed by Host conversation, never by a provider session or the persisted card history.
+  private shellGrants = new Map<string, string>();
   private scopes = new Map<string, DocumentToolScope & { turnId?: string }>();
   private answers = new Map<string, (answers: AssistantUserInputAnswers) => void>();
   private validators = new Map<string, (answers: AssistantUserInputAnswers) => unknown>();
@@ -282,7 +285,7 @@ export class AssistantConversations {
     const provider = this.conversations.get(id)?.provider;
     if (provider) this.connection.sdkFor(provider)?.release(this.sessionId(id));
     this.replacements.delete(id);
-    this.fileChanges.delete(id); this.conversations.delete(id); this.loaded.delete(id); this.scopes.delete(id);
+    this.shellGrants.delete(id); this.fileChanges.delete(id); this.conversations.delete(id); this.loaded.delete(id); this.scopes.delete(id);
   }
   /** Rename, archive and unarchive keep the history position and updatedAt. */
   rename(id: string, title: unknown) {
@@ -919,6 +922,7 @@ export class AssistantConversations {
       attempt.onDispatch?.();
       conversation.turns.push(turn); conversation.model = input.model; conversation.reasoningEffort = sdk ? input.reasoningEffort : copilotReasoning(acp.sessions.get(sessionId)!)?.currentValue ?? input.reasoningEffort;
       conversation.skippedFolders = skipped?.length ? skipped : undefined;
+      if (!input.id || this.shellGrants.get(id) !== settings.permissionMode) this.shellGrants.delete(id);
       conversation.folders = folders; conversation.updatedAt = Date.now(); conversation.permissionMode = settings.permissionMode; delete conversation.archivedAt;
       lease.turnId = turn.id;
       this.scopes.set(id, { folders: documentFolders(folders, settings.permissionMode, this.access), access: this.access, permissionMode: settings.permissionMode, turnId: turn.id, workflowSources });
@@ -1033,28 +1037,32 @@ export class AssistantConversations {
   private copilotPermission(provider: AiProvider, request: RequestPermissionRequest, manual = false): RequestPermissionResponse | Promise<RequestPermissionResponse> {
     const scope = this.scopes.get(request.sessionId), tool = request.toolCall, conversation = this.conversations.get(request.sessionId);
     const active = !!conversation && conversationProvider(conversation) === provider && conversation.turns.some(turn => turn.id === scope?.turnId && turn.status === "inProgress");
-    const reading = tool.kind === "read" || tool.kind === "search";
-    let allowed = !!scope && !!active && tool.kind !== "execute" && (reading || scope.permissionMode === "opened-folders");
-    if (!tool.locations?.length) allowed = false;
-    if (allowed) try {
-      for (const location of tool.locations!) {
-        if (!path.isAbsolute(location.path) || !scope!.folders) throw new Error("No opened folder scope.");
-        accessPath(accessPath(location.path, scope!.folders, !reading), this.access, !reading);
-      }
-    } catch { allowed = false; }
-    const fullAccess = !!scope && !!active && scope.permissionMode === "full-access";
-    if (!allowed && active && scope && !fullAccess && reading) allowed = isSkillRead(this.connection.cwd, tool);
-    const network = !!scope && !!active && scope.permissionMode === "opened-folders" && tool.kind === "fetch" && !tool.locations?.length;
-    const hostTool = !!scope && !!active && tool.kind !== "execute" && this.mcp.permission(request.sessionId, tool.rawInput);
-    const option = allowed || network || fullAccess || hostTool ? request.options.find(option => option.kind === "allow_once") ?? (fullAccess ? request.options.find(option => option.kind === "allow_always") : undefined) : undefined;
-    if (option && !manual) return { outcome: { outcome: "selected", optionId: option.optionId } };
-    if (!active) return { outcome: { outcome: "cancelled" } };
+    if (!active || !scope) return { outcome: { outcome: "cancelled" } };
+    const fullAccess = scope.permissionMode === "full-access";
+    const input = tool.rawInput;
+    const confirm = manual || (!fullAccess && !!input && typeof input === "object" && (
+      ("requiresHumanApproval" in input && !!input.requiresHumanApproval) ||
+      ("managedApprovalRequired" in input && !!input.managedApprovalRequired) ||
+      ("requestSandboxBypass" in input && !!input.requestSandboxBypass)));
+    const shell = tool.kind === "execute";
+    const once = request.options.find(option => option.kind === "allow_once");
+    const always = request.options.find(option => option.kind === "allow_always");
+    const network = scope.permissionMode === "opened-folders" && tool.kind === "fetch" && !tool.locations?.length;
+    const allowed = fullAccess || network || (shell
+      ? this.shellGrants.get(request.sessionId) === scope.permissionMode
+      : this.mcp.permission(request.sessionId, input) || copilotFilesAllowed(tool, scope, this.connection.cwd, this.plugins));
+    const option = once ?? (fullAccess ? always : undefined);
+    if (allowed && option && !confirm) return { outcome: { outcome: "selected", optionId: option.optionId } };
     return new Promise(resolve => {
       const choices: { label: string; description: string }[] = request.options.map((option, index) => ({ label: `${index + 1}. ${option.name}`, description: "" }));
+      const session = shell && !confirm && !always && once ? { label: "Allow for this session", description: "" } : undefined;
+      if (session) choices.push(session);
       choices.push({ label: "Reject", description: "" });
-      this.blockingCard(request.sessionId, scope!.turnId!, `approval-${randomUUID()}`, [{ id: "decision", header: "Permission request", question: [tool.title, ...(tool.locations ?? []).map(location => location.path)].filter(Boolean).join("\n"), isOther: false, isSecret: false, options: choices }], answers => {
+      this.blockingCard(request.sessionId, scope.turnId!, `approval-${randomUUID()}`, [{ id: "decision", header: "Permission request", question: [tool.title, ...(tool.locations ?? []).map(location => location.path)].filter(Boolean).join("\n"), isOther: false, isSecret: false, options: choices }], answers => {
         const selected = choices.findIndex(choice => choice.label === answers.decision!.answers[0]);
-        const option = request.options[selected];
+        const grant = session && choices[selected] === session;
+        if (grant) this.shellGrants.set(request.sessionId, scope.permissionMode);
+        const option = grant ? once : request.options[selected];
         resolve(option ? { outcome: { outcome: "selected", optionId: option.optionId } } : { outcome: { outcome: "cancelled" } });
       }, () => resolve({ outcome: { outcome: "cancelled" } }));
     });
@@ -1182,29 +1190,50 @@ export class AssistantConversations {
     if ((method === "turn/completed" || method === "error" && !params.willRetry) && conversation.turns.some(turn => turn.items.some(item => item.question))) this.saveFromProviderEvent(conversation);
   }
 }
-/** A separate grant for the whole request, never combined with document roots. */
-function isSkillRead(cwd: string, tool: RequestPermissionRequest["toolCall"]): boolean {
-  if (!tool.locations?.length) return false;
+function copilotFilesAllowed(tool: RequestPermissionRequest["toolCall"], scope: DocumentToolScope, cwd: string, plugins?: PluginHost): boolean {
+  const write = tool.kind !== "read" && tool.kind !== "search";
+  if (!tool.locations?.length || (write && scope.permissionMode !== "opened-folders")) return false;
   try {
-    const directory = path.join(cwd, ".agents", "skills");
-    const skills = new RootAccess([directory]);
-    // RootAccess accepts a redirected root. The skill directory itself must stay under the assistant cwd.
-    if (canonicalFilePath(directory) !== path.join(canonicalFilePath(cwd), ".agents", "skills")) return false;
     const paths = tool.locations.map(location => location.path);
     const input = tool.rawInput;
-    if (input && typeof input === "object") {
-      if ("requestSandboxBypass" in input && input.requestSandboxBypass) return false;
-      if ("resolvedPath" in input && input.resolvedPath !== undefined) {
-        if (typeof input.resolvedPath !== "string") return false;
-        paths.push(input.resolvedPath);
-      }
+    if (input && typeof input === "object" && "resolvedPath" in input && input.resolvedPath !== undefined) {
+      if (typeof input.resolvedPath !== "string") return false;
+      paths.push(input.resolvedPath);
     }
     return paths.every(file => {
       if (!path.isAbsolute(file) || file !== file.trim() || file.split(/[\\/]/).includes("..")) return false;
-      accessPath(file, skills);
-      return true;
+      const working = inside(cwd, file);
+      const authored = plugins?.authoringDirectory && inside(plugins.authoringDirectory, file);
+      if (!working && !authored && scope.folders) {
+        try {
+          accessPath(accessPath(file, scope.folders, write), scope.access, write);
+          return !write || outsideAgentFiles(cwd, file);
+        } catch { /* The canonical authoring path may be outside the document roots. */ }
+      }
+      const root = working ? cwd : plugins?.authoringPath();
+      if (!root || !inside(root, file)) return false;
+      // The first write can create the authoring directory. Do not create it during approval.
+      const entry = lstatSync(root, { throwIfNoEntry: false });
+      if (!entry && !working && write) {
+        new RootAccess([path.dirname(root)]).resolve(file, true, true);
+        return plugins?.authoringPath() === root;
+      }
+      if (!entry || entry.isSymbolicLink()) return false;
+      new RootAccess([root]).resolve(file, write, write);
+      return !write || outsideAgentFiles(cwd, file);
     });
   } catch { return false; }
+}
+
+/** A junction or short name can hide .agents even when the leaf has missing parents. */
+function outsideAgentFiles(cwd: string, file: string): boolean {
+  if (inside(path.join(cwd, ".agents"), file)) return false;
+  let existing = file;
+  while (!lstatSync(existing, { throwIfNoEntry: false })) {
+    if (path.dirname(existing) === existing) return false;
+    existing = path.dirname(existing);
+  }
+  return !inside(path.join(canonicalFilePath(cwd), ".agents"), canonicalFilePath(existing));
 }
 
 function workflowTitle(workflow: AssistantWorkflowOrigin) {

@@ -1,7 +1,7 @@
 # 비서: 현재 동작 계약
 
 - Status: Implemented
-- Last verified: 2026-12-29 — 모의 Copilot·Ollama SDK와 Copilot ACP로 스킬 읽기 권한을 확인했다. 격리 Host의 Copilot Auto에서 업무 흐름의 스킬 읽기와 요약 저장, 제작 스킬 참조 파일의 전체 출력, 셸 승인 대기를 확인했다. Copilot CLI 1.0.129의 파일 이름 검색과 내용 검색이 모두 폴더 읽기로 요청되어 승인 카드 없이 끝나는지 확인했다.
+- Last verified: 2026-12-29 — 모의 Copilot·Ollama SDK와 Copilot ACP로 파일 권한을, 모의 Copilot SDK와 격리 Host의 Copilot Auto로 셸 승인을 확인했다. 격리 Host의 Copilot Auto에서 업무 흐름의 스킬 읽기와 요약 저장, 제작 스킬 참조 파일의 전체 출력, 셸 승인 대기를 확인했다. Copilot CLI 1.0.129의 파일 이름 검색과 내용 검색이 모두 폴더 읽기로 요청되어 승인 카드 없이 끝나는지 확인했다.
 - Authority: [ADR-0021](../adr/0021-general-agent-assistant.md), [ADR-0014](../adr/0014-main-agent-app-server.md), [ADR-0017](../adr/0017-bundled-client-and-official-ai.md).
 
 - Scope: 대상 Host의 Codex·GitHub Copilot·Ollama 연결, 설정과 대화. 플러그인의 세부는 화면 코드·실행 계약을 따른다.
@@ -111,16 +111,22 @@
 
 ## 권한 모드
 
-저장된 값이 없으면 전체 접근이 기본값이다. 가운데 단계 `opened-folders`의 화면 이름은 대화·설정에서 ‘즐겨찾기 폴더만’(Favorite folders only), [업무 흐름](workflows-v1.md)에서 ‘지정 폴더만’(Specified folders only)이다. 그 턴의 폴더(대화는 탐색기에 연 즐겨찾기 폴더, 흐름은 단계의 `folders`)에만 쓰기를 기본 허용한다. 업무 흐름의 Markdown 원본을 제외하면 읽기 범위는 읽기 전용과 같다. 대화 [1440px 전](assets/assistant-scope-labels-2662/before-chat-help-1440-light-ko.png) · [후](assets/assistant-scope-labels-2662/after-chat-help-1440-light-ko.png)([선택 메뉴](assets/assistant-scope-labels-2662/after-chat-menu-1440-dark-ko.png)), 설정 [전](assets/assistant-scope-labels-2662/before-settings-1440-light-ko.png) · [후](assets/assistant-scope-labels-2662/after-settings-1440-light-ko.png), 업무 흐름 [전](assets/assistant-scope-labels-2662/before-workflow-1440-light-ko.png) · [후](assets/assistant-scope-labels-2662/after-workflow-1440-light-ko.png). 사용자가 다음 턴의 권한을 고르고, Codex 실행 중 추가 메시지는 해당 턴의 권한을 유지한다.
+저장된 값이 없으면 전체 접근이 기본값이다. 가운데 단계 `opened-folders`의 화면 이름은 대화·설정에서 ‘즐겨찾기 폴더만’(Favorite folders only), [업무 흐름](workflows-v1.md)에서 ‘지정 폴더만’(Specified folders only)이다. 사용자 문서는 그 턴의 폴더(대화는 탐색기에 연 즐겨찾기 폴더, 흐름은 단계의 `folders`)에만 쓰기를 기본 허용한다. 업무 흐름의 Markdown 원본을 제외하면 읽기 범위는 읽기 전용과 같다. 대화 [1440px 전](assets/assistant-scope-labels-2662/before-chat-help-1440-light-ko.png) · [후](assets/assistant-scope-labels-2662/after-chat-help-1440-light-ko.png)([선택 메뉴](assets/assistant-scope-labels-2662/after-chat-menu-1440-dark-ko.png)), 설정 [전](assets/assistant-scope-labels-2662/before-settings-1440-light-ko.png) · [후](assets/assistant-scope-labels-2662/after-settings-1440-light-ko.png), 업무 흐름 [전](assets/assistant-scope-labels-2662/before-workflow-1440-light-ko.png) · [후](assets/assistant-scope-labels-2662/after-workflow-1440-light-ko.png). 사용자가 다음 턴의 권한을 고르고, Codex 실행 중 추가 메시지는 해당 턴의 권한을 유지한다.
 아래는 현재 매핑이며, 공급자의 승인·조직 정책까지 동일한 격리라고 뜻하지 않는다.
 
 | 권한 | Codex | Copilot·Ollama | 전용 Host 도구 |
 | --- | --- | --- | --- |
-| 읽기 전용 | `readOnly`, 네트워크 꺼짐, `on-request` 승인 | 그 턴의 폴더·Host Roots 안 읽기와 검색, 비서 스킬 폴더 안 파일·폴더 읽기와 검색 자동 허용. 나머지는 승인 카드 | 제한 폴더 안 조회. 생성·이미지 가져오기 거절 |
-| 즐겨찾기 폴더만 | `workspaceWrite`, 그 턴의 폴더와 플러그인 제작 경로를 writableRoots로 전달, 네트워크 켜짐, OS 임시 폴더(`TMPDIR`·Windows `TEMP`) 쓰기 허용·`/tmp` 쓰기 예외 끔, `on-request` 승인 | 범위 안 경로가 있는 파일 작업, 비서 스킬 폴더 안 파일·폴더 읽기와 검색, 경로 없는 fetch 자동 허용. 셸·범위 밖·위치 불명 요청은 승인 카드 | 그 턴의 폴더와 Host Roots 안에서 작업. 업무 흐름의 지정 Markdown 원본은 `read_document`로도 읽을 수 있음 |
+| 읽기 전용 | `readOnly`, 네트워크 꺼짐, `on-request` 승인 | 그 턴의 폴더와 Host Roots 양쪽에 속한 문서 및 비서 전용 폴더의 읽기·검색 자동 허용. 쓰기는 승인 카드. 셸은 대화 단위 허용 가능 | 제한 폴더 안 조회. 생성·이미지 가져오기 거절 |
+| 즐겨찾기 폴더만 | `workspaceWrite`, 그 턴의 폴더와 플러그인 제작 경로를 writableRoots로 전달, 네트워크 켜짐, OS 임시 폴더(`TMPDIR`·Windows `TEMP`) 쓰기 허용·`/tmp` 쓰기 예외 끔, `on-request` 승인 | 읽기 전용과 같은 범위의 파일 작업(비서 작업 폴더의 `.agents` 쓰기 제외)과 경로 없는 fetch 자동 허용. 셸은 대화 단위 허용 가능 | 그 턴의 폴더와 Host Roots 안에서 작업. 업무 흐름의 지정 Markdown 원본은 `read_document`로도 읽을 수 있음 |
 | 전체 접근 | `dangerFullAccess`, `never` 승인 | ACP에서 지원 시 `allow_all=on`, 도구·경로·네트워크 요청 자동 승인 | 열린 폴더 제한 없이 선택 Host의 파일 정책 적용 |
 
-두 제한 권한에서 GitHub Copilot과 Ollama는 각각 기본 SDK 연결과 대체 ACP 연결 모두에서 비서 작업 폴더의 `.agents/skills/`를 별도 읽기 범위로 쓴다. 읽기와 검색은 요청한 모든 위치가 스킬 폴더 자체이거나 그 안에 실제로 존재하는 파일 또는 폴더일 때 자동 허용한다. SDK가 폴더 목록 조회나 검색을 폴더 읽기(`read`)로 요청할 때도 같은 기준을 적용한다. `..`가 든 경로, 밖으로 연결되는 심볼릭 링크·정션, 사용자 문서 등 다른 위치가 섞인 요청에는 이 예외를 적용하지 않는다. Windows의 짧은 이름(8.3)이나 `\\?\` 경로로 요청하면 스킬 폴더 안이라도 승인 카드가 뜰 수 있다. 스킬 쓰기와 셸로 읽기에도 기존 승인 규칙을 적용한다. 공급자가 사람의 확인을 요구하면 스킬을 읽을 때도 승인 카드를 연다.
+GitHub Copilot과 Ollama는 두 제한 권한에서 SDK와 ACP 모두 비서 작업 폴더와 플러그인 제작 폴더를 비서 전용 폴더로 취급한다. 읽기와 검색은 실제로 존재하는 파일과 폴더에 허용한다. SDK의 폴더 읽기(`read`)도 같다. 즐겨찾기 폴더만에서는 비서 전용 폴더에 파일을 만들거나 고치고 지우거나 옮길 수 있다. 새 파일의 부모 폴더가 아직 없어도 된다. 비서 작업 폴더의 `.agents`와 그 아래 쓰기는 승인 카드를 연다.
+
+한 요청에 문서와 비서 전용 폴더의 경로가 섞여도 위치마다 허용 범위 안이면 자동 승인한다. 공급자가 알려 준 실제 경로(`resolvedPath`)도 검사한다. 위치를 알 수 없거나 하나라도 범위 밖이면 승인 카드를 연다. `..`가 든 경로, 폴더 밖으로 나가는 심볼릭 링크·정션, 링크로 바뀐 제작 폴더도 마찬가지다. Windows의 짧은 이름(8.3)이나 `\\?\` 경로는 범위 안에서도 카드가 뜰 수 있다.
+
+셸(`execute`) 카드에서 ‘이번 세션 동안 허용’을 고르면 Host는 같은 대화의 다음 셸 요청부터 자동 승인한다. **Copilot 셸에는 폴더 제한이 없으므로 이 허용은 Host PC 전체에 적용된다.** 허용은 Host 메모리에만 두고 다른 대화나 업무 흐름 실행에 넘기지 않는다. Host를 다시 시작하거나 다음 턴의 권한 모드를 바꾸면 풀린다. 공급자가 사람의 확인을 요구하거나 샌드박스 우회를 요청하면 이미 허용한 대화에서도 승인 카드를 열고 Host의 세션 허용 선택지를 제공하지 않는다. ACP가 `allow_always`를 제공하면 공급자 선택지만 사용하며 그 선택은 공급자가 처리한다.
+
+셸 승인 카드 · [1440px 밝음 전](assets/assistant-approvals-2994/before-1440-light-ko.png) · [후](assets/assistant-approvals-2994/after-1440-light-ko.png) · [어두움 전](assets/assistant-approvals-2994/before-1440-dark-ko.png) · [후](assets/assistant-approvals-2994/after-1440-dark-ko.png) · [1920px](assets/assistant-approvals-2994/after-1920-light-ko.png)
 
 Windows PowerShell은 OS 임시 폴더에 쓰지 못하면 ConstrainedLanguage로 시작해 Codex가 셸 출력을 UTF-8로 바꾸지 못하고 한국어가 깨진다. 그래서 즐겨찾기 폴더만은 OS 임시 폴더 쓰기를 허용한다. 읽기 전용은 쓰기를 열지 않으므로 이 제한이 남는다.
 ACP에서 Copilot·Ollama가 세션별 `allow_all`을 지원하면 전체 접근은 `allow_all=on`, 제한 모드는 `allow_all=off`다. 권한만 바꿔도 프로세스는 유지하며, 다음 전송부터 그 세션과 Host의 해당 턴에만 적용한다. 셸 금지 실행 플래그는 없다. Copilot에는 OS sandbox가 없고 상속한 사전 승인이 승인 요청을 생략할 수 있다.
