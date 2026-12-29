@@ -2,7 +2,7 @@
 
 - Status: Implemented
 - Authority: [ADR-0022](../adr/0022-plugin-screen-code.md), [ADR-0028 §4](../adr/0028-timeseries-open-paths.md#4-모든-플러그인에서-화면은-선택-사항이다), [실행·제작 계약](plugin-stage1-v1.md).
-- Last verified: 2026-12-27 — 문서 보기의 저장 대기·입력기 조합 중 Ctrl+S 재시도와 자동 저장의 전송 횟수를 `document-view-editing.test.ts`에서 확인했다. 편집기와 저장 응답은 대역을 사용했다.
+- Last verified: 2026-12-29 — SDK의 디자인 안내가 작업별 참조에 들어가는지 대조하고, 격리 Host에서 화면 예제의 세 파일을 CLI로 검증했다. 화면 렌더링은 확인하지 않았다.
 
 화면은 선택 사항이다. [신분증](plugin-stage1-v1.md#신분증)에 `screen`이 없으면 Host는 불러오는 중과 활성화 후 모두 화면 목록에 항목을 만들지 않는다. [플러그인 작업 탭](editor-ux-shell-v1.md#plugin-settings-2125)와 CLI의 플러그인 목록에는 표시되며 작업 막대·커맨드센터와 알림에는 해당 플러그인의 화면 열기 동작이 없다.
 
@@ -217,7 +217,7 @@ DataTable의 열 이름은 읽기 전용 값 이름 역할이며 정렬·필터 
 행이 없는 DataTable의 빈 안내는 표와 같은 폭을 쓰며, 한 열의 좁은 표에서도 안내 문구가 줄바꿈된다. 빈 안내의 문구와 status 역할은 유지한다.
 플러그인 내용 영역(screen-layout)의 h2는 type-section-title, h3·h4는 type-item-name과 기존 간격 토큰으로 소제목 위계를 표현한다. 화면 틀의 제목 규칙은 유지한다.
 
-제작자·비서에게 전달하는 디자인 안내의 단일 출처는 SDK의 SCREEN_UI_GUIDANCE다. authoring skill은 이 문자열을 그대로 포함한다. 제공 부품 사용을 강제하지 않으며 디자인 품질을 자동 보장하지 않는다. 저장된 문서를 보거나 블록 안의 내용을 고칠 때는 DocumentView를, 자료와 문서 블록을 대응해서 볼 때는 [LinkedDocumentView](#자료와-문서-블록의-연결-띠)를 사용한다.
+제작자·비서에게 전달하는 디자인 안내의 단일 출처는 SDK의 `SCREEN_UI_GUIDANCE`다. SDK가 `SCREEN_UI`의 부품 정보를 포함해 만든 안내를 제작 스킬의 `screens.md`, `controls.md`, `files.md`, `document-view.md`에 최상위 제목별로 나눠 싣는다. 제공 부품 사용을 강제하지 않으며 디자인 품질을 자동 보장하지 않는다. 저장된 문서를 보거나 블록 안의 내용을 고칠 때는 DocumentView를, 자료와 문서 블록을 대응해서 볼 때는 [LinkedDocumentView](#자료와-문서-블록의-연결-띠)를 사용한다.
 
 플러그인 부품 갤러리 1440px 수동 비교: Select [밝음 전](assets/plugin-screen-controls-1717/before-select-light.png)·[후](assets/plugin-screen-controls-1717/after-select-light.png), [어두움 전](assets/plugin-screen-controls-1717/before-select-dark.png)·[후](assets/plugin-screen-controls-1717/after-select-dark.png). ContextMenu [밝음](assets/plugin-screen-controls-1717/menu-light.png)·[어두움](assets/plugin-screen-controls-1717/menu-dark.png)·[항목 묶음 구분선](assets/plugin-context-menu-2403/grouped-1440-light.png). 소유자 시각 승인은 포함하지 않는다.
 하위 메뉴와 체크 항목 1440px 비교는 [밝음 전](assets/plugin-context-menu-2492/before-light.png)·[후](assets/plugin-context-menu-2492/after-light.png), [어두움 전](assets/plugin-context-menu-2492/before-dark.png)·[후](assets/plugin-context-menu-2492/after-dark.png), [오른쪽 가장자리](assets/plugin-context-menu-2492/after-edge.png)에서 확인한다.

@@ -13,6 +13,7 @@ import { ko } from "../src/locales.ts";
 import { createAssistantHost } from "../server/assistant-host.ts";
 import { turnFrom } from "../server/assistant-provider-items.ts";
 import { assistantToolValue } from "../server/assistant-tool-results.ts";
+import { PLUGIN_AUTHORING_REFERENCES } from "../server/plugins/authoring-skill.ts";
 import { ProviderConnections } from "../server/provider-connections.ts";
 import { handleDocumentRequest } from "../server/document-api.ts";
 import { canonicalFilePath, RootAccess } from "../server/file-access.ts";
@@ -59,9 +60,19 @@ test("the plugin authoring skill is in the assistant working folder only on a Ho
   t.after(() => removeTestDirectory(root));
   const plugins = { start: async () => {}, host: {} } as unknown as import("../server/plugin-service.ts").PluginService;
   // The same working folder: a Host without plugins also drops a copy an earlier Host left.
+  const skills = path.join(root, "assistant", ".agents", "skills");
+  const pluginFile = path.join(skills, "litzio-plugin-fixture---review", "SKILL.md");
+  mkdirSync(path.dirname(pluginFile), { recursive: true });
+  writeFileSync(pluginFile, "plugin");
   for (const withPlugins of [true, false]) {
     const host = createAssistantHost(null, path.join(root, "assistant.json"), { agent: new ProviderConnections(path.join(root, "assistant")), ...(withPlugins ? { plugins } : {}) });
-    try { assert.equal((await host.invoke("assistantEnvironment")).skills.includes("litzio-authoring"), withPlugins); }
+    try {
+      assert.equal((await host.invoke("assistantEnvironment")).skills.includes("litzio-authoring"), withPlugins);
+      for (const name of Object.keys(PLUGIN_AUTHORING_REFERENCES)) {
+        assert.equal(existsSync(path.join(skills, "litzio-authoring", "references", name)), withPlugins);
+      }
+      assert.equal(readFileSync(pluginFile, "utf8"), "plugin");
+    }
     finally { await host.close(); }
   }
 });

@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { mkdirSync, writeFileSync, readdirSync, existsSync, readFileSync, lstatSync, rmSync } from "node:fs";
+import { closeSync, mkdirSync, openSync, readSync, writeFileSync, readdirSync, existsSync, readFileSync, lstatSync, rmSync } from "node:fs";
 import path from "node:path";
 import { hostPaths, type HostRun } from "./host-paths.ts";
 import { assistantCliEnvironment, hostCli } from "./assistant-cli.ts";
@@ -12,7 +12,7 @@ import { CopilotSdk, sdkOptions, type SdkLimits } from "./copilot-sdk.ts";
 import { CopilotFirstRun, firstRunTimedOut } from "./copilot-first-run.ts";
 import { COPILOT_EFFORTS, CopilotAcp, copilotOptions, type CopilotOllama } from "./copilot-acp.ts";
 import { AI_PROVIDERS, providerCli } from "./provider-engine.ts";
-import { PLUGIN_AUTHORING_SKILL_FILE, PLUGIN_AUTHORING_SKILL_NAME } from "./plugins/authoring-skill.ts";
+import { PLUGIN_AUTHORING_REFERENCES, PLUGIN_AUTHORING_SKILL_FILE, PLUGIN_AUTHORING_SKILL_NAME } from "./plugins/authoring-skill.ts";
 import { repeatLog } from "./daemon-log.ts";
 
 // Distribution builds inline the Markdown; tsx/Vite read the same source files.
@@ -26,6 +26,34 @@ export const ASSISTANT_INSTRUCTIONS = typeof __LITZIO_ASSISTANT_INSTRUCTIONS__ =
 export function assistantDirectory() {
   return hostPaths().assistant;
 }
+
+// Only retired names need a marker check. An interrupted write can leave a current file empty.
+const referenceMarker = "<!-- litzio-authoring -->\n";
+
+function prepareAuthoringSkill(directory: string, enabled: boolean) {
+  const references = path.join(directory, "references");
+  const entry = path.join(directory, "SKILL.md");
+  if (enabled) mkdirSync(references, { recursive: true });
+  else rmSync(entry, { force: true });
+  for (const [name, text] of Object.entries(PLUGIN_AUTHORING_REFERENCES)) {
+    const file = path.join(references, name);
+    if (enabled) writeFileSync(file, referenceMarker + text);
+    else rmSync(file, { force: true });
+  }
+  if (enabled) writeFileSync(entry, PLUGIN_AUTHORING_SKILL_FILE);
+
+  if (!existsSync(references)) return;
+  for (const item of readdirSync(references, { withFileTypes: true })) {
+    if (!item.isFile() || !item.name.endsWith(".md") || Object.hasOwn(PLUGIN_AUTHORING_REFERENCES, item.name)) continue;
+    const file = path.join(references, item.name);
+    const prefix = Buffer.alloc(Buffer.byteLength(referenceMarker));
+    const fd = openSync(file, "r");
+    try { readSync(fd, prefix); }
+    finally { closeSync(fd); }
+    if (prefix.toString() === referenceMarker) rmSync(file);
+  }
+}
+
 /** ACP's error code for a request that needs a signed-in account. */
 export const ACP_AUTH_REQUIRED = -32000;
 /** The diagnostics in progress, part by part. */
@@ -188,10 +216,7 @@ export class ProviderConnections {
       writeFileSync(path.join(directory, "SKILL.md"), content);
     }
     const authoringDirectory = path.join(skillsDirectory, PLUGIN_AUTHORING_SKILL_NAME);
-    if (this.pluginAuthoring) {
-      mkdirSync(authoringDirectory, { recursive: true });
-      writeFileSync(path.join(authoringDirectory, "SKILL.md"), PLUGIN_AUTHORING_SKILL_FILE);
-    } else rmSync(path.join(authoringDirectory, "SKILL.md"), { force: true });
+    prepareAuthoringSkill(authoringDirectory, this.pluginAuthoring);
     return { cwd: this.cwd, instructions, skills: this.skillNames(skillsDirectory) };
   }
   private skillNames(directory: string) {
@@ -204,9 +229,15 @@ export class ProviderConnections {
     try {
       const entries = [];
       for (const name of this.skillNames(directory).sort()) {
-        const file = path.join(directory, name, "SKILL.md");
-        if (!lstatSync(file).isFile()) return undefined;
-        entries.push([name, createHash("sha256").update(readFileSync(file)).digest("hex")]);
+        const files = ["SKILL.md"];
+        if (name === PLUGIN_AUTHORING_SKILL_NAME) {
+          for (const reference of Object.keys(PLUGIN_AUTHORING_REFERENCES)) files.push(`references/${reference}`);
+        }
+        for (const relative of files) {
+          const file = path.join(directory, name, relative);
+          if (!lstatSync(file).isFile()) return undefined;
+          entries.push([name, relative, createHash("sha256").update(readFileSync(file)).digest("hex")]);
+        }
       }
       return JSON.stringify(entries);
     } catch { return undefined; } // If the snapshot is uncertain, start a fresh session.

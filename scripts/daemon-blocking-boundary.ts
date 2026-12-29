@@ -144,8 +144,10 @@ const exceptions: Record<string, string[]> = {
   "plugins/plugin-storage.ts": ['fs.readFileSync(file)'],
   // 화면 번들 생성 시 manifest 전체 로드
   "plugins/screen-code.ts": ['readFileSync(path.join(directory, "litzio-plugin.json"), "utf8")'],
-  // 모듈 초기화 시 내장 안내 파일 로드, 세션 비교 시 모든 스킬 본문 해시
+  // 모듈 초기화 시 내장 안내 파일 로드, 세션 비교 시 스킬 본문과 내장 제작 참조 해시
   "provider-connections.ts": [
+    // 동기 환경 준비 중 제작 참조 목록 밖의 Markdown만 파일 앞의 소유 표시 길이만큼 확인
+    'readSync(fd, prefix)',
     'readFileSync(new URL("./assistant/AGENTS.md", import.meta.url), "utf8")',
     'readFileSync(file)',
     'readFileSync(new URL("./assistant/litzio-guide/SKILL.md", import.meta.url), "utf8")',
