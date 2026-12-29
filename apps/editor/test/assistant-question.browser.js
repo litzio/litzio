@@ -295,6 +295,12 @@ async (page, { expect, brand, screenshots, openPath, assistantFixture, activeDoc
     { id: 'reply', kind: 'assistant', text: '여행 일정을 짜고 있어요. 선호하는 여행 방식을 알려 주세요.' },
   ] }];
   conversation.model = 'auto';
+  conversation.copilot = { accountUsage: true, reasoningEffortSource: 'config', modes: [], currentMode: 'agent' };
+  conversation.tokenUsage = { used: 8000, limit: 100000 };
+  conversation.copilotUsage = { prompt: { totalTokens: 6800, inputTokens: 6400, outputTokens: 400 } };
+  await page.route('**/api/assistant/diagnostics*summary=account-usage*', r => r.fulfill({ json: {
+    provider: 'copilot', checkedAt: Date.now(), copilotLimits: [{ kind: 'premium_interactions', remaining: 75 }, { kind: 'chat', remaining: 62.5, resetsAt: 2145916800 }],
+  } }));
   await page.route('**/api/assistant/models*', r => r.fulfill({ json: { provider: 'copilot', models: [
     { id: 'auto', model: 'auto', displayName: 'Auto', defaultReasoningEffort: 'medium', supportedReasoningEfforts: [] },
   ] } }));
@@ -310,6 +316,16 @@ async (page, { expect, brand, screenshots, openPath, assistantFixture, activeDoc
     await page.setViewportSize({ width, height });
     await page.locator('html').evaluate((html, value) => { html.dataset.theme = value; }, theme);
     await page.screenshot({ path: `tmp/2971/after-question-${width}-${theme}-ko.png`, style: '.activity-bar-status { visibility: hidden !important; }' });
+  }
+  if (screenshots) {
+    for (const [width, height, theme] of [[1440, 900, 'light'], [1440, 900, 'dark'], [1920, 1080, 'light']]) {
+      await page.setViewportSize({ width, height });
+      await page.locator('html').evaluate((html, value) => { html.dataset.theme = value; }, theme);
+      await panel.getByRole('img', { name: '컨텍스트 사용량' }).hover();
+      await expect(page.locator('[data-slot=tooltip-content][data-open]')).toContainText('남은 62.5%');
+      await page.screenshot({ path: `tmp/2971/after-ring-${width}-${theme}-ko.png`, style: '.activity-bar-status { visibility: hidden !important; }' });
+      await page.mouse.move(0, 0);
+    }
   }
   await expect(answerButton).toBeEnabled();
   const composer = panel.getByRole('textbox', { name: '비서에게 메시지', exact: true });

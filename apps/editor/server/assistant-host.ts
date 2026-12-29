@@ -168,6 +168,7 @@ export function createAssistantHost(access: FileAccess = LOCAL_FILE_ACCESS, sett
       if (!args?.cache && (args?.summary === undefined || args.summary === "installation")) readReadiness.drop(selected);
       if (args?.summary === "installation" || args?.summary === "connection") return diagnosticsPart(selected, args.summary, args.cache);
       if (args?.summary !== "account-usage") return readDiagnostics.read(selected, args?.cache);
+      if (selected === "copilot" && connection.sdk) return connection.sdk.accountUsage();
       if (selected !== "codex") return { provider: selected, checkedAt: Date.now() };
       const value = await connection.accountUsage();
       return { ...value, accountError: value.accountError ? "Unavailable" : undefined, rateLimitsError: value.rateLimitsError ? "Unavailable" : undefined };

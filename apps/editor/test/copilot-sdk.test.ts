@@ -32,7 +32,7 @@ function fixture(t: TestContext, silenceMs?: number) {
     return { chat, connection, close, send: (message: string, id?: string) => chat.send({ id, message, model: "auto", reasoningEffort: "medium", folders: [] }, settings) };
   };
   const rows = (method: string) => readFileSync(log, "utf8").split("\n").slice(0, -1).map(line => JSON.parse(line)).filter(row => row.method === method);
-  return { open, rows, mark: (name: string) => writeFileSync(log + "." + name, "") };
+  return { open, rows, quota: (data: object) => writeFileSync(log + ".quota", JSON.stringify(data)), mark: (name: string) => writeFileSync(log + "." + name, "") };
 }
 
 test("SDK isolates a late resume from a concurrent response on the same process", async t => {
@@ -64,6 +64,7 @@ test("SDK unconfirmed stop rotates the session, reads history without resuming o
   assert.equal(f.rows("session.send").length, 2);
   await restart.close();
   const rollback = f.open(true);
+  assert.equal(rollback.connection.sdk, undefined);
   await rollback.chat.resume(c.id, settings);
   assert.equal(f.rows("session/load")[0].params.sessionId, latest);
   await rollback.send("COMPLETE THIS TURN", c.id);
@@ -179,4 +180,53 @@ test("SDK leaves failed answers uncertain and isolates a cancelled steer echoed 
   await host.send("next", c.id); await settled(c);
   assert.deepEqual(c.turns.at(-1)?.items.map(i => i.text), ["next", "answer next"]);
   assert.equal(f.rows("session.send").length, 4);
+});
+
+test("SDK shares only normalized Copilot quotas, separated by account and connection", async t => {
+  const f = fixture(t), host = f.open(), sdk = host.connection.sdk!;
+  const ready = await host.connection.connection("copilot", await host.connection.installation("copilot"));
+  assert.equal(ready.copilotAccountUsage, true);
+  assert.equal(f.rows("account.getQuota").length, 0, "readiness does not fetch quotas");
+  const chat = { entitlementRequests: 100, usedRequests: 20, remainingPercentage: 78.5, resetDate: "2001-01-01", accountId: "private" };
+  f.quota({ completions: chat, premium_interactions: { entitlementRequests: 0, remainingPercentage: 0 }, chat });
+  const [a, b] = await Promise.all([sdk.accountUsage(), sdk.accountUsage()]);
+  assert.deepEqual(a, { provider: "copilot", checkedAt: a.checkedAt, copilotLimits: [{ kind: "chat", remaining: 78.5 }] });
+  assert.deepEqual(b, a);
+  assert.deepEqual(await sdk.accountUsage(), a);
+  assert.equal(f.rows("account.getQuota").length, 1);
+  const reset = new Date(Date.now() + 86_400_000);
+  f.quota({ premium_interactions: { ...chat, resetDate: reset.toISOString() }, chat: { isUnlimitedEntitlement: true } });
+  f.mark("other");
+  await sdk.authenticated();
+  assert.deepEqual((await sdk.accountUsage()).copilotLimits, [
+    { kind: "premium_interactions", remaining: 78.5, resetsAt: reset.getTime() / 1000 }, { kind: "chat", remaining: "unlimited" },
+  ]);
+  await sdk.restart();
+  await sdk.authenticated();
+  f.quota({ premium_interactions: { entitlementRequests: -1 }, chat: { entitlementRequests: 20 } });
+  assert.deepEqual((await sdk.accountUsage()).copilotLimits, [{ kind: "premium_interactions", remaining: "unlimited" }]);
+  sdk.invalidateUsage();
+  f.quota({});
+  assert.deepEqual((await sdk.accountUsage()).copilotLimits, []);
+  sdk.invalidateUsage();
+  f.mark("missing");
+  const unsupported = await sdk.accountUsage();
+  assert.deepEqual(unsupported, { provider: "copilot", checkedAt: unsupported.checkedAt, rateLimitsError: "Unavailable" });
+  assert.equal(f.rows("connect").length, 2);
+});
+
+test("SDK quota timeout does not block sending or diagnostics", async t => {
+  const f = fixture(t), host = f.open(), sdk = host.connection.sdk!;
+  const first = await host.send("first");
+  await settled(first);
+  f.mark("slow-quota");
+  let done = false;
+  const pending = sdk.accountUsage().finally(() => { done = true; });
+  await until(() => f.rows("account.getQuota").length, "quota request");
+  await host.send("second", first.id); await settled(first);
+  assert.equal(done, false);
+  assert.equal(first.turns.at(-1)?.status, "completed");
+  assert.equal((await pending).rateLimitsError, "Unavailable");
+  assert.equal((await host.connection.connection("copilot", await host.connection.installation("copilot"))).connected, true);
+  assert.equal(f.rows("connect").length, 1);
 });

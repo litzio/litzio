@@ -438,7 +438,15 @@ SDK의 차단 질문은 같은 카드에서 답하고, ACP의 자체 질문 확�
 비서 명단의 선택지 단추는 대화를 열지 않고 패널의 질문 카드와 같은 Host 답 전달 작업(`action: "answer"`)을 부른다. 질문 상태는 Host의 대화가 소유하고 화면은 목록 값을 그리기만 한다. 직접 입력을 허용하는 질문도 단추는 선택지만 보이고 직접 입력은 대화에서 한다. 누르면 그 행의 단추가 전달이 끝날 때까지 비활성이 되고, 끝나면 목록을 다시 읽어 행이 나를 기다림에서 빠진다. 그 대화가 패널에 열려 있으면 답한 대화를 바로 반영해 질문 카드가 답변 기록으로 바뀐다. 명단의 답은 패널이 처리 중인 다른 요청을 기다리지 않는다. Host는 요청마다 답을 한 번만 받고 그다음 답은 ‘Question expired.’로 거절하므로, 카드와 명단으로 거의 동시에 답해도 한 번만 전달된다. 거절·연결 실패는 그 행에 붙는 말풍선(행이 가려지면 알림 센터)으로 사유를 보이고 목록을 다시 읽는다. 다른 질문·질문이 여러 개인 요청·권한 승인은 행을 눌러 대화에서 답한다.
 Codex 계정·컨텍스트 사용량은 공급자가 준 값을 구분해 표시한다.
 Codex의 계획(`turn/plan/updated`)이나 컨텍스트 사용량(`thread/tokenUsage/updated`) 알림에 표시할 필드가 빠졌거나 형식이 잘못되면 Host 로그에 기록하고 해당 알림만 건너뛴다.
-Copilot은 보고된 컨텍스트·세션 사용량만 표시하며 계정 한도를 추정하지 않는다. Ollama에는 계정·요금·한도가 없으므로 엔진이 보고한 컨텍스트·세션 토큰 사용량만 보이고 계정 안내와 세션 비용은 보이지 않는다.
+GitHub Copilot의 사용량 고리는 ‘이 대화’에 공급자가 보고한 컨텍스트·세션 사용량을 보인다. SDK 연결에서는 고리 안내와 설정 진단의 ‘사용량·한도’에 계정의 프리미엄 요청과 Copilot 채팅을 보인다. 제공량이 0인 항목과 자동 완성은 제외하고 무제한은 그대로 표시한다. 남은 비율은 `remainingPercentage`를 쓰고 초기화 시각은 미래일 때만 보인다. 계정 한도·기간·횟수는 추정하지 않는다.
+
+Host는 로그인한 공유 SDK 연결의 `account.getQuota`를 전송·준비 확인과 별도로 호출한다. 5초 안에 확인할 수 없거나 메서드가 없으면 ‘확인할 수 없음’, 표시할 항목이 없으면 ‘사용량 정보 없음’이다. 화면은 고리 안내나 진단이 보이는 동안만 다시 확인한다. 공급자별 60초 캐시는 계정 변경을 확인하거나 연결을 다시 시작하면 버린다. ACP로 되돌린 GitHub Copilot은 계정 한도를 조회하지 않고 고리에서 한도 정보가 제공되지 않는다고 알린다.
+
+사용량 고리 · [전](assets/assistant-copilot-2971/before-ring-1440-light-ko.png) / [후](assets/assistant-copilot-2971/after-ring-1440-light-ko.png) / [어두움](assets/assistant-copilot-2971/after-ring-1440-dark-ko.png) / [1920](assets/assistant-copilot-2971/after-ring-1920-light-ko.png)
+
+설정 진단 · [전](assets/assistant-copilot-2971/before-limits-1440-light-ko.png) / [후](assets/assistant-copilot-2971/after-limits-1440-light-ko.png) / [어두움](assets/assistant-copilot-2971/after-limits-1440-dark-ko.png) / [640](assets/assistant-copilot-2971/after-limits-640-dark-ko.png)
+
+Ollama에는 계정·요금·한도가 없으므로 엔진이 보고한 컨텍스트·세션 토큰 사용량만 보이고 계정 안내와 세션 비용은 보이지 않는다.
 
 패널의 캡처는 [비서 패널 기준](ui-patterns-v1.md#비서-패널-시각-확인-1686)을 따른다.
 

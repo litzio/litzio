@@ -90,7 +90,7 @@ export type AssistantConversationInput = Pick<AssistantExecutionSettings, "model
   document?: { path: string } & AssistantFileGroups; };
 export type AiModel = { id: string; model: string; displayName: string; description: string; supportsVision?: boolean;
   supportedReasoningEfforts: { reasoningEffort: string; description: string }[]; defaultReasoningEffort: string };
-export type AiCopilotOptions = { reasoningEfforts?: { reasoningEffort: string; description: string }[]; reasoningEffortSource: "config" | "cli"; modes: { id: string; name: string; description: string }[]; currentMode: string };
+export type AiCopilotOptions = { accountUsage?: boolean; reasoningEfforts?: { reasoningEffort: string; description: string }[]; reasoningEffortSource: "config" | "cli"; modes: { id: string; name: string; description: string }[]; currentMode: string };
 export type AiModels = { provider: AiProvider; models: AiModel[]; updatedAt: number; fullAccessAllowed?: boolean; copilot?: AiCopilotOptions };
 export type AssistantEnvironment = { cwd: string; instructions: string; skills: string[] };
 export type AssistantDiagnostics = {
@@ -99,6 +99,8 @@ export type AssistantDiagnostics = {
   /** Ollama provider: its address, installed model count (null when unreachable) and why it cannot be used. */
   ollama?: { url: string; models: number | null; unavailable?: "unreachable" | "no-models" | "cli-missing" };
   account?: { type: string; email?: string | null; planType?: string } | null;
+  copilotAccountUsage?: boolean;
+  copilotLimits?: { kind: "premium_interactions" | "chat"; remaining: number | "unlimited"; resetsAt?: number }[];
   accountError?: string; rateLimitsError?: string; mcpError?: string;
   storePowerShellOnly?: boolean;
   rateLimits?: {
@@ -160,7 +162,7 @@ export type ProviderUpdate = { provider: ProviderCli; action?: ProviderCliAction
   /** A person ended the sign-in. */
   cancelled?: boolean };
 /** Display-only subset of provider diagnostics; owned and cached by the target Host. */
-export type AssistantAccountUsage = Pick<AssistantDiagnostics, "provider" | "checkedAt" | "account" | "accountError" | "rateLimits" | "rateLimitsError">;
+export type AssistantAccountUsage = Pick<AssistantDiagnostics, "provider" | "checkedAt" | "account" | "accountError" | "rateLimits" | "rateLimitsError" | "copilotLimits">;
 
 export type ProviderLogFailure = { available: false; reason: "unknown" | "missing" | "denied" | "unverified" | "launch" };
 

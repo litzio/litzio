@@ -103,6 +103,10 @@ async (page, { closeSettingsDialog, expect, openPath, openDocument, reloadDocume
   await page.route('**/api/assistant/diagnostics*', async route => {
     await diagnosticGate;
     const url = route.request().url();
+    if (url.includes('provider=copilot') && url.includes('summary=account-usage')) {
+      summaryReads++;
+      return route.fulfill({ json: { provider: 'copilot', checkedAt: Date.now(), copilotLimits: [{ kind: 'chat', remaining: 62.5 }] } });
+    }
     if (url.includes('summary=account-usage')) return diagnosticReply(route);
     if (url.includes('provider=copilot')) return route.fulfill({ json: { provider: 'copilot', connected: true } });
     if (setupMode === 'login') loginChecks.push(/[?&]summary=readiness(?:&|$)/.test(url));
@@ -1496,6 +1500,7 @@ async (page, { closeSettingsDialog, expect, openPath, openDocument, reloadDocume
   await message.press('Enter');
   expect(sent.length).toBe(copilotSendCount);
   await message.fill('');
+  // Rollback to ACP: no account read.
   const readsBeforeCopilot = summaryReads;
   await panel.getByRole('img', { name: 'Context usage' }).hover();
   await expect(page.locator('[data-slot=tooltip-content][data-open]')).toBeVisible();
@@ -1526,10 +1531,15 @@ async (page, { closeSettingsDialog, expect, openPath, openDocument, reloadDocume
   if (await expandExplorerForReference.isVisible()) await expandExplorerForReference.click();
   await referenceRow.click({ button: 'right' });
   await page.getByRole('menuitem', { name: 'Add to chat', exact: true }).click();
+  selected.copilot.accountUsage = true;
   await message.fill('Prompt lost before provider record');
   await message.press('Enter');
   await expect(panel.getByRole('group', { name: 'Your message', exact: true }).filter({ hasText: 'Prompt lost before provider record' })).toHaveCount(1);
   await expect(panel.locator('.assistant-turn .assistant-user').filter({ hasText: 'Prompt lost before provider record' })).toHaveCount(1);
+  await panel.getByRole('img', { name: 'Context usage' }).hover();
+  await expect(contextTooltip).toContainText('62.5% remaining');
+  await expect(contextTooltip).not.toContainText('Copilot does not provide account limit information.');
+  await page.mouse.move(0, 0);
   const failedPrompt = selected.turns.at(-1);
   failedPrompt.status = 'failed'; failedPrompt.error = 'Prompt transport failed before recording';
   const failedPromptId = sent.at(-1).submissionId;

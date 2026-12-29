@@ -33,7 +33,13 @@ rpc.onRequest(async (method, params) => {
     case "connect":
       if (existsSync(log + ".restart")) await wait(450);
       return { protocolVersion: 4 };
-    case "auth.getStatus": return { isAuthenticated: !existsSync(log + ".signed-out") };
+    case "auth.getStatus": return { isAuthenticated: !existsSync(log + ".signed-out"), login: existsSync(log + ".other") ? "other" : "fixture" };
+    case "account.getQuota": {
+      if (existsSync(log + ".missing")) throw new ResponseError(-32601, "private account details");
+      if (existsSync(log + ".slow-quota")) return new Promise(() => {});
+      const file = log + ".quota";
+      return { quotaSnapshots: existsSync(file) ? JSON.parse(readFileSync(file, "utf8")) : {} };
+    }
     case "models.list": return { models: [{ id: "auto", name: "Auto" }] };
     case "session.detach": return { success: true };
     case "session.create": return { sessionId };

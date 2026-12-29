@@ -1,4 +1,7 @@
-import type { AssistantAccountUsage } from "../shared/assistant.ts";
+import { useEffect, useState } from "react";
+import { useHostClient } from "./host-context.tsx";
+import { createAssistantRequest } from "./assistant-api.ts";
+import { ASSISTANT, type AssistantAccountUsage } from "../shared/assistant.ts";
 import { i18n } from "./i18n.ts";
 
 /** Settings and the Context tooltip share the same account and quota wording. */
@@ -49,4 +52,41 @@ export function AssistantRateLimits({ value }: { value?: AssistantAccountUsage }
     {bucket.spendControlReached ? <p><strong>{i18n.t("Spending limit reached.")}</strong></p> : null}
     {!bucket.windows.length && !hasIndividual && !bucket.credits && !bucket.spendControlReached ? <p>{i18n.t("No usage information")}</p> : null}
   </div>; })}</>;
+}
+
+export function useAccountUsage(provider?: "codex" | "copilot") {
+  const client = useHostClient();
+  const [value, setValue] = useState<AssistantAccountUsage>();
+  const [failed, setFailed] = useState(false);
+  useEffect(() => {
+    setValue(undefined); setFailed(false);
+    if (!provider) return;
+    const controller = new AbortController();
+    const request = createAssistantRequest(client);
+    const read = async () => {
+      try {
+        const next = await request<AssistantAccountUsage>(`${ASSISTANT.diagnosticsRoute}?provider=${provider}&summary=account-usage`, undefined, controller.signal);
+        if (!controller.signal.aborted) { setValue(next); setFailed(false); }
+      } catch { if (!controller.signal.aborted) { setValue(undefined); setFailed(true); } }
+      // Poll only while usage is visible. The Host reuses the 60s cache,
+      // invalidating it on official account/rate-limit notifications.
+      if (!controller.signal.aborted) timer = setTimeout(() => void read(), 5_000);
+    };
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    void read();
+    return () => { controller.abort(); clearTimeout(timer); };
+  }, [client, provider]);
+  return { value: value?.provider === provider ? value : undefined, failed };
+}
+
+export function CopilotLimits({ value, failed }: ReturnType<typeof useAccountUsage>) {
+  if (failed || value?.rateLimitsError) return <p>{i18n.t("Unable to check")}</p>;
+  if (!value) return <p>{i18n.t("Loading…")}</p>;
+  if (!value.copilotLimits?.length) return <p>{i18n.t("No usage information")}</p>;
+  return <>{value.copilotLimits.map(({ kind, remaining, resetsAt }) =>
+    <div key={kind}>
+      <strong>{i18n.t(kind === "chat" ? "Copilot chat" : "Premium requests")}</strong>
+      <p>{remaining === "unlimited" ? i18n.t("Unlimited") : i18n.t("{{percent}}% remaining", { percent: remaining.toLocaleString(i18n.resolvedLanguage) })}
+        {resetsAt && resetsAt * 1000 > Date.now() ? ` · ${i18n.t("Resets {{time}}", { time: resetTime(resetsAt) })}` : ""}</p>
+    </div>)}</>;
 }

@@ -35,6 +35,8 @@ cards instead of automatic rejection. The inbound RPC owns the wait; turn end,
 request resolution, interruption and disconnect expire it without a new timeout.
 The shared Host question tool also supports Copilot over its HTTP MCP connection;
 The conversation reports `supportsSteering` for the composer and asynchronous answers. Codex and Copilot SDK accept both while the turn is running. ACP waits for turn end.
+For SDK connections the conversation's Copilot options advertise `accountUsage` and the diagnostics connection reports `copilotAccountUsage`. While visible, the usage tooltip and diagnostics read `summary=account-usage&provider=copilot` independently. The Host returns the check time and `copilotLimits` (kind, remaining percentage or `unlimited`, optional future reset in epoch seconds) or a generic `rateLimitsError`. No provider account identifier or raw quota data is returned.
+
 Copilot SDK input requests use blocking question cards. ACP has no native interactive-question extension.
 
 Full access document Host tools can address paths outside opened folders

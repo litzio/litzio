@@ -14,6 +14,11 @@ async (page, { expect, screenshots, brand, closeSettingsDialog }) => {
   await page.route('**/api/assistant/models*', route => route.fulfill({ json: { provider: route.request().url().includes('provider=copilot') ? 'copilot' : 'codex', updatedAt: 1, models: [model] } }));
   await page.route('**/api/assistant/environment*', route => route.fulfill({ json: { cwd: 'C:\\Example\\assistant', instructions: 'C:\\Example\\assistant\\AGENTS.md', skills: [] } }));
   await page.route('**/api/assistant/diagnostics*', route => {
+    if (route.request().url().includes('provider=copilot') && route.request().url().includes('summary=account-usage')) {
+      return route.fulfill({ json: { provider: 'copilot', checkedAt: Date.now(), copilotLimits: [
+        { kind: 'premium_interactions', remaining: 75 }, { kind: 'chat', remaining: 62.5, resetsAt: 2145916800 },
+      ] } });
+    }
     if (!route.request().url().includes('cache=prefer')) reads++;
     if (route.request().url().includes('provider=copilot')) return route.fulfill({ json: { provider: 'copilot', checkedAt: 1793590000000, ...copilot } });
     // The panel's readiness, as the Host answers it: no path, version or install state; a sign-in carries the terminal option.
@@ -214,9 +219,31 @@ async (page, { expect, screenshots, brand, closeSettingsDialog }) => {
   await page.getByRole('button', { name: '터미널에서 로그인' }).click();
   await expect(page.getByText('터미널에서 로그인을 마치고 돌아오면 다시 확인합니다.')).toBeVisible();
   const signedOut = copilot;
-  copilot = { ...copilot, connected: true, account: undefined, error: undefined };
+  if (screenshots) {
+    const settingsDialog = page.getByTestId('settings-dialog');
+    const notifications = settingsDialog.getByRole('button', { name: '알림', exact: true });
+    if (await notifications.getAttribute('aria-expanded') === 'true') await notifications.click();
+    copilot = { ...copilot, connected: true, account: undefined, error: undefined };
+    await page.getByRole('button', { name: '다시 진단', exact: true }).click();
+    await expect(settingsDialog.getByText('연결됨', { exact: true })).toBeVisible();
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.mouse.move(0, 899);
+    await settingsDialog.screenshot({ path: 'tmp/2971/before-limits-1440-light-ko.png' });
+  }
+  copilot = { ...copilot, connected: true, account: undefined, error: undefined, copilotAccountUsage: true };
   await page.getByRole('button', { name: '다시 진단', exact: true }).click();
   await expect(login).toHaveCount(0);
+  await expect(page.getByTestId('settings-dialog')).toContainText('남은 62.5%');
+  if (screenshots) {
+    for (const [width, theme] of [[1440, 'light'], [1440, 'dark'], [640, 'dark']]) {
+      await page.setViewportSize({ width, height: 900 });
+      await page.evaluate(value => { document.documentElement.dataset.theme = value; document.documentElement.style.colorScheme = value; }, theme);
+      await page.mouse.move(0, 899);
+      await page.getByTestId('settings-dialog').screenshot({ path: `tmp/2971/after-limits-${width}-${theme}-ko.png` });
+    }
+    await page.setViewportSize({ width: 1440, height: 1000 });
+    await page.evaluate(() => { document.documentElement.dataset.theme = 'light'; document.documentElement.style.colorScheme = 'light'; });
+  }
   copilot = { ...signedOut, terminalLogin: undefined };
   await page.getByRole('button', { name: '다시 진단', exact: true }).click();
   await expect(page.getByTestId('settings-dialog')).toContainText('copilot login');

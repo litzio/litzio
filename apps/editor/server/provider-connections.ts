@@ -92,6 +92,7 @@ export class ProviderConnections {
       // Codex signed in over its running app-server, which already holds the account: nothing to launch again.
       const relaunch = succeeded && !(cli === "codex" && request.action === "login");
       if (cli === "codex" && request.action === "login") this.invalidateUsage();
+      if (cli === "copilot" && request.action === "login") this.sdk?.invalidateUsage();
       if (succeeded && cli === "copilot") this.firstRun.reset();
       if (relaunch) for (const provider of providers) this.updated.add(provider);
       // Each connection relaunches when it alone is idle; a busy one defers only itself.
@@ -114,6 +115,7 @@ export class ProviderConnections {
   /** Opens the CLI's own sign-in in a terminal. The Host does not see it end, so checks launch the connection anew. */
   async openLoginTerminal(cli: ProviderCli) {
     const opened = await this.updates.openLoginTerminal(cli);
+    if (cli === "copilot") this.sdk?.invalidateUsage();
     this.terminalSignIns.add(cli); this.updated.add(cli);
     return opened;
   }
@@ -307,6 +309,7 @@ export class ProviderConnections {
       return result;
     }
     if (provider === "copilot") {
+      if (this.sdk) result.copilotAccountUsage = true;
       try { if (unanswered) throw firstRunTimedOut(); if (this.sdk) await this.getReady(() => this.sdk!.authenticated(), provider);
         else await this.getReady(() => this.copilot.diagnose(undefined, version)); result.connected = true; } catch (error) {
         failed(error);

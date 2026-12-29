@@ -4,7 +4,7 @@ import { EventEmitter } from "node:events";
 import { existsSync } from "node:fs";
 import path from "node:path";
 import { randomUUID } from "node:crypto";
-import type { AiCopilotOptions, AiModels } from "../shared/assistant.ts";
+import type { AiCopilotOptions, AiModels, AssistantAccountUsage } from "../shared/assistant.ts";
 import type { AssistantMcp } from "./assistant-mcp.ts";
 import { stopAgentProcess } from "./codex-app-server.ts";
 import { firstRunTimedOut, type CopilotFirstRun } from "./copilot-first-run.ts";
@@ -53,7 +53,7 @@ function runtime(bin: string, cwd: string, inherited: NodeJS.ProcessEnv, extra: 
 }
 
 export function sdkOptions(mode = "agent"): AiCopilotOptions {
-  return { reasoningEffortSource: "config", currentMode: mode === "plan" ? "plan" : "agent",
+  return { accountUsage: true, reasoningEffortSource: "config", currentMode: mode === "plan" ? "plan" : "agent",
     modes: [{ id: "agent", name: "Agent", description: "" }, { id: "plan", name: "Plan", description: "" }] };
 }
 
@@ -63,6 +63,8 @@ export class CopilotSdk extends EventEmitter {
   private client?: CopilotClient;
   private child?: ChildProcessWithoutNullStreams;
   private closed = false;
+  private account?: string;
+  private usage?: { expires: number; read: Promise<AssistantAccountUsage> };
   private stopping?: Promise<void>;
   private sessions = new Map<string, Binding>();
   private abandoned = new Set<string>();
@@ -120,6 +122,7 @@ export class CopilotSdk extends EventEmitter {
   private async dispose() {
     const client = this.client, child = this.child;
     this.client = this.child = undefined;
+    this.account = this.usage = undefined;
     for (const binding of this.sessions.values()) binding.turn?.fail(new Error("Copilot CLI disconnected."));
     this.sessions.clear();
     try { await stopAgentProcess(child); } finally { await client?.forceStop(); }
@@ -136,9 +139,41 @@ export class CopilotSdk extends EventEmitter {
   async authenticated() {
     const client = await this.connect();
     const account = await this.call(client.getAuthStatus());
+    if (this.client !== client) throw new Error("Copilot CLI disconnected.");
+    const identity = account.isAuthenticated ? JSON.stringify([account.host, account.authType, account.login]) : undefined;
+    if (this.account !== identity) { this.account = identity; this.usage = undefined; }
     if (account.isAuthenticated === false) throw signIn();
-    if (!account.isAuthenticated || this.client !== client) throw new Error("Could not confirm Copilot CLI login.");
+    if (!account.isAuthenticated) throw new Error("Could not confirm Copilot CLI login.");
     return client;
+  }
+  invalidateUsage() { this.usage = undefined; }
+  /** Optional, experimental RPC. Only the already signed-in CLI may serve it. */
+  async accountUsage(): Promise<AssistantAccountUsage> {
+    const unavailable = (): AssistantAccountUsage => ({ provider: "copilot", checkedAt: Date.now(), rateLimitsError: "Unavailable" });
+    const client = this.client;
+    if (!client || !this.account) return unavailable();
+    if (!this.usage || this.usage.expires <= Date.now()) {
+      const read = async (): Promise<AssistantAccountUsage> => {
+        try {
+          const { quotaSnapshots } = await deadline(client.rpc.account.getQuota({}), this.limits.controlMs ?? 5_000);
+          if (!quotaSnapshots || typeof quotaSnapshots !== "object" || Array.isArray(quotaSnapshots)) return unavailable();
+          const checkedAt = Date.now(), copilotLimits: NonNullable<AssistantAccountUsage["copilotLimits"]> = [];
+          for (const kind of ["premium_interactions", "chat"] as const) {
+            const q = quotaSnapshots[kind];
+            if (!q || q.entitlementRequests === 0) continue;
+            const unlimited = q.isUnlimitedEntitlement === true || q.entitlementRequests === -1;
+            if (!unlimited && (!Number.isFinite(q.remainingPercentage) || q.remainingPercentage < 0 || q.remainingPercentage > 100)) continue;
+            const reset = typeof q.resetDate === "string" ? Date.parse(q.resetDate) : NaN;
+            copilotLimits.push({ kind, remaining: unlimited ? "unlimited" : q.remainingPercentage,
+              ...(reset > checkedAt ? { resetsAt: reset / 1000 } : {}) });
+          }
+          return { provider: "copilot", checkedAt, copilotLimits };
+        } catch { return unavailable(); }
+      };
+      this.usage = { expires: Date.now() + 60_000, read: read() };
+    }
+    const entry = this.usage, value = await entry.read;
+    return this.usage === entry ? value : unavailable();
   }
   async models(): Promise<AiModels> {
     const client = await this.authenticated();
