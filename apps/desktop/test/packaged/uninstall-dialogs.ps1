@@ -48,17 +48,22 @@ while (Get-Process -Id $UninstallerPid -ErrorAction SilentlyContinue) {
   [Dialogs]::EnumWindows({ param($window, $unused)
     [uint32]$ownerPid = 0
     [void][Dialogs]::GetWindowThreadProcessId($window, [ref]$ownerPid)
-    if ($ownerPid -eq $UninstallerPid) {
+    if ($ownerPid -eq $UninstallerPid -and [Dialogs]::IsWindowVisible($window)) {
       $script:dialogText = [Dialogs]::Text($window)
+      $script:hasBody = $false
       $script:okButtons = @()
       [void][Dialogs]::EnumChildWindows($window, { param($control, $unusedChild)
         $label = [Dialogs]::Text($control)
         $class = [Dialogs]::Class($control)
-        $script:dialogText += "`n$class $([Dialogs]::GetDlgCtrlID($control)): $label"
+        $id = [Dialogs]::GetDlgCtrlID($control)
+        $script:dialogText += "`n$class ${id}: $label"
+        # A MessageBox can expose OK and its icon before the body text exists.
+        if ($class -eq 'Static' -and $id -eq 65535 -and $label.Trim()) { $script:hasBody = $true }
         if ($class -eq 'Button' -and $label -match '^&?OK$') { $script:okButtons += $control }
         return $true
       }, [IntPtr]::Zero)
       if ($seen.Add($script:dialogText)) { Write-Host $script:dialogText }
+      if (-not $script:hasBody) { return $true }
       if ($LockMode -and -not $script:lockAcquired -and $script:dialogText -match 'CLI cleanup incomplete') {
         # Acquire only after lifecycle/CLI helpers have exited, at the warning gate.
         # Allow reads/execution but deny deletion; release is driven by the retry log.
