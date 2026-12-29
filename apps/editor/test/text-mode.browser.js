@@ -224,8 +224,11 @@ async (page, { closeSettingsDialog, showNotifications, openPath, activeDocument,
   await expect(page.getByRole('tab',{name:/^settings\.json/})).toHaveCount(0);
   await configure('ko','light');
   await treeRow('server.log').click();
+  // Wait for this open failure before checking the bell, or Enter can close the newly expanded list.
+  const openError = '2 MiB를 초과하는 텍스트 파일은 열거나 저장할 수 없습니다.';
+  await expect(page.getByTestId('error').filter({ hasText: openError })).toBeAttached();
   await showNotifications(page);
-  await expect(page.getByTestId('error')).toContainText('2 MiB를 초과하는 텍스트 파일은 열거나 저장할 수 없습니다.');
+  await expect(page.getByTestId('error')).toContainText(openError);
   await expect(page.getByRole('tab',{name:/^server\.log/})).toHaveCount(0);
   await page.keyboard.press('Escape');
   await configure('en','light');
