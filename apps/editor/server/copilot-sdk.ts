@@ -6,6 +6,7 @@ import path from "node:path";
 import { randomUUID } from "node:crypto";
 import type { AiCopilotOptions, AiModels, AssistantAccountUsage } from "../shared/assistant.ts";
 import type { AssistantMcp } from "./assistant-mcp.ts";
+import { sameOllama, type CopilotOllama } from "./copilot-acp.ts";
 import { stopAgentProcess } from "./codex-app-server.ts";
 import { firstRunTimedOut, type CopilotFirstRun } from "./copilot-first-run.ts";
 import { launch, processLog, type ProviderDaemonLog } from "./provider-daemon-log.ts";
@@ -13,7 +14,8 @@ import { CLI_BROKEN, findExecutable, installedCli } from "./provider-executable.
 
 export type SdkLimits = { startMs?: number; controlMs?: number; stopMs?: number; graceMs?: number; silenceMs?: number };
 export type Hooks = { permission: PermissionHandler; question: UserInputHandler; event(event: SessionEvent): void; waiting(): boolean };
-type Binding = { session: CopilotSession; first: boolean; cancelled: Set<string>; turn?: ReturnType<typeof runTurn> };
+export type OllamaSession = CopilotOllama & { effort: string };
+type Binding = { session: CopilotSession; ollama?: OllamaSession; first: boolean; cancelled: Set<string>; turn?: ReturnType<typeof runTurn> };
 const signIn = () => Object.assign(new Error("Sign in to GitHub Copilot to start a conversation."), { providerCode: -32000 });
 const missing = (error: unknown) => /\bSession not found\b/i.test(String(error));
 
@@ -52,12 +54,21 @@ function runtime(bin: string, cwd: string, inherited: NodeJS.ProcessEnv, extra: 
   return RuntimeConnection.forSpawnedStdio({ path: bin, workingDirectory: cwd, env, args });
 }
 
-export function sdkOptions(mode = "agent"): AiCopilotOptions {
-  return { accountUsage: true, reasoningEffortSource: "config", currentMode: mode === "plan" ? "plan" : "agent",
+function inference({ url, model, supportsVision, effort }: OllamaSession) {
+  if (!model.trim() || model === "auto") throw new Error("Invalid Copilot model.");
+  const selection = "ollama/" + model;
+  return { model: selection, github: { capi: { enabled: false } }, policy: { allowedModels: [selection] },
+    inference: { reasoningEffort: effort || undefined,
+      providers: [{ name: "ollama", type: "openai" as const, baseUrl: url + "/v1", wireApi: "responses" as const }],
+      models: [{ provider: "ollama", id: model, capabilities: { supports: { vision: !!supportsVision, reasoningEffort: !!effort } } }] } };
+}
+
+export function sdkOptions(mode = "agent", provider: AiModels["provider"] = "copilot"): AiCopilotOptions {
+  return { ...(provider === "copilot" ? { accountUsage: true } : {}), reasoningEffortSource: "config", currentMode: mode === "plan" ? "plan" : "agent",
     modes: [{ id: "agent", name: "Agent", description: "" }, { id: "plan", name: "Plan", description: "" }] };
 }
 
-/** A Host owns one CLI. Only transport loss or explicit restart invalidates other sessions. */
+/** Each provider owns one CLI. Only transport loss or explicit restart invalidates other sessions. */
 export class CopilotSdk extends EventEmitter {
   private ready?: Promise<CopilotClient>;
   private client?: CopilotClient;
@@ -70,10 +81,10 @@ export class CopilotSdk extends EventEmitter {
   private abandoned = new Set<string>();
   constructor(private cwd: string, private candidates: () => Iterable<string>, private env: () => NodeJS.ProcessEnv,
     private firstRun: CopilotFirstRun, private args: string[] = [], private limits: SdkLimits = {},
-    private log?: ProviderDaemonLog, private busy?: () => boolean) { super(); }
+    private log?: ProviderDaemonLog, private busy?: () => boolean, private provider: "copilot" | "ollama" = "copilot") { super(); }
   get startMs() { return this.limits.startMs ?? 180_000; }
   private call<T>(request: Promise<T>) { return deadline(request, this.limits.controlMs ?? 45_000); }
-  private async connect() {
+  async connect() {
     await this.stopping;
     if (this.closed) throw new Error("The Assistant Host is closing.");
     return this.ready ??= this.firstRun.share(() => this.start()).catch(error => { this.ready = undefined; throw error; });
@@ -85,9 +96,9 @@ export class CopilotSdk extends EventEmitter {
       const file = findExecutable("copilot", this.candidates());
       if (!file || tried.has(file)) throw Object.assign(new Error([...this.candidates()].length ? CLI_BROKEN : "Copilot CLI is unavailable on the Host."), { unavailable: "cli-missing" });
       if (this.closed) throw new Error("The Assistant Host is closing.");
-      const state = launch(), log = processLog(this.log, "copilot", "main");
+      const state = launch(), log = processLog(this.log, this.provider, "main");
       state.bin = file; state.stage = "initialize";
-      const client = this.client = new CopilotClient({ mode: "coding-agent", runtime: runtime(file, this.cwd, this.env(), this.args) });
+      const client = this.client = new CopilotClient({ mode: "coding-agent", github: this.provider === "ollama" ? { useLoggedInUser: false } : undefined, runtime: runtime(file, this.cwd, this.env(), this.args) });
       let exited = false, started = false;
       // The stdio patch reports ownership before the first handshake, including a wedged launch.
       Object.assign(client, { onSpawn: (child: ChildProcessWithoutNullStreams) => {
@@ -137,6 +148,7 @@ export class CopilotSdk extends EventEmitter {
   }
   async close() { this.closed = true; await this.restart(); }
   async authenticated() {
+    if (this.provider === "ollama") throw new Error("Ollama has no GitHub account.");
     const client = await this.connect();
     const account = await this.call(client.getAuthStatus());
     if (this.client !== client) throw new Error("Copilot CLI disconnected.");
@@ -203,10 +215,26 @@ export class CopilotSdk extends EventEmitter {
       cursor = page.cursor;
     }
   }
-  async open(previous: string | undefined, servers: ReturnType<AssistantMcp["servers"]>, hooks: Pick<Hooks, "permission" | "question">, model?: string) {
-    const client = await this.authenticated();
+  /** The provider connection and model catalog are session options. Effort alone can switch in place. */
+  needsReopen(id: string, local: OllamaSession) {
+    const previous = this.sessions.get(id)?.ollama;
+    if (!previous) throw new Error("Copilot CLI disconnected.");
+    return !sameOllama(previous, local) || !!previous?.effort !== !!local.effort;
+  }
+  async open(previous: string | undefined, servers: ReturnType<AssistantMcp["servers"]>, hooks: Pick<Hooks, "permission" | "question">, model?: string | OllamaSession) {
+    const local = typeof model === "object" ? model : undefined;
+    if ((this.provider === "ollama") !== !!local) throw new Error("Invalid Copilot model.");
+    const selection = local && inference(local);
+    const client = local ? await this.connect() : await this.authenticated();
+    const changing = local && previous ? this.sessions.get(previous) : undefined;
+    if (changing) {
+      if (changing.turn) throw new Error("Wait for the assistant response to finish.");
+      this.sessions.delete(changing.session.sessionId);
+      await this.call(changing.session.disconnect());
+      if (this.client !== client) throw new Error("Copilot CLI disconnected.");
+    }
 
-    const options = { workingDirectory: this.cwd, permissions: { mode: "manual" as const,
+    const options = { ...selection, workingDirectory: this.cwd, permissions: { mode: "manual" as const,
       onRequest: ((request, invocation) => binding?.turn ? hooks.permission(request, invocation) : { kind: "user-not-available" }) satisfies PermissionHandler },
       interaction: { onUserInputRequest: ((request, invocation) => {
         if (!binding?.turn) throw new Error("Question expired.");
@@ -225,13 +253,13 @@ export class CopilotSdk extends EventEmitter {
       mcp: { servers: Object.fromEntries(servers.map(({ name, url, headers }) => [name, { type: "http" as const, url,
         headers: Object.fromEntries(headers.map(h => [h.name, h.value])), tools: ["*"], deferTools: "never" as const }])) } };
     let binding: Binding | undefined;
-    const create = () => client.createSession({ ...options, sessionId: randomUUID(), model });
+    const create = () => client.createSession({ ...options, sessionId: randomUUID(), model: typeof model === "string" ? model : selection?.model });
     let request = previous && !this.abandoned.has(previous) ? client.resumeSession(previous, { ...options, continuePendingWork: false }) : create();
     let session: CopilotSession;
     try {
       try { session = await this.call(request); }
       catch (error) {
-        if (!previous || !missing(error)) throw error;
+        if (changing || !previous || !missing(error)) throw error;
         request = create();
         session = await this.call(request);
       }
@@ -243,13 +271,14 @@ export class CopilotSdk extends EventEmitter {
     }
     try {
       const restored = previous === session.sessionId;
-      const events = restored ? await this.call(session.getEvents()) : [];
+      const events = restored && !changing ? await this.call(session.getEvents()) : [];
       const current = await this.call(session.rpc.model.getCurrent());
+      if (selection && current.modelId !== selection.model) throw new Error("Copilot could not apply the model.");
       const mode = await this.call(session.rpc.mode.get());
       if (this.client !== client) throw new Error("Copilot CLI disconnected.");
-      binding = { session, first: true, cancelled: new Set() };
+      binding = { session, ollama: local, first: true, cancelled: changing?.cancelled ?? new Set() };
       this.sessions.set(session.sessionId, binding);
-      return { id: session.sessionId, events, model: current.modelId, effort: current.reasoningEffort, copilot: sdkOptions(mode) };
+      return { id: session.sessionId, events, model: local?.model ?? current.modelId, effort: local?.effort ?? current.reasoningEffort, copilot: sdkOptions(mode, this.provider) };
     } catch (error) { void session.disconnect().catch(() => {}); throw error; }
   }
   async configure(id: string, model: string, effort: string | undefined, mode: string) {
@@ -260,7 +289,13 @@ export class CopilotSdk extends EventEmitter {
     if (permission.mode !== "manual") throw new Error("Copilot did not confirm manual permission checks.");
     const applied = await this.call(session.rpc.mode.set({ mode: mode === "plan" ? "plan" : "interactive" }));
     if (!applied.modeApplied) throw new Error("Copilot could not apply the session mode.");
-    const selected = await this.call(session.switchModel(model, { reasoningEffort: effort }));
+    // Omitting effort on resume preserves the old override. Explicit null restores the model default.
+    const selected = binding.ollama
+      ? await this.call(session.rpc.model.switchTo({ modelId: "ollama/" + model, reasoningEffort: effort || null }))
+      : await this.call(session.switchModel(model, { reasoningEffort: effort }));
+    if (binding.ollama && (selected.modelId !== "ollama/" + model || selected.modelState?.reasoningEffort !== (effort || undefined))) {
+      throw new Error("Copilot could not apply the model.");
+    }
     if (selected.deferred || (selected.status !== "applied" && selected.status !== "unchanged")) throw new Error("Copilot could not apply the model.");
   }
   release(id: string, abandon = false) {

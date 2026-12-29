@@ -10,7 +10,7 @@ import { token } from "./provider-daemon-log.ts";
 import type { repeatLog } from "./daemon-log.ts";
 
 export type ConversationIndexEntry = AssistantConversationInfo & { attachments?: AttachmentRecord[]; copilotCliReasoningEffort?: string;
-  /** Ollama conversations: the model its process served, used to reopen it. */
+  /** Ollama conversations: the model used for the last send, used to reopen it. */
   ollamaModel?: string;
   /** In order, including the original id and the current Copilot session. */
   copilotSessions?: string[]; questions?: { itemId: string; text: string; question: AssistantQuestionRecord }[] };
@@ -46,7 +46,7 @@ function invalidItem(entry: unknown, ids: Set<string>, files: Set<string>): stri
   if (!Array.isArray(entry.folders) || !entry.folders.every(folder => typeof folder === "string")) return "folders";
   if (!Number.isFinite(entry.createdAt)) return "createdAt";
   if (!Number.isFinite(entry.updatedAt)) return "updatedAt";
-  if (entry.copilotSessions !== undefined && (entry.provider !== "copilot" || !Array.isArray(entry.copilotSessions) ||
+  if (entry.copilotSessions !== undefined && ((entry.provider !== "copilot" && entry.provider !== "ollama") || !Array.isArray(entry.copilotSessions) ||
     entry.copilotSessions[0] !== entry.id || new Set(entry.copilotSessions).size !== entry.copilotSessions.length ||
     !entry.copilotSessions.every(id => typeof id === "string" && sessionIdPattern.test(id)))) return "copilotSessions";
   if (entry.archivedAt !== undefined && !Number.isFinite(entry.archivedAt)) return "archivedAt";

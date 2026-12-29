@@ -8,7 +8,7 @@ import { CodexAppServer } from "./codex-app-server.ts";
 import { codexSignIn } from "./codex-login.ts";
 import { ProviderUpdates, type ProviderCliRequest, type ProviderSignIn } from "./provider-updates.ts";
 import { copilotModels, ollamaModel, ollamaModels } from "./acp-models.ts";
-import { CopilotSdk, type SdkLimits } from "./copilot-sdk.ts";
+import { CopilotSdk, sdkOptions, type SdkLimits } from "./copilot-sdk.ts";
 import { CopilotFirstRun, firstRunTimedOut } from "./copilot-first-run.ts";
 import { COPILOT_EFFORTS, CopilotAcp, copilotOptions, type CopilotOllama } from "./copilot-acp.ts";
 import { AI_PROVIDERS, providerCli } from "./provider-engine.ts";
@@ -36,7 +36,8 @@ export class ProviderConnections {
   /** ACP connections, one Copilot CLI process each: the GitHub account and Ollama. A process starts only when used. */
   readonly copilot: CopilotAcp;
   readonly sdk?: CopilotSdk;
-  sdkFor(provider: AiProvider) { return provider === "copilot" ? this.sdk : undefined; }
+  readonly ollamaSdk?: CopilotSdk;
+  sdkFor(provider: AiProvider) { return provider === "copilot" ? this.sdk : provider === "ollama" ? this.ollamaSdk : undefined; }
   readonly ollama: CopilotAcp;
   private usageCache?: AssistantAccountUsage;
   private usageRead?: Promise<AssistantAccountUsage>;
@@ -67,6 +68,9 @@ export class ProviderConnections {
       this.sdk = new CopilotSdk(cwd, () => this.copilot.candidates(), acpEnv, firstRun, copilotOptions?.args, copilotOptions?.sdkLimits, this.processLog, () => this.providerBusy("copilot"));
     }
     this.ollama = new CopilotAcp(cwd, { ...copilotOptions, firstRun, env: acpEnv, local: true, log: this.processLog, busy: () => this.providerBusy("ollama") });
+    if (process.env.LITZIO_OLLAMA_ENGINE !== "acp") {
+      this.ollamaSdk = new CopilotSdk(cwd, () => this.ollama.candidates(), acpEnv, firstRun, copilotOptions?.args, copilotOptions?.sdkLimits, this.processLog, () => this.providerBusy("ollama"), "ollama");
+    }
     this.client.on("notification", method => {
       // Rate-limit notifications carry only one bucket. Refetch the full snapshot.
       if (method === "account/updated" || method === "account/rateLimits/updated") this.invalidateUsage();
@@ -232,7 +236,7 @@ export class ProviderConnections {
     if (providerCli(provider) === "copilot") {
       this.environment();
       const sdk = this.sdkFor(provider);
-      if (sdk) return this.getReady(() => sdk.models(), provider);
+      if (sdk && provider === "copilot") return this.getReady(() => sdk.models(), provider);
       const acp = this.acp(provider);
       const panel = typeof read === "object" ? read : undefined;
       const settings = panel?.settings;
@@ -240,6 +244,10 @@ export class ProviderConnections {
       const names = ollama?.models.filter(name => selectedOllamaModel === undefined || name === selectedOllamaModel);
       const models = names && await Promise.all(names.map(name => ollamaModel(ollamaUrl, name)));
       if (models && !models.length) return { provider, updatedAt: Date.now(), models };
+      if (sdk && models) {
+        await this.getReady(() => sdk.connect(), provider);
+        return { provider, updatedAt: Date.now(), copilot: sdkOptions("agent", provider), models };
+      }
       const local = models?.find(model => model.model === settings?.model) ?? models?.[0];
       const effort = settings?.provider === provider && COPILOT_EFFORTS.includes(settings.reasoningEffort) ? settings.reasoningEffort : "medium";
       const launchEffort = local && !local.supportedReasoningEfforts.some(option => option.reasoningEffort === effort)
@@ -300,8 +308,12 @@ export class ProviderConnections {
         if (!models.length) { ollama.unavailable = "no-models"; throw new Error(`No models are installed in Ollama at ${url}.`); }
         if (!acp.executable) { ollama.unavailable = "cli-missing"; throw new Error("Copilot CLI is unavailable on the Host."); }
         if (unanswered) throw firstRunTimedOut();
-        const { launch } = await this.ollamaCatalog(url, models);
-        await this.getReady(() => acp.diagnose(launch, version)); result.connected = true;
+        if (this.ollamaSdk) await this.getReady(() => this.ollamaSdk!.connect(), provider);
+        else {
+          const { launch } = await this.ollamaCatalog(url, models);
+          await this.getReady(() => acp.diagnose(launch, version));
+        }
+        result.connected = true;
       } catch (error) {
         if (ollama.models === null) ollama.unavailable = "unreachable";
         failed(error);
@@ -362,7 +374,7 @@ export class ProviderConnections {
     return servers;
   }
   async close() {
-    const results = await Promise.allSettled([this.client.close(), this.sdk?.close(), this.copilot.close(), this.ollama.close(), this.updates.close(), this.firstRun.close()]);
+    const results = await Promise.allSettled([this.client.close(), this.sdk?.close(), this.ollamaSdk?.close(), this.copilot.close(), this.ollama.close(), this.updates.close(), this.firstRun.close()]);
     this.processLog.flush();
     for (const result of results) if (result.status === "rejected") throw result.reason;
   }

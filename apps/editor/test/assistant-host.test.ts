@@ -23,6 +23,7 @@ import { fakeProviderCli, settled, useReleaseSource } from "./helpers/provider-c
 
 // This suite exercises the ACP CLI fixture, including Copilot rollback.
 process.env.LITZIO_COPILOT_ENGINE = "acp";
+process.env.LITZIO_OLLAMA_ENGINE = "acp";
 
 test("Codex history restores a command started before a steer without sorting unrelated items", () => {
   const first = { type: "userMessage", id: "first", startedAtMs: 1 };

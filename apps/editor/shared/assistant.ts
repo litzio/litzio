@@ -10,7 +10,7 @@ export type AiProvider = typeof AI_PROVIDERS[number];
 export function isAiProvider(value: unknown): value is AiProvider { return AI_PROVIDERS.includes(value as AiProvider); }
 /** Default transport. Only the Host can select the Copilot rollback. */
 export type ProviderEngine = "codex" | "acp" | "sdk";
-const ENGINES: Record<AiProvider, ProviderEngine> = { codex: "codex", copilot: "sdk", ollama: "acp" };
+const ENGINES: Record<AiProvider, ProviderEngine> = { codex: "codex", copilot: "sdk", ollama: "sdk" };
 export function providerEngine(provider: AiProvider): ProviderEngine { return ENGINES[provider]; }
 /** The executable a provider runs; CLI version checks and updates are per executable. */
 export type ProviderCli = "codex" | "copilot";
