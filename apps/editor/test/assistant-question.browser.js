@@ -40,10 +40,13 @@ async (page, { expect, brand, screenshots, openPath, assistantFixture, activeDoc
         q.status = 'answered'; q.answers = body.answers; refreshInput();
         if (q.delivery === 'async') {
           const questionAnswer = { requestId: q.requestId, turnId: q.turnId, answers: body.answers };
-          conversation.turns.push({ id: `answer-${q.requestId}`, status: 'completed', items: [{
+          const reply = {
             id: `user-${q.requestId}`, kind: 'user', userMessageSource: 'host', questionAnswer,
             text: 'Litzio question answers (JSON):\n' + JSON.stringify(questionAnswer),
-          }] });
+          };
+          const active = conversation.turns.find(turn => turn.status === 'inProgress');
+          if (active) active.items.push(reply);
+          else conversation.turns.push({ id: `answer-${q.requestId}`, status: 'completed', items: [reply] });
         }
       }
       if (body.action === 'resume') resumes++;
@@ -57,11 +60,11 @@ async (page, { expect, brand, screenshots, openPath, assistantFixture, activeDoc
   await page.reload(); await page.setViewportSize({ width: 1440, height: 1000 });
   await openPath(page, assistantFixture.document);
   const trigger = page.locator('.assistant-trigger'), panel = page.getByTestId('assistant-panel');
-  const capture = async stage => {
+  const capture = async (stage, issue = 2121) => {
     if (!screenshots) return;
     for (const theme of ['light', 'dark']) {
       await page.evaluate(theme => { document.documentElement.dataset.theme = theme; }, theme);
-      await page.screenshot({ path: `tmp/2121/after-${stage}-1440-${theme}.png`, style: ".activity-bar-status { visibility: hidden; }" });
+      await page.screenshot({ path: `tmp/${issue}/after-${stage}-1440-${theme}.png`, style: ".activity-bar-status { visibility: hidden; }" });
     }
     await page.evaluate(() => { document.documentElement.dataset.theme = 'light'; });
   };
@@ -78,6 +81,8 @@ async (page, { expect, brand, screenshots, openPath, assistantFixture, activeDoc
     conversation.turns[0].items.push({ id, kind: 'question', text: 'Travel question', question }); refreshInput();
   };
   addQuestion('native-question');
+  const invitation = '선호하시는 여행 방식에 맞춰 일정을 준비할게요.';
+  conversation.turns[0].items.push({ id: 'invitation', kind: 'assistant', text: invitation });
   const pending = panel.locator('[data-question-status="pending"]');
   await expect(pending).toBeVisible();
   expect(await pending.evaluate(el => !!el.closest('details'))).toBe(false);
@@ -115,6 +120,8 @@ async (page, { expect, brand, screenshots, openPath, assistantFixture, activeDoc
       !!(el.compareDocumentPosition(next) & Node.DOCUMENT_POSITION_FOLLOWING), await following.elementHandle())).toBe(true);
   };
   await expect(message).toBeFocused();
+  const invitationText = panel.getByText(invitation, { exact: true });
+  await expectBefore(invitationText, answered);
   await expectBefore(answered, continued);
   await expect(panel.getByText('Litzio question answers (JSON):', { exact: false })).toHaveCount(0);
   expect(await panel.locator('.assistant-question-answer').evaluate(el => getComputedStyle(el).fontWeight)).toBe(weights[0]);
@@ -144,6 +151,7 @@ async (page, { expect, brand, screenshots, openPath, assistantFixture, activeDoc
   await panel.getByRole('button', { name: /^Travel planning/ }).click();
   await expect.poll(() => resumes).toBeGreaterThan(0);
   await expect(panel.locator('[data-question-status="answered"]').last()).toContainText('아이와 쉬는 시간을 넣어 주세요.');
+  await expectBefore(invitationText, answered.first());
   await expectBefore(answered.first(), continued);
   await expectBefore(continued, answered.last());
   await expect(panel.getByText('Litzio question answers (JSON):', { exact: false })).toHaveCount(0);
@@ -162,8 +170,9 @@ async (page, { expect, brand, screenshots, openPath, assistantFixture, activeDoc
   await expect(message).toBeFocused();
   await page.setViewportSize({ width: 640, height: 1000 });
   expect(await panel.locator('.assistant-question').last().evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
+  expect(await expired.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
   await page.setViewportSize({ width: 1440, height: 1000 });
-  conversation.turns[0].status = 'inProgress';
+  conversation.turns = [{ id: 'travel-turn', status: 'inProgress', items: [] }];
   conversation.turns[0].items.push({ id: 'permission-card', kind: 'question', text: '', question: {
     requestId: 'permission-card', turnId: 'travel-turn', delivery: 'blocking', status: 'pending', approval: true,
     questions: [{ id: 'decision', header: 'Permission request', question: '열린 폴더 밖의 문서를 읽도록 허용할까요?\nC:\\Documents\\outside.txt', isOther: false, isSecret: false,
@@ -268,7 +277,13 @@ async (page, { expect, brand, screenshots, openPath, assistantFixture, activeDoc
   // #2609: ACP takes the answer only after its response ends. The choice made meanwhile is kept and sent once.
   conversation.provider = 'copilot';
   conversation.supportsSteering = false;
+  conversation.turns = [{ id: 'travel-turn', status: 'inProgress', items: [
+    { id: 'plan', kind: 'user', text: '여행 계획을 도와주세요.' },
+    { id: 'ask', kind: 'tool', text: 'request_litzio_user_input', status: 'completed' },
+  ] }];
   addQuestion('copilot-question');
+  const prompt = '여행 방식을 선택하시면 그에 맞춰 일정을 짜 드릴게요.';
+  conversation.turns[0].items.push({ id: 'prompt', kind: 'assistant', text: prompt });
   await page.reload();
   if (!await panel.isVisible()) await trigger.click();
   const choice = pending.getByRole('radio', { name: '음식 탐방', exact: true }), answerButton = pending.getByRole('button', { name: '답변 제출', exact: true });
@@ -284,9 +299,27 @@ async (page, { expect, brand, screenshots, openPath, assistantFixture, activeDoc
   conversation.turns[0].status = 'completed';
   await expect(answerButton).toBeEnabled();
   await expect(choice).toBeChecked();
+  const promptText = panel.getByText(prompt, { exact: true });
+  await expectBefore(promptText, pending);
+  if (screenshots) await page.mouse.move(0, 0);
+  await capture('waiting', 3000);
   await answerButton.click();
-  await expect(panel.locator('[data-question-status="answered"]').last()).toContainText('음식 탐방');
+  await expect(answered).toContainText('음식 탐방');
   expect(rosterAnswers.at(-1)).toMatchObject({ requestId: 'copilot-question', answers: { 0: { answers: ['음식 탐방'] } } });
+  const reply = '첫날에는 전통시장에서 지역 음식을 맛보세요.';
+  conversation.turns.at(-1).items.push({ id: 'next', kind: 'assistant', text: reply });
+  const next = panel.getByText(reply, { exact: true });
+  await expect(next).toBeVisible();
+  await capture('answered', 3000);
+  await expectBefore(promptText, answered);
+  await expectBefore(answered, next);
+  if (screenshots) {
+    for (const [width, height, theme] of [[1920, 1080, 'light'], [640, 1000, 'dark']]) {
+      await page.setViewportSize({ width, height });
+      await page.locator('html').evaluate((html, value) => { html.dataset.theme = value; }, theme);
+      await page.screenshot({ path: `tmp/3000/after-answered-${width}-${theme}.png`, style: '.activity-bar-status { visibility: hidden !important; }' });
+    }
+  }
 
   // #2971: same provider, steering available on this Host.
   conversation.supportsSteering = true;

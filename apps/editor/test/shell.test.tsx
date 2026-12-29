@@ -13,8 +13,8 @@ import { getHostClient, type HostClient } from "../src/host-client.ts";
 import { buttonStatusOf, conversationState, conversationsWorking, mostUrgent, mostUrgentStatus, switchableConversations, windowButtonStatus } from "../src/shell/useAssistantConversationList.ts";
 import { assistantNotifications } from "../src/shell/assistant-notifications.ts";
 import { currentOutlineTick, outlineRanges } from "../src/shell/TranscriptOutline.tsx";
-import { responseRows } from "../src/shell/assistant-transcript.ts";
-import type { AssistantConversationListEntry } from "../shared/assistant.ts";
+import { answerCards, responseRows } from "../src/shell/assistant-transcript.ts";
+import type { AssistantConversationItem, AssistantConversationListEntry, AssistantQuestionRecord } from "../shared/assistant.ts";
 import { rosterChoices } from "../src/shell/AssistantRoster.tsx";
 import { screenPopoverReason } from "../src/views/screen-popover-reason.ts";
 import { editorGroups, initialEditorGroups, activeAfterClose, allTabsPendingWork, openedTab, tabLabels, tabNames } from "../src/document-tabs.ts";
@@ -229,8 +229,38 @@ test("a steer splits consecutive work steps and question replies stay out of the
   const steer = { ...first, id: "steer", text: "Compare" };
   const next = { ...step, id: "next", text: "Compare files" };
   const reply = { ...first, id: "reply", questionAnswer: { turnId: "turn", requestId: 1, answers: {} } };
-  assert.deepEqual(responseRows([first, step, thought, steer, next, reply]), [
+  const items = [first, step, thought, steer, next, reply];
+  assert.deepEqual(responseRows(items, answerCards([{ id: "turn", status: "completed", items }])), [
     { user: first }, { id: step.id, rows: [[step, thought]] }, { user: steer }, { id: next.id, rows: [[next]] },
+  ]);
+});
+
+test("async cards follow reply order across turns and ACP replay, using only recorded answers", () => {
+  const ask = (turnId: string, requestId: string | number, overrides: Partial<AssistantQuestionRecord> = {}): AssistantConversationItem => ({
+    id: `ask-${turnId}-${requestId}`, kind: "question", text: "", question: {
+      turnId, requestId, delivery: "async", status: "answered", answers: { token: { answers: ["••••"] } },
+      questions: [{ id: "token", header: "", question: "Token?", isSecret: true, isOther: false, options: null }], ...overrides,
+    },
+  });
+  const reply = (id: string, turnId: string, requestId: string | number): AssistantConversationItem => ({
+    id, kind: "user", text: "raw secret", questionAnswer: { turnId, requestId, answers: { token: { answers: ["raw secret"] } } },
+  });
+  const first = ask("a", 1), second = ask("a", 2), missing = ask("b", 1), blocking = ask("b", 3, { delivery: "blocking" });
+  const uncertain = ask("b", 4, { status: "unknown" }), replayed = ask("original", "1");
+  const step: AssistantConversationItem = { id: "step", kind: "tool", text: "Checking" };
+  const next: AssistantConversationItem = { id: "next", kind: "assistant", text: "Done" };
+  const turns = [
+    { id: "a", status: "completed", items: [first, second, step, reply("r2", "a", 2), next] },
+    { id: "b", status: "completed", items: [missing, blocking, uncertain, step, reply("other", "b", "1"), reply("blocked", "b", 3), reply("unknown", "b", 4)] },
+    { id: "c", status: "completed", items: [reply("r1", "a", 1), reply("duplicate", "a", 1)] },
+    { id: "replay", status: "completed", items: [reply("r3", "original", "1"), next, replayed] },
+  ];
+  const cards = answerCards(turns);
+  assert.deepEqual(turns.map(turn => responseRows(turn.items, cards)), [
+    [{ id: first.id, rows: [[step], [{ ...second, id: "r2" }], [next]] }],
+    [{ id: missing.id, rows: [[missing], [blocking], [uncertain], [step]] }],
+    [{ id: "r1", rows: [[{ ...first, id: "r1" }]] }],
+    [{ id: "r3", rows: [[{ ...replayed, id: "r3" }], [next]] }],
   ]);
 });
 
