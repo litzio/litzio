@@ -298,6 +298,8 @@ async (page, { expect, pluginFixture, screenshots, openFolderPicker, openDocumen
   await openSources();
   const sourceSelect = panel.getByLabel("Source address", { exact: true });
   await sourceSelect.selectOption({ label: "Team plugins" });
+  cli("check-updates", catalogId);
+  await expect(sidebar.getByText("Up to date", { exact: true })).toBeVisible();
   const removeButton = panel.getByRole("button", { name: "Remove…", exact: true });
   await removeButton.click();
   const removeSource = page.getByRole("dialog", { name: "Remove plugin source?", exact: true });
