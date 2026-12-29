@@ -29,9 +29,8 @@ Viewport support and the 640px acceptance rule follow [DESIGN.md — Layout](../
 
 - Panel scrollbars (#2953) share the document's 6px visible thumb, 8px drag target and visibility rule. PanelScroll
   keeps the original scroll owner, accessible name, role and tab order. The track
-  fits in the existing 12px trailing padding, outside the rows and sticky plugin
-  headings. In Explorer, the assistant roster and the plugin list the track uses
-  the inner 8px, leaving the outer 4px for PanelResize. The visible thumb sits
+  uses trailing space clear of row actions and sticky headings. In Explorer, the assistant roster
+  and the plugin list the track uses the inner 8px, leaving the outer 4px for PanelResize. The visible thumb sits
   against the track's outer edge, 2px from the row. The document, Outline, Tables
   and Figures center both the thumb and its drag target in a 12px track.
   Explorer scrolls a single folder's tree below its heading, or the entire host
@@ -41,6 +40,17 @@ Viewport support and the 640px acceptance rule follow [DESIGN.md — Layout](../
   [assistant roster](assets/shared-scrollbar-2953/after-assistant-dark.png),
   [plugin list on hover](assets/shared-scrollbar-2953/after-hover-light.png) and
   [640px overlay](assets/shared-scrollbar-2953/after-overlay-dark.png).
+
+- The same overlay serves assistant conversations in panels and tabs, both settings columns,
+  workflow and plugin tabs (including plugin details and source management), the source list,
+  DocumentView, both folder picker columns and the time series viewer, signals, groups and graph stack.
+  The 12px track sits inside the viewport or in adjacent padding. Space for controls is independent
+  of overflow. PDF pages, LinkedDocumentView source material and the interval measurements table
+  scroll on both axes and keep the shared thin native scrollbars so the lower and right edges
+  remain accessible. The source pane's native scrollbar bounds also delimit ribbon input.
+  Examples with synthetic data include [settings](assets/shared-scrollbar-2953/area-after-settings-1440-light.png),
+  [plugin details](assets/shared-scrollbar-2953/area-after-plugins-1440-dark.png) and the
+  [time series viewer](assets/shared-scrollbar-2953/area-after-series-1440-light.png).
 
 - Editing flow-block bar (#1022) reuses BlockHandles’ top-level geometry, with absolute
   top/height and no reflow or transition. Its left edge is the text edge minus the

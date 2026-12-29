@@ -1,3 +1,4 @@
+import { PanelScroll } from "../components/ui/scrollbar.tsx";
 import { useLayoutEffect, useState, type RefObject } from "react";
 import { EyeOff, ListFilter } from "lucide-react";
 import { Popover as BasePopover } from "@base-ui/react/popover";
@@ -119,7 +120,7 @@ function GroupChoices({ groups, hidden, show, count, definition }: {
         <Button size="sm" variant="outline" onClick={() => show(ids, true)}>{i18n.t("Turn all on")}</Button>
         <Button size="sm" variant="outline" onClick={() => show(ids, false)}>{i18n.t("Turn all off")}</Button>
       </div>
-      <div className="series-groups">
+      <PanelScroll viewport={<div className="series-groups" />}>
         {!found.length && <span className="type-helper">{i18n.t("No matches")}</span>}
         {found.map(({ id, label, count }) => (
           <label key={typeof id + id}>
@@ -128,7 +129,7 @@ function GroupChoices({ groups, hidden, show, count, definition }: {
             <span className="type-helper">{count}</span>
           </label>
         ))}
-      </div>
+      </PanelScroll>
       <span className="type-helper">{i18n.t(definition ? "Applies to all logs using this definition file" : "Applies to this file")}</span>
     </>
   );

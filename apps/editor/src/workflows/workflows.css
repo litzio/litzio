@@ -37,7 +37,7 @@
 }
 .workflow-result-object dd { margin: 0; }
 .workflow-files { display: grid; min-width: 0; flex-basis: 100%; }
-.workflow-surface > .screen-layout { max-width: var(--layout-content-width); margin-inline: auto; }
+.workflow-surface > .panel-scroll-content > .screen-layout { max-width: var(--layout-content-width); margin-inline: auto; }
 .workflow-surface:has(.workflow-run-details) .task-header-heading { flex-basis: 0; }
 .workflow-surface:has(.workflow-run-details) .task-header-title { flex-shrink: 0; }
 .workflow-surface:has(.workflow-run-details) .task-header-trailing { flex-wrap: nowrap; white-space: nowrap; }

@@ -16,7 +16,7 @@ UI direction follows [DESIGN.md — Overview](../../DESIGN.md#overview).
 
 ## Tokens and palette
 
-Document, sidebar and Outline (including Tables and Figures) overlays use a transparent track and a `--id-color-border-strong` thumb at 70% opacity in light mode and 45% in dark mode. Hovering the scroll area, scrolling or dragging raises opacity to 100% in 120ms. After scrolling stops for 500ms and the pointer is outside the area with no drag in progress, opacity returns to rest in 600ms. Track hover and dragging use `--id-color-scrollbar-hover` with a 150ms color transition. Reduced motion disables transitions. Increased contrast and forced colors keep full opacity. Forced colors use system colors.
+All document and panel overlays listed in [Layout Rules](editor-layout-rules-v1.md#alignment-and-ownership) use a transparent track and a `--id-color-border-strong` thumb at 70% opacity in light mode and 45% in dark mode. Hovering the scroll area, scrolling or dragging raises opacity to 100% in 120ms. After scrolling stops for 500ms and the pointer is outside the area with no drag in progress, opacity returns to rest in 600ms. Track hover and dragging use `--id-color-scrollbar-hover` with a 150ms color transition. Reduced motion disables transitions. Increased contrast and forced colors keep full opacity. Forced colors use system colors.
 
 A shared CSS rule gives native scrollbars the same resting colors and thin width where supported, including code, wide tables and equations, inputs, menus and popovers. Explicitly hidden scrollbars stay hidden. [Layout Rules](editor-layout-rules-v1.md#alignment-and-ownership) owns dimensions and native scroll ownership.
 

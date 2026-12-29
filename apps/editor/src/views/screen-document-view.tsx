@@ -1,3 +1,4 @@
+import { PanelScroll } from "../components/ui/scrollbar.tsx";
 import { createContext, useContext, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState, useCallback, type CSSProperties } from "react";
 import type { ScreenDocumentViewProps, ScreenDocumentViewState } from "@litzio/plugin-sdk";
 import type { DocumentFileResponse } from "../../shared/document-protocol.ts";
@@ -248,13 +249,13 @@ export function DocumentViewSnapshot({ view, onGeometry }: {
     onBlur={event => { if (session && !event.currentTarget.contains(event.relatedTarget as Node | null)) void session.flush(); }}>
     <MessageArea error="" notice={messageText(notice)} noticeCause={notice} onNoticeExpired={() => setNotice("")} />
     {file && scope && !problem ? <HostClientContext.Provider value={scope.client}>
-      <div className="screen-document-view-scroll" ref={viewport} role="region" aria-label={label + " content"} tabIndex={0} style={fillHeight ? undefined : { height }} {...navigation} onKeyDownCapture={event => {
+      <PanelScroll onScrollIntent={() => { pauseTargetPlacement(); startUserScroll(); }} viewport={<div className="screen-document-view-scroll" ref={viewport} role="region" aria-label={label + " content"} tabIndex={0} style={fillHeight ? undefined : { height }} {...navigation} onKeyDownCapture={event => {
         navigation.onKeyDownCapture(event);
         if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "s") {
           event.preventDefault(); event.stopPropagation();
           void session?.flush(true);
         }
-      }} onCompositionEnd={() => { session?.compositionEnded(); retryApply(); }}>
+      }} onCompositionEnd={() => { session?.compositionEnded(); retryApply(); }} />}>
         <div className="screen-document-view-content" style={{"--document-view-scale":previewScale} as CSSProperties}>
           {onGeometry && <div className="screen-document-view-actions" ref={actions} />}
           <DocumentEditor key={readId} ref={editorRef} readOnly={!session} inputHeld={applying} preview contentOnly={!!session}
@@ -270,11 +271,11 @@ export function DocumentViewSnapshot({ view, onGeometry }: {
             } : {}} />
           {clip ? <div className="screen-document-view-highlight-clip" style={{top:clip.top,left:clip.left,width:clip.width,height:clip.height}}>{highlight}</div> : highlight}
         </div>
-      </div>
+      </PanelScroll>
     </HostClientContext.Provider> :
-      <div className="screen-document-view-scroll" style={fillHeight ? undefined : { height }}>
+      <PanelScroll viewport={<div className="screen-document-view-scroll" style={fillHeight ? undefined : { height }} />}>
         <InPlaceStatus tone={problem ? "error" : "info"}>{problem || i18n.t("Loading document…")}</InPlaceStatus>
-      </div>}
+      </PanelScroll>}
     {editState && <div className="screen-document-view-edit-status" data-testid={conflict ? "document-view-conflict" : undefined}>
       {conflict ? <>
         <InPlaceStatus>{i18n.t("Save conflict")}</InPlaceStatus>

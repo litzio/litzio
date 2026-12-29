@@ -1,3 +1,4 @@
+import { PanelScroll } from "../components/ui/scrollbar.tsx";
 import type { ScreenCatalog } from "./view-screens.ts";
 import { captureScreen } from "./screen-capture.ts";
 import { ScreenDiagnostics, type PendingScreenCheck } from "./screen-diagnostics.ts";
@@ -127,7 +128,7 @@ export function ViewWorkspace({ windowScreens, check, roots = [], id, root, owne
   }] : []);
   const selection = fileOpen && (fileOpen.actionId === SCREEN_OPEN_WITHOUT_ACTION || contribution?.fileActions?.some(action =>
     action.id === fileOpen.actionId && matchesFileAction(action, fileOpen.path))) ? fileOpen : undefined;
-  return <div ref={workspace} className="view-workspace task-surface" data-testid="view-workspace">
+  return <PanelScroll viewport={<div ref={workspace} className="view-workspace task-surface" data-testid="view-workspace" />}>
     <ScreenFrame title={screen.title}>
       <ScreenBoundary onError={diagnostics.renderedError} resetKey={code ? `code:${contribution?.codeRevision}` : "unavailable"}>
         {code ? <ScreenVisibility.Provider value={visible}>
@@ -139,5 +140,5 @@ export function ViewWorkspace({ windowScreens, check, roots = [], id, root, owne
         </ScreenVisibility.Provider> :
           <InPlaceStatus tone={problem ? "error" : "info"}>{problem || i18n.t(loading ? "Loading" : "Unavailable")}</InPlaceStatus>}
       </ScreenBoundary>
-    </ScreenFrame></div>;
+    </ScreenFrame></PanelScroll>;
 }

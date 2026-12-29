@@ -1,3 +1,4 @@
+import { PanelScroll } from "../components/ui/scrollbar.tsx";
 import { useEffect, useId, useLayoutEffect, useReducer, useRef, useState } from "react";
 import { Plus } from "lucide-react";
 import { useTranslation } from "react-i18next";
@@ -143,7 +144,7 @@ export function WorkflowScreen({ client, active, data, openAssistant, openConver
     else setStartReadFailed(true);
     setRunAfterSave(undefined);
   }, [runAfterSave, definitions, definitionError, unavailable, pending, editorIds]);
-  return <section ref={surface} className="task-surface workflow-surface" aria-label={i18n.t("Workflows")}>
+  return <PanelScroll viewport={<section ref={surface} className="task-surface workflow-surface" aria-label={i18n.t("Workflows")} />}>
     <ScreenFrame title={i18n.t("Workflows")}>
       {editing ? <WorkflowEditor client={client} active={active} id={editing === "new" ? undefined : editing.id}
         lastRun={!unavailable && !detailError && detail?.id === detailSummary?.id ? detail : undefined} openOutput={openOutput}
@@ -201,5 +202,5 @@ export function WorkflowScreen({ client, active, data, openAssistant, openConver
           return issue;
         }} />}
     </ScreenFrame>
-  </section>;
+  </PanelScroll>;
 }

@@ -893,6 +893,13 @@ async (page, { closeSettingsDialog, expect, openPath, openDocument, reloadDocume
   progressAnswer.text += 'Further material.\n\n'.repeat(35);
   await expect(panel.getByRole('group', { name: 'Assistant response' })).toContainText('Further material.');
   await expect.poll(distanceFromEnd).toBeLessThanOrEqual(2);
+  // Streaming changes the content height without resizing the panel. The thumb must follow too.
+  await expect.poll(() => transcript.evaluate(view => {
+    const track = view.nextElementSibling;
+    const thumb = track?.querySelector('.scrollbar-thumb');
+    return !!thumb && Math.abs(view.getBoundingClientRect().bottom - parseFloat(getComputedStyle(track).paddingBottom)
+      - thumb.getBoundingClientRect().bottom) < 2;
+  })).toBe(true);
   // Reaching the bottom removes a focused jump; the keyboard position moves to the composer, not the page (#2674).
   await page.mouse.move(transcriptBox.x + 8, transcriptBox.y + transcriptBox.height / 2);
   await page.mouse.wheel(0, -100);

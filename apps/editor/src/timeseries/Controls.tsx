@@ -1,3 +1,4 @@
+import { PanelScroll } from "../components/ui/scrollbar.tsx";
 import { useSignalPreference } from "./SignalPanel.tsx";
 import { GroupHeading, GroupPicker, groupId, useHiddenGroups } from "./Groups.tsx";
 import { useMemo, useRef, useState } from "react";
@@ -404,7 +405,7 @@ export function Signals({
       </label>}
       {source && hideable && <GroupPicker open={picking} setOpen={pick} trigger={picker} groups={ordered}
         hidden={hidden} show={show} definition={!!source.definition} />}
-      <div className="series-list" key={grouped && search ? "search" : "all"}>
+      <PanelScroll key={grouped && search ? "search" : "all"} viewport={<div className="series-list" />}>
         {!matches.length && (!search && concealed.length === groups.length ? <div className="grid justify-items-start gap-2">
           <span className="type-helper">{i18n.t("All groups are hidden.")}</span>
           <Button size="sm" variant="outline" onClick={() => pick(true)}>{i18n.t("Choose groups")}</Button>
@@ -422,7 +423,7 @@ export function Signals({
             } : undefined} />
             {names.map(row)}
           </details>)}
-      </div>
+      </PanelScroll>
     </>
   );
 }

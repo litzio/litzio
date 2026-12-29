@@ -1,4 +1,6 @@
 .series-view,
+.series-view > .panel-scroll-content,
+.series-stack > .panel-scroll-content,
 .series-main,
 .series-content,
 .series-stack,
@@ -99,7 +101,15 @@
   color: var(--id-color-danger);
   white-space: normal;
 }
+.series-view > .panel-scroll-content,
+.series-stack > .panel-scroll-content {
+  flex: 1 0 auto;
+}
 .series-main {
+  /* The signal list and graph stack scroll independently. Only the 420px floor
+     contributes to the outer viewport's intrinsic height. */
+  contain: size;
+  margin-inline-end: var(--space-3);
   flex-direction: row;
   flex: 1;
   min-height: 420px;
@@ -122,9 +132,13 @@
   width: 300px;
   gap: var(--space-2);
 }
+.panel-scroll:has(> :is(.series-list, .series-groups)) {
+  flex: 0 1 auto;
+  margin-inline-end: calc(-1 * var(--space-2));
+}
 .series-list {
   min-height: 0;
-  padding-right: var(--space-1);
+  padding-right: var(--space-3);
   overflow: auto;
 }
 .series-picker .series-list {
@@ -132,7 +146,7 @@
 }
 .series-groups {
   min-height: 0;
-  padding-right: var(--space-1);
+  padding-right: var(--space-3);
   max-height: 40vh;
   overflow: auto;
 }
