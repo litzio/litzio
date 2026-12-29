@@ -34,6 +34,7 @@ uses never. Copilot restricted out-of-scope and shell requests wait for the same
 cards instead of automatic rejection. The inbound RPC owns the wait; turn end,
 request resolution, interruption and disconnect expire it without a new timeout.
 The shared Host question tool also supports Copilot over its HTTP MCP connection;
+The conversation reports `supportsSteering` for the composer and asynchronous answers. Codex and Copilot SDK accept both while the turn is running. ACP waits for turn end.
 Copilot SDK input requests use blocking question cards. ACP has no native interactive-question extension.
 
 Full access document Host tools can address paths outside opened folders

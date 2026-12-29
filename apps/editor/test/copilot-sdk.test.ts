@@ -8,7 +8,7 @@ import { testDirectory } from "../../../test/helpers/test-directory.ts";
 import { AssistantConversations } from "../server/assistant-conversations.ts";
 import { ProviderConnections } from "../server/provider-connections.ts";
 import { RootAccess } from "../server/file-access.ts";
-import type { AssistantConversation } from "../shared/assistant.ts";
+import type { AssistantConversation, AssistantQuestionRecord } from "../shared/assistant.ts";
 
 const settings = { provider: "copilot", permissionMode: "read-only", model: "auto", reasoningEffort: "medium" } as const;
 async function until(check: () => unknown, description: string) {
@@ -31,7 +31,7 @@ function fixture(t: TestContext, silenceMs?: number) {
     cleanup.push(close);
     return { chat, connection, close, send: (message: string, id?: string) => chat.send({ id, message, model: "auto", reasoningEffort: "medium", folders: [] }, settings) };
   };
-  const rows = (method: string) => readFileSync(log, "utf8").trim().split("\n").map(line => JSON.parse(line)).filter(row => row.method === method);
+  const rows = (method: string) => readFileSync(log, "utf8").split("\n").slice(0, -1).map(line => JSON.parse(line)).filter(row => row.method === method);
   return { open, rows, mark: (name: string) => writeFileSync(log + "." + name, "") };
 }
 
@@ -89,7 +89,8 @@ test("SDK distinguishes early cancellation, background tasks, policy, transient 
   assert.equal(f.rows("session.abort").length, 2);
   await host.send("background", c.id);
   await until(() => f.rows("session.send").length === 2, "background request");
-  await assert.rejects(host.send("premature", c.id), /Stop/);
+  await host.send("follow", c.id);
+  assert.equal(c.turns.at(-1)?.status, "inProgress");
   await host.chat.interrupt(c.id); await settled(c);
   assert.equal(f.rows("session.tasks.cancel")[0].task, "shell");
   for (const [message, status] of [["blocked", "failed"], ["error", "failed"], ["retry", "completed"]] as const) {
@@ -122,4 +123,60 @@ test("SDK reconnects after exit, allows a slow second launch and reports sign-in
   assert.equal(f.rows("connect").length, 2);
   f.mark("signed-out");
   assert.equal((await host.connection.connection("copilot", await host.connection.installation("copilot"))).account, null);
+});
+
+function ask(c: AssistantConversation) {
+  const turn = c.turns.at(-1)!;
+  const question: AssistantQuestionRecord = { requestId: "question", turnId: turn.id, delivery: "async", status: "pending",
+    questions: [{ id: "0", header: "", question: "Where?", isOther: true, isSecret: false, options: [{ label: "Home", description: "" }] }] };
+  turn.items.push({ id: "card", kind: "question", text: "", question });
+  c.userInput = question;
+  return question;
+}
+
+test("SDK accepts answers and messages during work and background tasks, waits for unread input and restores it once", async t => {
+  const f = fixture(t), host = f.open();
+  const c = await host.send("stuck");
+  const users = (chat: AssistantConversation) => chat.turns.flatMap(t => t.items.filter(i => i.kind === "user").map(i => i.questionAnswer?.answers["0"]?.answers[0] ?? i.text));
+  for (const message of ["stuck", "background"]) {
+    if (message === "background") await host.send(message, c.id);
+    const q = ask(c);
+    assert.equal(c.supportsSteering, true);
+    const activity = host.chat.listWithActivity()[0]?.activity;
+    assert.ok(activity?.status === "waitingForUser");
+    assert.equal(activity.userInput?.requestId, q.requestId);
+    await host.chat.answer(c.id, q.turnId, q.requestId, { "0": { answers: ["Outside"] } });
+    await until(() => q.status === "answered", "read answer");
+    await assert.rejects(host.chat.send({ id: c.id, model: "changed", reasoningEffort: "medium", folders: [], message: "follow" }, settings), /locked/);
+    await host.chat.send({ id: c.id, ...settings, permissionMode: "full-access", folders: [], message: "follow" }, settings);
+    assert.equal(c.permissionMode, "read-only");
+    assert.equal(c.turns.at(-1)?.status, "inProgress");
+    await host.send("late", c.id);
+    await settled(c);
+    assert.equal(c.turns.at(-1)?.items.at(-1)?.text, "late reply");
+  }
+  const sends = f.rows("session.send");
+  assert.equal(new Set(sends.map(r => r.clientTurnId)).size, 8);
+  assert.ok(sends.every(r => r.mode === "immediate"));
+  assert.equal(f.rows("session.permissions.setMode").length, 2);
+  const expected = ["stuck", "Outside", "follow", "late", "background", "Outside", "follow", "late"];
+  assert.deepEqual(users(c), expected);
+  await host.close();
+  const reopened = await f.open().chat.resume(c.id, settings);
+  assert.deepEqual(users(reopened), expected);
+  assert.deepEqual(reopened.turns.flatMap(t => t.items.flatMap(i => i.question ? [i.question.status] : [])), ["answered", "answered"]);
+});
+
+test("SDK leaves failed answers uncertain and isolates a cancelled steer echoed during the next prompt", async t => {
+  const f = fixture(t), host = f.open(), c = await host.send("background");
+  const q = ask(c);
+  await assert.rejects(async () => host.chat.answer(c.id, q.turnId, q.requestId, { "0": { answers: ["lose answer"] } }), /delivery lost/);
+  assert.equal(q.status, "unknown");
+  assert.throws(() => host.chat.answer(c.id, q.turnId, q.requestId, { "0": { answers: ["Home"] } }), /expired/);
+  await host.send("cancel me", c.id);
+  await host.chat.interrupt(c.id); await settled(c);
+  assert.equal(c.turns[0]?.status, "interrupted");
+  await host.send("next", c.id); await settled(c);
+  assert.deepEqual(c.turns.at(-1)?.items.map(i => i.text), ["next", "answer next"]);
+  assert.equal(f.rows("session.send").length, 4);
 });

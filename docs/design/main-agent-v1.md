@@ -424,7 +424,13 @@ Codex 스킬 목록에 후보가 보이면 방향키로 이동하고 Enter로 �
 
 공용 `request_litzio_user_input`은 모든 공급자에 제공한다. `accepted:true`는 저장 접수이며 화면 렌더나 답변 수신을 뜻하지 않는다.
 공급자 차단 질문과 승인은 원래 RPC를 기다리게 하고, 일반 비동기 질문의 답은 후속 메시지로 보낸다.
-Codex는 진행 중인 턴에도 답을 바로 보낸다. Copilot CLI 연결(GitHub Copilot·Ollama)은 현재 턴이 끝난 뒤에만 답을 받으므로 그동안 질문 카드에서 답을 고르거나 쓸 수는 있지만 [답변 제출]은 [비활성](../reviews/assets/assistant-question-2609/after-light.png)이고 이유를 hover·keyboard focus 안내에 둔다. 턴이 끝나면 고른 답을 그대로 제출할 수 있다. 진행 중에 온 답은 Host가 ‘Wait for the assistant response to finish.’로 거절한다.
+Host가 대화에 `supportsSteering`을 알려 준다. Codex와 GitHub Copilot SDK는 진행 중인 턴에도 질문 카드와 비서 명단에서 답을 보내고 입력창에서 추가 메시지를 보낸다. 입력이 비면 중지, 글이나 첨부가 있으면 방향 변경 보내기를 표시한다. 진행 중인 턴의 권한·폴더 범위·모델은 그대로다.
+
+GitHub Copilot SDK는 백그라운드 명령만 남은 동안에도 입력마다 다른 `clientTurnId`로 `mode: "immediate"`를 요청한다. 접수한 메시지는 자동으로 다시 보내지 않는다. 읽지 않은 입력이 있으면 먼저 온 `session.idle`로 턴을 끝내지 않고, 해당 `user.message` 뒤의 종료를 기다린다. 중지는 읽지 않은 입력도 취소하며 그 입력의 늦은 반향을 다음 입력으로 처리하지 않는다.
+
+진행 중 직접 입력 · [전](assets/assistant-copilot-2971/before-question-1440-light-ko.png) / [후](assets/assistant-copilot-2971/after-question-1440-light-ko.png) / [어두움](assets/assistant-copilot-2971/after-question-1440-dark-ko.png) / [1920](assets/assistant-copilot-2971/after-question-1920-light-ko.png)
+
+ACP 연결(Ollama·되돌린 GitHub Copilot)은 현재 턴이 끝난 뒤에만 답을 받으므로 그동안 질문 카드에서 답을 고르거나 쓸 수는 있지만 [답변 제출]은 [비활성](../reviews/assets/assistant-question-2609/after-light.png)이고 이유를 hover·keyboard focus 안내에 둔다. 턴이 끝나면 고른 답을 그대로 제출할 수 있다. 진행 중에 온 답은 Host가 ‘Wait for the assistant response to finish.’로 거절한다.
 답이 공급자로 나가기 전에 거절되면 질문은 답을 기다리는 상태로 돌아가 다시 답할 수 있다. 보낸 뒤 실패해 공급자가 받았는지 알 수 없을 때만 ‘답변 전달 확인 필요’로 남기고 다시 받지 않는다.
 Codex와 Copilot CLI 연결(GitHub Copilot·Ollama)에서 원래 질문과 일치하는 후속 답 메시지는 대화를 다시 열어도 질문 카드의 답변 기록으로 표시한다.
 SDK의 차단 질문은 같은 카드에서 답하고, ACP의 자체 질문 확장은 지원하지 않는다.
@@ -477,7 +483,7 @@ MCP endpoint는 세션과 활성 턴에 묶이며 daemon 인증을 뜻하지 않
 
 4. 첫 메시지로 대화가 만들어진 뒤 공급자는 고정된다. 다른 공급자는 새 대화로 시작한다.
 
-5. 실행 중 모델·추론 강도·일부 Copilot 설정은 잠긴다. GitHub Copilot과 Ollama는 추가 메시지를 현재 턴이 끝난 뒤 보내며 GitHub Copilot의 CLI 추론 강도 변경은 새 대화가 필요하다(Ollama는 다음 전송의 실행 설정으로 적용한다).
+5. 실행 중 모델·추론 강도·일부 Copilot 설정은 잠긴다. ACP 연결에서는 추가 메시지를 현재 턴이 끝난 뒤 보낸다. ACP로 되돌린 GitHub Copilot의 CLI 추론 강도 변경은 새 대화가 필요하다. Ollama는 다음 전송의 실행 설정으로 적용한다.
 
 6. Host 재시작 뒤 저장된 대화 권한은 현재 전역 기본값 이하로만 복원한다. 그보다 높은 권한은 사용자가 다시 선택한다.
 

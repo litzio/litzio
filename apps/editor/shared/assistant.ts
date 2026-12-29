@@ -69,7 +69,7 @@ export type AssistantQuestionRecord = AssistantUserInput & {
   error?: string;
 };
 export type AssistantConversationTurn = { id: string; status: string; items: AssistantConversationItem[]; error?: string };
-export type AssistantConversation = AssistantConversationInfo & { turns: AssistantConversationTurn[]; userInput?: AssistantUserInput; model: string; reasoningEffort: string;
+export type AssistantConversation = AssistantConversationInfo & { supportsSteering?: boolean; turns: AssistantConversationTurn[]; userInput?: AssistantUserInput; model: string; reasoningEffort: string;
   /** Unavailable location hints from the last send, kept only in the live conversation. */
   skippedFolders?: string[];
   copilot?: AiCopilotOptions;

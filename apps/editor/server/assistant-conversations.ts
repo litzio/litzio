@@ -38,7 +38,7 @@ const COPILOT_SIGN_IN = "Sign in to GitHub Copilot to start a conversation.";
 /** Where one send stopped if it starts no turn, for the daemon log. */
 type SendAttempt = { stage: "check" | "prepare" | "resume" | "session" | "configure" | "turn"; session: "new" | "resumed" | "continued"; started: number; conversation?: string; admitted?: boolean;
   /** Runs when the message is about to reach the provider; a failure before this was never sent. */
-  onDispatch?: () => void };
+  onDispatch?: (read?: Promise<boolean>) => void };
 
 /** Providers own message content. Litzio's index also owns correlated question interactions. */
 export class AssistantConversations {
@@ -417,7 +417,7 @@ export class AssistantConversations {
       await this.prepareCopilotLaunch(effort, { ...settings, provider }, launch);
     }
     if (acp && this.loaded.has(id)) return this.current(id);
-    const conversation: AssistantConversation = { ...info, permissionMode: settings.permissionMode, turns: [], model: settings.model, reasoningEffort: settings.reasoningEffort,
+    const conversation: AssistantConversation = { ...info, supportsSteering: !acp || !!this.connection.sdkFor(provider), permissionMode: settings.permissionMode, turns: [], model: settings.model, reasoningEffort: settings.reasoningEffort,
       tokenUsage: this.conversations.get(id)?.tokenUsage, copilotUsage: this.conversations.get(id)?.copilotUsage };
     // Install before the RPC so token-usage notifications during resume are retained.
     const previous = this.recorded(id);
@@ -542,7 +542,7 @@ export class AssistantConversations {
     if (!(await ollamaModels(url)).includes(model)) throw new Error(`This conversation's model ${model} is not in Ollama.`);
     return { url, model };
   }
-  async send(input: AssistantConversationInput, defaults: AssistantSettings, workflow?: AssistantWorkflowOrigin, onDispatch?: () => void) {
+  async send(input: AssistantConversationInput, defaults: AssistantSettings, workflow?: AssistantWorkflowOrigin, onDispatch?: (read?: Promise<boolean>) => void) {
     if (!input || typeof input.message !== "string" || (!input.message.trim() && !input.references?.length) ||
       typeof input.model !== "string" || typeof input.reasoningEffort !== "string" || !Array.isArray(input.folders)) throw new Error("Invalid conversation input.");
     const existing = input.id ? this.current(input.id) : undefined;
@@ -596,7 +596,7 @@ export class AssistantConversations {
         attempt.stage = "session";
         const result = await this.connection.client.request("thread/start", { model: input.model, cwd: this.connection.cwd,
           approvalPolicy: settings.permissionMode === "full-access" ? "never" : "on-request", sandbox: "read-only", ephemeral: false, dynamicTools: this.tools });
-        conversation = { id: result.thread.id, ...(workflow ? { workflow } : {}),
+        conversation = { id: result.thread.id, supportsSteering: true, ...(workflow ? { workflow } : {}),
           title: workflow ? workflowTitle(workflow) : (input.message.trim() || [...references, ...skills].map(file => file.name).join(", ")).slice(0, ASSISTANT.conversationTitleLimit), folders, createdAt: Date.now(), updatedAt: Date.now(),
           turns: [], provider: settings.provider, permissionMode: settings.permissionMode, model: input.model, reasoningEffort: input.reasoningEffort };
         this.conversations.set(conversation.id, conversation);
@@ -748,11 +748,11 @@ export class AssistantConversations {
   }
   /** ACP has no steering: a follow-up message, and so an async answer, waits for the running turn to end. */
   private awaitsTurnEnd(conversation: AssistantConversation) {
-    return providerCli(conversationProvider(conversation)) === "copilot" && conversation.turns.some(turn => turn.status === "inProgress");
+    return conversation.supportsSteering === false && conversation.turns.some(turn => turn.status === "inProgress");
   }
   private async answerAsync(conversation: AssistantConversation, question: AssistantQuestionRecord, answers: AssistantUserInputAnswers) {
     const { id } = conversation, { turnId, requestId } = question;
-    let dispatched = false;
+    let dispatched = false, read: Promise<boolean> | undefined;
     const settle = (status: AssistantQuestionRecord["status"], error?: string) => {
       // The send may have reopened the conversation, which replaces its question records.
       const live = this.recorded(id) ?? conversation;
@@ -770,8 +770,12 @@ export class AssistantConversations {
       const message = QUESTION_ANSWER_CONTEXT + JSON.stringify({ requestId, turnId, questions: question.questions, answers });
       await this.send({ id, message, folders: conversation.folders, model: conversation.model, reasoningEffort: conversation.reasoningEffort },
         { provider: conversationProvider(conversation), permissionMode: conversation.permissionMode ?? "read-only", model: conversation.model, reasoningEffort: conversation.reasoningEffort },
-        undefined, () => { dispatched = true; });
-      return settle("answered");
+        undefined, receipt => { dispatched = true; read = receipt; });
+      if (!read) return settle("answered");
+      // An immediate send may be acknowledged before the CLI consumes it. Keep the card
+      // in flight without blocking another send or the Stop button.
+      void read.then(received => settle(received ? "answered" : "unknown")).catch(() => {});
+      return conversation;
     } catch (error) {
       // An answer that never left the Host stays answerable. After dispatch its delivery is uncertain; never replay it.
       try { if (dispatched) settle("unknown", (error as Error).message); else settle("pending"); }
@@ -798,9 +802,45 @@ export class AssistantConversations {
     } else if (turn) await this.connection.client.request("turn/interrupt", { threadId: id, turnId: turn.id });
     return conversation;
   }
+  private copilotMessage(conversation: AssistantConversation, input: AssistantConversationInput, document: AssistantConversationInput["document"],
+    permissionMode: AssistantSettings["permissionMode"], folders: string[], references: ReturnType<typeof checkedReferences>, sdk: boolean) {
+    const images = this.attachments.images(references);
+    const context = { permissionMode, conversationId: conversation.id, userMessage: input.message, ...(input.submissionId ? { submissionId: input.submissionId } : {}), document: document ?? null,
+      folders: !document && permissionMode !== "read-only" ? folders : undefined, references };
+    const item: AssistantConversationItem = { id: randomUUID(), kind: "user", userMessageSource: "host",
+      ...(input.submissionId ? { submissionId: input.submissionId } : {}), text: input.message, references: references.map(shownReference) };
+    const questionAnswer = questionAnswerFrom(input.message);
+    if (questionAnswer) {
+      item.questionAnswer = questionAnswer;
+      this.validateQuestionAnswer(item, conversation.turns.flatMap(turn => turn.items.map(item => item.question)));
+    }
+    const guide = "Use request_litzio_user_input through the Litzio Host MCP server for structured questions.";
+    const prompt = guide + (sdk ? "" : " Native ACP question extensions are not supported.") + "\nUser message:\n" + input.message + "\n\n" + CONTEXT + JSON.stringify(context);
+    return { item, prompt, images };
+  }
   private async sendCopilot(input: AssistantConversationInput, document: AssistantConversationInput["document"], settings: AssistantSettings & { provider: AiProvider }, folders: string[], references: ReturnType<typeof checkedReferences>, conversation: AssistantConversation | undefined, attempt: SendAttempt, key: string, workflow?: AssistantWorkflowOrigin, skipped?: string[]) {
     const acp = this.connection.acp(settings.provider), sdk = this.connection.sdkFor(settings.provider);
-    if (conversation?.turns.some(turn => turn.status === "inProgress")) throw new Error("Stop the Copilot response before sending another message.");
+    const active = conversation?.turns.find(turn => turn.status === "inProgress");
+    if (conversation && active) {
+      if (!sdk) throw new Error("Stop the Copilot response before sending another message.");
+      if (input.model !== conversation.model || input.reasoningEffort !== conversation.reasoningEffort) throw new Error("Model and reasoning effort are locked while running.");
+      const mode = conversation.permissionMode ?? "read-only";
+      const scope = checkedFolders(conversation.folders, this.access, skipped);
+      const files = checkedReferences(input.references ?? [], scope, this.access, mode, this.attachments, conversation.id);
+      const { item, prompt, images } = this.copilotMessage(conversation, input, document, mode, scope, files, true);
+      await sdk.steer(this.sessionId(conversation.id), { prompt, attachments: images.map(image => ({ ...image, type: "blob" })) }, read => {
+        this.dispatch(input, conversation!);
+        attempt.onDispatch?.(read);
+        active.items.push(item);
+        void read.then(received => {
+          if (received) item.userMessageSource = "provider-live";
+          else active.items = active.items.filter(row => row !== item);
+        });
+      });
+      conversation.updatedAt = Date.now();
+      this.save(conversation);
+      return conversation;
+    }
     // Read the Ollama address once: validation and launch use the address this send started with.
     const ollama = settings.provider === "ollama" ? ollamaUrl(settings) : undefined;
     attempt.stage = "check";
@@ -849,7 +889,7 @@ export class AssistantConversations {
         attempt.stage = "session";
         const created = sdk ? await sdk.open(undefined, lease.servers, this.sdkCallbacks(() => conversation!.id), input.model) : undefined;
         const session = created ? undefined : prepared?.session ?? acp.remember(await acp.call(() => client!.newSession({ cwd: this.connection.cwd, mcpServers: lease.servers }), true));
-        conversation = { id: created?.id ?? session!.sessionId, provider: settings.provider, ...(workflow ? { workflow } : {}),
+        conversation = { id: created?.id ?? session!.sessionId, supportsSteering: !!sdk, provider: settings.provider, ...(workflow ? { workflow } : {}),
           title: workflow ? workflowTitle(workflow) : (input.message.trim() || references.map(file => file.name).join(", ")).slice(0, ASSISTANT.conversationTitleLimit),
           folders, createdAt: Date.now(), updatedAt: Date.now(), permissionMode: settings.permissionMode, turns: [], model: input.model, reasoningEffort: input.reasoningEffort, copilot: created?.copilot ?? copilotOptions(session!, !!acp.ollama) };
         this.conversations.set(conversation.id, conversation); this.loaded.add(conversation.id);
@@ -868,16 +908,8 @@ export class AssistantConversations {
       } else await this.configureAcp(acp, client!, conversation, input, source, fullAccess);
       if (settings.permissionMode === "full-access") folders = checkedFolders(folders, this.access, skipped);
       references = checkedReferences(input.references ?? [], folders, this.access, settings.permissionMode, this.attachments, conversation?.id);
-      const images = this.attachments.images(references);
-      const context = { permissionMode: settings.permissionMode, conversationId: conversation?.id, userMessage: input.message, ...(input.submissionId ? { submissionId: input.submissionId } : {}), document: document ?? null,
-        folders: !document && settings.permissionMode !== "read-only" ? folders : undefined, references };
-      const turn: AssistantConversationTurn = { id: randomUUID(), status: "inProgress", items: [{ id: randomUUID(), kind: "user", userMessageSource: "host", ...(input.submissionId ? { submissionId: input.submissionId } : {}), text: input.message, references: references.map(shownReference) }] };
-      const questionAnswer = questionAnswerFrom(input.message);
-      if (questionAnswer) {
-        const item = turn.items[0]!;
-        item.questionAnswer = questionAnswer;
-        this.validateQuestionAnswer(item, conversation.turns.flatMap(turn => turn.items.map(item => item.question)));
-      }
+      const { item, prompt, images } = this.copilotMessage(conversation, input, document, settings.permissionMode, folders, references, !!sdk);
+      const turn: AssistantConversationTurn = { id: randomUUID(), status: "inProgress", items: [item] };
       this.dispatch(input, conversation);
       // From here the turn is recorded as running, so a failure no longer counts as unsent.
       attempt.onDispatch?.();
@@ -893,8 +925,6 @@ export class AssistantConversations {
         turn.status = "failed"; turn.error = message;
         // Turn completion failure does not revoke admission.
       };
-      const guide = "Use request_litzio_user_input through the Litzio Host MCP server for structured questions.";
-      const prompt = guide + (sdk ? "" : " Native ACP question extensions are not supported.") + "\nUser message:\n" + input.message + "\n\n" + CONTEXT + JSON.stringify(context);
       const response = sdk
         ? sdk.send(sessionId, { prompt, mode: "immediate", clientTurnId: turn.id, attachments: images.map(image => ({ ...image, type: "blob" })) },
           { event: this.sdkTranscript(conversation), waiting: () => !!conversation!.userInput })

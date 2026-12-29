@@ -116,7 +116,8 @@ export function useAssistantConversationView({ client, request, list, open, conv
   const openedSettings = useRef(settingsRevision), providerVersion = useRef(0);
   const enabled = !!settings;
   const usesCopilotCli = !!provider && providerCli(provider) === "copilot";
-  const showStop = active && (usesCopilotCli || (!message.trim() && !references.length));
+  const supportsSteering = conversation?.supportsSteering !== false;
+  const showStop = active && (!supportsSteering || (!message.trim() && !references.length));
   const composerAction = i18n.t(showStop ? "Stop response" : active ? "Steer conversation" : "Send message");
   // Read acknowledgement is local presentation state; conversation/submission owners stay unchanged.
   const lastTurn = conversation?.turns.at(-1);
@@ -214,7 +215,7 @@ export function useAssistantConversationView({ client, request, list, open, conv
   };
   const canSend = ready && enabled && !setup && !navigating && (!!target || !!provider && !!model) && !awaitingReceipt;
   const send = async () => {
-    if (busy.current || pendingAttachments.current || !canSend || active && usesCopilotCli) return;
+    if (busy.current || pendingAttachments.current || !canSend || active && !supportsSteering) return;
     const value = message.trim(); if (!value && !references.length) return;
     const files = references.filter(file => file.kind !== "skill" || provider === "codex" && hasSkillToken(value, file.name));
     draft.clear(); closeHistory(); input.current?.focus();
@@ -383,7 +384,7 @@ export function useAssistantConversationView({ client, request, list, open, conv
     conversationId, client, request, fileLimits, open, historyOpen, closeHistory, onOpen, onUndoChange, container, changeFocus, changeComparison, setChangeComparison, imagePreviews,
     transcript, transcriptContent, away, unread, jumpToBottom, readPosition, holdDisclosure, followLayout, releaseOnWheel,
     setConversation, enabled, draft, input, message, references, changeLabels, unresolved, submitAnswer, retrySubmission, discard, send, pasteImages,
-    attaching, uploadingImages, models, setModels, catalogModel, provider, providerControl, leaveSubmissionScope, switchProvider, active, usesCopilotCli, copilot, effortHelp, currentEffortHelp,
+    attaching, uploadingImages, models, setModels, catalogModel, provider, providerControl, leaveSubmissionScope, switchProvider, active, usesCopilotCli, supportsSteering, copilot, effortHelp, currentEffortHelp,
     efforts, effectiveEffort, effortLabel, model, setModel, effort, setEffort, permissionMode, setPermissionMode, settings, mode, setMode,
     fileButton, filePicked, choosingFile, setChoosingFile, fileStart, browseFiles, fileRoots, chooseFile, usage, percent, sendControl, showStop, composerAction,
   };
@@ -406,7 +407,7 @@ export function AssistantConversationView({ view, history }: { view: AssistantCo
   const { conversationId, client, request, fileLimits, open, historyOpen, closeHistory, onOpen, onUndoChange, container, changeFocus, changeComparison, setChangeComparison, imagePreviews,
     transcript, transcriptContent, away, unread, jumpToBottom, readPosition, holdDisclosure, followLayout, releaseOnWheel,
     conversation, setConversation, ready, enabled, setup, target, canSend, modelProblem, awaitingReceipt, pending, run, draft, input, message, references, changeLabels, unresolved, submitAnswer, retrySubmission, discard,
-    send, pasteImages, attaching, uploadingImages, models, setModels, catalogModel, provider, providerControl, leaveSubmissionScope, switchProvider, active, usesCopilotCli, copilot,
+    send, pasteImages, attaching, uploadingImages, models, setModels, catalogModel, provider, providerControl, leaveSubmissionScope, switchProvider, active, usesCopilotCli, supportsSteering, copilot,
     effortHelp, currentEffortHelp, efforts, effectiveEffort, effortLabel, model, setModel, effort, setEffort, permissionMode, setPermissionMode, settings, mode, setMode,
     choicesOpen, setChoicesOpen, providerNotice, onSettings, settingsDisabled, providerStatus, providerProblem, preparing, onProviderRecheck, resumeProblem, reopen, chooseProvider,
     fileButton, filePicked, choosingFile, setChoosingFile, fileStart, browseFiles, fileRoots, chooseFile, usage, percent, sendControl, showStop, composerAction } = view;
@@ -432,7 +433,7 @@ export function AssistantConversationView({ view, history }: { view: AssistantCo
       {status !== "pending" ? <Button variant="ghost" size="sm" disabled={pending} onClick={() => discard(value)}>{i18n.t("Discard message")}</Button> : null}
     </div>;
   };
-  const steerTurn = !usesCopilotCli && conversation?.turns.find(turn => turn.status === "inProgress");
+  const steerTurn = supportsSteering && conversation?.turns.find(turn => turn.status === "inProgress");
   const localRows = unresolved.map(value =>
         <div key={value.receipt.id} className="assistant-submission">
           <UserMessage text={value.text} references={value.references} previews={imagePreviews} portalContainer={panel.current} reuseDisabled={!ready || !enabled || !!setup} onReuse={draft.reuse} />
@@ -471,7 +472,7 @@ export function AssistantConversationView({ view, history }: { view: AssistantCo
             })} /> : null)}
           </div>)}
           {turn === steerTurn && localRows}
-          {turn.items.map(({ id, question }) => question && isQuestionInProgress(question) ? <AssistantQuestion key={id} question={question} disabled={pending || !ready || !enabled || !!setup} awaitingTurn={usesCopilotCli && active && question.delivery === "async"} composer={input} submit={(answers, control) => submitAnswer(question, answers, control)} /> : null)}
+          {turn.items.map(({ id, question }) => question && isQuestionInProgress(question) ? <AssistantQuestion key={id} question={question} disabled={pending || !ready || !enabled || !!setup} awaitingTurn={!supportsSteering && active && question.delivery === "async"} composer={input} submit={(answers, control) => submitAnswer(question, answers, control)} /> : null)}
           {conversation.userInput?.turnId === turn.id && !turn.items.some(item => item.question?.requestId === conversation.userInput?.requestId && item.question?.turnId === conversation.userInput?.turnId) ? <AssistantQuestion key={`${conversation.id}:${conversation.userInput.turnId}:${typeof conversation.userInput.requestId}:${conversation.userInput.requestId}`} question={conversation.userInput} disabled={pending || !ready || !enabled || !!setup}
             composer={input} submit={(answers, control) => submitAnswer(conversation.userInput!, answers, control)} /> : null}
           {turn.status === "inProgress" ? <p className="assistant-progress type-helper" role="status">{i18n.t(conversation.userInput?.turnId === turn.id ? "Needs your attention" : turn.items.at(-1)?.kind === "assistant" ? "Writing answer…" : "Thinking…")}</p> : null}

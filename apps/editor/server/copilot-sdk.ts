@@ -13,7 +13,7 @@ import { CLI_BROKEN, findExecutable, installedCli } from "./provider-executable.
 
 export type SdkLimits = { startMs?: number; controlMs?: number; stopMs?: number; graceMs?: number; silenceMs?: number };
 export type Hooks = { permission: PermissionHandler; question: UserInputHandler; event(event: SessionEvent): void; waiting(): boolean };
-type Binding = { session: CopilotSession; first: boolean; turn?: ReturnType<typeof runTurn> };
+type Binding = { session: CopilotSession; first: boolean; cancelled: Set<string>; turn?: ReturnType<typeof runTurn> };
 const signIn = () => Object.assign(new Error("Sign in to GitHub Copilot to start a conversation."), { providerCode: -32000 });
 const missing = (error: unknown) => /\bSession not found\b/i.test(String(error));
 
@@ -179,7 +179,12 @@ export class CopilotSdk extends EventEmitter {
       }) satisfies UserInputHandler },
       events: { streaming: true, onEvent: (event: SessionEvent) => {
         const turn = binding?.turn;
-        if (!turn) return;
+        if (!turn) {
+          if (event.type === "user.message" && event.data.clientTurnId && binding?.cancelled.delete(event.data.clientTurnId)) {
+            void binding.session.abort().catch(() => {});
+          }
+          return;
+        }
         try { turn.event(event); } catch (error) { turn.fail(error); }
       } },
       mcp: { servers: Object.fromEntries(servers.map(({ name, url, headers }) => [name, { type: "http" as const, url,
@@ -207,7 +212,7 @@ export class CopilotSdk extends EventEmitter {
       const current = await this.call(session.rpc.model.getCurrent());
       const mode = await this.call(session.rpc.mode.get());
       if (this.client !== client) throw new Error("Copilot CLI disconnected.");
-      binding = { session, first: true };
+      binding = { session, first: true, cancelled: new Set() };
       this.sessions.set(session.sessionId, binding);
       return { id: session.sessionId, events, model: current.modelId, effort: current.reasoningEffort, copilot: sdkOptions(mode) };
     } catch (error) { void session.disconnect().catch(() => {}); throw error; }
@@ -232,12 +237,17 @@ export class CopilotSdk extends EventEmitter {
     void binding.session.disconnect().catch(() => {});
   }
   stop(id: string) { this.sessions.get(id)?.turn?.stop(); }
+  steer(id: string, message: MessageOptions, dispatch: (read: Promise<boolean>) => void) {
+    const turn = this.sessions.get(id)?.turn;
+    if (!turn) throw new Error("Copilot CLI disconnected.");
+    return turn.steer(message, dispatch);
+  }
   async send(id: string, message: MessageOptions, hooks: Pick<Hooks, "event" | "waiting">) {
     const binding = this.sessions.get(id);
     if (!binding) throw new Error("Copilot CLI disconnected.");
     const timeout = binding.first ? this.startMs : this.limits.controlMs ?? 45_000;
     binding.first = false;
-    const turn = binding.turn = runTurn(binding.session, message, hooks, timeout, this.limits);
+    const turn = binding.turn = runTurn(binding, message, hooks, timeout, this.limits);
     try { return await turn.result; }
     catch (error) { if (turn.uncertain || missing(error)) this.release(id, true); throw error; }
     finally { binding.turn = undefined; }
@@ -247,7 +257,7 @@ export class CopilotSdk extends EventEmitter {
 
 
 /** send acknowledges receipt. Only session.idle also accounts for background commands. */
-function runTurn(session: CopilotSession, message: MessageOptions, hooks: Pick<Hooks, "event" | "waiting">, sendMs: number, limits: SdkLimits) {
+function runTurn({ session, cancelled }: Binding, message: MessageOptions, hooks: Pick<Hooks, "event" | "waiting">, sendMs: number, limits: SdkLimits) {
   type Status = "completed" | "interrupted";
   let resolve!: (status: Status) => void, reject!: (error: unknown) => void;
   const completion = new Promise<Status>((ok, fail) => { resolve = ok; reject = fail; });
@@ -255,6 +265,33 @@ function runTurn(session: CopilotSession, message: MessageOptions, hooks: Pick<H
   let stopTimer: NodeJS.Timeout | undefined, silence: NodeJS.Timeout | undefined, grace: NodeJS.Timeout | undefined;
   let failure: Error | undefined;
   const tools = new Set<string>();
+  // One session.idle can precede a steer that the CLI will run as its next prompt.
+  const unread = new Map<string, (read: boolean) => void>();
+  let idle = false, ignoring: "idle" | "queued" | undefined;
+  function discard(id: string) {
+    const settle = unread.get(id);
+    if (!settle) return;
+    unread.delete(id);
+    cancelled.add(id);
+    settle(false);
+  }
+  async function steer(input: MessageOptions, dispatch: (read: Promise<boolean>) => void) {
+    if (finished || stopTimer) throw new Error("Question expired.");
+    const clientTurnId = randomUUID();
+    const read = new Promise<boolean>(settle => unread.set(clientTurnId, settle));
+    try {
+      dispatch(read);
+      const sent = session.send({ ...input, mode: "immediate", clientTurnId });
+      await deadline(Promise.race([sent, read.then(received => {
+        if (!received) throw new Error("Copilot did not confirm receipt of the message.");
+      })]), limits.controlMs ?? 45_000);
+      watch();
+    } catch (error) {
+      discard(clientTurnId);
+      if (idle && !unread.size && !stopTimer) resolve("completed");
+      throw error;
+    }
+  }
   const stopMs = limits.stopMs ?? 5_000;
   const tasks = async () => (await session.rpc.tasks.list()).tasks.filter(t => t.status === "running" || t.status === "idle");
   function cancel() {
@@ -263,6 +300,7 @@ function runTurn(session: CopilotSession, message: MessageOptions, hooks: Pick<H
   }
   function stop() {
     if (stopTimer || finished) return;
+    for (const id of unread.keys()) discard(id);
     stopTimer = setTimeout(() => {
       uncertain = true;
       reject(new Error("Copilot did not confirm the stop. Check whether commands are still running."));
@@ -282,15 +320,34 @@ function runTurn(session: CopilotSession, message: MessageOptions, hooks: Pick<H
   }
   function event(e: SessionEvent) {
     if (finished) return;
+    if (!e.agentId && e.type === "user.message") {
+      const { clientTurnId: id, delivery } = e.data;
+      if (id && cancelled.delete(id)) {
+        if (!received || stopTimer) void session.abort().catch(() => {});
+        // A separate late run owns its output. A queued run can share the final idle.
+        if (delivery === "idle" || delivery === "queued") ignoring = delivery;
+        return;
+      }
+      if (id && unread.has(id)) {
+        unread.get(id)!(true);
+        unread.delete(id);
+        idle = false;
+      } else if (id === message.clientTurnId) {
+        if (!received && stopTimer) cancel();
+        received = true;
+        clearTimeout(sendTimer);
+      } else return;
+      ignoring = undefined;
+    }
+    if (ignoring) {
+      if (e.type !== "session.idle") return;
+      const separate = ignoring === "idle";
+      ignoring = undefined;
+      if (separate && !stopTimer) return;
+    }
     if (e.type === "tool.execution_start") tools.add(e.data.toolCallId);
     if (e.type === "tool.execution_complete") tools.delete(e.data.toolCallId);
     if (e.agentId) return;
-    if (e.type === "user.message") {
-      if (e.data.clientTurnId && e.data.clientTurnId !== message.clientTurnId) return;
-      if (!received && stopTimer) cancel();
-      received = true;
-      clearTimeout(sendTimer);
-    }
     if (e.type === "session.warning" && e.data.warningType === "policy_blocked") return reject(new Error(e.data.message));
     if (e.type === "session.error" && !stopTimer) {
       failure = e.data.errorCode === "no_account" ? signIn() : new Error(e.data.message);
@@ -300,6 +357,7 @@ function runTurn(session: CopilotSession, message: MessageOptions, hooks: Pick<H
     }
     if (e.type === "session.idle") {
       if (!received && !failure) return;
+      if (unread.size && !stopTimer && !failure) { idle = true; return; }
       if (failure && !stopTimer) reject(failure);
       else resolve(stopTimer || e.data.aborted ? "interrupted" : "completed");
       return;
@@ -319,7 +377,8 @@ function runTurn(session: CopilotSession, message: MessageOptions, hooks: Pick<H
   void session.send(message).then(watch, reject).finally(() => clearTimeout(sendTimer));
   const result = completion.finally(() => {
     finished = true;
+    for (const id of unread.keys()) discard(id);
     clearTimeout(sendTimer); clearTimeout(stopTimer); clearTimeout(silence); clearTimeout(grace);
   });
-  return { stop, result, event, fail: reject, get uncertain() { return uncertain; } };
+  return { steer, stop, result, event, fail: reject, get uncertain() { return uncertain; } };
 }

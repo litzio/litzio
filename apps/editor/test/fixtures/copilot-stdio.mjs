@@ -7,7 +7,7 @@ const require = createRequire(import.meta.resolve("@microsoft/copilot-sdk"));
 const { createMessageConnection, StreamMessageReader, StreamMessageWriter, ResponseError } = require("vscode-jsonrpc/node");
 const rpc = createMessageConnection(new StreamMessageReader(process.stdin), new StreamMessageWriter(process.stdout));
 const log = process.argv[2];
-const pending = new Map();
+const pending = new Map(), late = new Map();
 const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
 const record = value => appendFileSync(log, JSON.stringify(value) + "\n");
 const rows = () => readFileSync(log, "utf8").trim().split("\n").map(line => JSON.parse(line));
@@ -16,7 +16,7 @@ process.stdin.on("end", () => process.exit());
 rpc.onRequest(async (method, params) => {
   const { sessionId, clientTurnId, prompt } = params ?? {};
   const message = prompt?.split("User message:\n")[1]?.split("\n")[0];
-  record({ method, sessionId, message, pid: process.pid, result: params?.result, task: params?.id });
+  record({ method, sessionId, message, clientTurnId, mode: params?.mode, pid: process.pid, result: params?.result, task: params?.id });
   function emit(type, data = {}) {
     const event = { id: randomUUID(), type, data, timestamp: new Date().toISOString(), parentId: null };
     if (["user.message", "assistant.message"].includes(type)) record({ sessionId, event });
@@ -51,20 +51,34 @@ rpc.onRequest(async (method, params) => {
     case "session.mode.set": return { modeApplied: true };
     case "session.model.switchTo": return { status: "unchanged" };
     case "session.send": {
-      const user = () => emit("user.message", { content: prompt, clientTurnId });
-      pending.set(sessionId, { message, user });
-      if (message === "blocked") emit("session.warning", { warningType: "policy_blocked", message: "Policy refused input" });
-      else if (message === "exit") process.exit(9);
-      else if (message !== "early") {
-        user();
-        if (message === "retry" || message === "error") emit("session.error", { message: "Server error", errorType: "network" });
-        if (message === "hold") setTimeout(answer, 630, "still here");
-        else if (message === "background") emit("assistant.idle");
-        else if (message === "permission") emit("permission.requested", { requestId: "approve", permissionRequest: { kind: "shell", fullCommandText: "echo test", possiblePaths: [], commands: [] } });
-        else if (message === "tool") {
-          emit("tool.execution_start", { toolCallId: "tool", toolName: "run" });
-          setTimeout(() => { emit("tool.execution_complete", { toolCallId: "tool", success: true }); answer("finished"); }, 400);
-        } else if (!["error", "stuck"].includes(message)) answer("answer " + message);
+      const user = delivery => emit("user.message", { content: prompt, clientTurnId, delivery });
+      if (message === "cancel me") late.set(sessionId, user);
+      else if (message === "late") {
+        emit("session.idle");
+        setTimeout(() => { user("idle"); answer("late reply"); }, 90);
+      } else if (message === "follow" || message?.startsWith("Litzio question answers")) {
+        if (prompt.includes("lose answer")) throw new ResponseError(-32603, "delivery lost");
+        user("steering");
+      } else {
+        pending.set(sessionId, { message, user });
+        if (message === "blocked") emit("session.warning", { warningType: "policy_blocked", message: "Policy refused input" });
+        else if (message === "exit") process.exit(9);
+        else if (message !== "early") {
+          user("idle");
+          if (late.has(sessionId)) {
+            late.get(sessionId)("idle");
+            late.delete(sessionId);
+            answer("cancelled echo");
+          }
+          if (message === "retry" || message === "error") emit("session.error", { message: "Server error", errorType: "network" });
+          if (message === "hold") setTimeout(answer, 630, "still here");
+          else if (message === "background") emit("assistant.idle");
+          else if (message === "permission") emit("permission.requested", { requestId: "approve", permissionRequest: { kind: "shell", fullCommandText: "echo test", possiblePaths: [], commands: [] } });
+          else if (message === "tool") {
+            emit("tool.execution_start", { toolCallId: "tool", toolName: "run" });
+            setTimeout(() => { emit("tool.execution_complete", { toolCallId: "tool", success: true }); answer("finished"); }, 400);
+          } else if (!["error", "stuck"].includes(message)) answer("answer " + message);
+        }
       }
       return { messageId: randomUUID() };
     }
