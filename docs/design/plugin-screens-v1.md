@@ -215,7 +215,7 @@ ui.Button의 변형은 outline/default/ghost/destructive다. 생략하면 [보�
 DataTable의 열 이름은 읽기 전용 값 이름 역할이며 정렬·필터 단추가 있어도 값과 시작선(숫자는 끝선)이 같다. 선택한 행은 바탕과 첫 칸 왼쪽의 막대로 표시한다. 스크롤 상자 전체에는 focus 테두리를 그리지 않고, 행 선택 표는 현재 선택 행(없으면 첫 행), 그 밖의 표는 현재 칸에 표시한다. 링크·정렬·필터의 키보드 동작은 유지한다. 진행 문구·그래프 값은 본문, 축 이름·개수는 보조, 입력 이름표·그래프 제목·빈 상태 제목은 항목 이름 역할을 쓴다.
 
 행이 없는 DataTable의 빈 안내는 표와 같은 폭을 쓰며, 한 열의 좁은 표에서도 안내 문구가 줄바꿈된다. 빈 안내의 문구와 status 역할은 유지한다.
-플러그인 내용 영역(screen-layout)의 h2는 type-section-title, h3·h4는 type-item-name과 기존 간격 토큰으로 소제목 위계를 표현한다. 화면 틀의 제목 규칙은 유지한다.
+플러그인 내용 영역(screen-layout)의 h2는 type-section-title, Row 이름 외의 h3·h4는 type-item-name과 기존 간격 토큰으로 소제목 위계를 표현한다. 화면 틀의 제목 규칙은 유지한다.
 
 제작자·비서에게 전달하는 디자인 안내의 단일 출처는 SDK의 `SCREEN_UI_GUIDANCE`다. SDK가 `SCREEN_UI`의 부품 정보를 포함해 만든 안내를 제작 스킬의 `screens.md`, `controls.md`, `files.md`, `document-view.md`에 최상위 제목별로 나눠 싣는다. 제공 부품 사용을 강제하지 않으며 디자인 품질을 자동 보장하지 않는다. 저장된 문서를 보거나 블록 안의 내용을 고칠 때는 DocumentView를, 자료와 문서 블록을 대응해서 볼 때는 [LinkedDocumentView](#자료와-문서-블록의-연결-띠)를 사용한다.
 
@@ -459,9 +459,9 @@ Green에서는 ok와 progress의 색조 차이가 작아 색만으로 구별하�
 - `ui.Checkbox({label,checked,onCheckedChange,disabled?,hideLabel?,id?})`는 독립적인 포함 여부를 표시한다. 라벨 클릭이나 Space로 바꾸면 다음 boolean 값을 전달한다. 밀집 행에서 hideLabel로 글자를 숨겨도 접근성 이름은 유지된다. id와 aria-invalid·aria-describedby로 오류를 연결한다.
 - `ui.Textarea`는 rows·value·onChange·disabled 등 표준 textarea 속성을 전달하며 세로 크기를 조절할 수 있다. 보이는 label로 감싸거나 htmlFor와 id를 맞춘다. `onChange`에서 `event.currentTarget.value`를 읽는다. 오류는 Input과 같이 `aria-invalid`와 `aria-describedby`로 FieldError에 연결한다.
 
-`ui.Row({label,description?,children,kind?})`는 본체 SettingsRow와 동일한 Row 구현이다. 기본 item의 이름은 type-item-name, 읽기 전용 fact의 이름은 type-value-name, 값은 type-body다. 이름은 왼쪽, 값·컨트롤은 오른쪽 끝에 놓이고 여러 컨트롤은 가로로 놓인다. 값 자리는 내용 폭이며 행 폭의 60% 안에서 줄바꿈한다. 이름은 나머지 폭을 사용한다. select와 텍스트 입력칸만 기존 `--layout-settings-control-width` 토큰을 자신의 폭으로 사용한다. 부모 폭이 좁으면 아래 왼쪽으로 내려가므로 narrow 열에서도 동작한다. fact는 각 줄마다 dl/dt/dd 한 쌍으로 만든다. 혼합 Section과 단독 줄에도 유효한 정의 목록 의미를 보존하기 위해서다. 숫자·날짜·버전은 tabular-nums, 경로·식별자는 code로 감싸 mono 보조 크기를 쓴다. Row가 code 안의 문자열을 `/`, `\`, `.`, `-`, `_` 뒤의 wbr 요소로 나눠 먼저 그 위치에서 줄바꿈하고, 구분자 없는 긴 조각만 글자 단위로 접는다. 보이지 않는 문자를 넣지 않아 복사한 원문은 그대로다. 행 자체를 focus 대상으로 만들지 않으며 내부 컨트롤의 label·Tab 순서를 보존한다.
+`ui.Row({label,description?,children,kind?})`는 본체 SettingsRow와 동일한 Row 구현이다. 기본 item과 읽기 전용 fact의 이름은 모두 type-body(14px·400·기본색)다. fact의 값은 type-value-name(14px·400·보조색)이며 Status·버튼·링크는 각자의 색을 유지한다. 이름은 왼쪽, 값·컨트롤은 오른쪽 끝에 놓이고 여러 컨트롤은 가로로 놓인다. 값 자리는 내용 폭이며 행 폭의 60% 안에서 줄바꿈한다. 이름은 나머지 폭을 사용한다. select와 텍스트 입력칸만 기존 `--layout-settings-control-width` 토큰을 자신의 폭으로 사용한다. 부모 폭이 좁으면 아래 왼쪽으로 내려가므로 narrow 열에서도 동작한다. fact는 각 줄마다 dl/dt/dd 한 쌍으로 만든다. 혼합 Section과 단독 줄에도 유효한 정의 목록 의미를 보존하기 위해서다. 숫자·날짜·버전은 tabular-nums, 경로·식별자는 code로 감싸 mono 보조 크기를 쓴다. Row가 code 안의 문자열을 `/`, `\`, `.`, `-`, `_` 뒤의 wbr 요소로 나눠 먼저 그 위치에서 줄바꿈하고, 구분자 없는 긴 조각만 글자 단위로 접는다. 보이지 않는 문자를 넣지 않아 복사한 원문은 그대로다. 행 자체를 focus 대상으로 만들지 않으며 내부 컨트롤의 label·Tab 순서를 보존한다.
 
-`ui.Section({title,description?,children})`은 여러 줄의 묶음이다. 이름은 type-group-title과 아래 구분선이며 묶음 간 간격은 space-6이다. 항목 하나에는 묶음을 만들지 않고 항목 이름을 제목으로 반복하지 않는다. description은 결과를 바꾸는 설명만 준다.
+`ui.Section({title,description?,children})`은 여러 줄의 묶음이다. 이름은 밑줄 없는 type-section-title(16px·600·기본색)이며 묶음 간 간격은 space-6이다. 이름과 카드 사이에 description을 두고, 줄은 카드 하나에 담아 줄 사이에만 구분선을 둔다. 항목 하나에는 묶음을 만들지 않고 항목 이름을 제목으로 반복하지 않는다. description은 결과를 바꾸는 설명만 준다.
 
 `ui.ItemList({items,groups?,onOpen,currentId?,hideStatusLabel?})`는 문서·작업처럼 사람이 열어 보는 항목의 줄 목록이다. 값을 비교하는 데이터는 DataTable을 쓴다. 항목은 `{id,label,status?:{tone,label},details?,group?}`이며 tone은 ui.Status와 같은 다섯 가지다. 줄은 앞의 고정 칸에 Status와 같은 상태 표시, 이름(type-item-name), 오른쪽의 세부 정보(type-helper) 순이다. details의 같은 위치는 모든 줄에서 같은 열에 맞고 null은 그 칸을 비운다. 목록 전체가 한 grid이고 묶음·목록·줄이 subgrid라 빈 칸이 다음 열을 당기지 않는다. 상태 글자는 세부 정보 앞의 열에 ui.Status plain(점 없음)으로 보이며, 묶음 제목이 상태를 말할 때 `hideStatusLabel`로 숨겨도 줄의 접근성 이름에는 남는다. 접근성 이름은 이름·상태·세부 정보 순이다. 열 머리글·필터·건수 표시는 없다.
 
@@ -479,7 +479,7 @@ Green에서는 ok와 progress의 색조 차이가 작아 색만으로 구별하�
 
 캡처는 합성 자료의 비교 근거이며 소유자 시각 승인을 뜻하지 않는다.
 
-플러그인 h2는 type-section-title, h3·h4는 type-item-name의 역할 정의를 공유한다. 문서 보기 안 제목은 제외한다. SummaryCard의 이름·설명은 item-name·helper이며 값은 범주 제목과 같은 글씨(type-category-title)를 쓴다.
+플러그인 h2는 type-section-title, h3·h4는 type-item-name의 역할 정의를 공유한다. 문서 보기 안 제목과 ui.Row의 이름은 제외한다. SummaryCard의 이름·설명은 item-name·helper이며 값은 범주 제목과 같은 글씨(type-category-title)를 쓴다.
 
 PanelHeader는 본체 패널의 구역 제목·아이콘·오른쪽 동작과 heading level을 제공한다. PanelHeader의 높이는 문서 탭 줄의 기존 토큰을 쓰며 제목·동작은 세로 가운데다. 작업 탭 제목은 TaskHeader가 계속 소유한다. 좌우 여백·구분선은 shared-parts.css에서 공유하되 TaskHeader의 높이·세로 여백은 별도이며 패널 머리에 적용하지 않는다. 본체의 패널별 좌우 여백은 내용의 시작선에 맞춘다. 문서 패널의 탐색 탭은 구조를 유지하고 PanelHeader와 높이·구분선을 맞춘다.
 

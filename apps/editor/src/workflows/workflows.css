@@ -18,14 +18,14 @@
   overflow: hidden;
   text-overflow: ellipsis;
 }
-.workflow-definition { border-bottom: var(--border-width) solid var(--id-color-border-subtle); }
+.workflow-definition:not(:last-child) { border-bottom: var(--border-width) solid var(--id-color-border-subtle); }
 .workflow-definition > .shared-row { border-bottom: 0; }
 .workflow-definition-meta { display: flex; align-items: baseline; gap: var(--space-2); }
 .workflow-definition-meta > :not(.workflow-clip) { flex-shrink: 0; }
 .workflow-trigger-tooltip { overflow-wrap: anywhere; }
 .shared-row:has(.workflow-run-link):hover { background: var(--id-color-surface-hover); }
 .workflow-approval-message { flex-basis: 100%; white-space: pre-wrap; }
-.workflow-run-link { max-width: 100%; padding-inline: 0; height: auto; min-height: var(--size-control-compact); white-space: normal; text-align: start; }
+.workflow-run-link { font-weight: inherit; max-width: 100%; padding-inline: 0; height: auto; min-height: var(--size-control-compact); white-space: normal; text-align: start; }
 .workflow-result { min-width: 0; overflow-wrap: anywhere; white-space: pre-wrap; }
 .workflow-result-object { margin: 0; }
 .workflow-result-object > div {
@@ -53,20 +53,13 @@
 .workflow-initial > .workflow-result-object { min-width: 0; }
 .workflow-initial > .workflow-result-object > div,
 .workflow-step-input > .workflow-result-object > div { grid-template-columns: auto minmax(0, 1fr); }
-.workflow-review, .workflow-run-step[open] {
-  background: var(--id-color-surface-subtle);
-  border-radius: var(--id-radius-lg);
-}
-.workflow-review { padding-inline: var(--space-4); }
-.workflow-review > .shared-row { border: 0; }
-.shared-section > .workflow-review { margin-top: var(--space-2); }
 .workflow-step-error {
   color: var(--id-color-danger);
   background: var(--id-color-surface-danger);
   padding: var(--space-3);
   border-radius: var(--id-radius-md);
 }
-.workflow-run-details .shared-section > h2 { margin-top: var(--space-2); }
+.workflow-run-details .shared-section { margin-top: var(--space-6); }
 .workflow-run-step {
   --marker: var(--size-control-compact);
   --gutter: calc(var(--marker) + var(--space-2));

@@ -2220,9 +2220,11 @@ native input Undo/Redo within the active modal. Assistant and Host work keep run
 
 Theme, page style, language, accent and [Activity bar labels](#activity-bar-671--1817)
 apply immediately through the [profile-local preference paths](editor-visual-language-v1.md#adjustable-values-and-preferences).
-Saving & recovery shows the local record count and confirmed Clear all. Individual records
-are reviewed from the start screen. Its Cache section shows the Host [time series cache](timeseries-v1.md#캐시-관리)
-usage and limit, read only on open and after the unconfirmed Clear. Desktop channel, release notes and update actions use
+Saving & recovery groups recovery records, the Host [time series cache](timeseries-v1.md#캐시-관리)
+and, on Desktop, [app reset](app-reset-v1.md) in one untitled card. The first row shows the local
+record count and 10-day retention period. Clear all requires confirmation. Individual records
+are reviewed from the start screen. The cache row reads usage and limit on open and after Clear,
+which needs no confirmation. Desktop channel, release notes and update actions use
 the [Desktop bridge](desktop-distribution-v1.md). [Assistant settings](main-agent-v1.md#연결과-설정)
 save automatically in order. Closing discards local settings drafts and reopening starts a fresh
 visit. Document selection, Undo history and unapplied metadata stay with their editor session.
@@ -2236,11 +2238,8 @@ Korean reference captures:
 [640 light](assets/settings-modal-2410/ko-640-light.png),
 [640 dark](assets/settings-modal-2410/ko-640-dark.png),
 [recovery confirmation](assets/settings-modal-2410/ko-1440-confirm.png),
-[time series cache light](assets/timeseries-cache-2719/used-ko-1440-light.png),
-[cache dark](assets/timeseries-cache-2719/used-ko-1440-dark.png),
-[cleared light](assets/timeseries-cache-2719/cleared-ko-1440-light.png),
-[cleared dark](assets/timeseries-cache-2719/cleared-ko-1440-dark.png),
-[cache tooltip](assets/timeseries-cache-2719/tooltip-ko-1440-dark.png).
+[saving and recovery light](assets/settings-3004/after-recovery-light.png),
+[saving and recovery dark](assets/settings-3004/after-recovery-dark.png).
 
 ## Plugin settings (#2125)
 

@@ -62,7 +62,7 @@ async (page, { expect, openPath, screenshots, waitForEditorFocus }) => {
     const screen = page.getByTestId('settings-dialog');
     await screen.getByRole('button',{name:'Appearance & language',exact:true}).and(page.locator(':focus')).waitFor();
     await page.keyboard.press('Tab'); await page.keyboard.press('Tab'); await page.keyboard.press('Enter'); // Past Highlight sets.
-    check(await screen.getByRole('heading',{name:'Local recovery',exact:true}).isVisible(), 'Keyboard cannot select recovery');
+    check(await screen.getByRole('button',{name:'Recovery records details',exact:true}).isVisible(), 'Keyboard cannot select recovery');
     await screen.getByRole('button',{name:'Appearance & language',exact:true}).click();
     for(const [name,help] of [
       ['Display language','Remembered here; never saved in the document.'],

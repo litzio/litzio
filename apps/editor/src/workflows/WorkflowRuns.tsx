@@ -121,7 +121,7 @@ export function WaitingList({ runs, change, disabled, openConversation, client, 
     const assistant = run.state === "running" ? run.assistant : undefined;
     const title = assistant ? i18n.t(assistant.waitingFor === "permission" ? "Permission request" : "Assistant question")
       : run.title || i18n.t("Waiting for approval");
-    return <div className="workflow-review" key={run.id}><Row label={title} description={
+    return <Row key={run.id} label={title} description={
       <div className="workflow-meta"><span>{run.name}</span>{run.startedAt && <WorkflowTime value={run.startedAt} />}
         {run.message && <span className="workflow-approval-message">{run.message}</span>}
         <WaitingFiles key={run.step} client={client} active={active} run={run} openOutput={openOutput} />
@@ -131,7 +131,7 @@ export function WaitingList({ runs, change, disabled, openConversation, client, 
       {assistant
       ? <Button variant="outline" size="sm" disabled={disabled || !openConversation}
         onClick={event => openConversation?.(assistant.conversationId, event.currentTarget)}>{i18n.t("Open conversation")}</Button>
-      : <RunActions run={run} change={change} disabled={disabled} primary={primaryApproval === run.id} approvalOnly />}</div></Row></div>;
+      : <RunActions run={run} change={change} disabled={disabled} primary={primaryApproval === run.id} approvalOnly />}</div></Row>;
   })}</Section> : null;
 }
 
@@ -265,7 +265,7 @@ export function RunDetails({ run, summary, client, active, change, disabled, ope
         <div className="type-item-name">{i18n.t("Initial values")}</div><ResultValue value={run.trigger} />
       </div>}
     </div>
-    {review ? <section className="workflow-review" aria-label={review.title || i18n.t("Waiting for approval")}>
+    {review ? <section className="shared-section-card" aria-label={review.title || i18n.t("Waiting for approval")}>
       <Row label={review.title || i18n.t("Waiting for approval")} description={<>
         {review.message && <div className="workflow-approval-message">{review.message}</div>}
         <OutputFiles paths={files} openOutput={openOutput} />

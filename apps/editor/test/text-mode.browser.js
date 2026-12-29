@@ -282,7 +282,7 @@ async (page, { closeSettingsDialog, showNotifications, openPath, activeDocument,
   await saveWhileTyping('saved before clear','pending before clear',async id => {
     await page.getByRole('button',{name:'Settings',exact:true}).click();
     await page.getByRole('button',{name:'Saving & recovery',exact:true}).click();
-    await page.getByRole('button',{name:'Clear all recovery records…',exact:true}).click();
+    await page.getByRole('button',{name:'Clear all…',exact:true}).click();
     await page.getByRole('dialog',{name:'Delete all recovery records?',exact:true}).getByRole('button',{name:'Delete all records',exact:true}).click();
     await expect.poll(() => recoveryRecords(page)).toEqual([]);
     await closeSettingsDialog(page);

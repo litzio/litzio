@@ -383,6 +383,8 @@ async (page, {expect, screenshots, openPath, pluginFixture, withBlockHover}) => 
   await expect(workspace.getByRole('region',{name:'측정 정보',exact:true})).toBeVisible();
   await expect(netPopover).toBeHidden();
   expect(await workspace.locator('dl.shared-row').count()).toBe(2);
+  // The task surface's generic h3 style must not override a plugin Row.
+  await expect(workspace.getByRole('heading', { name: '문서 작업', exact: true })).toHaveCSS('font-weight', '400');
   if(screenshots) for(const [width,theme] of [[1440,'light'],[1440,'dark'],[640,'light']]) {
     await page.setViewportSize({width,height:1100});
     await page.evaluate(theme=>document.documentElement.dataset.theme=theme,theme);

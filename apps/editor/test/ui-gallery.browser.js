@@ -209,12 +209,34 @@ async (page, { expect, screenshots, withBlockHover }) => {
   expect(wide[2].valueWidth).toBeLessThan(wide[0].valueWidth);
   // Gallery headings must retain the same production role as a Section outside it.
   const sectionStyles = await shared.locator('.shared-section > h2').evaluateAll(headings=>{
-    const sample=document.createElement('h2');sample.className='type-group-title';document.body.append(sample);
-    const recipe=n=>{const s=getComputedStyle(n);return [s.fontSize,s.fontWeight,s.color,s.borderBottomStyle,s.borderBottomColor];};
-    const reference=recipe(sample), actual=headings.map(recipe);sample.remove();return {reference,actual};
+    const sample=document.createElement('h2');sample.className='type-section-title';document.body.append(sample);
+    const recipe=n=>{const s=getComputedStyle(n);return [s.fontSize,s.fontWeight,s.color,s.borderBottomStyle,s.borderBottomColor,s.borderBottomWidth];};
+    const reference=recipe(sample), actual=headings.map(recipe);
+    sample.className='type-value-name';
+    const muted=getComputedStyle(sample).color;
+    sample.remove();
+    return {reference,actual,muted};
   });
   expect(sectionStyles.actual.length).toBeGreaterThan(0);
+  expect(sectionStyles.reference.at(-1)).toBe('0px');
   for(const actual of sectionStyles.actual)expect(actual).toEqual(sectionStyles.reference);
+  const names = await shared.locator('.shared-row .settings-label > :first-child').evaluateAll(labels =>
+    labels.map(label => {
+      const { fontSize, fontWeight, color } = getComputedStyle(label);
+      return { kind: label.closest('.shared-row').dataset.kind, style: [fontSize, fontWeight, color] };
+    }));
+  expect(new Set(names.map(name => name.kind))).toEqual(new Set(['item', 'fact']));
+  const [titleSize, titleWeight, textColor] = sectionStyles.reference;
+  for (const { style } of names) {
+    expect(style).toEqual(['14px', '400', textColor]);
+    expect(parseFloat(titleSize)).toBeGreaterThan(parseFloat(style[0]));
+    expect(Number(titleWeight)).toBeGreaterThan(Number(style[1]));
+  }
+  const cardRows = rows.locator('.shared-section-card > .shared-row');
+  await expect(cardRows).toHaveCount(wide.length);
+  await expect(cardRows.first()).toHaveCSS('border-bottom-width', '1px');
+  await expect(cardRows.last()).toHaveCSS('border-bottom-width', '0px');
+  await expect(rows.locator('dd').first()).toHaveCSS('color', sectionStyles.muted);
   const path = rows.locator('code');
   const originalPath='/documents/research/measurements/long-directory-name/measurement-report.md';
   await expect(path).toHaveText(originalPath);

@@ -1,5 +1,5 @@
 import { PanelScroll } from "../components/ui/scrollbar.tsx";
-import { Row, Section } from "../components/ui/row.tsx";
+import { Row, Section, SectionCard } from "../components/ui/row.tsx";
 import { Status } from "../components/ui/status.tsx";
 import { brand } from "../../../../brand.ts";
 import { ResetSettings } from "./ResetSettings.tsx";
@@ -303,7 +303,7 @@ function SettingsBody({ categoryControl, onAssistantSaved, assistantProviderRevi
           </header>
           {category === "highlights" ? <HighlightSetSettings /> : null}
           {category === "assistant" ? <AssistantSettings onSaved={onAssistantSaved} providerReadRevision={assistantProviderRevision} provider={assistantProvider} /> : null}
-          {category === "appearance" ? <>
+          {category === "appearance" ? <SectionCard>
             <SettingsSelect label={i18n.t("Theme")} testId="theme"
               error={themeProblem ? i18n.t("Theme could not be saved. This choice applies until you close this page.") : undefined}
               value={theme} onChange={value => {
@@ -355,28 +355,26 @@ function SettingsBody({ categoryControl, onAssistantSaved, assistantProviderRevi
                   setActivityLabelsProblem(!writeActivityLabels(choice));
                 }} options={ACTIVITY_LABELS.map(value => ({ value, label: i18n.t(ACTIVITY_LABEL_CHOICES[value]) }))} />
 
-          </> : null}
-          {category === "recovery" ? <Section title={i18n.t("Local recovery")}>
-            <Row label={<>{i18n.t("Recovery records")}<DetailsTip label={i18n.t("Recovery records details")}>{i18n.t("Applied edits are recorded on this device in this browser or app profile. Records are separate from your original files and are not shared with other devices or browsers.")}</DetailsTip></>}>
+          </SectionCard> : null}
+          {category === "recovery" ? <SectionCard>
+            <Row label={<>{i18n.t("Recovery records")}<DetailsTip label={i18n.t("Recovery records details")}>
+              <p>{i18n.t("Applied edits are recorded on this device in this browser or app profile. Records are separate from your original files and are not shared with other devices or browsers.")}</p>
+              <p>{i18n.t("Records expire 10 days after the last recording, at the next startup or cleanup. Closing a window keeps them. A clean Save, a tab's Don't save, a successful Reload, or Delete record removes that session's record.")}</p>
+              <p>{i18n.t("Unapplied property drafts, Undo history, selection, pending requests and image files are not backed up. Recording may fail; changes after the last record may be lost. Saving the original and recording recovery are separate operations.")}</p>
+            </DetailsTip></>}>
               <span className="type-body">{storageProblem || i18n.t("recoveryCount", { count: recoveryCount })}</span>
-              <Button ref={clearButton} size="sm" variant="outline" onClick={() => setClearConfirm(true)}>{i18n.t("Clear all recovery records…")}</Button>
+              <Button ref={clearButton} size="sm" variant="outline" onClick={() => setClearConfirm(true)}>{i18n.t("Clear all…")}</Button>
             </Row>
-            <Row kind="fact" label={<>{i18n.t("What is kept")}<DetailsTip label={i18n.t("What is kept details")}>
-                <p>{i18n.t("Records expire 10 days after the last recording, at the next startup or cleanup. Closing a window keeps them. A clean Save, a tab's Don't save, a successful Reload, or Delete record removes that session's record.")}</p>
-                <p>{i18n.t("Unapplied property drafts, Undo history, selection, pending requests and image files are not backed up. Recording may fail; changes after the last record may be lost. Saving the original and recording recovery are separate operations.")}</p>
-              </DetailsTip></>} />
             <RecoveryDeleteDialog open={clearConfirm} pending={clearing} finalFocus={clearButton}
               onCancel={() => setClearConfirm(false)} onDelete={() => {
                 setClearing(true); setRecoveryProblem("");
                 void onClearRecovery?.().then(() => setClearConfirm(false)).catch(error => setRecoveryProblem(String(error))).finally(() => { setClearConfirm(false); setClearing(false); });
               }} />
-            {desktop ? <ResetSettings desktop={desktop} /> : null}
-          </Section> : null}
-          {category === "recovery" ? <Section title={i18n.t("Cache")}>
             <TimeseriesCacheSettings label={<>{i18n.t("Time series cache")}<DetailsTip label={i18n.t("Time series cache details")}>{i18n.t("Converted time series files are kept here so they open faster. After clearing, the next open converts the file again.")}</DetailsTip></>} />
-          </Section> : null}
+            {desktop ? <ResetSettings desktop={desktop} /> : null}
+          </SectionCard> : null}
           {category === "updates" && info && desktop ? (
-            <>
+            <SectionCard>
               <div className={highlightUpdate ? "settings-update-highlight" : undefined} data-testid="settings-update-section"
                 ref={highlightUpdate ? node => node?.scrollIntoView({ block: "nearest" }) : undefined}>
                 <Row kind="fact" label={i18n.t("Version")} description={<>
@@ -401,11 +399,11 @@ function SettingsBody({ categoryControl, onAssistantSaved, assistantProviderRevi
               <SettingsSelect label={i18n.t("Release channel")} testId="release-channel" disabled={busy} value={info.channel}
                 description={CHANNELS.find(channel => channel.value === info.channel)?.hint}
                 options={CHANNELS} onChange={value => run(async () => onInfo(await desktop.setChannel(value as ReleaseChannel)))} />
-            </>
+            </SectionCard>
           ) : category === "updates" && desktop ? <p className="settings-status">{i18n.t("Loading…")}</p> : null}
           {category === "about" && desktop ? (
             <>
-              {loadingUser ? <Row kind="fact" label={i18n.t("User")}><span role="status"><Status variant="plain" tone="progress" label={i18n.t("Loading…")} /></span></Row> : null}
+              {loadingUser ? <SectionCard><Row kind="fact" label={i18n.t("User")}><span role="status"><Status variant="plain" tone="progress" label={i18n.t("Loading…")} /></span></Row></SectionCard> : null}
               {user ? <UserFacts user={user}>
                 <SettingsSelect label={i18n.t("Start screen greeting")} testId="user-mark"
                   description={i18n.t("Choose the letters in the circle. Person icon hides both your name and the circle.")}

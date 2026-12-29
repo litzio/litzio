@@ -6,9 +6,26 @@
 .settings-field-control { display: flex; justify-content: flex-end; width: fit-content; max-width: 100%; min-width: 0; }
 .settings-field-control > .settings-select, .shared-row .settings-row-control > input:not(.settings-switch) { width: var(--layout-settings-control-width); max-width: 100%; }
 .shared-row[data-kind="fact"] .settings-row-control { font-variant-numeric: tabular-nums; }
+/* Keep the default control color under muted values, below variant and state colors. */
+@layer base {
+  .shared-row[data-kind="fact"] dd :where(button, a) { color: var(--id-color-text); }
+}
 .shared-row code { font-family: var(--font-family-mono); font-size: var(--font-size-xs); white-space: normal; overflow-wrap: anywhere; word-break: normal; min-width: 0; max-width: 100%; }
-.shared-section > h2 { margin: var(--space-6) 0 0; padding-bottom: var(--space-3); }
-.shared-section > p { margin: var(--space-3) 0 0; }
+.shared-section + .shared-section, .shared-section-card + .shared-section { margin-top: var(--space-6); }
+.shared-section > h2 { margin: 0; }
+.shared-section > p.type-helper { margin: var(--space-2) 0 0; }
+.shared-section > .shared-section-card { margin-top: var(--space-3); }
+.shared-section-card {
+  min-width: 0;
+  padding-inline: var(--space-4);
+  background: var(--id-color-surface-subtle);
+  border: var(--border-width) solid var(--id-color-border-subtle);
+  border-radius: var(--id-radius-lg);
+}
+/* Rows provide their own vertical padding. Sections may also contain arbitrary plugin controls. */
+.shared-section-card:not(:has(.shared-row)) { padding-block: var(--space-3); }
+.shared-section-card > .settings-section:last-child,
+.shared-section-card > :last-child > .shared-row:last-child { border-bottom: 0; }
 @container (width < 40rem) {
   .shared-row > .settings-label, .shared-row > .settings-row-control { grid-column: 1 / -1; }
   .shared-row .settings-row-control, .settings-field-control { justify-content: flex-start; text-align: start; }

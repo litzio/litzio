@@ -90,7 +90,7 @@ async (page, { closeSettingsDialog, screenshots = false, fullLayout = true, open
   await pluginButton.click();
   await page.getByRole('button',{name:'Settings',exact:true}).click();
   await page.getByRole('button',{name:'Saving & recovery',exact:true}).click();
-  check(await page.getByRole('heading',{name:'Local recovery',exact:true}).isVisible() && !await page.getByTestId('app-version').count(), 'Browser settings mixed recovery with Desktop-only information');
+  check(await page.getByRole('button',{name:'Recovery records details',exact:true}).isVisible() && !await page.getByTestId('app-version').count(), 'Browser settings mixed recovery with Desktop-only information');
   await page.keyboard.press('Escape');
   await expect(page.getByRole('button', {name:'User info',exact:true})).toHaveCount(0);
   const serviceButton = page.getByRole('button', {name:/^Background service — /});
@@ -1006,7 +1006,7 @@ async (page, { closeSettingsDialog, screenshots = false, fullLayout = true, open
           })), 'Settings values must stack at the minimum supported window width');
         }
         if(category === 'recovery' && width === 1440) {
-          check(await dialog.locator('.shared-section > .shared-row').first().evaluate(row=>{
+          check(await dialog.locator('.shared-section-card > .shared-row').first().evaluate(row=>{
             const label=row.querySelector('.settings-label').getBoundingClientRect(), control=row.querySelector('.settings-row-control button').getBoundingClientRect();
             return label.right<=control.left && label.top<control.bottom;
           }), 'Row containers changed the neighboring recovery layout');

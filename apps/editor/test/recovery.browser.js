@@ -567,9 +567,11 @@ async (page, { openPath, waitForActivePath, reloadDocument, activeDocument, scre
   // #1789: explanations are not standing text; keyboard focus on the row's details reveals them.
   const keptDetail = page.getByText(/Records expire 10 days after the last recording/);
   check(await keptDetail.count() === 0, 'Recovery retention explanation is standing text');
-  await page.getByRole('button',{name:'Clear all recovery records…',exact:true}).focus();
-  await page.keyboard.press('Tab');
-  await expect(page.getByRole('button',{name:'What is kept details',exact:true})).toBeFocused();
+  await page.getByRole('button',{name:'Clear all…',exact:true}).focus();
+  await page.keyboard.press('Shift+Tab');
+  await expect(page.getByRole('button',{name:'Recovery records details',exact:true})).toBeFocused();
+  await expect(keptDetail).toBeVisible();
+  await expect(page.locator('[data-slot=tooltip-content][data-open]')).toContainText('Applied edits are recorded on this device');
   await expect(page.locator('[data-slot=tooltip-content][data-open]')).toContainText('Unapplied property drafts, Undo history');
   let writesFromSettings = 0;
   const settingsWrite = request => { if (request.method() === 'POST' && request.url().split('?')[0].endsWith('/api/document')) writesFromSettings++; };
@@ -578,21 +580,21 @@ async (page, { openPath, waitForActivePath, reloadDocument, activeDocument, scre
   await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
   page.off('request', settingsWrite);
   check(writesFromSettings === 0, 'Save shortcut in Settings wrote the hidden document');
-  await page.getByRole('button',{name:'Clear all recovery records…',exact:true}).click();
+  await page.getByRole('button',{name:'Clear all…',exact:true}).click();
   const clearConfirm = page.getByRole('dialog',{name:'Delete all recovery records?',exact:true});
   await clearConfirm.waitFor({timeout:5000});
   const beforeClear = await records();
   await clearConfirm.getByRole('button',{name:'Cancel',exact:true}).click();
-  await page.waitForFunction(() => document.activeElement?.textContent === 'Clear all recovery records…', null, {timeout:5000});
+  await page.waitForFunction(() => document.activeElement?.textContent === 'Clear all…', null, {timeout:5000});
   check(JSON.stringify(await records()) === JSON.stringify(beforeClear), 'Cancel clear changed records');
-  await page.getByRole('button',{name:'Clear all recovery records…',exact:true}).click();
+  await page.getByRole('button',{name:'Clear all…',exact:true}).click();
   await clearConfirm.waitFor({timeout:5000});
   await page.mouse.click(2,2);
   await clearConfirm.waitFor({state:'hidden',timeout:5000});
-  await page.waitForFunction(() => document.activeElement?.textContent === 'Clear all recovery records…', null, {timeout:5000});
+  await page.waitForFunction(() => document.activeElement?.textContent === 'Clear all…', null, {timeout:5000});
   check(await page.getByTestId('settings-dialog').isVisible(), 'Outside dismissal closed Settings');
   check(JSON.stringify(await records()) === JSON.stringify(beforeClear), 'Outside clear dismissal changed records');
-  await page.getByRole('button',{name:'Clear all recovery records…',exact:true}).click();
+  await page.getByRole('button',{name:'Clear all…',exact:true}).click();
   await capture('clear-confirm');
   const laterWindow = await page.context().newPage();
   try {
@@ -706,7 +708,7 @@ async (page, { openPath, waitForActivePath, reloadDocument, activeDocument, scre
   await capture('unavailable');
   await page.getByRole('button',{name:'Settings',exact:true}).click();
   await page.getByRole('button',{name:'Saving & recovery',exact:true}).click();
-  await page.getByRole('heading',{name:'Local recovery',exact:true}).waitFor();
+  await page.getByRole('button',{name:'Recovery records details',exact:true}).waitFor();
   await page.keyboard.press('Escape');
   await openPath(page,file);
   await edit(page,'Storage unavailable but Save works. ');

@@ -52,7 +52,7 @@ async (page, { expect, screenshots }) => {
   await expect(settings.getByRole('button', { name: 'Appearance & language' })).toBeFocused();
   const recovery = settings.getByRole('button', { name: 'Saving & recovery', exact: true });
   await recovery.click();
-  const clear = settings.getByRole('button', { name: 'Clear all recovery records…', exact: true });
+  const clear = settings.getByRole('button', { name: 'Clear all…', exact: true });
   await clear.click();
   const confirm = page.getByRole('dialog', { name: 'Delete all recovery records?', exact: true });
   await expect(confirm).toBeVisible();
@@ -96,7 +96,7 @@ async (page, { expect, screenshots }) => {
   await capture('ko-640-light', 640, 720);
   await capture('ko-1920-light', 1920, 1080);
   await settings.getByRole('button', { name: '저장·복구', exact: true }).click();
-  await settings.getByRole('button', { name: '모든 복구 기록 지우기…', exact: true }).click();
+  await settings.getByRole('button', { name: '모두 지우기…', exact: true }).click();
   await expect(page.getByRole('dialog', { name: '모든 복구 기록을 삭제할까요?', exact: true })).toBeVisible();
   await capture('ko-1440-confirm', 1440, 900);
 }

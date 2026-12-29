@@ -75,7 +75,7 @@ function SetSection({ set, revision, onDelete }: {
   return <section className="highlight-set-section" aria-label={set.name} data-testid="highlight-set-section">
     <header className="highlight-set-section-header">
       {renaming === null ? <>
-        <h3 className="type-item-name highlight-set-section-name">{set.name}</h3>
+        <h3 className="type-section-title highlight-set-section-name">{set.name}</h3>
         <Button type="button" variant="ghost" size="sm" onClick={() => downloadSet(set)}><Download aria-hidden="true" />{i18n.t("Export set")}</Button>
         <Button ref={renameButton} type="button" variant="ghost" size="sm" onClick={() => { setRenameRevision(revision); setRenaming(set.name); }}><Pencil aria-hidden="true" />{i18n.t("Rename")}</Button>
         <Button ref={deleteButton} type="button" variant="ghost" size="sm" onClick={() => onDelete(deleteButton)}><Trash2 aria-hidden="true" />{i18n.t("Delete set")}</Button>
@@ -91,17 +91,19 @@ function SetSection({ set, revision, onDelete }: {
         <Button type="button" size="sm" variant="ghost" onClick={() => setRenaming(null)}>{i18n.t("Cancel")}</Button>
       </form>}
     </header>
-    {set.words.length ? <ul className="highlight-word-list" aria-label={i18n.t("Words in {{name}}", { name: set.name })}>
-      {set.words.map(item => <WordChip key={item.text} set={set} text={item.text} color={item.color} revision={revision} />)}
-    </ul> : <p className="type-helper">{i18n.t("No words yet.")}</p>}
-    <form className="highlight-set-form" onSubmit={add}>
-      <Input aria-label={i18n.t("Word or phrase")} placeholder={i18n.t("Word or phrase")} value={word} maxLength={HIGHLIGHT_WORD_MAX}
-        onChange={event => setWord(event.target.value)} title={i18n.t("English words and phrases ignore case; other text matches exactly.")} />
-      <HighlightColorChoice value={color} onChange={setColor} />
-      <Button type="submit" size="sm" variant="outline" disabled={!wordText}>
-        <Plus aria-hidden="true" />{existing ? i18n.t("Change color") : i18n.t("Add")}
-      </Button>
-    </form>
+    <div className="shared-section-card">
+      {set.words.length ? <ul className="highlight-word-list" aria-label={i18n.t("Words in {{name}}", { name: set.name })}>
+        {set.words.map(item => <WordChip key={item.text} set={set} text={item.text} color={item.color} revision={revision} />)}
+      </ul> : <p className="type-helper">{i18n.t("No words yet.")}</p>}
+      <form className="highlight-set-form" onSubmit={add}>
+        <Input aria-label={i18n.t("Word or phrase")} placeholder={i18n.t("Word or phrase")} value={word} maxLength={HIGHLIGHT_WORD_MAX}
+          onChange={event => setWord(event.target.value)} title={i18n.t("English words and phrases ignore case; other text matches exactly.")} />
+        <HighlightColorChoice value={color} onChange={setColor} />
+        <Button type="submit" size="sm" variant="outline" disabled={!wordText}>
+          <Plus aria-hidden="true" />{existing ? i18n.t("Change color") : i18n.t("Add")}
+        </Button>
+      </form>
+    </div>
   </section>;
 }
 
