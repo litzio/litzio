@@ -24,11 +24,9 @@ Desktop 번들 UI의 응답은 CSP `frame-ancestors 'none'`으로 다른 프레�
 
 Desktop discovers only unrestricted local-mode records at the fixed loopback origin. Without a live record it starts the shipped CLI's `daemon run` through a private IPC pipe, using the shared lock/HTTP/asset path. A ready identity proves which generation it spawned. Actual Desktop exit disconnects that pipe and waits for matching record removal and child-process exit; parent death also disconnects the pipe. Other clients/jobs are not counted. A CLI-started daemon survives Desktop exit. Startup and reconnect use [shared discovery and damaged record checks](http-host-v1.md#discovery-identity-and-versions). Waiting for the first verified address alone does not block Windows shutdown, installation or tray exit. Unsaved changes still count. The first document read deadline and restoration of the launch document or remembered tabs start after that address is verified. Reconnect never replays a submitted operation.
 
-Windows recovery (#2570) offers **Force restart** only after two health probes of the same live, compatible local generation start at least 10 seconds apart and each times out before response headers or encounters TCP connection refusal. Periodic checks and the restart probe share the same 10-second interval for matching instance identity and OS process creation time, even after reading discovery again. A response withdraws the offer immediately. A late timeout from an earlier check cannot reinstate it. An HTTP error, invalid response, explicit stop in progress or single slow check does not qualify. The notification uses a destructive Button and DangerConfirmation with initial Cancel focus. It warns that document edits remain, unsaved input in plugin screens is lost and ongoing assistant and plugin tasks stop. After confirmation main checks that same instance again for nonresponse, then terminates and reconnects. This explicit action can target a CLI launcher too.
+Windows recovery (#2570) offers **Force restart** only after two health probes of the same live, compatible local generation start at least 10 seconds apart and each times out before response headers or encounters TCP connection refusal. Periodic checks and the restart probe share the same 10-second interval for matching instance identity and OS process creation time, even after reading discovery again. A response withdraws the offer immediately. A late timeout from an earlier check cannot reinstate it. An HTTP error, invalid response, explicit stop in progress or single slow check does not qualify. The recovery dialog initially focuses Close. Its destructive Button opens DangerConfirmation with initial Cancel focus. It warns that document edits remain, unsaved input in plugin screens is lost and ongoing assistant and plugin tasks stop. After confirmation main checks that same instance again for nonresponse, then terminates and reconnects. This explicit action can target a CLI launcher too.
 
 Only a confirmed tray exit enables forced shutdown after a 10-second grace period for a Desktop-owned child. Update, removal, reset, Windows session end and other shutdown paths retain their existing refusal or failure handling. Installation requires confirmed process exit and cleanup. Both force paths match the fixed channel, discovery, lock, PID, instance ID, start time and OS creation time. A Windows process handle stays open while checking creation time and executable, re-reading both identities, terminating that process alone and awaiting exit. Failure stops recovery. Desktop logs target, reason and result. No descendant tree kill is performed.
-
-1440px Desktop examples ([light](assets/daemon-recovery/failure-light.png) / [dark](assets/daemon-recovery/failure-dark.png)) show disconnection, [confirmed nonresponse in light](assets/daemon-recovery/stalled-light.png) / [dark](assets/daemon-recovery/stalled-dark.png) and [restart confirmation in light](assets/daemon-recovery/confirm-light.png) / [dark](assets/daemon-recovery/confirm-dark.png).
 
 A document read that exceeds 15 seconds explains the delay in the UI language and suggests trying again. The existing [notification center](assets/daemon-recovery/read-open-after-light.png) and plugin [document view](assets/daemon-recovery/read-view-after-light.png) keep their usual actions. This deadline is independent of connection monitoring.
 
@@ -116,7 +114,7 @@ After reconnecting to the same Host address, an open document can still move bet
 
 Moving a document or plugin screen to a new window opens the bundled Editor in its own sandboxed BrowserWindow. Main accepts the detached-tab popup route from the primary window. The detached main frame can connect to the same daemon and report pending work. The primary window handles Desktop settings and update queries. Detached plugin screens follow the primary window's confirmed daemon shutdown and reconnect, and remain pinned to their daemon instance until reopened for a replacement Host. Screen navigation uses the primary window and screen signals can cross windows on the same connection. Native close asks each detached window to resolve its unload guard before the primary window hides to the tray or exits. Cancelling leaves the primary window available. Update and reset checks include pending work in detached windows. On restart the Editor restores remembered tabs in the primary window. Main still owns daemon lifetime and the existing instance and tray entry.
 
-The card of the Activity bar's [service button](editor-ux-shell-v1.md#background-service-2869) offers **Open in browser** and **Stop background service**. Stop always confirms that connected tabs and ongoing work will be interrupted, regardless of launcher. The existing NotificationCenter reports disconnection and offers **Reconnect**, which explicitly repeats discovery/spawn without discarding document edits. The window checks health and capabilities (five seconds each) five seconds after the previous observation finishes. Main checks health on five-second ticks, skipping ticks during a pending check (ten-second deadline). Settings reads the tray's latest observation. Each observer independently keeps a connected state through one timeout and reports loss on two consecutive timeouts. A success clears its count. Other failures, including refusal and identity or protocol mismatch, take effect immediately. Startup and explicit reconnect get no grace period. A timeout alone never proves process exit. When an OS identity check is needed after another failure, Desktop queries creation time asynchronously. After a check reports loss, open plugin screens and pending requests continue only when the daemon supports `screenInstanceGuard`. For an older daemon, the Editor closes the screen and cancels its pending requests on the first failed check, including a single timeout while the connection still appears connected. A failed retry triggered by reopening the window keeps the last verified connection details and five-second checks. When the same instance responds again, the connection recovers automatically. Guarded screens and their input stay mounted in both primary and detached windows throughout these retries. A confirmed shutdown, a changed instance, or explicit Reconnect ends the current [plugin screen lifetime](plugin-screens-v1.md#연결-수명). About settings reuse SettingsRow and a details disclosure for daemon state, URL, launcher and versions plus process/access/path diagnostics. Launcher labels are localized (Desktop / CLI (start) / CLI (run)); CLI status JSON retains `desktop` / `cli-start` / `cli-run`. The window mounts independently of daemon discovery/startup, including failure. Connecting/disconnected states and explicit Reconnect use the same NotificationCenter/Button. Initial Host work waits for successful connection. Product mismatch warns in that surface and retains the connection; protocol mismatch refuses. Both direct the user to restart through the CLI, without offering Force restart for a version difference.
+The card of the Activity bar's [service button](editor-ux-shell-v1.md#background-service-2869) offers **Open in browser** and **Stop background service**. Stop always confirms that connected tabs and ongoing work will be interrupted, regardless of launcher. The [recovery dialog](#connection-and-sample-messages-1156-1157) and service card repeat discovery/spawn on request without discarding document edits. The window checks health and capabilities (five seconds each) five seconds after the previous observation finishes. Main checks health on five-second ticks, skipping ticks during a pending check (ten-second deadline). Settings reads the tray's latest observation. Each observer independently keeps a connected state through one timeout and reports loss on two consecutive timeouts. A success clears its count. Other failures, including refusal and identity or protocol mismatch, take effect immediately. Startup and explicit reconnect get no grace period. A timeout alone never proves process exit. When an OS identity check is needed after another failure, Desktop queries creation time asynchronously. After a check reports loss, open plugin screens and pending requests continue only when the daemon supports `screenInstanceGuard`. For an older daemon, the Editor closes the screen and cancels its pending requests on the first failed check, including a single timeout while the connection still appears connected. A failed retry triggered by reopening the window keeps the last verified connection details and five-second checks. When the same instance responds again, the connection recovers automatically. Guarded screens and their input stay mounted in both primary and detached windows throughout these retries. A confirmed shutdown, a changed instance, or explicit Reconnect ends the current [plugin screen lifetime](plugin-screens-v1.md#연결-수명). About settings reuse SettingsRow and a details disclosure for daemon state, URL, launcher and versions plus process/access/path diagnostics. Launcher labels are localized (Desktop / CLI (start) / CLI (run)); CLI status JSON retains `desktop` / `cli-start` / `cli-run`. The window mounts independently of daemon discovery/startup, including failure. Initial Host work waits for successful connection. A product mismatch retains the connection and shows a nonblocking CLI restart notice. A protocol mismatch refuses the connection. A version difference alone never offers Force restart.
 
 Brand defaults and packager overrides follow [the branding guide](../guides/branding.md). The update/removal gate is defined below.
 
@@ -136,7 +134,7 @@ runs that file, including a CLI daemon and a process started through the CLI shi
 retries every 100ms for at most 3 seconds, because the app may still be exiting. If the file opens
 and no daemon discovery record exists in any channel, the operation continues. Otherwise,
 including when another program such as antivirus software holds the file, the helper decides.
-App startup does not remove discovery that has no lock, so any discovery record goes to the helper.
+App startup keeps discovery when it cannot confirm the owner has exited, so any discovery record goes to the helper.
 A removal checks once, right before deletion and after the registered location is known. This
 includes silent removal and the removal of the previous version during an update. If an
 interactive removal is refused, its dialog is shown.
@@ -537,6 +535,8 @@ menu placement, icon cache and actual double-click behavior require a separate m
 
 ## Scope and completion
 
+The [bundled window recovery fixture](assets/desktop-bundled-1150/recovery-proof.json) records crash recovery, explicit save and a conflict on the app origin.
+
 The Desktop shell lives in `apps/desktop` and loads its bundled production Editor at `litzio://app`, using the shared daemon only for HTTP Host APIs/media. The shipped CLI owns the document/asset Host handlers; Desktop has no in-process document Host. Core, File commit and CLI document operations do not change. There is no portable release, remote service, original-file autosave, cloud account or second editor state.
 
 Completion requires the Windows installer, channel/state tests, packaged app and actual install/update regressions, the existing Core/CLI/Editor/browser checks, CI configuration and this documentation. Per the owner decision on 2026-11-12, unsigned publication accepts exact `vX.Y.Z` Stable and `vX.Y.Z-beta.N` Beta releases after these checks, with its signature status and possible Windows warnings disclosed. Authenticode credentials are prerequisites for `signed` mode only; unsigned Stable publication does not require them. All publication requires owner authorization and actual main-only environment protection configured in GitHub; it does not require a second approval of the publish job. Real GitHub update delivery is distinct from the local feed checks.
@@ -679,7 +679,7 @@ which match the daemon's `daemon starting` line in [`daemon.log`](http-host-v1.m
 `daemon connection lost` when main reports loss (repeats print once as
 `repeated N more times`), `daemon connection restored: same instance` when the same daemon
 answers again, `daemon reconnected: same|new instance` after a reconnect (with the
-previous daemon for a new one) and `daemon reconnect failed`. Error text keeps file names only.
+previous daemon for a new one), `daemon connection failed` at launch, `daemon restart check failed` and `daemon reconnect failed`. Error text keeps file names only.
 
 `child-process-gone` records only type, reason and exitCode. `render-process-gone`
 records reason and exitCode after normal startup as well as during the existing startup
@@ -881,29 +881,47 @@ The main esbuild input graph supplies `build/app/THIRD_PARTY_LICENSES.txt`, pack
 
 ## Connection and sample messages (#1156, #1157)
 
-A failed Desktop status stays red during background checks. The service card's Reconnect, when it fails, restores even a dismissed connection notification and focuses its Reconnect. Desktop connection notices reuse NotificationCenter, outline/sm Reconnect and native
-Details disclosure. The persistent text identifies the local daemon, its last verified
-address when available, and manual reconnect / matching CLI stop-and-start guidance.
-Protocol mismatch, unreachable/incompatible daemon and startup failure have localized
-explanations; unknown failures keep a neutral connection explanation. Electron IPC
-wrappers and original errors appear only inside collapsed Details. Product-version
-warnings retain their existing nonblocking behavior.
+The primary Desktop window keeps **Connecting** while the child prepares or the first restart eligibility check is pending.
+If it has never connected, the first failure opens **Cannot open or save documents** once (#2965).
+Closing with Escape or Close leaves a **Troubleshoot…** notification. After a successful connection,
+a loss shows only that notification and explains that editing can continue. A failed **Reconnect**
+from the service card opens the dialog directly, even if the notice was dismissed.
+The dialog suppresses duplicate connection notices and closes on success. Detached windows have no
+Activity bar or recovery dialog. The browser has a read-only service card.
+
+The dialog focuses **Retry** for failed cleanup, **Check again** when the previous owner cannot be
+ruled out, and **Close** for [confirmed nonresponse](#shared-daemon-desktop).
+These three states show the previous session, temporary file cleanup and restart steps.
+Other failures show a localized explanation and **Retry** without claiming step results.
+Cleanup, ownership, port, startup and general connection failures suggest restarting the PC if retrying
+does not work. A protocol mismatch advises restarting the PC before opening the app again.
+Any message that recommends restarting the PC also advises copying important content if the existing
+unsaved tab list has entries. A confirmed stall or a service that responded again gives no such advice.
+Both retry buttons use the existing manual reconnect path. The dialog stays mounted and keeps its size
+while waiting. **Details** contains the diagnostic without the Electron wrapper or user directory
+and the same **Open log folder** action as About.
 
 Start-screen and opened-sample guidance in Desktop describes same-version restart
 preservation and new folders only on app-version changes. Browser Host reset guidance
 is unchanged. No sample preparation or document write behavior changes.
 
-Manual visual review (browser Editor with native bridge stand-in, not packaged Electron):
-[1440px English](assets/desktop-messages-1156/messages-en-1440.png),
-[640px English](assets/desktop-messages-1156/messages-en-640.png),
-[1440px Korean Dark](assets/desktop-messages-1156/messages-ko-dark-1440.png),
-[640px Korean Dark](assets/desktop-messages-1156/messages-ko-dark-640.png).
-The collapsed diagnostic, address, wrapping and Reconnect fit at both supported widths.
-The [manual capture script](assets/desktop-messages-1156/capture.browser.js) reuses the
-Desktop bridge scenario; to rerun, copy it to `apps/editor/test/messages-capture.browser.js`,
-temporarily include that name in the runner's notification/screenshot allowlists, then run
-`pnpm browser:test messages-capture --screenshots`. It is not a CI capture sweep.
-Before: [#1150 disconnected 640px](assets/desktop-bundled-1150/disconnected-640.png).
+Browser Editor with a Desktop bridge stand-in, 1440px Korean:
+
+| State | Light | Dark |
+| --- | --- | --- |
+| Cleanup blocked | [Light](assets/daemon-recovery/blocked-light.png) | [Dark](assets/daemon-recovery/blocked-dark.png) |
+| Retrying cleanup | [Light](assets/daemon-recovery/retry-light.png) | [Dark](assets/daemon-recovery/retry-dark.png) |
+| Unknown owner | [Light](assets/daemon-recovery/unconfirmed-light.png) | [Dark](assets/daemon-recovery/unconfirmed-dark.png) |
+| Unresponsive | [Light](assets/daemon-recovery/stalled-light.png) | [Dark](assets/daemon-recovery/stalled-dark.png) |
+| Confirmation | [Light](assets/daemon-recovery/confirm-light.png) | [Dark](assets/daemon-recovery/confirm-dark.png) |
+| Other startup failure | [Light](assets/daemon-recovery/other-light.png) | [Dark](assets/daemon-recovery/other-dark.png) |
+| Disconnected while editing | [Light](assets/daemon-recovery/failure-light.png) | [Dark](assets/daemon-recovery/failure-dark.png) |
+| Unsaved work | [Light](assets/daemon-recovery/copy-light.png) | [Dark](assets/daemon-recovery/copy-dark.png) |
+
+[Other failure with unsaved work](assets/daemon-recovery/other-copy.png) ·
+[Details](assets/daemon-recovery/details-light.png) · [After closing](assets/daemon-recovery/dismissed-light.png) ·
+[640px Korean](assets/daemon-recovery/narrow-dark.png) · [1440px English](assets/daemon-recovery/english.png) ·
+[1920px English](assets/daemon-recovery/wide.png).
 
 ## Desktop local connection
 

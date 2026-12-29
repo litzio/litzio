@@ -55,6 +55,8 @@ export type CliIntegrationState = {
   unsupported?: boolean;
 };
 
+/** A failed discovery or launch crosses Electron IPC as data, preserving the recovery step. */
+export type DaemonFailure = { kind: "blocked" | "unconfirmed" | "other"; problem: string };
 export type HostConnection = { url: string; instanceId: string; productVersion: string; desktopVersion: string; screenInstanceGuard?: true };
 
 export type ScreenBounds = { x: number; y: number; width: number; height: number };
@@ -82,19 +84,19 @@ export type DesktopBridge = {
   resetApp?(removeFolders: boolean, revision: string): Promise<RestartCheck>;
   /** Synchronize all-tab close protection with the native Windows session-end query. No content. */
   reportPendingWork(pending: boolean): void;
-  hostConnection(): Promise<HostConnection>;
+  hostConnection(): Promise<HostConnection | DaemonFailure>;
   startup(): Promise<{ document?: string; samples?: { ko: string; en: string }; sampleProblem?: "unavailable" }>;
   openInBrowser(): Promise<void>;
   daemonInfo(): Promise<{ state: "running" | "unreachable"; url: string; productVersion: string; protocolVersion: string; launcher: "desktop" | "cli-start" | "cli-run"; pid: number; startedAt: string; daemonHome: string; executable: string; log?: string; roots: readonly string[]; nonLoopback: boolean }>;
   stopDaemon(): Promise<boolean>;
   reportLateHealth?(): Promise<void>;
-  checkDaemon(): Promise<void | { problem: string; ended: boolean }>;
+  checkDaemon(): Promise<void | (DaemonFailure & { ended: boolean })>;
   onReopen(listener: () => void): () => void;
   /** Folder paths and named plugin file requests share one queue. Leave an unready file at the front. */
   nextExplorerRequest?(filesReady: boolean): Promise<ExplorerRequest | undefined>;
   onExplorerRequest?(listener: () => void): () => void;
-  daemonRestartTarget(): Promise<string | undefined>;
-  reconnectDaemon(restartInstance?: string): Promise<HostConnection>;
+  daemonRestartTarget(): Promise<string | DaemonFailure | undefined>;
+  reconnectDaemon(restartInstance?: string): Promise<HostConnection | DaemonFailure>;
   /** Explicit OS actions. Main validates the individual target for each call. */
   openFolderInExplorer(folder: string): Promise<void>;
   showFileInExplorer(file: string): Promise<void>;

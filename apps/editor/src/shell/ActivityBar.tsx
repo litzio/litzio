@@ -30,6 +30,7 @@ function ActivityBadge({ badge }: { badge?: PluginBadge }) {
 export type ActivityItem = { badge?: PluginBadge; id: string; label: string; icon: ReactNode; active?: boolean; loading?: boolean; run(returnFocus: HTMLElement): void };
 
 type ActivityBarProps = {
+  hasUnsavedWork(): boolean;
   explorerOpen: boolean;
   onExplorer(): void;
   /** The Explorer item: the focus-return target when the Explorer overlay or a task closes. */
@@ -94,7 +95,7 @@ export function moveActivityFocus(event: React.KeyboardEvent) {
  * Sidebar views, pinned tasks, screens, Notifications, Settings, Color mode and Background service.
  * One Tab stop; Up/Down/Home/End move between items (roving tabindex).
  */
-export function ActivityBar({ explorerOpen, onExplorer, explorerRef, assistant, plugins, pinnedItems, items: screens, itemsDisabled, theme, onThemeChange, onSettings, settingsActive, settingsDisabled, notificationSlot }: ActivityBarProps) {
+export function ActivityBar({ hasUnsavedWork, explorerOpen, onExplorer, explorerRef, assistant, plugins, pinnedItems, items: screens, itemsDisabled, theme, onThemeChange, onSettings, settingsActive, settingsDisabled, notificationSlot }: ActivityBarProps) {
   const { i18n: language } = useTranslation();
   const group = useRef<HTMLDivElement>(null);
   const [saved, setSaved] = useState(readActivityOrder);
@@ -231,7 +232,7 @@ export function ActivityBar({ explorerOpen, onExplorer, explorerRef, assistant, 
       <IconItem id="theme" label={themeLabel} tooltip={themeLabel} tabIndex={tabIndex("theme")} onClick={() => onThemeChange(theme === "dark" ? "light" : "dark")}>
         {theme === "dark" ? <Moon aria-hidden="true" /> : <Sun aria-hidden="true" />}
       </IconItem>
-      {desktop ? <DesktopDaemon desktop={desktop}>{daemon => <ServiceButton tabIndex={serviceIndex} daemon={daemon} />}</DesktopDaemon> : <ServiceButton tabIndex={serviceIndex} />}
+      {desktop ? <DesktopDaemon desktop={desktop} hasUnsavedWork={hasUnsavedWork}>{daemon => <ServiceButton tabIndex={serviceIndex} daemon={daemon} />}</DesktopDaemon> : <ServiceButton tabIndex={serviceIndex} />}
     </div>
   </div>;
 }

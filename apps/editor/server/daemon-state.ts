@@ -31,6 +31,7 @@ export async function startDaemonChild(options: {
   rotateDaemonLog(log);
   const fd = fs.openSync(log, "a", 0o600);
   let identity: DaemonIdentity | undefined;
+  let startupError: string | undefined;
   try {
     const child = spawn(options.bin, options.args, {
       detached: true, windowsHide: true, stdio: ["ignore", fd, fd, "ipc"],
@@ -53,6 +54,10 @@ export async function startDaemonChild(options: {
       const done = (event: string) => { cleanup(); resolve(event); };
       child.once("error", error => { cleanup(); reject(error); });
       child.once("message", (message: any) => {
+        if (launcher === "desktop" && typeof message?.startupError === "string") {
+          startupError = message.startupError;
+          return;
+        }
         if (message?.ready === true) identity = message.identity;
         done(message?.ready === true ? "ready received" : "message received");
       });
@@ -60,13 +65,16 @@ export async function startDaemonChild(options: {
       if (launcher === "cli-start") child.unref();
     });
     trace(event);
+    if (launcher === "desktop" && !identity) startupError ??= event;
   } finally { fs.closeSync(fd); }
   let record: DaemonRecord | undefined;
   for (let i = 0; i < 100; i++) {
     signal?.throwIfAborted();
     record = readDaemonRecord(directory);
     if (record) break;
-    if (!fs.existsSync(path.join(directory, "daemon.lock"))) throw new Error(`Daemon startup failed. Inspect ${log}`);
+    if (!fs.existsSync(path.join(directory, "daemon.lock"))) {
+      throw new Error(`Daemon startup failed${startupError ? `: ${startupError}` : ""}. Inspect ${log}`);
+    }
     await new Promise(resolve => setTimeout(resolve, 100));
   }
   return { record, identity };
@@ -134,7 +142,12 @@ function processProbe(pid: number, purpose: "inspect" | "terminate") {
     denied = error;
   }
   return (started: string | undefined) => {
-    // A restricted process listing may hide the PID altogether.
+    if (process.platform === "win32") {
+      // Only a completed lookup can distinguish a missing PID from a failed query.
+      if (started === "absent") return;
+      if (!started || !/^[1-9]\d{16,17}0$/.test(started)) throw denied ?? new Error("Invalid Windows process creation time.");
+    }
+    // A restricted process listing on other platforms may hide the PID altogether.
     if (denied && !started) throw denied;
     return started;
   };
@@ -146,15 +159,29 @@ function processStartCommand(pid: number) {
     // SystemRoot; never repair the caller's own environment.
     const windows = windowsDirectory();
     // Keep the exact microsecond identity used by existing records and the installer's CIM snapshot.
-    // If the process exits during lookup or StartTime is inaccessible, retain CIM's outcome.
+    // Require the querying shell's own row before accepting a missing PID from CIM.
     const lookup = `
       $ErrorActionPreference = 'Stop'
       try {
-        $ticks = (Get-Process -Id ${pid}).StartTime.ToUniversalTime().Ticks
+        $process = Get-Process -Id ${pid}
+        $ticks = $process.StartTime.ToUniversalTime().Ticks
         $ticks - ($ticks % 10)
       } catch {
-        $p = Get-CimInstance Win32_Process -Filter 'ProcessId = ${pid}'
+        $rows = @(Get-CimInstance Win32_Process -Filter "ProcessId = ${pid} OR ProcessId = $PID")
+        if ($rows.ProcessId -notcontains $PID) { throw 'Incomplete process lookup' }
+        $p = $rows | Where-Object { $_.ProcessId -eq ${pid} }
         if ($p) { $p.CreationDate.ToUniversalTime().Ticks }
+        elseif ($process) {
+          # The process may have exited between Get-Process and reading StartTime.
+          try { $null = Get-Process -Id ${pid} }
+          catch {
+            if ($_.FullyQualifiedErrorId -ne 'NoProcessFoundForGivenId,Microsoft.PowerShell.Commands.GetProcessCommand') { throw }
+            'absent'
+            return
+          }
+          throw 'Inconsistent process lookup'
+        }
+        else { 'absent' }
       }
     `;
     return { file: path.join(windows, "System32/WindowsPowerShell/v1.0/powershell.exe"),
@@ -195,17 +222,28 @@ export function reclaimStaleDaemon(directory: string, expected?: DaemonRecord): 
   try { bytes = fs.readFileSync(lock, "utf8"); }
   catch (error) {
     if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
-    if (!expected || !readExpectedRecord() || processStart(expected.pid) === expected.processStartedAt) return false;
+    const record = readExpectedRecord();
+    if (!record) return false;
+    try { if (processStart(record.pid) === record.processStartedAt) return false; }
+    catch (error) {
+      if (expected) throw error;
+      return false; // Startup can still try the recorded endpoint.
+    }
     // The expected generation has exited. Recheck discovery after the process probe.
-    if (!readExpectedRecord()) return false;
+    if (readDaemonLock(directory) || JSON.stringify(readExpectedRecord()) !== JSON.stringify(record)) {
+      throw new Error("Daemon records changed during recovery.");
+    }
     fs.unlinkSync(file);
     return true;
   }
   const owner = parseLock(bytes);
   if (expected && !sameOwner(owner, expected)) throw new Error("Daemon lock differs from the discovery observed before installation.");
-  if (processStart(owner.pid) === owner.processStartedAt) return false;
   const record = readExpectedRecord();
-  if (record && !sameOwner(record, owner)) throw new Error("Discovery and lock identity differ; refusing cleanup.");
+  if (processStart(owner.pid) === owner.processStartedAt) return false;
+  if (record && !sameOwner(record, owner) && (expected || processStart(record.pid) === record.processStartedAt)) {
+    throw new Error("Discovery and lock identity differ; refusing cleanup.");
+  }
+  if (JSON.stringify(readExpectedRecord()) !== JSON.stringify(record)) throw new Error("Daemon records changed during recovery.");
   if (fs.readFileSync(lock, "utf8") !== bytes) throw new Error("Daemon lock changed during stale inspection.");
   if (record) fs.unlinkSync(file);
   fs.unlinkSync(lock);
@@ -247,6 +285,16 @@ export function readDaemonLock(directory: string) {
   catch (error) { if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error; }
 }
 
+// Only record inspection/cleanup failures describe these steps. A failed port
+// reservation or health check does not prove anything about the old owner.
+function recordFailure(error: unknown): never {
+  if (error instanceof Error && (error as NodeJS.ErrnoException).syscall !== "listen") {
+    const blocked = (error as NodeJS.ErrnoException).syscall === "unlink";
+    Object.assign(error, { daemonFailure: blocked ? "blocked" : "unconfirmed" });
+  }
+  throw error;
+}
+
 /** A verified local response needs no stale cleanup or synchronous OS creation-time lookup. */
 export async function discoverDaemonForStart(directory: string, port: number,
   inspect: (record: DaemonRecord) => Promise<DaemonHealth>,
@@ -256,17 +304,17 @@ export async function discoverDaemonForStart(directory: string, port: number,
     lock = readDaemonLock(directory);
     record = readDaemonRecord(directory);
   } catch (error) {
-    if (!(error instanceof SyntaxError)) throw error;
+    if (!(error instanceof SyntaxError)) recordFailure(error);
   }
   if (!record || !lock || !sameOwner(record, lock) || record.url !== `http://127.0.0.1:${port}` ||
       record.protocolVersion !== DAEMON_PROTOCOL || record.nonLoopback || record.roots.length) {
-    return { record: await prepareDaemonStart(directory, port) };
+    return { record: await prepareDaemonStart(directory, port).catch(recordFailure) };
   }
 
   const result = await inspect(record).then(health => ({ health }), error => ({ error }));
   if ("health" in result && sameOwner(result.health, record)) return { record, health: result.health };
 
-  const current = await prepareDaemonStart(directory, port);
+  const current = await prepareDaemonStart(directory, port).catch(recordFailure);
   // A stalled generation has already consumed its health deadline. Only probe a replacement.
   if (!current || !sameOwner(current, record)) return { record: current };
   if ("error" in result) throw result.error;

@@ -131,13 +131,20 @@ async (page, { closeSettingsDialog, screenshots = false, fullLayout = true, open
       hostConnection: async () => {
         if (!sessionStorage.getItem("tested-offline-start")) {
           sessionStorage.setItem("tested-offline-start", "1");
-          throw Error("Daemon startup failed");
+          return {kind:"blocked", problem:"EBUSY: unlink daemon.lock"};
         }
         return {url: location.origin, productVersion: info.version, desktopVersion: info.version};
       },
       daemonInfo: async () => ({state: window.__desktop.connected ? 'running' : 'unreachable', url:'http://127.0.0.1:25887', launcher:'cli-start', productVersion:'0.2.0', protocolVersion:'1', pid:1234, startedAt:'2026-11-04T00:00:00Z', daemonHome:'C:/temporary/daemon/beta', executable:'C:/Litzio/Litzio.exe', roots:[], nonLoopback:false}),
       checkDaemon: async () => { if (!window.__desktop.connected) throw Error('Disconnected'); },
-      reconnectDaemon: async () => { calls.push(['reconnect']); if (window.__desktop.failure) throw Error(window.__desktop.failure); window.__desktop.connected = true; return {url:location.origin, instanceId:'fixture-instance', productVersion:info.version, desktopVersion:info.version}; },
+      daemonRestartTarget: async () => window.__desktop.probe,
+      reconnectDaemon: async instance => {
+        calls.push(['reconnect', instance]);
+        if (window.__desktop.retry) return window.__desktop.retry;
+        if (window.__desktop.failure) throw Error(window.__desktop.failure);
+        window.__desktop.connected = true;
+        return {url:location.origin, instanceId:'fixture-instance', productVersion:info.version, desktopVersion:info.version};
+      },
       stopDaemon: async () => { calls.push(['daemon-stop']); window.__desktop.connected = false; return true; },
       openInBrowser: async () => { calls.push(['browser']); },
       setTheme: async theme => theme === 'dark' || (theme === 'system' && matchMedia('(prefers-color-scheme: dark)').matches),
@@ -183,18 +190,62 @@ async (page, { closeSettingsDialog, screenshots = false, fullLayout = true, open
   const protocolVersion = await page.evaluate(async () => (await import('/shared/daemon-version.ts')).DAEMON_PROTOCOL);
   await page.route("**/daemon/health", route => route.fulfill({json:{protocolVersion, productVersion:"0.2.0"}}));
   await page.reload();
+  const connectionNotice = page.getByTestId('daemon-disconnected');
+  const recovery = page.getByRole('dialog', {name:'Cannot open or save documents'});
+  const retry = recovery.getByRole('button', {name:'Retry',exact:true});
+  const troubleshoot = connectionNotice.getByRole('button', {name:'Troubleshoot…'});
+  await expect(retry).toBeFocused();
+  await expect(recovery.getByText('Cleanup failed')).toBeVisible();
+  await expect(connectionNotice).toHaveCount(0);
+  await recovery.getByText('Details', {exact:true}).click();
+  const openLogs = recovery.getByRole('button', {name:'Open log folder'});
+  await openLogs.click();
+  await expect(openLogs).toBeDisabled();
+  await page.evaluate(() => window.__desktop.finishLogs());
+  await expect(openLogs).toBeEnabled();
+  await recovery.getByText('Details', {exact:true}).click();
+  const bounds = await recovery.boundingBox();
+  await page.evaluate(() => {
+    window.__desktop.retry = new Promise(resolve => window.__desktop.finishRetry = resolve);
+  });
+  await retry.click();
+  await expect(recovery.getByText('Removing…')).toBeVisible();
+  await expect(retry).toBeDisabled();
+  expect(await recovery.boundingBox()).toEqual(bounds);
+  await page.evaluate(() => {
+    window.__desktop.finishRetry({kind:'unconfirmed', problem:'Daemon records changed during recovery.'});
+    delete window.__desktop.retry;
+  });
+  await expect(recovery.getByRole('button', {name:'Check again'})).toBeEnabled();
+  await expect(connectionNotice).toHaveCount(0);
+  await page.keyboard.press('Escape');
+  await expect(recovery).toHaveCount(0);
+  await expect(troubleshoot).toBeVisible();
   await expect(serviceButton).toHaveAccessibleName('Background service — Unreachable');
   await expect(serviceButton.locator('.activity-bar-status')).toHaveAttribute('data-tone','error');
   await page.getByRole("listitem").filter({has:page.getByTestId("daemon-disconnected")}).getByRole("button", {name:"Dismiss notification"}).click();
-  // A failed Reconnect in the card hands over to the dismissed notice, which has the reason and Force restart.
-  await page.evaluate(() => { window.__desktop.failure = 'Daemon startup failed'; });
+  // A failed card reconnect waits for the restart decision and opens the dialog directly.
+  await page.evaluate(() => {
+    window.__desktop.failure = 'fetch failed';
+    window.__desktop.probe = new Promise(resolve => window.__desktop.finishProbe = resolve);
+  });
   await serviceButton.hover();
   await expect(page.locator('[data-slot="tooltip-content"][data-open]')).toHaveText('Background service — Unreachable');
   await serviceButton.press("Enter");
   await serviceCard.getByRole("button", {name:"Reconnect",exact:true}).click();
   await expect(serviceCard).toHaveCount(0);
-  await expect(page.getByTestId("daemon-disconnected").getByRole("button", {name:"Reconnect"})).toBeFocused();
-  await page.evaluate(() => { window.__desktop.failure = null; });
+  await expect(serviceButton).toHaveAccessibleName('Background service — Connecting');
+  await expect(recovery).toHaveCount(0);
+  await page.evaluate(() => window.__desktop.finishProbe("fixture-instance"));
+  await expect(recovery.getByRole('button',{name:'Close',exact:true})).toBeFocused();
+  const force = recovery.getByRole('button', {name:'Force restart',exact:true});
+  await force.click();
+  const confirmRestart = page.getByRole('dialog',{name:'Force restart the background service?'});
+  await expect(confirmRestart.getByRole('button',{name:'Cancel'})).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(confirmRestart).toHaveCount(0);
+  await expect(force).toBeFocused();
+  await page.evaluate(() => { window.__desktop.failure = null; delete window.__desktop.probe; });
   expect(await page.evaluate(() => ({
     pending: window.__desktop.pendingWork,
     restart: window.__desktop.restart().ok,
@@ -202,7 +253,8 @@ async (page, { closeSettingsDialog, screenshots = false, fullLayout = true, open
   }))).toEqual({pending:false, restart:true, prevented:false});
   await page.evaluate(() => window.__desktop.reopen());
   await ready();
-  expect(await page.evaluate(() => window.__desktop.calls.filter(([name]) => name === "reconnect").length)).toBe(2);
+  await expect(recovery).toHaveCount(0);
+  expect(await page.evaluate(() => window.__desktop.calls.filter(([name]) => name === "reconnect").length)).toBe(3);
   await page.waitForFunction(() => window.__desktop.pendingWork === false);
   // The connection is watched while the card is closed, and the card itself can restore it.
   await page.evaluate(() => { window.__desktop.connected = false; });
@@ -338,16 +390,20 @@ async (page, { closeSettingsDialog, screenshots = false, fullLayout = true, open
   await capture('daemon-disconnected-640');
   const raw = "Error invoking remote method 'desktop:host-connection': Error: Recorded daemon (pid 1234) is not responding or incompatible: fetch failed";
   await page.evaluate(raw => { window.__desktop.failure = raw; }, raw);
-  await page.getByRole('button', {name:'Reconnect',exact:true}).click();
-  const connectionNotice = page.getByTestId('daemon-disconnected');
-  await connectionNotice.getByText('The local background service is not responding or is incompatible.', {exact:true}).waitFor();
-  check(!await connectionNotice.getByText(`Error: ${raw}`, {exact:true}).isVisible(), 'IPC diagnostic is always visible');
-  await connectionNotice.getByText('Details', {exact:true}).click();
-  await connectionNotice.getByText(`Error: ${raw}`, {exact:true}).waitFor();
-  await connectionNotice.getByText('Details', {exact:true}).click();
+  await expect(recovery).toHaveCount(0);
+  await troubleshoot.click();
+  await retry.click();
+  await recovery.getByText('Could not connect to the background service. Try again shortly. If the problem persists, restart your PC.', {exact:true}).waitFor();
+  await expect(recovery.locator('.daemon-recovery-steps')).toHaveCount(0);
+  await expect(recovery.getByText(/pid 1234/)).toBeHidden();
+  await recovery.getByText('Details', {exact:true}).click();
+  await expect(recovery.getByText(raw.split("': ")[1], {exact:true})).toBeVisible();
+  await expect(recovery).not.toContainText('Error invoking remote method');
+  await recovery.getByText('Details', {exact:true}).click();
   await page.evaluate(() => { window.__desktop.failure = null; });
   const reconnectedScreens = page.waitForResponse('**/api/plugin-screens');
-  await page.getByRole('button', {name:'Reconnect',exact:true}).click();
+  await retry.click();
+  await expect(recovery).toHaveCount(0);
   await page.getByTestId('daemon-disconnected').waitFor({state:'detached'});
   await reconnectedScreens;
   await expect(pluginBell).toHaveAttribute('aria-description', 'Notifications: none');

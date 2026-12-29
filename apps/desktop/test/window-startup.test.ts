@@ -944,7 +944,9 @@ test("desktop.log records a lost daemon once, then whether the restored or recon
   daemon.checkError = "fetch failed";
   await h.invoke("desktop:daemon-check", []);
   daemon.connectError = "Daemon startup was not confirmed. Inspect C:\\Users\\private-user\\daemon.log";
-  await assert.rejects(async () => h.invoke("desktop:daemon-reconnect", []), /not confirmed/);
+  const failure = await h.invoke("desktop:daemon-reconnect", []) as any;
+  assert.equal(failure.kind, "other");
+  assert.equal(failure.problem, "Error: Daemon startup was not confirmed. Inspect daemon.log");
   assert.match((await h.invoke("desktop:daemon-check", []) as any).problem, /not confirmed/, "a failed probe must preserve the reconnect diagnosis");
   daemon.connectError = undefined; daemon.checkError = undefined;
   daemon.next = { url: "http://127.0.0.1:23456", pid: 5678, instanceId: "second-instance" };
@@ -970,7 +972,12 @@ test("bundled window and IPC remain available while daemon is pending or rejecte
     h.window.emit("ready-to-show"); h.appearance();
     assert.equal(h.window.visible, true);
     assert.equal(h.exits(), 0);
-    if (options.daemonError) await assert.rejects(async () => h.invoke("desktop:host-connection", []), /Protocol mismatch.*CLI/);
+    if (options.daemonError) {
+      const failure = await h.invoke("desktop:host-connection", []) as any;
+      assert.equal(failure.kind, "other");
+      assert.match(failure.problem, /Protocol mismatch.*CLI/);
+      assert.ok(h.logs.some(line => line.includes(`daemon connection failed: ${failure.problem}`)));
+    }
     for (const url of ["http://127.0.0.1:23456/index.html", "litzio://foreign/index.html", "litzio://app.evil/index.html", "litzio://user@app/index.html"]) {
       h.window.webContents.mainFrame.url = url;
       assert.throws(() => h.invoke("desktop:info", []), /Untrusted sender/);
@@ -987,10 +994,10 @@ test("bundled window and IPC remain available while daemon is pending or rejecte
   const older = h.invoke("desktop:daemon-check", []);
   await setImmediate();
   daemon.connectError = "Reconnect failed";
-  await assert.rejects(async () => h.invoke("desktop:daemon-reconnect", []), /Reconnect failed/);
+  assert.match((await h.invoke("desktop:daemon-reconnect", []) as any).problem, /Reconnect failed/);
   finish();
   assert.match((await older as any).problem, /Reconnect failed/);
-  await assert.rejects(async () => h.invoke("desktop:host-connection", []), /Reconnect failed/, "an older check cannot undo a later failure");
+  assert.match((await h.invoke("desktop:host-connection", []) as any).problem, /Reconnect failed/, "an older check cannot undo a later failure");
   assert.match(h.trays[0].tooltip, /연결 끊김/);
 
   daemon.check = check;

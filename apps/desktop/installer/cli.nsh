@@ -156,7 +156,7 @@
     System::Call 'kernel32::CreateFile(t "$INSTDIR\@EXECUTABLE@.exe", i 0xC0000000, i 7, p 0, i 3, i 0, p 0) p.r0'
     ${if} $0 != -1
       System::Call 'kernel32::CloseHandle(p r0)'
-      ; App startup does not remove every stale record (discovery without a lock).
+      ; App startup keeps discovery when it cannot confirm the owner has exited.
       ReadEnvStr $2 LITZIO_DAEMON_DIR
       ${if} $2 == ""
         StrCpy $2 "$PROFILE\@SHARED_FOLDER@\daemon"
