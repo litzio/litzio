@@ -132,6 +132,7 @@ async function cleanUpRecord(expected: DaemonRecord, log: Log): Promise<boolean>
 }
 
 class InstallationBlocked extends Error {}
+class UnreadableProcessPath extends InstallationBlocked {}
 
 /** Never use image-name taskkill: another channel/installation can use the same image name. */
 export function installationPort(executable: string, log: Log = () => {}): InstallationPort {
@@ -156,9 +157,9 @@ export function installationPort(executable: string, log: Log = () => {}): Insta
         try {
           if (p.executable) return realpathSync.native(p.executable).toLowerCase() === target;
         } catch (cause) {
-          throw Object.assign(new InstallationBlocked(`Cannot resolve the executable path for PID ${p.pid} (${reason(cause)}). ${recovery}`, { cause }), { code: (cause as NodeJS.ErrnoException).code });
+          throw Object.assign(new UnreadableProcessPath(`Cannot resolve the executable path for PID ${p.pid} (${reason(cause)}). ${recovery}`, { cause }), { code: (cause as NodeJS.ErrnoException).code });
         }
-        throw new InstallationBlocked(`Windows did not provide the executable path for PID ${p.pid}. ${recovery}`);
+        throw new UnreadableProcessPath(`Windows did not provide the executable path for PID ${p.pid}. ${recovery}`);
       }),
     records: onRetained => (["stable", "beta", "development"] as const).flatMap(channel => {
       const directory = daemonDirectory(channel);
@@ -187,16 +188,24 @@ export function installationPort(executable: string, log: Log = () => {}): Insta
   };
 }
 
-function queryProcesses(port: InstallationPort) {
-  try { return port.processes(); }
-  catch (cause) {
-    if (cause instanceof InstallationBlocked) throw cause;
-    throw new Error(`Cannot list running processes (${cause instanceof SyntaxError ? "invalid response" : reason(cause)}). ${recovery}`, { cause });
+async function queryProcesses(port: InstallationPort, deadline?: number) {
+  for (;;) {
+    try { return port.processes(); }
+    catch (cause) {
+      // CIM can lose the image path just before an exiting process disappears.
+      if (!(cause instanceof UnreadableProcessPath)) {
+        throw new Error(`Cannot list running processes (${cause instanceof SyntaxError ? "invalid response" : reason(cause)}). ${recovery}`, { cause });
+      }
+      const now = Date.now();
+      deadline ??= now + 2_000;
+      if (now >= deadline) throw cause;
+      await delay(Math.min(100, deadline - now));
+    }
   }
 }
 
-export function checkInstallation(port: InstallationPort, onRetained?: () => void): { processes: InstalledProcess[]; records: DaemonRecord[] } {
-  const processes = queryProcesses(port), records = port.records(onRetained);
+export async function checkInstallation(port: InstallationPort, onRetained?: () => void) {
+  const processes = await queryProcesses(port), records = port.records(onRetained);
   for (const record of records) {
     const live = processes.find(p => p.pid === record.pid && p.started === record.processStartedAt);
     if (live && record.launcher !== "desktop") throw new Error(`A CLI daemon is using this installation (PID ${record.pid}). Stop it with the matching CLI: daemon stop --confirm --channel ${path.basename(record.daemonHome)} (or Ctrl+C for a foreground daemon), then try again.`);
@@ -210,13 +219,13 @@ export function checkInstallation(port: InstallationPort, onRetained?: () => voi
 /** Installation intent + WM_CLOSE retains unsaved-work confirmation; IPC disconnect stops its daemon. */
 export async function prepareInstallation(port: InstallationPort): Promise<"ready" | "records-retained"> {
   let retained = false;
-  const { processes, records } = checkInstallation(port, () => { retained = true; });
+  const { processes, records } = await checkInstallation(port, () => { retained = true; });
   if (processes.length) {
     try { port.closeWindows(processes); }
     catch (cause) { throw new Error(`Cannot request Desktop shutdown (${reason(cause)}). ${recovery}`, { cause }); }
     const deadline = Date.now() + 10_000;
     for (;;) {
-      const [running] = queryProcesses(port);
+      const [running] = await queryProcesses(port, deadline);
       if (!running) break;
       if (Date.now() >= deadline) throw new Error(`Installation is still in use (PID ${running.pid}). Save pending work and quit Desktop from the tray, or restart the PC and try again. No process was forcibly terminated.`);
       await delay(100);

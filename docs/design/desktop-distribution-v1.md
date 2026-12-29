@@ -150,10 +150,14 @@ The installed helper remains available for diagnostics/tests. It compares canoni
 creation identity, then requests installation exit intent and `WM_CLOSE` only from windows (including hidden ones) of that installation (rechecking
 path and creation identity before the request). The existing unsaved-work confirmation remains.
 It queries processes by executable name and compiles its window lookup only to close windows.
-Without a matching process it does not query again.
+With no same-name process other than itself it does not query again.
 The helper excludes itself and waits for all other processes using that executable to exit.
-A failed process query or unreadable path for a same-name process blocks the helper, even
-if the process might belong to another installation. An execution failure, unknown CLI listener
+A failed process query blocks immediately. Windows can briefly hide the executable path of an
+exiting process. For an unreadable same-name path, the initial helper check and the in-app
+update check requery for up to two seconds from the first unreadable result. After requesting window closure, the helper uses
+the remaining time in the existing ten-second exit deadline. A path still unreadable at the
+deadline blocks with the PID, even if the process might belong to another installation.
+An execution failure, unknown CLI listener
 or window that stays open also blocks it. The installer reports the reason, PID when available
 and recovery steps that work without launching the app. It never forcibly stops a process.
 

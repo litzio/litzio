@@ -25,7 +25,7 @@ test("installation refuses both CLI launchers and unregistered manual daemons wi
     await assert.rejects(prepareInstallation(h.port), /CLI daemon.*PID 42.*matching CLI/);
     assert.deepEqual(h.closed, []);
   }
-  assert.throws(() => checkInstallation(fixture([]).port), /CLI daemon.*PID 42/);
+  await assert.rejects(checkInstallation(fixture([]).port), /CLI daemon.*PID 42/);
 });
 
 test("installation requests close once for the checked processes, and queries once when there are none", async () => {
@@ -33,6 +33,7 @@ test("installation requests close once for the checked processes, and queries on
   h.setProcesses([daemon, { pid: 9, started: "desktop", command: "app.exe" }]);
   await prepareInstallation(h.port);
   assert.deepEqual(h.closed, [[42, 9]]);
+  assert.equal(h.queries(), 2);
 
   const idle = fixture();
   idle.setProcesses([]);
@@ -186,20 +187,59 @@ test("installation reclaims stale discovery when its lock is missing", async t =
   assert.deepEqual([discovery, lock].map(file => existsSync(file)), [false, false]);
 });
 
-test("a reused PID never proves Desktop ownership of a CLI process", () => {
+test("a reused PID never proves Desktop ownership of a CLI process", async () => {
   const h = fixture();
   h.setProcesses([{ ...daemon, started: "new creation" }]);
-  assert.throws(() => checkInstallation(h.port), /CLI daemon/);
+  await assert.rejects(checkInstallation(h.port), /CLI daemon/);
 });
 
-test("a failed query or unreadable same-name image blocks before record cleanup", async t => {
+for (const closing of [false, true]) {
+  test(`a missing executable path can clear but blocks at the ${closing ? "shutdown" : "initial"} deadline`, async t => {
+    const { write } = daemonFiles(t);
+    const closeWindows = t.mock.fn((_owners: InstalledProcess[]) => {});
+    const port = { ...installationPort(process.execPath), closeWindows };
+    let now = 0;
+    t.mock.method(Date, "now", () => now);
+    // A slow initial CIM call must still leave time to recheck its first missing path.
+    const firstMissing = closing ? 4_500 : 3_000;
+    const limit = closing ? 10_000 : firstMissing + 2_000;
+    const pid = process.pid + 1;
+    const running = [{ pid, started: "creation", command: "app.exe", executable: process.execPath }];
+    const missing = [{ pid, executable: null }];
+    const snapshots = (persistent: boolean) => [
+      // A readable process first consumes part of the shutdown budget.
+      ...(closing ? [{ at: 0, rows: running }, { at: 4_000, rows: running }] : []),
+      { at: firstMissing, rows: missing },
+      { at: limit - 100, rows: missing },
+      { at: limit, rows: persistent ? missing : [] },
+    ];
+    let pending = snapshots(false);
+    t.mock.method(childProcess, "execFileSync", () => {
+      const snapshot = pending.shift();
+      assert.ok(snapshot, "queried past deadline");
+      now = snapshot.at;
+      return JSON.stringify(snapshot.rows);
+    });
+    assert.equal(await prepareInstallation(port), "ready");
+    assert.deepEqual(closeWindows.mock.calls.map(call => call.arguments[0]), closing ? [running] : []);
+    assert.equal(pending.length, 0);
+
+    now = 0;
+    pending = snapshots(true);
+    const files = write("beta");
+    await assert.rejects(prepareInstallation(port), new RegExp(`executable path.*PID ${pid}.*restart`));
+    assert.equal(now, limit);
+    assert.deepEqual(files.map(file => existsSync(file)), [true, true]);
+  });
+}
+
+test("a failed query blocks immediately before record cleanup", async t => {
   const { write } = daemonFiles(t);
   const files = write("beta");
   const port = installationPort(process.execPath);
-  const query = t.mock.method(childProcess, "execFileSync", () => JSON.stringify([{ pid: 99, executable: null }]));
-  await assert.rejects(prepareInstallation(port), /executable path.*PID 99.*restart/);
-  query.mock.mockImplementation(() => { throw Object.assign(new Error(), { code: "EACCES" }); });
+  const query = t.mock.method(childProcess, "execFileSync", () => { throw Object.assign(new Error(), { code: "EACCES" }); });
   await assert.rejects(prepareInstallation(port), /list running processes.*EACCES.*restart/);
+  assert.equal(query.mock.callCount(), 1);
   assert.deepEqual(files.map(file => existsSync(file)), [true, true]);
 });
 
@@ -246,7 +286,7 @@ test("Windows identifies the same executable launched through the CLI junction",
     const port = installationPort(executable);
     const owner = port.processes().find(p => p.pid === child.pid);
     assert.ok(owner, "canonical executable query includes the junction alias");
-    assert.throws(() => checkInstallation({ ...port, records: () => [{ ...record, pid: owner.pid, processStartedAt: owner.started, launcher: "cli-run" }] }), /CLI daemon/);
+    await assert.rejects(checkInstallation({ ...port, records: () => [{ ...record, pid: owner.pid, processStartedAt: owner.started, launcher: "cli-run" }] }), /CLI daemon/);
     unlinkSync(link); // CLI Turn off can remove its junction while the daemon is still alive.
     assert.throws(() => port.processes(), { code: "ENOENT" }, "an unresolved live image must block installation, not disappear from its process list");
   } finally {
