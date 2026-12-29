@@ -29,7 +29,8 @@ export function writeSeriesReader(directory: string, id: string, simple = false)
             ["A","Shared","First"],["B","Shared","Second"],[undefined,"A.Other","Other"]]
             .map(([parent,name,signal])=>({parent,name,axis:{kind:"uniform",start:0,interval:1},signals:[{name:signal,kind:"analog"}]}));
           for (let group=0; group<groups.length; group++) {
-            await context.appendTimeseries(id,{...(!group && {groups}),group,rows:[[group],[group+1]]});
+            // The middle sample falls between the default cursors.
+            await context.appendTimeseries(id,{...(!group && {groups}),group,rows:[[group],[group+1],[group+2]]});
           }
           return;
         }

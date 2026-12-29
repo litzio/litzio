@@ -709,7 +709,7 @@ async (page, { expect, openFolderPicker, screenshots, pluginFixture }) => {
     await parentToggle("All").click();
     await expect(button("A.Other")).toBeVisible();
     await expect(button("B.Status")).toBeHidden();
-    await expect(page.getByRole("row", { name: /B.Status.Vout/ }).getByRole("cell").last()).toHaveText(/\d/);
+    await expect(page.getByRole("row", { name: /B\.Status\.Vout/ }).getByRole("cell").last()).toHaveText("2");
     await button("Close Mixed.test.bin").click();
   } finally {
     await page.evaluate(() => window.seriesPaint.restore());
