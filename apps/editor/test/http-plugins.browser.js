@@ -318,6 +318,7 @@ async (page, { expect, pluginFixture, screenshots, openFolderPicker, openDocumen
   await expect(panel.getByRole("button", { name: "Add source…", exact: true })).toBeFocused();
   await pickCatalog();
   await expect(installedCatalog.getByText("Source removed", { exact: true })).toBeVisible();
+  await expect(sidebar.getByText("Up to date", { exact: true })).toHaveCount(0);
   await expect(installedCatalog.getByRole("button", { name: "Open", exact: true })).toBeVisible();
   await captureSource("removed");
   cli("unregister", catalogId);

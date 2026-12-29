@@ -293,7 +293,7 @@ export function PluginSettings({ desktop, navigation, focus, detail, sources, sh
     } catch (error) {
       setRemoved(undefined);
       const message = error instanceof PluginSourceError ? sourceError(error) : String(error);
-      if (!offer && previous.current?.id !== id) setListProblem(`${item.name} — ${message}`);
+      if ((!offer || item.installed) && previous.current?.id !== id) setListProblem(`${item.name} — ${message}`);
       else setProblem({ id, message });
     } finally { setAttempt(undefined); setBusy(false); }
   };
@@ -332,7 +332,7 @@ export function PluginSettings({ desktop, navigation, focus, detail, sources, sh
       {update && !p.enabled && " · "}{!p.enabled && i18n.t("Off")}
     </>} /></span>;
   };
-  const upToDate = checking !== true && plugins.length > 0 && plugins.every(p => p.update && !p.update.available && !p.update.error);
+  const upToDate = checking !== true && plugins.length > 0 && plugins.every(p => !wasSourceRemoved(p) && p.update && !p.update.available && !p.update.error);
   const batchLabel = batch && i18n.t("Updating {{index}} of {{count}}", batch);
   const browser = <PluginBrowser groups={results} current={current} request={request} official={official?.sourceId}
     viewing={viewing} query={query} filter={filter} open={open} menu={menu} status={status}

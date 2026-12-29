@@ -460,7 +460,28 @@ async (page, { expect, screenshots, pluginFixture, openPath, waitForExplorerLayo
   await page.evaluate(() => window.dispatchEvent(new Event("plugins-changed")));
   await expect(pick("B").getByText("Plugin error")).toHaveCount(0);
   await expect(panel.getByRole("list", { name: "Plugin apply progress" })).toHaveCount(0);
-  await pick("A").click();
+  // A failed replacement has no install error on the installed row once the user leaves.
+  samples.push({ id: "fixture.official", name: "Local copy", source: { kind: "local" }, enabled: false });
+  await page.evaluate(() => window.dispatchEvent(new Event("plugins-changed")));
+  await pick("Local copy").click();
+  await panel.getByRole("button", { name: "More", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Get from official source…" }).click();
+  let releaseReplacement;
+  const replacement = new Promise(resolve => { releaseReplacement = resolve; });
+  await page.route("**/api/plugins?observationId=*", async route => {
+    await replacement;
+    await route.fulfill({ json: { receipt: { outcome: "failure" }, code: "source_permission" } });
+  }, { times: 1 });
+  const replacing = page.waitForRequest(request => request.url().includes("/api/plugins?observationId=") &&
+    request.postDataJSON()?.replace === true);
+  try {
+    await page.getByRole("button", { name: "Get from this source", exact: true }).click();
+    await replacing;
+    await pick("A").click();
+    await expect(manager).toHaveText("Plugin: A");
+  } finally { releaseReplacement(); }
+  await expect(page.getByRole("alert").filter({ hasText: /Local copy .*Access denied/ })).toBeVisible();
+  samples.pop();
   await page.getByRole("button", { name: "Close Plugin: A", exact: true }).click();
 
   // The installed heading owns a single line, even with the overlay’s smaller width.
