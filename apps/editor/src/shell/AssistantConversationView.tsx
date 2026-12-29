@@ -27,7 +27,7 @@ import { isScreenPath } from "../views/screen-path.ts";
 import type { FolderPlace } from "../../shared/document-protocol.ts";
 import { PROVIDER_CHOICES, pathName, providerDescription, providerLabel } from "./AssistantHistory.tsx";
 import { AssistantComposer, ReferenceChips, hasSkillToken, useComposerDraft } from "./AssistantComposer.tsx";
-import { responseRows } from "./assistant-transcript.ts";
+import { answerCards, responseRows } from "./assistant-transcript.ts";
 import { TranscriptOutline } from "./TranscriptOutline.tsx";
 import { useTranscriptScroll } from "./useTranscriptScroll.ts";
 import { errorText, useAssistantConversation, type AssistantLocalSubmission } from "./useAssistantConversation.ts";
@@ -434,6 +434,7 @@ export function AssistantConversationView({ view, history }: { view: AssistantCo
     </div>;
   };
   const steerTurn = supportsSteering && conversation?.turns.find(turn => turn.status === "inProgress");
+  const cards = answerCards(conversation?.turns ?? []);
   const localRows = unresolved.map(value =>
         <div key={value.receipt.id} className="assistant-submission">
           <UserMessage text={value.text} references={value.references} previews={imagePreviews} portalContainer={panel.current} reuseDisabled={!ready || !enabled || !!setup} onReuse={draft.reuse} />
@@ -450,7 +451,7 @@ export function AssistantConversationView({ view, history }: { view: AssistantCo
       onWheel={releaseOnWheel} />}>
     <div ref={transcriptContent}>
       {history ?? conversation?.turns.map(turn => <section key={`${conversation.id}:${turn.id}`} className="assistant-turn" data-status={turn.status}>
-          {responseRows(turn.items).map(part => "user" in part ? <div key={part.user.id} data-outline-message={part.user.text.trim().split(/[\r\n\u2028\u2029]/, 1)[0]}>
+          {responseRows(turn.items, cards).map(part => "user" in part ? <div key={part.user.id} data-outline-message={part.user.text.trim().split(/[\r\n\u2028\u2029]/, 1)[0]}>
             <UserMessage text={part.user.text} references={part.user.references ?? []} previews={imagePreviews} portalContainer={panel.current} reuseDisabled={!ready || !enabled || !!setup} onReuse={draft.reuse} />
           </div> : <div key={part.id} role="group" aria-label={i18n.t("Assistant response")}>
             {part.rows.map(([item, ...rest]) => item.question && !isQuestionInProgress(item.question) ? <AssistantQuestion key={item.id} question={item.question} />
