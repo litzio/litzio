@@ -11,7 +11,8 @@ import { defaultFilePluginActions, opensFileTab, type OpenExplorerFile } from ".
 import { useTranslation } from "react-i18next";
 import { Menu } from "@base-ui/react/menu";
 import { i18n } from "../i18n.ts";
-import { Fragment, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent } from "react";
+import { Fragment, useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent } from "react";
+import { fileActionsPending, ScreenCatalogContext } from "../views/view-screens.ts";
 import { Check, Copy, CopyPlus, Link, Pencil, Trash2, ChevronRight, Ellipsis, FileChartColumn, FileText, Folder, FolderOpen, Image as ImageIcon, LoaderCircle, NotebookText, FolderPlus, Info, PanelRightOpen, Plus, RotateCw, X } from "lucide-react";
 import { viewFileActionIcon } from "../views/view-screen-icon.ts";
 import { viewFileActions, type OpenPluginFile } from "../views/view-file-actions.ts";
@@ -99,6 +100,7 @@ const NO_DELETIONS: readonly FolderEntry[] = [];
 /** One opened folder as a tree: folders expand in place, documents open. */
 export function FolderTree({ onCopyPath, onAddToChat, onRenameFile, onDeleteItem, deletions = NO_DELETIONS, onDuplicateFile, pluginScreens = [], onOpenPluginFile, fileActionsDisabled, isFileDirty, tree, sort, onSortChange, focusFolder, onFolderFocused, documentPath, onToggleFolder, onToggleSection, onOpenFile, onPreviewFile, seriesClient, onOpenSeries, onDragFile, dropFolder, onOpenRight, openRightDisabled, nameEdit, onStartName, onCloseName, onCreate, onOpenFolder, onRevealFolder, onRevealFile, onRefresh, onClose }: FolderTreeProps) {
   useTranslation();
+  const pendingActions = fileActionsPending(useContext(ScreenCatalogContext));
   const treeId = useId();
   const section = useRef<HTMLElement>(null);
   const moreActions = useRef<HTMLButtonElement>(null);
@@ -334,7 +336,7 @@ export function FolderTree({ onCopyPath, onAddToChat, onRenameFile, onDeleteItem
           const usesPlugin = !folder && defaultFilePluginActions(pluginScreens, entry).length > 0;
           const draggable = Boolean(onDragFile && !fileActionsDisabled && !folder && !editing && !deletion);
           const opensInDocument = opensFileTab(entry) || usesPlugin && onOpenPluginFile;
-          const description = deletion ? i18n.t("Deleting…") : html ? i18n.t("Read-only HTML preview") : entry.kind === "image" && !usesPlugin ? i18n.t("Read-only image preview") : entry.kind === "file" && !usesPlugin ? i18n.t("This file cannot be edited in {{product}}.") : undefined;
+          const description = deletion ? i18n.t("Deleting…") : html ? i18n.t("Read-only HTML preview") : entry.kind === "image" && !usesPlugin ? i18n.t("Read-only image preview") : entry.kind === "file" && !usesPlugin && !pendingActions ? i18n.t("This file cannot be edited in {{product}}.") : undefined;
           const iconKind = folder ? undefined : fileIconKind(entry);
           const Icon = deletion?.path === entry.path ? LoaderCircle : iconKind ? pluginFileIcon(entry, pluginScreens) ?? fileIcons[iconKind] : expanded ? FolderOpen : Folder;
           const row = (

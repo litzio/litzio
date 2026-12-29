@@ -12,7 +12,7 @@ import { WorkflowNotifications } from "./workflows/WorkflowNotifications.tsx";
 import { useWorkflowRuns } from "./workflows/useWorkflowRuns.ts";
 import { captureTooLarge, SCREEN_CHECK_RESULT_ROUTE, type ScreenReply, type ScreenCheck } from "../shared/screen-check.ts";
 import type { PendingScreenCheck } from "./views/screen-diagnostics.ts";
-import { ScreenCatalogContext, useViewScreens } from "./views/view-screens.ts";
+import { fileActionsPending, ScreenCatalogContext, useViewScreens } from "./views/view-screens.ts";
 import { viewScreenIcon } from "./views/view-screen-icon.ts";
 import { viewFileActions, type ViewFileAction } from "./views/view-file-actions.ts";
 import { useOpenSeries } from "./timeseries/useOpenSeries.tsx";
@@ -496,12 +496,16 @@ function EditorApp() {
     if (deletions.blocks(path)) { setError({ key: "Wait for the current file operation to finish." }); return false; }
     const current = viewFileActions(screens, path).find(candidate => candidate.key === entry.key && candidate.screen.id === entry.screen.id);
     if (!current || (placement && !acceptsTabDrop(placement))) return false;
+    cancelPendingFile();
     return openScreen(current.screen, {
       fileOpen: { request: ++nextScreenOpen.current, actionId: current.action.id, path }, placement, focusTab, waitForAdmission,
     });
   };
 
   const [fileOpenDialog, setFileOpenDialog] = useState<FileOpenDialog>();
+  function cancelPendingFile() {
+    setFileOpenDialog(dialog => dialog?.kind === "preview" && dialog.pending ? undefined : dialog);
+  }
   const screenOpens = { screenCatalog, openScreen, openPluginFile, fileOpenDialog };
   const latestScreenOpens = useRef(screenOpens);
   latestScreenOpens.current = screenOpens;
@@ -670,7 +674,7 @@ function EditorApp() {
     }),
   ].map(check => ({ ...check, accept: (revision: string | null) => { if (!operationRef.current && !deletions.holds(check.path)) check.accept(revision); } })),
   viewTabs.some(tab => !!tab.screen));
-  const openedFolderPaths = folders.trees.map(tree => tree.root);
+  const openedFolderPaths = useMemo(() => folders.trees.map(tree => tree.root), [folders.trees]);
   const screenRoots = detachedScreenFolders?.roots ?? openedFolderPaths;
   const favoriteFolders = useMemo(() => pickerFavorites(folders.trees), [folders.trees]);
   const hostUrl = getHostClient().url("/");
@@ -1783,6 +1787,7 @@ function EditorApp() {
     client.assertCurrent();
     const requestedPath = unquotePath(path);
     if (!requestedPath) return i18n.t("Enter a Markdown file path.");
+    cancelPendingFile();
     if (deletions.blocks(requestedPath)) return i18n.t("Wait for the current file operation to finish.");
     if (focusDetached(requestedPath, !position?.preserveFocus, client)) return "";
     if (reopening && /\.csv$/i.test(requestedPath)) {
@@ -2087,7 +2092,7 @@ function EditorApp() {
 
   // After startup restoration, so a folder inside a remembered one is recognized as already open.
   useExplorerRequests(desktop, !detached && tabsRestored && folders.restored && hostConnection.get().state === "connected",
-    !!screenCatalog && screenCatalog.fileActionsState !== "loading" && !busy && !continuation, async request => {
+    !fileActionsPending(screenCatalog) && !busy && !continuation, async request => {
       if (typeof request === "string") {
         const message = await openFolder(request, true);
         if (message) setError(message);
@@ -2157,6 +2162,7 @@ function EditorApp() {
   });
 
   function openDefaultFile(entry: FolderEntry, root: string, returnFocus: HTMLElement | null, placement?: TabPlacement, linkClient?: HostClient, tabsOnly = false) {
+    cancelPendingFile();
     if (deletions.blocks(entry.path)) return setError({ key: "Wait for the current file operation to finish." });
     invalidateOpenSeries();
     if (opensFileTab(entry)) {
@@ -2165,8 +2171,12 @@ function EditorApp() {
     }
     const candidates = defaultFilePluginActions(screens, entry);
     if (!candidates.length && entry.kind !== "image") {
+      // Only defer the unsupported-file fallback. Readers and built-in previews can open immediately.
+      const pending = screenClient && fileActionsPending(screenCatalog)
+        ? { client: screenClient, roots: openedFolderPaths, placement, linkClient } : undefined;
       return openSeries(entry.path, root, linkClient ?? getHostClient(), placement,
-        tabsOnly ? "tabsOnly" : csvFailure => setFileOpenDialog({ kind: "preview", entry, root, returnFocus, csvFailure }));
+        tabsOnly ? "tabsOnly" : csvFailure => setFileOpenDialog({ kind: "preview", entry, root, returnFocus, csvFailure,
+          pending: csvFailure ? undefined : pending }));
     }
     if (tabsOnly && candidates.length !== 1) return;
     if (!candidates.length) setFileOpenDialog({ kind: "preview", entry, root, returnFocus });
@@ -2174,6 +2184,22 @@ function EditorApp() {
       if (linkClient) setError({ key: "The linked file could not be opened: {{path}}", values: { path: entry.name } });
     } else if (candidates.length > 1 && screenCatalog) setFileOpenDialog({ kind: "plugin", entry, root, client: screenCatalog.client, returnFocus, placement });
   }
+
+  useEffect(() => {
+    if (fileOpenDialog?.kind !== "preview" || !fileOpenDialog.pending) return;
+    const { entry, root, returnFocus, pending } = fileOpenDialog;
+    if (pending.client !== screenClient || hostConnection.get().state !== "connected" ||
+        pending.roots.length !== openedFolderPaths.length || pending.roots.some((path, i) => path !== openedFolderPaths[i])) {
+      cancelPendingFile();
+      return;
+    }
+    if (fileActionsPending(screenCatalog)) return;
+    if (!defaultFilePluginActions(screens, entry).length) {
+      setFileOpenDialog({ kind: "preview", entry, root, returnFocus });
+    } else if (!busy && !continuation) {
+      openDefaultFile(entry, root, returnFocus, pending.placement, pending.linkClient);
+    }
+  }, [fileOpenDialog, screenCatalog, screenClient, openedFolderPaths, busy, continuation]);
 
   const openDefaultFileRef = useRef(openDefaultFile);
   openDefaultFileRef.current = openDefaultFile;
