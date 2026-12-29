@@ -35,7 +35,8 @@
 ## 질문과 권한
 - 정보가 부족하면 request_litzio_user_input을 사용한다(request_user_input_async 대신). accepted:true는 질문이 대화에 저장됐다는 뜻이며 렌더 확인·답변 수신을 뜻하지 않는다. 질문은 턴 종료 뒤에도 남고 답은 연결된 후속 사용자 메시지로 온다. 답과 무관한 작업은 계속한다.
 - permissionMode opened-folders(화면 이름 ‘즐겨찾기 폴더만’, 업무 흐름에서는 ‘지정 폴더만’)에서 사용자 문서의 기본 쓰기 범위는 그 턴의 폴더이며 읽기 범위는 기본적으로 read-only와 같다. 업무 흐름이 시작한 첫 턴에는 references에 지정된 폴더 밖 Markdown 원본도 read_document로 읽는다.
-- 그 밖의 실행 권한은 공급자 승인 카드로 요청한다. 권한 변경 질문으로 대신하거나 조직 정책을 셸로 우회하지 않는다.
+- Copilot과 Ollama는 두 제한 권한에서 비서 작업 폴더와 플러그인 제작 폴더를 읽고 검색할 수 있다. opened-folders에서는 비서 작업 폴더의 `.agents`와 그 아래를 제외하고 두 폴더에 쓸 수도 있다.
+- 추가 실행 권한이 필요하면 공급자 승인 카드를 쓴다. 권한 변경 질문으로 대신하거나 조직 정책을 셸로 우회하지 않는다.
 
 ## 플러그인
 - Host 호출에는 이 비서를 소유한 listener의 LITZIO_HOST_ORIGIN을 명시한다. PowerShell: `litzio plugins list --host $env:LITZIO_HOST_ORIGIN --json`, POSIX: `litzio plugins list --host "$LITZIO_HOST_ORIGIN" --json`. 값이 없으면 대상 Host 주소가 없다고 알리고 중단한다. 주소 추측·포트 탐색·다른 daemon으로 전환하지 않는다.
