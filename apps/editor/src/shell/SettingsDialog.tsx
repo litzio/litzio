@@ -14,7 +14,7 @@ import { useMessageState } from "../ui-message.ts";
 import { useTranslation } from "react-i18next";
 import { i18n } from "../i18n.ts";
 import { useEffect, useId, useRef, useState, useSyncExternalStore, type ComponentProps, type ReactNode } from "react";
-import { ArrowUpRight, FileText, Highlighter, Info, Palette, History, RefreshCw, Blocks } from "lucide-react";
+import { FileText, Highlighter, Info, Palette, History, RefreshCw } from "lucide-react";
 import { HighlightSetSettings } from "./HighlightSetSettings.tsx";
 import { SettingsRow, SettingsSelect, SettingsProgress } from "@/components/ui/settings.tsx";
 import { ColorSwatches } from "@/components/ui/color-swatches.tsx";
@@ -175,7 +175,6 @@ type SettingsDialogProps = {
   onThemeChange(theme: ThemePreference): void;
   highlightUpdate?: boolean;
   category: SettingsCategory;
-  onPlugins?(): void;
   onCategoryChange(category: SettingsCategory): void;
   desktop?: DesktopBridge;
   recoveryCount?: number;
@@ -213,7 +212,7 @@ export function SettingsDialog({ open, onClose, finalFocus, ...settings }: Setti
 }
 
 /** Shared local recovery settings; Updates and About require the Desktop bridge. */
-function SettingsBody({ categoryControl, onAssistantSaved, assistantProviderRevision, assistantProvider, theme, themeProblem, onThemeChange, highlightUpdate = false, category, onCategoryChange, onPlugins, desktop, info, user: userStore = NO_USER, onInfo, onInstall, updateReview, recoveryCount = 0, recoveryProblem: storageProblem, onClearRecovery }: SettingsDialogProps & { categoryControl: React.RefObject<HTMLButtonElement | null> }) {
+function SettingsBody({ categoryControl, onAssistantSaved, assistantProviderRevision, assistantProvider, theme, themeProblem, onThemeChange, highlightUpdate = false, category, onCategoryChange, desktop, info, user: userStore = NO_USER, onInfo, onInstall, updateReview, recoveryCount = 0, recoveryProblem: storageProblem, onClearRecovery }: SettingsDialogProps & { categoryControl: React.RefObject<HTMLButtonElement | null> }) {
   useTranslation();
   const [clearConfirm, setClearConfirm] = useState(false);
   const clearButton = useRef<HTMLButtonElement>(null);
@@ -274,7 +273,6 @@ function SettingsBody({ categoryControl, onAssistantSaved, assistantProviderRevi
     { id: "appearance", label: i18n.t("Appearance & language"), icon: Palette },
     { id: "highlights", label: i18n.t("Highlight sets"), icon: Highlighter },
     { id: "recovery", label: i18n.t("Saving & recovery"), icon: History },
-    ...(onPlugins ? [{ id: "manage-plugins" as const, label: i18n.t("Manage plugins"), icon: Blocks }] : []),
     { id: "assistant", label: i18n.t("Assistant"), icon: FileText },
     ...(desktop ? [
       { id: "updates" as const, label: i18n.t("Updates"), icon: RefreshCw },
@@ -286,9 +284,7 @@ function SettingsBody({ categoryControl, onAssistantSaved, assistantProviderRevi
     <div className="settings-body">
       <PanelScroll viewport={<aside className="settings-navigation" />}>
         <nav aria-label={i18n.t("Settings categories")}>
-          {categories.map(({ id, label, icon: Icon }) => id === "manage-plugins" ?
-            <Button key={id} variant="ghost" onClick={onPlugins}><Icon aria-hidden="true" />{label}<ArrowUpRight className="ml-auto" aria-hidden="true" /></Button>
-            : <Button key={id} variant="ghost"
+          {categories.map(({ id, label, icon: Icon }) => <Button key={id} variant="ghost"
             ref={category === id ? categoryControl : undefined} aria-current={category === id ? "page" : undefined} onClick={() => onCategoryChange(id)}>
             <Icon aria-hidden="true" /><span data-category-label={label}>{label}</span>
           </Button>)}

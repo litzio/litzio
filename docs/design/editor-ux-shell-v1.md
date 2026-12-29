@@ -2204,8 +2204,7 @@ verified independently in two groups at 1280px, without changing that rule.
 The Activity bar and Command Center open Settings over the current workbench. The normal
 entry opens Appearance. The title strip's Update button opens Updates after a
 failed download. Manage sets… opens [Highlight sets](#highlight-sets-2020), the Assistant's setup
-action opens Assistant. **Manage plugins** is a shortcut between Saving & recovery and Assistant.
-Its arrow indicates that it closes Settings and opens the [Plugins sidebar](#plugin-settings-2125). It is never a current category. Detached windows omit this entry.
+action opens Assistant. Each entry in the navigation selects a category in the detail pane.
 Opening an already open Settings changes its category in place. Window-level loading, file operations
 and a pending continuation disable entry. Tab-owned Save and Source work still allow Settings
 diagnostics, with restart controlled by the pending-work guard.
@@ -2232,8 +2231,8 @@ Settings opens only through an explicit entry in the current window. Errors from
 operations use the shared notification controls within the modal focus boundary.
 
 Korean reference captures:
-[1440 light](assets/plugin-browse-2943/shortcut-1440-light.png),
-[1440 dark](assets/plugin-browse-2943/shortcut-1440-dark.png),
+[1440 light](assets/settings-3004/after-appearance-light.png),
+[1440 dark](assets/settings-3004/after-appearance-dark.png),
 [1920 light](assets/settings-modal-2410/ko-1920-light.png),
 [640 light](assets/settings-modal-2410/ko-640-light.png),
 [640 dark](assets/settings-modal-2410/ko-640-dark.png),
@@ -2243,7 +2242,7 @@ Korean reference captures:
 
 ## Plugin settings (#2125)
 
-작업 막대에서 탐색기·비서 다음의 **플러그인**은 현재 탭을 유지한 채 사이드바 보기를 고른다. 명령 센터와 설정의 **플러그인 관리**는 검색칸에 초점을 둔다. 파일 미리보기의 **공식 플러그인 둘러보기**는 공식 묶음을 펼쳐 보여 준다. 업데이트 알림은 한 건이면 상세를, 여러 건이면 목록을 연다. 주 창의 탭 전체화면에서 설정·파일 미리보기·여러 건의 업데이트 알림으로 목록을 열면 전체화면을 끝낸다. 명령 센터의 플러그인은 탐색기처럼 탭 전체화면에서 비활성화한다. 사이드바가 없는 떼어낸 창에서는 설정의 **플러그인 관리**와 파일 미리보기의 **공식 플러그인 둘러보기**를 표시하지 않는다.
+작업 막대에서 탐색기·비서 다음의 **플러그인**은 현재 탭을 유지한 채 사이드바 보기를 고른다. 명령 센터의 **플러그인**은 검색칸에 초점을 둔다. 파일 미리보기의 **공식 플러그인 둘러보기**는 공식 묶음을 펼쳐 보여 준다. 업데이트 알림은 한 건이면 상세를, 여러 건이면 목록을 연다. 주 창의 탭 전체화면에서 파일 미리보기·여러 건의 업데이트 알림으로 목록을 열면 전체화면을 끝낸다. 명령 센터의 플러그인은 탐색기처럼 탭 전체화면에서 비활성화한다. 사이드바가 없는 떼어낸 창에서는 파일 미리보기의 **공식 플러그인 둘러보기**를 표시하지 않는다.
 
 사이드바에는 검색칸, **설치됨**과 [빌드의 공식 배포처](plugin-stage1-v1.md#빌드에-포함하는-기본-배포처), 이어 등록한 배포처마다 한 묶음이 있다. 배포처별로 독립적으로 읽고 설치된 ID는 제외한다. 읽는 동안 수를 생략하고 실패하면 그 묶음에 사유와 재시도를 둔다. 위아래에 고정된 제목을 누르면 그 묶음으로 이동하며 제자리의 제목은 접고 편다.
 

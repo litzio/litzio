@@ -126,7 +126,8 @@ async (page, { closeSettingsDialog, expect, clickAndWaitForPageClose, screenshot
     ? route.fulfill({json:{plugins:[{id:'fixture.sdk',name:'SDK fixture',enabled:false,running:false}]}})
     : route.fallback();
   await page.route('**/api/plugins', plugins);
-  await page.getByRole('button',{name:'Manage plugins',exact:true}).click();
+  await closeSettingsDialog(page);
+  await page.getByTestId('activity-bar').getByRole('button',{name:'Plugins',exact:true}).click();
   await page.locator('#sidebar-plugins').getByRole('button',{name:'SDK fixture'}).click();
   await page.locator('.plugin-pane summary').click();
   const sdk = page.getByText(/^Plugin SDK /);

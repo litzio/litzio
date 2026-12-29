@@ -31,6 +31,9 @@ async (page, { closeSettingsDialog, screenshots = false, fullLayout = true, open
   updates = [{ ...candidate, contentId: 'second' }, { id: 'fixture.calendar', name: 'Calendar', version: null, contentId: 'another' }];
   await refresh();
   await expect(pluginBell).toHaveAttribute('aria-description', 'Notifications: Information, 1');
+  // Opening the sidebar from a multi-plugin notice must leave tab fullscreen.
+  await page.keyboard.press('F11');
+  await expect(page.locator('.app-shell--fullscreen')).toBeVisible();
   await pluginBell.click();
   await expect(page.getByText('2 plugin updates available')).toBeVisible();
   // An unsuccessful update stays on its own row while the remaining updates proceed in order.
@@ -49,6 +52,7 @@ async (page, { closeSettingsDialog, screenshots = false, fullLayout = true, open
   };
   await page.route('**/api/plugins', apply);
   await page.getByRole('button', {name:'Manage plugins',exact:true}).click();
+  await expect(page.locator('.app-shell--fullscreen')).toHaveCount(0);
   const sidebar = page.locator('#sidebar-plugins');
   const pluginButton = page.getByTestId('activity-bar').getByRole('button',{name:'Plugins',exact:true});
   const morePlugins = sidebar.getByRole('button',{ name:'More',exact:true });
@@ -81,8 +85,8 @@ async (page, { closeSettingsDialog, screenshots = false, fullLayout = true, open
   for (const name of ['Updates', 'About']) check(await page.getByRole('button',{name,exact:true}).count() === 0, 'Browser exposes Desktop-only category');
   check(await page.getByTestId('cli-integration').count() === 0, 'Browser exposes Desktop CLI integration');
   check(await page.getByRole('button',{name:'Open log folder',exact:true}).count() === 0, 'Browser exposes Desktop logs');
-  await page.getByRole('button',{name:'Manage plugins',exact:true}).click();
-  await expect(page.getByTestId('settings-dialog')).toHaveCount(0);
+  await closeSettingsDialog(page);
+  await pluginButton.click();
   await morePlugins.click();
   await expect(page.getByRole('menuitem',{name:'Add from GitHub…'})).toBeVisible();
   await expect(page.getByRole('menuitem',{name:'Open plugin folder',exact:true})).toHaveCount(0);
@@ -268,9 +272,7 @@ async (page, { closeSettingsDialog, screenshots = false, fullLayout = true, open
   await expect(serviceButton).toHaveAccessibleName('Background service — Connected');
   await page.keyboard.press('Escape');
   await expect(serviceButton).toBeFocused();
-  await page.getByRole('button',{name:'Settings',exact:true}).click();
-  await page.getByRole('button',{name:'Manage plugins',exact:true}).click();
-  await expect(page.getByTestId('settings-dialog')).toHaveCount(0);
+  await pluginButton.click();
   await morePlugins.press('ArrowDown');
   await expect(page.getByRole('menuitem',{name:'Manage sources',exact:true})).toBeFocused();
   const pluginFolder = page.getByRole('menuitem',{name:'Open plugin folder',exact:true});
