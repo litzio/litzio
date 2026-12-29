@@ -152,7 +152,7 @@ test("opening a CSV without a saved definition does not start the plugin host", 
   assert.equal(plugins.mock.callCount(), 0);
 });
 
-function readerFixture(t: TestContext, signal: object = { name: "A", kind: "analog" }) {
+function readerFixture(t: TestContext, signal: object = { name: "A", kind: "analog" }, group: object = {}) {
   const { file, cache } = csvFixture(t);
   const table = path.join(path.dirname(file), "timeseries-definitions.json");
   const definition = path.join(path.dirname(file), "signals.dbc");
@@ -166,7 +166,7 @@ function readerFixture(t: TestContext, signal: object = { name: "A", kind: "anal
     bind(_, send) { append = send; return () => true; },
     async invoke({ id, path }) {
       if (!path) return { id, state: "succeeded" };
-      await append({ group: 0, groups: [{ axis: { kind: "explicit", name: "T" },
+      await append({ group: 0, groups: [{ ...group, axis: { kind: "explicit", name: "T" },
         signals: [signal] }], rows: [[0, 1], [1, 2]] });
       return { id };
     },
@@ -187,19 +187,26 @@ test("reader value names are validated and survive conversion only in info respo
     const { run, definition } = readerFixture(t, invalid);
     assert.equal((await run({ action: "info", definition })).code, "reader");
   }
+  for (const group of [{ parent: 3 }, { parent: " " }, { parent: "A\nB" }, { extra: "unknown" }]) {
+    const { run, definition } = readerFixture(t, signal, group);
+    assert.equal((await run({ action: "info", definition })).code, "reader");
+  }
   const named = { ...signal, valueNames };
-  const { run, definition } = readerFixture(t, named);
+  const { run, definition } = readerFixture(t, named, { parent: "CH1" });
   const info = { action: "info", definition };
   let result = await run(info);
+  assert.partialDeepStrictEqual(result.groups?.[0], { parent: "CH1" });
   assert.deepEqual(result.groups?.[0].signals, [named]);
   while (result.conversion?.state === "partial") {
     await new Promise(resolve => setImmediate(resolve));
     result = await run(info);
   }
   assert.equal(result.receipt.reused, true);
+  assert.partialDeepStrictEqual(result.groups?.[0], { parent: "CH1" });
   assert.deepEqual(result.groups?.[0].signals, [named]);
   for (const query of [{ action: "view", width: 2 }, { action: "measure" }]) {
     const response = await run({ ...query, definition, signals: ["A"], start: 0, end: 2 });
+    assert.partialDeepStrictEqual(response.groups?.[0], { parent: "CH1" });
     assert.deepEqual(response.groups?.[0].signals, [signal]);
   }
 });

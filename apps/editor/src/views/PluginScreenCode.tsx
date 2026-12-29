@@ -3,6 +3,7 @@ import * as ReactDOM from "react-dom";
 import * as React from "react";
 import { screenUI as ui } from "./screen-ui.ts";
 import { i18n } from "../i18n.ts";
+import { Status } from "../components/ui/status.tsx";
 import { InPlaceStatus } from "../ui/primitives.tsx";
 import type { HostClient } from "../host-client.ts";
 import { isScreenDocumentPath, saveScreenDocument, type ScreenDocumentInput } from "./screen-document.ts";
@@ -58,6 +59,11 @@ export class ScreenBoundary extends React.Component<{ children: React.ReactNode;
   }
   render() { return this.state.error && this.props.closing ? null : this.state.error ? <InPlaceStatus tone="error"><pre style={{ whiteSpace: "pre-wrap" }}>{this.state.error.stack ?? this.state.error.message}</pre></InPlaceStatus> : this.props.children; }
 }
+export function ScreenLoading({ fileOpen }: { fileOpen?: ScreenFileOpen }) {
+  const label = i18n.t("Loading");
+  return <InPlaceStatus>{fileOpen ? <Status variant="plain" tone="progress" label={label} /> : label}</InPlaceStatus>;
+}
+
 export function PluginScreenCode({ diagnostics, code, codeRevision, owner, client, roots, fileOpen, notificationOpen, currentFileRevision, onOpen, onOpenScreen, onCurrentFile, onUnsaved, newFileDirectory, onInitialDisplay }: {
   diagnostics: ScreenDiagnostics; code: string; codeRevision?: string; owner: string; client: HostClient; roots: string[]; fileOpen?: ScreenFileOpen; notificationOpen?: ScreenNotificationOpen;
   onOpen?(path: string, signal: AbortSignal): Promise<ScreenOpenDocumentResult>; onOpenScreen: ScreenOpenScreen; onCurrentFile?(path: string | null): void; newFileDirectory?: string;
@@ -169,5 +175,5 @@ export function PluginScreenCode({ diagnostics, code, codeRevision, owner, clien
       openDocument={openDocument} fileOpen={fileOpen} notificationOpen={notificationOpen} channel={loaded.channel} currentFileRevision={currentFileRevision}
       openScreen={loaded.openScreen} setCurrentFile={loaded.setCurrentFile} setUnsaved={loaded.setUnsaved} />
     {dialog}{confirmation}
-  </DocumentViewScope.Provider> : <InPlaceStatus>{i18n.t("Loading")}</InPlaceStatus>;
+  </DocumentViewScope.Provider> : <ScreenLoading fileOpen={fileOpen} />;
 }

@@ -217,7 +217,9 @@ export async function pluginCli(args: string[]): Promise<number> {
     dispatched = body.action !== "source-publications" && body.action !== "about";
     const waitsForActivation = ["invoke", "enable"].includes(String(body.action));
     const action = String(body.action);
-    const timeout = ["update", "reload", "publish", "unpublish", "mirror", "check-updates"].includes(action) || body.source && !action.startsWith("source-")
+    // Restarting or cancelling activation can wait for a 60s DPAPI call per stored secret.
+    const waitsForSecrets = ["install", "disable", "unregister", "secret-delete"].includes(action) || (action === "settings" && body.settings !== undefined);
+    const timeout = waitsForSecrets || ["update", "reload", "publish", "unpublish", "mirror", "check-updates"].includes(action) || body.source && !action.startsWith("source-")
       ? 600_000 : action.startsWith("source-") ? 60_000 : 30_000;
     const endpoint = new URL(["file-actions", "notifications", "check-screen"].includes(action) ? "/api/plugin-screens" : "/api/plugins", origin);
     const observationId = !args.includes("--json") && (["publish", "update", "reload"].includes(String(body.action)) || body.action === "install" && body.source) ? randomUUID() : undefined;

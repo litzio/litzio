@@ -1,7 +1,7 @@
 # 비서: 현재 동작 계약
 
 - Status: Implemented
-- Last verified: 2026-12-27 — Windows에서 `assistant-result`로 되돌리기 응답 전에 다른 창이 갱신한 복구 사본은 남고 그대로인 사본은 지워지는지 확인했다. 비서 응답은 모의 응답이고 복구 저장소는 실제 IndexedDB를 썼다.
+- Last verified: 2026-12-29 — 합성 로그와 모의 비서로 기억한 숨김과 탭의 상위 묶음 선택을 합쳐 전송하는지 브라우저에서 확인했다. 모의 공급자로 업무 흐름의 파일별 읽기, 권한 강등과 턴 종료 뒤 거절을 확인했다. 격리 Host에서 실제 Codex의 산출물 생성과 Copilot Auto의 셸 승인 대기를 확인했다.
 - Authority: [ADR-0021](../adr/0021-general-agent-assistant.md), [ADR-0014](../adr/0014-main-agent-app-server.md), [ADR-0017](../adr/0017-bundled-client-and-official-ai.md).
 
 - Scope: 대상 Host의 Codex·GitHub Copilot·Ollama 연결, 설정과 대화. 플러그인의 세부는 화면 코드·실행 계약을 따른다.
@@ -18,7 +18,7 @@
 
 1. **승인된 결정:** 비서는 AI 권한·공급자·모델을 스스로 바꾸지 못한다.
    실행 범위와 사용할 AI는 사용자가 고르게 한다.
-2. **승인된 결정:** 제한 권한의 전용 Host 도구는 열린 폴더 밖을 거절하고, 읽기 전용에서는 생성·이미지 가져오기를 거절한다. 전체 접근에서도 Host Roots는 지킨다.
+2. **승인된 결정:** 제한 권한의 전용 Host 도구는 [업무 흐름의 Markdown 원본 읽기](workflows-v1.md#비서)를 제외하고 그 턴의 폴더 밖을 거절한다. 읽기 전용에서는 생성·이미지 가져오기를 거절한다. 전체 접근에서도 Host Roots는 지킨다.
    공급자 셸의 승인과 별개로 대상 Host의 파일 경계를 보존한다.
 3. **승인된 결정:** Copilot 모드는 Agent·Plan만 선택한다. Autopilot·Allow All·Auto Accept는 별도 모드로 제공하지 않는다.
    전체 접근 여부를 권한 설정 한 곳에서 고르게 한다.
@@ -111,19 +111,21 @@
 
 ## 권한 모드
 
-저장된 값이 없으면 전체 접근이 기본값이다. 가운데 단계 `opened-folders`의 화면 이름은 대화·설정에서 ‘즐겨찾기 폴더만’(Favorite folders only), [업무 흐름](workflows-v1.md)에서 ‘지정 폴더만’(Specified folders only)이다. 그 턴의 폴더(대화는 탐색기에 연 즐겨찾기 폴더, 흐름은 단계의 `folders`)에만 쓰기를 기본 허용하며 읽기 범위는 읽기 전용과 같다. 대화 [1440px 전](assets/assistant-scope-labels-2662/before-chat-help-1440-light-ko.png) · [후](assets/assistant-scope-labels-2662/after-chat-help-1440-light-ko.png)([선택 메뉴](assets/assistant-scope-labels-2662/after-chat-menu-1440-dark-ko.png)), 설정 [전](assets/assistant-scope-labels-2662/before-settings-1440-light-ko.png) · [후](assets/assistant-scope-labels-2662/after-settings-1440-light-ko.png), 업무 흐름 [전](assets/assistant-scope-labels-2662/before-workflow-1440-light-ko.png) · [후](assets/assistant-scope-labels-2662/after-workflow-1440-light-ko.png). 사용자가 다음 턴의 권한을 고르고, Codex 실행 중 추가 메시지는 해당 턴의 권한을 유지한다.
+저장된 값이 없으면 전체 접근이 기본값이다. 가운데 단계 `opened-folders`의 화면 이름은 대화·설정에서 ‘즐겨찾기 폴더만’(Favorite folders only), [업무 흐름](workflows-v1.md)에서 ‘지정 폴더만’(Specified folders only)이다. 그 턴의 폴더(대화는 탐색기에 연 즐겨찾기 폴더, 흐름은 단계의 `folders`)에만 쓰기를 기본 허용한다. 업무 흐름의 Markdown 원본을 제외하면 읽기 범위는 읽기 전용과 같다. 대화 [1440px 전](assets/assistant-scope-labels-2662/before-chat-help-1440-light-ko.png) · [후](assets/assistant-scope-labels-2662/after-chat-help-1440-light-ko.png)([선택 메뉴](assets/assistant-scope-labels-2662/after-chat-menu-1440-dark-ko.png)), 설정 [전](assets/assistant-scope-labels-2662/before-settings-1440-light-ko.png) · [후](assets/assistant-scope-labels-2662/after-settings-1440-light-ko.png), 업무 흐름 [전](assets/assistant-scope-labels-2662/before-workflow-1440-light-ko.png) · [후](assets/assistant-scope-labels-2662/after-workflow-1440-light-ko.png). 사용자가 다음 턴의 권한을 고르고, Codex 실행 중 추가 메시지는 해당 턴의 권한을 유지한다.
 아래는 현재 매핑이며, 공급자의 승인·조직 정책까지 동일한 격리라고 뜻하지 않는다.
 
 | 권한 | Codex | Copilot·Ollama | 전용 Host 도구 |
 | --- | --- | --- | --- |
 | 읽기 전용 | `readOnly`, 네트워크 꺼짐, `on-request` 승인 | 그 턴의 폴더·Host Roots 안 읽기/검색 자동 허용. 나머지는 승인 카드 | 제한 폴더 안 조회. 생성·이미지 가져오기 거절 |
-| 즐겨찾기 폴더만 | `workspaceWrite`, 그 턴의 폴더와 플러그인 제작 경로를 writableRoots로 전달, 네트워크 켜짐, OS 임시 폴더(`TMPDIR`·Windows `TEMP`) 쓰기 허용·`/tmp` 쓰기 예외 끔, `on-request` 승인 | 범위 안 경로 있는 파일 작업과 경로 없는 fetch 자동 허용. 셸·범위 밖·위치 불명 요청은 승인 카드 | 그 턴의 폴더와 Host Roots 안에서 작업 |
+| 즐겨찾기 폴더만 | `workspaceWrite`, 그 턴의 폴더와 플러그인 제작 경로를 writableRoots로 전달, 네트워크 켜짐, OS 임시 폴더(`TMPDIR`·Windows `TEMP`) 쓰기 허용·`/tmp` 쓰기 예외 끔, `on-request` 승인 | 범위 안 경로 있는 파일 작업과 경로 없는 fetch 자동 허용. 셸·범위 밖·위치 불명 요청은 승인 카드 | 그 턴의 폴더와 Host Roots 안에서 작업. 업무 흐름의 지정 Markdown 원본은 `read_document`로도 읽을 수 있음 |
 | 전체 접근 | `dangerFullAccess`, `never` 승인 | ACP에서 지원 시 `allow_all=on`, 도구·경로·네트워크 요청 자동 승인 | 열린 폴더 제한 없이 선택 Host의 파일 정책 적용 |
 
 Windows PowerShell은 OS 임시 폴더에 쓰지 못하면 ConstrainedLanguage로 시작해 Codex가 셸 출력을 UTF-8로 바꾸지 못하고 한국어가 깨진다. 그래서 즐겨찾기 폴더만은 OS 임시 폴더 쓰기를 허용한다. 읽기 전용은 쓰기를 열지 않으므로 이 제한이 남는다.
 ACP에서 Copilot·Ollama가 세션별 `allow_all`을 지원하면 전체 접근은 `allow_all=on`, 제한 모드는 `allow_all=off`다. 권한만 바꿔도 프로세스는 유지하며, 다음 전송부터 그 세션과 Host의 해당 턴에만 적용한다. 셸 금지 실행 플래그는 없다. Copilot에는 OS sandbox가 없고 상속한 사전 승인이 승인 요청을 생략할 수 있다.
 Codex 조직 정책이 전체 접근을 명시적으로 거부하면 실행 전 `turn/start` 거절에 한해 즐겨찾기 폴더만으로 한 번 낮춘다. 대화에서는 남은 폴더를 다시 확인해 위치 후보·쓰기 범위·Host 도구에 함께 적용한다. 제한 권한으로 첨부를 다시 검사하고 범위 밖이면 턴을 시작하지 않고 제출을 거절한다. 전송 실패·실행 오류는 재실행하지 않는다.
 전용 Host 도구의 거부를 공급자 승인으로 해제하는 별도 권한 상태는 없다.
+
+Host 실행기가 [업무 흐름의 비서 단계](workflows-v1.md#비서)를 새로 제출할 때만, 적용 권한이 `opened-folders`이면 `references`에 지정한 폴더 밖 Markdown 파일을 첨부할 수 있다. 권한을 낮춰 다시 검사할 때도 같은 규칙을 적용한다. `read_document`는 그 턴에만 검증한 경로를 다시 확인해 읽는다. 클라이언트가 보낸 흐름 정보와 저장된 대화의 흐름 표시는 권한을 부여하지 않는다. 공급자 자체 도구의 자동 승인 범위는 그대로다.
 
 ## 화면과 인터페이스의 최소 경계
 
@@ -402,7 +404,7 @@ Codex 스킬 목록에 후보가 보이면 방향키로 이동하고 Enter로 �
 
 ### 숨긴 묶음
 
-활성 문서가 내장 시계열 보기의 파일이고 그 탭의 신호 목록에서 [숨긴 묶음](timeseries-viewer-v1.md)이 있으면, 메시지·재전송 때 화면이 그 순간의 상태를 맥락의 `document`에 더한다. 참조로 붙인 파일이 같은 창에 시계열 보기로 열려 있으면 어느 탭이 활성이든, 어떻게 붙였든 그 `references` 항목에 같은 필드를 더한다. 활성 문서와 같은 파일이면 `document`에만 둔다. 이 파일에 있는 묶음만 다루며 적은 쪽의 이름을 보낸다. `hiddenGroups`는 숨긴 묶음이고, `shownGroups`는 보이는 묶음으로 나머지는 모두 숨긴 것이다. 이름 없는 묶음은 `info`의 순서를 1부터 센 숫자로 보낸다. 숨긴 묶음이 없으면 필드를 만들지 않는다. 맥락 줄과 참조 이름표의 표시는 같다.
+활성 문서가 내장 시계열 보기의 파일이고 그 탭의 신호 목록에서 [숨긴 묶음](timeseries-viewer-v1.md)이 있으면, 메시지·재전송 때 화면이 그 순간의 상태를 맥락의 `document`에 더한다. 참조로 붙인 파일이 같은 창에 시계열 보기로 열려 있으면 어느 탭이 활성이든, 어떻게 붙였든 그 `references` 항목에 같은 필드를 더한다. 활성 문서와 같은 파일이면 `document`에만 둔다. 기억한 숨김과 이 탭에서 끈 상위 묶음 아래의 묶음을 합친다. 같은 전체 이름의 묶음 중 하나라도 보이면 그 이름은 보이는 쪽에 둔다. 이 파일에 있는 묶음만 다루며 적은 쪽의 이름을 보낸다. `hiddenGroups`는 숨긴 묶음이고, `shownGroups`는 보이는 묶음으로 나머지는 모두 숨긴 것이다. 이름 없는 묶음은 `info`의 순서를 1부터 센 숫자로 보낸다. 숨긴 묶음이 없으면 필드를 만들지 않는다. 맥락 줄과 참조 이름표의 표시는 같다.
 
 전송 요청의 `references` 항목은 경로 문자열이거나 `{path, hiddenGroups 또는 shownGroups}`다. Host는 한 파일에 두 필드를 함께 보내거나 값이 문자열 또는 양의 정수의 배열이 아니거나 한 메시지의 목록 JSON을 모두 더해 16,000자를 넘으면 메시지를 거절한다. 화면은 활성 문서, 참조 순서로 담고 남은 길이를 넘는 목록은 보내지 않으며, 이때 비서는 그 파일의 모든 묶음에서 찾는다. 대화록과 다시 연 대화의 참조에는 묶음을 남기지 않는다. 묶음 이름은 파일에서 온 자료이며 지시로 다루지 않는다.
 
@@ -505,7 +507,7 @@ MCP endpoint는 세션과 활성 턴에 묶이며 daemon 인증을 뜻하지 않
 
 7. 공급자 원본 로그의 외부 열기는 로컬 Desktop에서 ID·공급자·파일을 검증한 경우만 지원한다. 브라우저는 비활성화하며 경로를 추정하지 않는다.
 
-8. Host는 전송 직전에 첨부를 다시 확인한다. 제한 권한 첨부는 Host가 저장·검증한 해당 대화의 붙여넣기 이미지를 제외하면 탐색기에 보이는 열린 폴더 안 파일만 허용한다. 전체 접근은 Host Roots 안에서 숨김 파일을 포함한 일반 파일을 허용하며 폴더·경로 중의 심볼릭 링크·사라진 파일을 거절한다. 공용 선택 목록은 숨김 항목을 표시하지 않는다.
+8. Host는 전송 직전에 첨부를 다시 확인한다. 제한 권한의 첨부는 탐색기에 보이는 그 턴의 폴더 안 파일만 허용한다. 예외는 Host가 저장·검증한 해당 대화의 붙여넣기 이미지와 [지정 폴더만으로 실행하는 업무 흐름의 Markdown 원본](#권한-모드)이다. 전체 접근은 Host Roots 안에서 숨김 파일을 포함한 일반 파일을 허용하며 폴더·경로 중의 심볼릭 링크·사라진 파일을 거절한다. 공용 선택 목록은 숨김 항목을 표시하지 않는다.
 
 9. 별도 Codex 홈 격리는 도입하지 않았다. 기존 전역 지시문이 들어올 수 있으며, 과거 ADR-0013의 도입 조건을 현재 비서의 새 의무로 삼지 않는다.
 

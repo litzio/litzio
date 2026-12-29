@@ -1,3 +1,4 @@
+import { editorPage } from "./editor-page.ts";
 // Destructive to a disposable account only. CI runs this after building the actual NSIS package.
 import assert from "node:assert/strict";
 import { execFileSync, spawn, spawnSync, type ChildProcess } from "node:child_process";
@@ -157,7 +158,8 @@ test("NSIS removal cleans owned CLI entries, preserves user files and survives o
             args: ["--lang=en-US", prefix + "%LITZIO_TEST_OPEN_FILE%"], timeout: 60_000 });
           // ElectronApplication.process() cannot be called after Playwright disposes it.
           liveProcess = live.process();
-          const page = await live.firstWindow();
+          const page = await editorPage(live);
+          const editor = await live.browserWindow(page);
           assert.equal(await live.evaluate(() => process.argv.find(value => value.startsWith("--open-plugin-file="))), prefix + files[0]);
           assert.equal(await live.evaluate(() => process.cwd()), install, "the app does not hold the file's folder");
           const received = page.getByTestId("fixture-path");
@@ -168,7 +170,7 @@ test("NSIS removal cleans owned CLI entries, preserves user files and survives o
           const ico = readFileSync(icon);
           assert.deepEqual(Array.from({ length: ico.readUInt16LE(4) }, (_, i) => ico[6 + i * 16] || 256), [16, 20, 24, 32, 48, 256]);
           owned = desktopRecord(channel, version);
-          await live.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.close());
+          await editor.evaluate((window) => window.close());
           assert.deepEqual(await Promise.all(files.slice(1).map(file => runMenu(command, file, true))), [0, 0]);
           await expect(received).toHaveCount(3);
           assert.deepEqual((await received.allTextContents()).sort(), [...files].sort());
@@ -178,15 +180,15 @@ test("NSIS removal cleans owned CLI entries, preserves user files and survives o
           await daemonRpc(owned, "/api/plugins", { action: "enable", id: "fixture.explorer" });
           await expect.poll(explorerRegistration, { timeout: 30_000 }).toMatchObject({ association: fixtureVerb, command });
           assert.equal(existsSync(icon), true);
-          await live.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.close());
+          await editor.evaluate((window) => window.close());
           // The registered command reaches the tray-hidden app; it has no profile override, so neither does the app above.
           const chosen = path.join(work, "R&D 자료 %TEMP%.md");
           mkdirSync(chosen, { recursive: true });
           assert.equal(await runMenu(folderMenus()[1]!.command, chosen), 0);
           await expect(page.getByTestId("folder")).toHaveAttribute("data-root", chosen);
-          assert.equal(await live.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.isVisible()), true);
-          await live.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.close());
-          assert.equal(await live.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.isVisible()), false, "uninstall must find a tray-hidden window");
+          assert.equal(await editor.evaluate((window) => window.isVisible()), true);
+          await editor.evaluate((window) => window.close());
+          assert.equal(await editor.evaluate((window) => window.isVisible()), false, "uninstall must find a tray-hidden window");
           // The uninstaller must carry its own helper even when the installed copy is gone.
           unlinkSync(path.join(install, "resources/prepare-installation.cjs"));
         }

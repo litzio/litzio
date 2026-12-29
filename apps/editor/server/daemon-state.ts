@@ -209,7 +209,7 @@ export const sameOwner = (a: DaemonIdentity & { processStartedAt: string }, b: D
   sameInstance(a, b) && a.processStartedAt === b.processStartedAt;
 
 /** Start/reconnect or cleanup after verified termination: no background restart or process killing. */
-export function reclaimStaleDaemon(directory: string, expected?: DaemonRecord): boolean {
+export function reclaimStaleDaemon(directory: string, expected?: DaemonIdentity & Pick<DaemonRecord, "processStartedAt" | "executable">): boolean {
   const lock = path.join(directory, "daemon.lock"), file = path.join(directory, "instance.json");
   const readExpectedRecord = () => {
     const record = readDaemonRecord(directory);
