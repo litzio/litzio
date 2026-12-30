@@ -86,7 +86,8 @@ async (page, { expect, brand, screenshots, openPath, assistantFixture, activeDoc
   const pending = panel.locator('[data-question-status="pending"]');
   await expect(pending).toBeVisible();
   expect(await pending.evaluate(el => !!el.closest('details'))).toBe(false);
-  await expect(panel.locator('details')).not.toHaveAttribute('open');
+  await expect(panel.locator('details')).not.toHaveCount(0);
+  await expect(panel.locator('details[open]')).toHaveCount(0);
   const weights = await pending.locator('.assistant-question-option').evaluateAll(labels => labels.flatMap(label => {
     const walker = document.createTreeWalker(label, NodeFilter.SHOW_TEXT), weights = [];
     while (walker.nextNode()) if (walker.currentNode.textContent.trim()) weights.push(getComputedStyle(walker.currentNode.parentElement).fontWeight);
@@ -112,8 +113,9 @@ async (page, { expect, brand, screenshots, openPath, assistantFixture, activeDoc
   await capture('answered');
   const items = conversation.turns[0].items;
   items.push({ id: 'continued', kind: 'tool', text: 'Checking local food markets.', work: { kind: 'execute' }, status: 'completed' });
-  const continued = panel.getByText('Checking local food markets.', { exact: false }).filter({ visible: true });
-  await expect(continued).toBeVisible();
+  // The running step shows on the folded line; its row keeps its place in the order afterwards.
+  await expect(panel.locator('.assistant-work-label').getByText('Checking local food markets.', { exact: true })).toBeVisible();
+  const continued = panel.locator('.assistant-steps').filter({ hasText: 'Checking local food markets.' });
   await capture('continued');
   const expectBefore = async (record, following) => {
     await expect.poll(async () => record.evaluate((el, next) =>

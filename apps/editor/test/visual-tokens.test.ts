@@ -166,6 +166,12 @@ test("every accent preset meets text, primary-action, focus and control contrast
     for (const bg of ["paper", "canvas", "surface", "surface-subtle", "surface-muted", "surface-hover", "surface-pressed"])
       for (const fg of ["text", "text-muted", "text-subtle"]) check(fg, bg, 4.5);
     for (const fg of ["info", "warning", "danger"]) check(fg, "surface-muted", 4.5);
+    // The Assistant transcript: messages and work on the desk, the answer on the sheet.
+    for (const bg of ["assistant-desk", "assistant-sheet"]) {
+      for (const fg of ["text", "text-muted", "text-subtle", "danger", "warning", "accent"]) check(fg, bg, 4.5);
+      for (const mark of ["border-control", "border-focus"]) check(mark, bg, 3);
+    }
+    check("text", "assistant-bubble", 4.5);
     if (preset.startsWith("dark-")) for (const bg of ["paper", "surface-subtle"]) check("border", bg, 3);
     for (const kind of ["document", "pdf", "word", "spreadsheet", "slides", "audio", "image", "code", "archive", "other"]) {
       for (const bg of ["surface-subtle", "surface-hover"]) check(`explorer-file-${kind}`, bg, 3);

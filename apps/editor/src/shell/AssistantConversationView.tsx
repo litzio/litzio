@@ -28,7 +28,7 @@ import { isScreenPath } from "../views/screen-path.ts";
 import type { FolderPlace } from "../../shared/document-protocol.ts";
 import { PROVIDER_CHOICES, pathName, providerDescription, providerLabel } from "./AssistantHistory.tsx";
 import { AssistantComposer, ReferenceChips, hasSkillToken, useComposerDraft } from "./AssistantComposer.tsx";
-import { answerCards, responseRows } from "./assistant-transcript.ts";
+import { answerCards, answerText, responseRows, workCounts } from "./assistant-transcript.ts";
 import { TranscriptOutline } from "./TranscriptOutline.tsx";
 import { useTranscriptScroll } from "./useTranscriptScroll.ts";
 import { errorText, useAssistantConversation, type AssistantLocalSubmission } from "./useAssistantConversation.ts";
@@ -482,44 +482,60 @@ export function AssistantConversationView({ view, history }: { view: AssistantCo
         <SourceCompare load={changeComparison.load} assistant visual={{ client, path: changeComparison.path }} />
       </DialogContent>
     </Dialog> : null}
-    <div className="assistant-reading">
+    <div className={history ? "assistant-reading" : "assistant-reading assistant-reading--conversation"}>
     <PanelScroll viewport={<div ref={transcript} className="assistant-transcript" aria-label={i18n.t("Conversation")} onScroll={readPosition}
       onWheel={releaseOnWheel} />}>
     <div ref={transcriptContent}>
-      {history ?? conversation?.turns.map(turn => <section key={`${conversation.id}:${turn.id}`} className="assistant-turn" data-status={turn.status}>
-          {responseRows(turn.items, cards).map(part => "user" in part ? <div key={part.user.id} data-outline-message={part.user.text.trim().split(/[\r\n\u2028\u2029]/, 1)[0]}>
+      {history ?? conversation?.turns.map(turn => {
+        const running = turn.status === "inProgress", waiting = conversation.userInput?.turnId === turn.id;
+        const parts = responseRows(turn.items, cards, running), copied = answerText(parts);
+        const last = parts.at(-1), lastRow = last && !("user" in last) ? last.rows.at(-1) : undefined;
+        // The current step takes the status text's place, so the status itself is then only read aloud.
+        const live = running && !waiting && lastRow?.kind === "work" ? lastRow : undefined;
+        const changed = running ? [] : [...new Set(turn.items.flatMap(item => item.fileChanges ?? []))];
+        return <section key={`${conversation.id}:${turn.id}`} className="assistant-turn" data-status={turn.status}>
+          {parts.map(part => "user" in part ? <div key={part.user.id} data-outline-message={part.user.text.trim().split(/[\r\n\u2028\u2029]/, 1)[0]}>
             <UserMessage text={part.user.text} references={part.user.references ?? []} previews={imagePreviews} portalContainer={panel.current} reuseDisabled={!ready || !enabled || !!setup} onReuse={draft.reuse} />
-          </div> : <div key={part.id} role="group" aria-label={i18n.t("Assistant response")}>
-            {part.rows.map(([item, ...rest]) => item.question && !isQuestionInProgress(item.question) ? <AssistantQuestion key={item.id} question={item.question} />
-              : item.kind === "assistant" ? <AssistantAnswer key={item.id} source={item.text} streaming={turn.status === "inProgress"} portalContainer={panel.current} onLayout={followLayout} onOpen={path => void onOpen(path, client)} /> : isWorkDetail(item) ? <AssistantWorkStep key={item.id} item={item} rest={rest} running={turn.status === "inProgress"} last={turn.items.at(-1)} onDisclosure={holdDisclosure} actions={paths => paths.map(path => {
+          </div> : <div key={part.id} className="assistant-response" role="group" aria-label={i18n.t("Assistant response")}>
+            {part.rows.map(row => {
+              const text = (item: AssistantConversationItem, streaming: boolean) => <AssistantAnswer key={item.id} source={item.text} streaming={streaming} portalContainer={panel.current} onLayout={followLayout} onOpen={path => void onOpen(path, client)} />;
+              if (row.kind === "question") return isQuestionInProgress(row.item.question!) ? null : <AssistantQuestion key={row.item.id} question={row.item.question!} />;
+              if (row.kind === "answer") return <div key={row.item.id} className="assistant-sheet" data-provisional={row.provisional}>{text(row.item, running)}</div>;
+              return <AssistantWork key={row.id} items={row.items} live={row === live} running={running} last={turn.items.at(-1)} onDisclosure={holdDisclosure} text={text} />;
+            })}
+          </div>)}
+          {changed.length || copied.trim() ? <div className="assistant-turn-foot">
+            {/* The rows are one line apart: a description must not take the clicks meant for the row it covers. */}
+            {changed.map(path => {
               const name = pathName(path);
               const label = changeLabels.get(path) ?? name;
               const target = label === name ? "" : `: ${label}`;
-              return <div className="flex flex-wrap items-center gap-2" data-testid="assistant-file-change" data-path={path} key={path}>
-                <span className="min-w-0 break-all flex-1" title={path}>{label}</span>
-                <Tooltip><TooltipTrigger render={<Button size="sm" variant="outline" aria-label={target ? i18n.t("View changes") + target : undefined} disabled={pending || turn.status === "inProgress"} />} onClick={event => {
+              return <div className="assistant-file-change" data-testid="assistant-file-change" data-path={path} key={path}>
+                <span title={path}>{label}</span>
+                <Tooltip disableHoverablePopup><TooltipTrigger render={<Button size="sm" variant="ghost" aria-label={target ? i18n.t("View changes") + target : undefined} disabled={pending} />} onClick={event => {
                   changeFocus.current = event.currentTarget;
                   const body = { action: "file-change-compare", id: conversation.id, turnId: turn.id, path };
                   setChangeComparison({ path, label, load: signal => request<Comparison>(ASSISTANT.conversationsRoute, body, signal) });
                 }}>{i18n.t("View changes")}</TooltipTrigger><TooltipContent>{i18n.t("Compare the content before this turn with the current disk file.")}</TooltipContent></Tooltip>
-                <Tooltip><TooltipTrigger render={<Button size="sm" variant="outline" aria-label={target ? i18n.t("Undo change") + target : undefined} disabled={pending || turn.status === "inProgress"} />} onClick={event => void run(async () => {
+                <Tooltip disableHoverablePopup><TooltipTrigger render={<Button size="sm" variant="ghost" aria-label={target ? i18n.t("Undo change") + target : undefined} disabled={pending} />} onClick={event => void run(async () => {
                   await onUndoChange(path, () => request(ASSISTANT.conversationsRoute, { action: "file-change-undo", id: conversation.id, turnId: turn.id, path }));
                 }, event.currentTarget)}>{i18n.t("Undo change")}</TooltipTrigger><TooltipContent>{i18n.t("Restore the content before this turn only if the file has not changed since the assistant edit.")}</TooltipContent></Tooltip>
               </div>;
-            })} /> : null)}
-          </div>)}
+            })}
+            {copied.trim() ? <div className="assistant-turn-actions">
+              <CopyButton iconOnly text={copied} label={i18n.t("Copy answer")} portalContainer={panel.current} />
+              {turn.model && !running ? <AnsweringModel name={models?.models.find(value => value.model === turn.model)?.displayName ?? turn.model} /> : null}
+            </div> : null}
+          </div> : null}
           {turn === steerTurn && localRows}
           {turn.items.map(({ id, question }) => question && isQuestionInProgress(question) ? <AssistantQuestion key={id} question={question} disabled={pending || !ready || !enabled || !!setup} awaitingTurn={!supportsSteering && active && question.delivery === "async"} composer={input} submit={(answers, control) => submitAnswer(question, answers, control)} /> : null)}
           {conversation.userInput?.turnId === turn.id && !turn.items.some(item => item.question?.requestId === conversation.userInput?.requestId && item.question?.turnId === conversation.userInput?.turnId) ? <AssistantQuestion key={`${conversation.id}:${conversation.userInput.turnId}:${typeof conversation.userInput.requestId}:${conversation.userInput.requestId}`} question={conversation.userInput} disabled={pending || !ready || !enabled || !!setup}
             composer={input} submit={(answers, control) => submitAnswer(conversation.userInput!, answers, control)} /> : null}
-          {turn.status === "inProgress" ? <p className="assistant-progress type-helper" role="status">{i18n.t(conversation.userInput?.turnId === turn.id ? "Needs your attention" : turn.items.at(-1)?.kind === "assistant" ? "Writing answer…" : "Thinking…")}</p> : null}
+          {running ? <p className={live ? "assistant-progress sr-only" : "assistant-progress type-helper"} role="status">{i18n.t(waiting ? "Needs your attention" : lastRow?.kind === "answer" ? "Writing answer…" : "Thinking…")}</p> : null}
           {turn.status === "interrupted" ? <p>{i18n.t("Stopped")}</p> : null}
           {turn.error ? <p role="alert">{i18n.t(turn.error, { defaultValue: turn.error })}</p> : null}
-          {turn.items.some(item => item.kind === "assistant" && item.text.trim()) ? <div className="assistant-turn-actions">
-            <CopyButton iconOnly text={turn.items.filter(item => item.kind === "assistant").map(item => item.text).join("\n\n")} label={i18n.t("Copy answer")} portalContainer={panel.current} />
-            {turn.model && turn.status !== "inProgress" ? <AnsweringModel name={models?.models.find(value => value.model === turn.model)?.displayName ?? turn.model} /> : null}
-          </div> : null}
-        </section>)}
+        </section>;
+      })}
       {!historyOpen && !steerTurn && localRows}
       {!historyOpen && conversation?.skippedFolders?.length ? <Tooltip>
         <TooltipTrigger render={<div tabIndex={0} role="status" />}>
@@ -589,62 +605,70 @@ export function AssistantConversationView({ view, history }: { view: AssistantCo
 function AnsweringModel({ name }: { name: string }) {
   return <span className="assistant-turn-model type-helper" title={name}><span className="sr-only">{i18n.t("Answered by")}: </span>{name}</span>;
 }
-function workSummary(items: AssistantConversationItem[]) {
-  let edits = 0, commands = 0, tools = 0;
-  for (const item of items) {
-    if (item.kind !== "tool") continue;
-    if (item.work?.kind === "edit") edits++;
-    else if (item.work?.kind === "execute") commands++;
-    else tools++;
-  }
-  return [
-    edits && i18n.t("{{count}} edits", { count: edits }),
+/** What the ticks mean, in words. Failures stay readable on the folded line. */
+function WorkSummary({ items }: { items: AssistantConversationItem[] }) {
+  const { commands, tools, files, edits, failed, declined } = workCounts(items);
+  const done = [
     commands && i18n.t("Ran {{count}} commands", { count: commands }),
     tools && i18n.t("{{count}} tool calls", { count: tools }),
-  ].filter(Boolean).join(" · ") || i18n.t("Thinking");
+    files && i18n.t("Edited {{count}} files", { count: files }),
+    edits && i18n.t("{{count}} edits", { count: edits }),
+  ].filter(Boolean).join(" · ") || i18n.t(items.some(item => item.kind === "plan") ? "Steps" : items.some(item => item.kind === "reasoning") ? "Thinking" : "Progress notes");
+  const bad = [failed && i18n.t("{{count}} failed", { count: failed }), declined && i18n.t("{{count}} declined", { count: declined })].filter(Boolean).join(" · ");
+  return <>{done}{bad ? <> · <span className="assistant-work-failed">{bad}</span></> : null}</>;
 }
 
-function AssistantWorkStep({ item, rest, initiallyOpen = false, actions, ...props }: {
-  item: AssistantConversationItem; rest?: AssistantConversationItem[]; initiallyOpen?: boolean;
-  actions?(paths: string[]): ReactNode; running: boolean; last?: AssistantConversationItem; onDisclosure(): void;
+const isRunningStatus = (status: string | undefined) => status === "inProgress" || status === "pending" || status === "running";
+const TICKS = 24;
+
+/**
+ * Consecutive work as one line that opens into its steps and commentary in order. While `live`, the latest commentary
+ * and the current step replace each other in place. The person's choice to open it outlives the turn.
+ */
+function AssistantWork({ items, live, running, last, onDisclosure, text }: {
+  items: AssistantConversationItem[]; live: boolean; running: boolean; last?: AssistantConversationItem; onDisclosure(): void;
+  text(item: AssistantConversationItem, streaming: boolean): ReactNode;
 }) {
-  const { running, last, onDisclosure } = props;
-  const [expanded, setExpanded] = useState(initiallyOpen);
-  const grouped = !!rest?.length;
-  useLayoutEffect(() => { if (!running && !grouped) setExpanded(false); }, [running, grouped]);
-  const isActive = (step: AssistantConversationItem) => running && (step.status === "inProgress" || step.status === "pending" || step.status === "running" || !step.status && step === last);
-  const items = grouped ? [item, ...rest] : [item];
-  const paths = grouped ? [...new Set(items.flatMap(step => step.fileChanges ?? []))] : item.fileChanges;
-  const changes = actions && paths?.length ? <div className="grid gap-2 mb-3">{actions(paths)}</div> : null;
-  if (grouped) {
-    const label = workSummary(items);
-    const status = items.some(isActive) ? "inProgress" : items.some(step => step.status === "failed") ? "failed"
-      : items.some(step => step.status === "declined") ? "declined" : null;
-    return <><details className="assistant-steps assistant-step-group type-helper" open={expanded} onToggle={event => setExpanded(event.currentTarget.open)}>
-      <summary onClick={onDisclosure}><ChevronRight aria-hidden="true" /><span title={label}>{label}</span>
-        {status ? <Status variant="plain" tone={status === "inProgress" ? "progress" : "error"} label={activityStatus(status)} /> : null}
+  const [expanded, setExpanded] = useState(false);
+  const isActive = (step: AssistantConversationItem) => running && (isRunningStatus(step.status) || !step.status && step === last);
+  const said = live ? items.findLast(item => item.kind === "assistant") : undefined;
+  const steps = items.filter(item => item.kind !== "assistant");
+  const newest = items.at(-1)!;
+  // Parallel calls can finish out of order: name the one still running.
+  const current = live && newest.kind !== "assistant" ? items.findLast(item => item.kind === "tool" && isRunningStatus(item.status)) ?? newest : undefined;
+  return <div className="assistant-work">
+    {live ? <div className="assistant-say" key={said?.id ?? ""}>{said ? text(said, said === newest) : <span aria-hidden="true">{i18n.t("Thinking…")}</span>}</div> : null}
+    {steps.length || !live ? <details className="assistant-step-group type-helper" open={expanded} onToggle={event => setExpanded(event.currentTarget.open)}>
+      <summary onClick={onDisclosure}>
+        <span className="assistant-ticks" aria-hidden="true">{steps.filter(step => step.kind === "tool").slice(-TICKS).map(step => <i key={step.id}
+          data-edit={step.work?.kind === "edit" || !!step.fileChanges?.length || undefined}
+          data-state={isActive(step) ? "active" : step.status === "failed" || step.status === "declined" ? "failed" : undefined} />)}</span>
+        <span className={current ? "sr-only" : "assistant-work-label"}><WorkSummary items={items} /></span>
+        {current ? <span className="assistant-work-label" data-code={current.work?.kind === "execute" || undefined} title={current.text}>{current.kind === "plan" ? i18n.t("Steps") : current.text.replace(/\s+/g, " ")}</span> : null}
+        <ChevronRight aria-hidden="true" />
       </summary>
-      <div className="pl-4">{items.map(step => <AssistantWorkStep key={step.id} item={step} initiallyOpen={step === item && expanded} {...props} />)}</div>
-    </details>{changes}</>;
-  }
-  const active = isActive(item);
-  const failed = ["failed", "declined"].includes(item.status ?? "");
-  const shell = item.work?.kind === "execute";
-  const Icon = item.kind === "reasoning" ? Brain : shell ? Terminal : item.work?.kind === "edit" ? FilePen : item.kind === "plan" ? ListChecks : Wrench;
+      <div className="assistant-story">{items.map(item => item.kind === "assistant" ? <div className="assistant-note" key={item.id}>{text(item, false)}</div>
+        : <AssistantWorkStep key={item.id} item={item} active={isActive(item)} running={running} onDisclosure={onDisclosure} />)}</div>
+    </details> : null}
+  </div>;
+}
+
+function AssistantWorkStep({ item, active, running, onDisclosure }: { item: AssistantConversationItem; active: boolean; running: boolean; onDisclosure(): void }) {
+  const failed = item.status === "failed" || item.status === "declined";
+  const shell = item.work?.kind === "execute", edit = item.work?.kind === "edit";
+  const Icon = item.kind === "reasoning" ? Brain : shell ? Terminal : edit ? FilePen : item.kind === "plan" ? ListChecks : Wrench;
   const status = active ? "inProgress" : !running && ["inProgress", "pending"].includes(item.status ?? "") ? "interrupted" : item.status ?? "completed";
+  const progress = isRunningStatus(status);
   const label = item.kind === "reasoning" ? i18n.t(active ? "Thinking…" : "Thinking") : shell ? "Shell" : item.kind === "plan" ? i18n.t("Steps") : i18n.t("Tool");
-  return <><details className="assistant-steps type-helper" data-kind={item.kind} data-status={status} open={expanded} onToggle={event => setExpanded(event.currentTarget.open)}>
-    <summary onClick={onDisclosure}><Icon aria-hidden="true" /><span className="type-helper" title={item.text}><span>{label}</span> {item.text.replace(/\s+/g, " ")}</span><Status variant="plain" tone={["inProgress", "pending", "running"].includes(status) ? "progress" : failed ? "error" : "neutral"} hideIndicator={!["inProgress", "pending", "running"].includes(status) && !failed} label={activityStatus(status)} /></summary>
+  return <details className="assistant-steps type-helper" data-kind={item.kind} data-status={status} data-edit={edit || undefined}>
+    <summary onClick={onDisclosure}><Icon aria-hidden="true" /><span className="type-helper" title={item.text}><span>{label}</span> {item.text.replace(/\s+/g, " ")}</span>
+      {["completed", "success"].includes(status) ? null : <Status variant="plain" tone={progress ? "progress" : failed ? "error" : "neutral"} hideIndicator={!progress && !failed} label={activityStatus(status)} />}</summary>
     {item.kind === "tool" ? <pre>{shell ? "$ " : ""}{item.text}{item.work?.detail ? `\n${item.work.detail}` : ""}</pre> : <p>{item.text}</p>}
     {item.work?.truncated ? <p>{i18n.t("Output truncated.")}</p> : null}
-  </details>{changes}</>;
+  </details>;
 }
 function activityStatus(value: string) {
-  return value === "interrupted" ? i18n.t("Stopped") : ["inProgress", "pending", "running"].includes(value) ? i18n.t("In progress") : ["completed", "success"].includes(value) ? i18n.t("Completed") : value === "failed" ? i18n.t("Failed") : value === "declined" ? i18n.t("Declined") : i18n.t("Unknown status");
-}
-
-function isWorkDetail(item: AssistantConversation["turns"][number]["items"][number]) {
-  return !["user", "assistant", "question"].includes(item.kind) && (item.kind !== "reasoning" || item.text.trim().length > 0);
+  return value === "interrupted" ? i18n.t("Stopped") : ["inProgress", "pending", "running"].includes(value) ? i18n.t("In progress") : value === "failed" ? i18n.t("Failed") : value === "declined" ? i18n.t("Declined") : i18n.t("Unknown status");
 }
 
 function isQuestionInProgress(question: import("../../shared/assistant.ts").AssistantQuestionRecord) {

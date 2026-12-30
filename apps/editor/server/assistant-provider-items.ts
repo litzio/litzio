@@ -1,4 +1,4 @@
-import type { AssistantQuestionRecord, AssistantConversationItem, AssistantConversationTurn } from "../shared/assistant.ts";
+import type { AssistantMessagePhase, AssistantQuestionRecord, AssistantConversationItem, AssistantConversationTurn } from "../shared/assistant.ts";
 import { displayToolResult } from "./assistant-conversation-display.ts";
 import { shownReference } from "./assistant-references.ts";
 
@@ -16,6 +16,11 @@ export function questionAnswerFrom(message: string): AssistantConversationItem["
 /** A model as the model that answered. `auto` is only a choice, and Copilot CLI names Ollama's models `ollama/<name>`. */
 export function answeringModel(model: string | undefined, ollama = false) {
   return model && model !== "auto" ? ollama ? model.replace(/^ollama\//, "") : model : undefined;
+}
+
+/** Codex and the Copilot SDK share these names; the SDK types its value as any string, so an unknown one is left out. */
+export function messagePhase(value: unknown): AssistantMessagePhase | undefined {
+  return value === "commentary" || value === "partial_answer" || value === "final_answer" ? value : undefined;
 }
 
 // Bounded display payload per step.
@@ -57,7 +62,10 @@ export function itemFrom(item: any, userMessageSource: AssistantConversationItem
       questions: valid ? sourceQuestions!.map((q, index) => ({ id: String(index), header: "", question: q.title, isOther: true, isSecret: false, options: q.options?.map(label => ({ label, description: "" })) ?? null })) : [] };
     return { id: item.id, kind: "question", text: item.text ?? "", question };
   }
-  if (item.type === "agentMessage") return { id: item.id, kind: "assistant", text: item.text };
+  if (item.type === "agentMessage") {
+    const phase = messagePhase(item.phase);
+    return { id: item.id, kind: "assistant", text: item.text, ...(phase ? { phase } : {}) };
+  }
   if (item.type === "reasoning") return { id: item.id, kind: "reasoning", text: item.summary.join("\n") };
   if (item.type === "plan") return { id: item.id, kind: "plan", text: item.text };
   if (item.type === "commandExecution") return { id: item.id, kind: "tool", text: item.command, status: typeof item.exitCode === "number" && item.exitCode !== 0 ? "failed" : item.status, work: { kind: "execute", ...boundedWork(item.aggregatedOutput ?? "") } };

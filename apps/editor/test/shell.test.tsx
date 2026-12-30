@@ -13,7 +13,7 @@ import { getHostClient, type HostClient } from "../src/host-client.ts";
 import { buttonStatusOf, conversationState, conversationsWorking, mostUrgent, mostUrgentStatus, switchableConversations, windowButtonStatus } from "../src/shell/useAssistantConversationList.ts";
 import { assistantNotifications } from "../src/shell/assistant-notifications.ts";
 import { currentOutlineTick, outlineRanges } from "../src/shell/TranscriptOutline.tsx";
-import { answerCards, responseRows } from "../src/shell/assistant-transcript.ts";
+import { answerCards, answerText, responseRows, workCounts } from "../src/shell/assistant-transcript.ts";
 import type { AssistantConversationItem, AssistantConversationListEntry, AssistantQuestionRecord } from "../shared/assistant.ts";
 import { rosterChoices } from "../src/shell/AssistantRoster.tsx";
 import { screenPopoverReason } from "../src/views/screen-popover-reason.ts";
@@ -231,7 +231,7 @@ test("a steer splits consecutive work steps and question replies stay out of the
   const reply = { ...first, id: "reply", questionAnswer: { turnId: "turn", requestId: 1, answers: {} } };
   const items = [first, step, thought, steer, next, reply];
   assert.deepEqual(responseRows(items, answerCards([{ id: "turn", status: "completed", items }])), [
-    { user: first }, { id: step.id, rows: [[step, thought]] }, { user: steer }, { id: next.id, rows: [[next]] },
+    { user: first }, { id: step.id, rows: [{ kind: "work", id: step.id, items: [step, thought] }] }, { user: steer }, { id: next.id, rows: [{ kind: "work", id: next.id, items: [next] }] },
   ]);
 });
 
@@ -256,12 +256,55 @@ test("async cards follow reply order across turns and ACP replay, using only rec
     { id: "replay", status: "completed", items: [reply("r3", "original", "1"), next, replayed] },
   ];
   const cards = answerCards(turns);
+  const work = { kind: "work", id: step.id, items: [step] }, answer = { kind: "answer", item: next };
+  const card = (item: AssistantConversationItem) => ({ kind: "question", item });
   assert.deepEqual(turns.map(turn => responseRows(turn.items, cards)), [
-    [{ id: first.id, rows: [[step], [{ ...second, id: "r2" }], [next]] }],
-    [{ id: missing.id, rows: [[missing], [blocking], [uncertain], [step]] }],
-    [{ id: "r1", rows: [[{ ...first, id: "r1" }]] }],
-    [{ id: "r3", rows: [[{ ...replayed, id: "r3" }], [next]] }],
+    [{ id: first.id, rows: [work, card({ ...second, id: "r2" }), answer] }],
+    [{ id: missing.id, rows: [card(missing), card(blocking), card(uncertain), work] }],
+    [{ id: "r1", rows: [card({ ...first, id: "r1" })] }],
+    [{ id: "r3", rows: [card({ ...replayed, id: "r3" }), answer] }],
   ]);
+});
+
+test("a turn tells its answer from commentary by phase, then by position, and never loses text (#3028)", () => {
+  type Phase = AssistantConversationItem["phase"];
+  const user = (id: string): AssistantConversationItem => ({ id, kind: "user", text: id });
+  const tool = (id: string): AssistantConversationItem => ({ id, kind: "tool", text: id, status: "completed" });
+  const say = (id: string, phase?: Phase): AssistantConversationItem => ({ id, kind: "assistant", text: id, ...(phase ? { phase } : {}) });
+  const ask: AssistantConversationItem = { id: "ask", kind: "question", text: "", question: { turnId: "t", requestId: "ask", delivery: "blocking", status: "answered", questions: [] } };
+  // `work-ID(items)`, `answer`, `answer?` while provisional and `[question]`, one string per response.
+  const shape = (items: AssistantConversationItem[], running = false) => {
+    const parts = responseRows(items, answerCards([{ id: "t", status: "", items }]), running);
+    return { copied: answerText(parts), rows: parts.map(part => "user" in part ? part.user.id : part.rows.map(row => row.kind === "work" ? `${row.id}(${row.items.map(item => item.id).join(" ")})`
+      : row.kind === "question" ? `[${row.item.id}]` : row.item.id + (row.provisional ? "?" : "")).join(" ")) };
+  };
+  const cases: [string, AssistantConversationItem[], boolean, string[], string][] = [
+    ["phases decide, also between steps", [say("a", "commentary"), tool("1"), say("b", "partial_answer"), tool("2"), say("c", "final_answer")], false, ["1(a 1) b 2(2) c"], "b\n\nc"],
+    ["trailing commentary is not the answer", [say("a", "final_answer"), say("b", "commentary")], false, ["a b(b)"], "a"],
+    ["without phases the text after the last step answers", [say("a"), tool("1"), say("b"), tool("2"), say("c"), say("d")], false, ["1(a 1 b 2) c d"], "c\n\nd"],
+    ["only work", [tool("1"), tool("2")], false, ["1(1 2)"], ""],
+    ["no text after the work: the last text answers and the group stays whole", [say("a"), tool("1"), say("b"), tool("2")], false, ["1(a 1 2) b"], "b"],
+    ["stopped while commenting", [say("a", "commentary"), tool("1"), say("b", "commentary")], false, ["1(a 1) b"], "b"],
+    ["running text may become commentary", [tool("1"), say("a")], true, ["1(1) a?"], ""],
+    ["it did", [tool("1"), say("a"), tool("2")], true, ["1(1 a 2)"], ""],
+    ["a running answer the provider names is settled", [tool("1"), say("a", "final_answer")], true, ["1(1) a"], "a"],
+    ["a steer splits responses; only the open one is provisional", [say("a"), tool("1"), say("b"), user("steer"), tool("2"), say("c")], true, ["1(a 1) b", "steer", "2(2) c?"], "b"],
+    ["an answered turn keeps an earlier response folded", [say("a"), tool("1"), user("steer"), tool("2"), say("c")], false, ["1(a 1)", "steer", "2(2) c"], "c"],
+    ["work on both sides of a question folds separately", [say("a"), tool("1"), ask, tool("2"), say("c")], false, ["1(a 1) [ask] 2(2) c"], "c"],
+    ["text before a question may still be followed by work", [say("a"), ask], true, ["a? [ask]"], ""],
+    ["blank text is not shown", [tool("1"), { ...say("a"), text: " " }], true, ["1(1)"], ""],
+  ];
+  for (const [name, items, running, rows, copied] of cases) assert.deepEqual(shape(items, running), { copied, rows }, name);
+});
+
+test("a folded work line counts changed files, or edits while the files are unknown (#3028)", () => {
+  const edit = (id: string, fileChanges?: string[], status = "completed"): AssistantConversationItem => ({ id, kind: "tool", text: id, status, work: { kind: "edit" }, ...(fileChanges ? { fileChanges } : {}) });
+  const run = (id: string, status = "completed"): AssistantConversationItem => ({ id, kind: "tool", text: id, status, work: { kind: "execute" } });
+  const none = { commands: 0, tools: 0, files: 0, edits: 0, failed: 0, declined: 0 };
+  assert.deepEqual(workCounts([edit("1", ["a.md"]), edit("2", ["a.md"]), run("3"), run("4", "failed")]), { ...none, commands: 2, files: 1, failed: 1 });
+  assert.deepEqual(workCounts([edit("1", ["a.md"]), edit("2")]), { ...none, edits: 2 });
+  assert.deepEqual(workCounts([edit("1", ["a.md", "b.md"]), edit("2", undefined, "declined")]), { ...none, files: 2, declined: 1 });
+  assert.deepEqual(workCounts([{ id: "1", kind: "tool", text: "read" }, { id: "2", kind: "reasoning", text: "Checking" }]), { ...none, tools: 1 });
 });
 
 test("the transcript outline partitions every message and tracks the top through long replies", () => {

@@ -278,6 +278,10 @@
   /* Hover is visible on both the paper and panels. Open/pressed controls stay neutral. */
   --id-color-surface-hover: #eaedf2;
   --id-color-surface-pressed: #e3e7ee;
+  /* Assistant transcript: messages and work on the desk, the answer on the sheet. assistant.css chooses the look. */
+  --id-color-assistant-desk: var(--id-color-surface-muted);
+  --id-color-assistant-sheet: var(--id-color-surface);
+  --id-color-assistant-bubble: var(--id-color-surface-pressed);
   /* Secondary actions must stand out on both surface and canvas. */
   --id-color-button: color-mix(in srgb, var(--id-color-text) 7%, transparent);
   --id-color-button-hover: color-mix(in srgb, var(--id-color-text) 12%, transparent);
@@ -471,6 +475,8 @@
   --id-color-surface-muted: #242a33;
   --id-color-surface-hover: #303743;
   --id-color-surface-pressed: #37404d;
+  --id-color-assistant-desk: var(--id-color-surface-subtle);
+  --id-color-assistant-bubble: var(--id-color-surface-hover);
   --id-color-surface-selected: #323945;
   --id-color-surface-selected-hover: #3b4351;
   --id-color-surface-success: #1e3c34;
@@ -491,7 +497,7 @@
   --id-color-explorer-file-other: var(--id-color-text-muted);
 
   --id-image-select-chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%23c3cad5' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
-  --id-color-text-subtle: #b7c0ce;
+  --id-color-text-subtle: #a4acb9;
   --id-color-text-on-accent: #14171c;
   --id-color-accent-indigo: #adb1ff;
   --id-color-accent-blue: #9abbff;

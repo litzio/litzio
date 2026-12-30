@@ -39,7 +39,8 @@ The table lists `--id-color-` roles; selected roles come from the preset tables 
 | `button` / `button-hover` / `button-pressed` | 7% / 12% / 20% of `text` over the background | Same proportions with dark theme text | Secondary actions at rest, on hover and when open or pressed |
 | `surface-pressed` | `#e3e7ee` | `#37404d` | Neutral open/pressed face and segment track |
 | `text` | `#20242c` | `#edf0f5` | Main text |
-| `text-muted` / `text-subtle` | `#545c68` / `#606874` | `#c3cad5` / `#b7c0ce` | Secondary labels / metadata |
+| `text-muted` / `text-subtle` | `#545c68` / `#606874` | `#c3cad5` / `#a4acb9` | Secondary labels / metadata |
+| `assistant-desk` / `assistant-sheet` / `assistant-bubble` | Aliases `surface-muted` / `surface` / `surface-pressed` | Aliases `surface-subtle` / `surface` / `surface-hover` | [Assistant conversation](ui-patterns-v1.md#비서-대화의-층): background / answer / user message |
 | `text-on-accent` | `#ffffff` | `#14171c` | Primary-action text |
 | `content-link` | Alias `accent-blue` | Alias `accent-blue` | Fixed blue for document links and resolved reference, citation and endnote numbers |
 | `border` / `border-subtle` / `border-strong` | `#d9dde4` / `#e7eaf0` / `#bbc2cd` | `#737f90` / `#363e4a` / `#8491a3` | Structural separators / quiet edges / stronger rules |

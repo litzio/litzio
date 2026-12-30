@@ -264,7 +264,7 @@ GitHub에서 추가하거나 업데이트를 적용하는 동안 해당 작업 �
 
 ### 비서 질문과 보조 작업
 
-탐색기·비서·플러그인의 펼친 머리는 PanelHeader를 쓰고 탐색기 접기·펼치기는 작업 막대의 탐색기 항목이 맡는다. 패널 머리와 문서 패널의 탭 줄은 가운데 문서 탭 줄의 높이 토큰을 함께 써 아래 경계를 맞춘다. 이름과 동작은 세로 가운데이며 좌우 여백은 내용의 기존 시작선에 맞춘다(탐색기 목록 줄의 안쪽 시작선, 비서의 맥락·대화 시작선). TaskHeader와는 좌우 여백·구분선만 공유하고 작업 탭의 높이·세로 여백은 별도로 유지한다. 비서 도구 줄은 native details/summary와 plain Status를 쓰며 완료에는 점을 표시하지 않는다. outline sm Button·Lucide ArrowDown을 재사용한다.
+탐색기·비서·플러그인의 펼친 머리는 PanelHeader를 쓰고 탐색기 접기·펼치기는 작업 막대의 탐색기 항목이 맡는다. 패널 머리와 문서 패널의 탭 줄은 가운데 문서 탭 줄의 높이 토큰을 함께 써 아래 경계를 맞춘다. 이름과 동작은 세로 가운데이며 좌우 여백은 내용의 기존 시작선에 맞춘다(탐색기 목록 줄의 안쪽 시작선, 비서의 맥락·대화 시작선). TaskHeader와는 좌우 여백·구분선만 공유하고 작업 탭의 높이·세로 여백은 별도로 유지한다. 비서의 작업 줄과 답의 모습은 [비서 대화의 층](#비서-대화의-층)을 따른다. 맨 아래로 가는 단추는 outline sm Button·Lucide ArrowDown을 재사용한다.
 
 좁은 창 비서의 Tab·Escape·이전 편집 focus 복귀와 넓은 창 비모달 패널은 [비서 계약](main-agent-v1.md#대화와-표시)을 따른다. 답을 기다리거나 전달 중인 질문은 턴 하단의 기존 AssistantQuestion fieldset/radio·Input/Button을 사용한다. 비동기 질문의 답이 전달되면 답 메시지 위치에 질문과 답을 담은 읽기 전용 카드를 한 번만 표시한다. 답 메시지가 없거나 전달이 불확실한 경우, 차단 질문·권한 확인과 만료 기록은 물은 위치에 남는다. 질문 앞뒤의 작업 단계는 각각 접을 수 있다. 사라지는 양식에 포커스가 있으면 입력창으로 옮긴다. 끝난 차단 RPC는 입력을 닫고 콜백을 복원하지 않는다. 렌더 확인은 카드가 mount된 창에서만 보내고 숨김 패널·기록 목록에서는 보내지 않는다([질문 계약](main-agent-v1.md#질문과-사용량)).
 
@@ -278,6 +278,26 @@ GitHub에서 추가하거나 업데이트를 적용하는 동안 해당 작업 �
 
 질문 뒤에 비서 글이 이어진 경우의 한국어 화면은 1440px 밝음 [답하기 전](assets/answer-position-3000/after-waiting-1440-light.png)·[답한 뒤](assets/answer-position-3000/after-answered-1440-light.png), 어두움 [답하기 전](assets/answer-position-3000/after-waiting-1440-dark.png)·[답한 뒤](assets/answer-position-3000/after-answered-1440-dark.png), [640px](assets/answer-position-3000/after-answered-640-dark.png)·[1920px](assets/answer-position-3000/after-answered-1920-light.png)에서 확인한다.
 
+### 비서 대화의 층
+
+대화에서 가장 먼저 보이는 것은 지금 하는 일이나 답이고, 그다음이 중간 설명, 마지막이 작업 줄과 부가 정보다. 새 정보를 더할 때도 이 순서 가운데 한 층에 넣는다.
+
+| 층 | 내용 | 모습 |
+| --- | --- | --- |
+| 1 | 답, 작업 중의 최근 설명 | 본문 14px과 `text`. 끝난 답만 `--id-color-assistant-sheet` 면에 놓는다. |
+| 2 | 펼친 작업의 중간 설명, 파일 이름 | 12px과 `text` 또는 `text-muted` |
+| 3 | 작업 줄, 단계, 답한 모델 | `type-helper` 크기와 `text-subtle` |
+
+- **작업 중:** 가장 최근의 설명과 지금 하는 단계만 보이고, 새 것이 오면 같은 자리에서 바뀐다. 진행은 색으로만 보이며 깜빡이지 않는다. 화면 낭독기에는 이 내용을 읽어 주지 않고 기존 상태 문구만 알린다.
+- **작업 줄:** 이어진 단계와 중간 설명을 native details/summary 한 줄로 접는다. 눈금은 도구 호출 하나에 하나이며 최근 24개까지 보인다. 파일 수정은 길고 진하게, 진행은 포인트 색, 실패·거절은 위험 색이다. 눈금은 장식이므로 화면 낭독기에서 숨기고, 명령·도구·수정한 파일 수와 실패·거절을 옆의 글자로 쓴다.
+- **펼친 작업:** 설명과 단계를 일어난 순서로 잇는다. 끝난 단계에는 상태를 쓰지 않고 실패·거절·중단·진행만 plain Status로 표시한다.
+- **답:** 제목은 20/16/14px·600 세 단계다. 인라인 코드만 옅은 바탕을 쓴다. 바뀐 파일과 [변경 보기]·[되돌리기], 복사와 답한 모델은 답 아래에 둔다. 넓은 탭에서는 답의 면이 본문 열 폭의 둥근 면이고, 패널에서는 패널 폭을 채운다.
+- **바뀌는 순간:** 답의 면은 짧게 옅어지며 나타나고, 움직임 줄이기에서는 바로 나타난다. 글의 크기와 위치는 작업 중과 같아서 턴이 끝나도 읽던 줄이 움직이지 않는다.
+
+어느 글이 답인지는 [비서 계약](main-agent-v1.md#대화와-표시)이 정한다. 바탕·면·말풍선·간격은 `assistant.css`의 `.assistant-reading--conversation` 묶음 한 곳과 `--id-color-assistant-*` 역할 토큰이 소유한다.
+
+한국어 1440px · 끝난 대화 [어두움](assets/assistant-transcript-3028/done-1440-dark.png)·[밝음](assets/assistant-transcript-3028/done-1440-light.png), [작업 중](assets/assistant-transcript-3028/working-1440-dark.png), [펼침](assets/assistant-transcript-3028/open-1440-dark.png), [실패](assets/assistant-transcript-3028/failed-1440-dark.png), [질문 카드](assets/assistant-transcript-3028/question-1440-dark.png) · 패널 [340px](assets/assistant-transcript-3028/done-340-dark.png) · 창 [640px](assets/assistant-transcript-3028/done-640-dark.png) · 대화 탭 [1920px](assets/assistant-transcript-3028/tab-1920-dark.png) · [영어](assets/assistant-transcript-3028/done-1440-dark-en.png)
+
 ### 비서 패널 시각 확인 (#1686)
 
 fixture 공급자로 한국어의 1440px 밝음·어두움과 640px 밝음을 확인했다. 실제 AI 호출이나 소유자 시각 승인은 포함하지 않는다. 경로·실행 계정은 촬영 시 가렸다. 탐색기 접기/펼치기의 키보드 focus, 보이는 머리의 높이·여백·구분선 비교와 도구 상태 문구·tone은 브라우저 검사로 보호한다. 파일 트리와 좁은 창의 기존 overlay 수명은 유지한다.
@@ -290,7 +310,6 @@ fixture 공급자로 한국어의 1440px 밝음·어두움과 640px 밝음을 �
 | 대화 기록 | [전](assets/panel-headers-assistant-1686/before-history-1440-light-ko.png) / [후](assets/panel-headers-assistant-1686/after-history-1440-light-ko.png) | [전](assets/panel-headers-assistant-1686/before-history-1440-dark-ko.png) / [후](assets/panel-headers-assistant-1686/after-history-1440-dark-ko.png) | [전](assets/panel-headers-assistant-1686/before-history-640-light-ko.png) / [후](assets/panel-headers-assistant-1686/after-history-640-light-ko.png) |
 
 640px 탐색기: [전](assets/panel-headers-assistant-1686/before-explorer-640-light-ko.png) / [후](assets/panel-headers-assistant-1686/after-explorer-640-light-ko.png).
-비서 답변의 파일 링크와 작업 단계의 변경 동작은 1440px 한국어 [라이트](assets/assistant-links-2301/after-1440-ko-light.png)·[다크](assets/assistant-links-2301/after-1440-ko-dark.png)에서 확인한다.
 
 
 ## 알려진 불일치

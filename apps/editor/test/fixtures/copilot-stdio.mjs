@@ -29,8 +29,9 @@ rpc.onRequest(async (method, params) => {
   function answer(content, model) {
     pending.delete(sessionId);
     const messageId = randomUUID();
+    emit("assistant.message_start", { messageId, phase: "commentary" });
     emit("assistant.message_delta", { messageId, deltaContent: "partial" });
-    emit("assistant.message", { messageId, content, ...(model ? { model } : {}) });
+    emit("assistant.message", { messageId, content, phase: content === "answer new" ? "a later phase" : "final_answer", ...(model ? { model } : {}) });
     emit("session.idle");
   }
   switch (method) {

@@ -702,6 +702,7 @@ test("conversation streams summaries, steers and interrupts one Codex thread; on
   assert.deepEqual(conversation.turns[0]!.items.filter(item => item.kind === "reasoning").map(item => item.text), ["Checking the opened document.\nChecking folders.", ""]);
   assert.equal(conversation.turns[0]!.status, "inProgress");
   assert.equal(conversation.turns[0]!.items.find(item => item.kind === "assistant")!.text, "Partial answer");
+  assert.equal(conversation.turns[0]!.items.find(item => item.kind === "assistant")!.phase, "final_answer");
   assert.deepEqual(conversation.tokenUsage, { used: 810, limit: 1000 });
   assert.equal(JSON.stringify(conversation).includes("PRIVATE RAW REASONING"), false);
   const shell = conversation.turns[0]!.items.find(item => item.work?.kind === "execute")!;

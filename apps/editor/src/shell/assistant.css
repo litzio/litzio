@@ -7,7 +7,22 @@
 .assistant-context > span:last-child { flex-shrink: 0; }
 .assistant-context-file { display: flex; align-items: center; gap: var(--space-2); min-width: 0; }
 .assistant-context-file > span:last-child:not(:first-child) { flex-shrink: 0; }
-.assistant-reading { position: relative; flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.assistant-reading { position: relative; flex: 1; min-height: 0; display: flex; flex-direction: column; background: var(--assistant-desk); }
+/* The conversation's look, in one place: messages and work lie on a sunken desk and the answer on a bright sheet as
+   wide as the panel, with no lines between them. For one surface throughout, set the desk to surface, the sheet to
+   transparent, the bubble and detail to surface-subtle, bleed and block to 0px, the turn gap to space-8, the
+   foot gap to space-3 and the rule to border-subtle; nothing else depends on the choice. */
+.assistant-reading--conversation {
+  --assistant-desk: var(--id-color-assistant-desk);
+  --assistant-sheet: var(--id-color-assistant-sheet);
+  --assistant-bubble: var(--id-color-assistant-bubble);
+  --assistant-detail: var(--id-color-assistant-sheet); /* A step's output, on the desk. */
+  --assistant-sheet-bleed: var(--space-4); /* How far the sheet passes the text on both sides. */
+  --assistant-sheet-block: var(--space-4);
+  --assistant-turn-gap: var(--space-5);
+  --assistant-foot-gap: 0px; /* Between the answer and its changed files, with the rule below it. */
+  --assistant-foot-rule: transparent;
+}
 .assistant-transcript { flex: 1; min-height: 0; overflow-y: auto; padding: var(--space-4); }
 /* Overlay only in the unused left padding. Empty space between the ticks and the edges still scrolls. */
 .assistant-outline {
@@ -22,20 +37,63 @@
 .assistant-outline > button:is(:hover, :focus-visible)::before { background: var(--id-color-text-muted); }
 .assistant-outline > button[aria-current]::before { width: var(--space-5); background: var(--id-color-accent); }
 .assistant-jump { flex-shrink: 0; align-self: center; margin: var(--space-2); max-width: calc(100% - 2 * var(--space-4)); }
-.assistant-steps summary > span:first-of-type { display: inline-block; max-width: calc(100% - var(--space-5)); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; vertical-align: bottom; }
 .assistant-welcome { padding-block: var(--space-6); }
-.assistant-turn { margin-bottom: var(--space-6); }
+.assistant-turn { margin-bottom: var(--assistant-turn-gap); }
 .assistant-user-message { margin-bottom: var(--space-3); }
 .assistant-user-message:has(> .assistant-user-actions) { margin-bottom: 0; }
 /* Sent-message actions appear on hover or keyboard focus, as in reference chat services. */
 .assistant-user-actions { display: flex; justify-content: flex-end; gap: var(--space-1); margin-block: var(--space-1) var(--space-2); opacity: 0; }
 .assistant-user-message:hover .assistant-user-actions, .assistant-user-actions:focus-within { opacity: 1; }
-.assistant-user { width: fit-content; max-width: 85%; margin: 0 0 0 auto; padding: var(--space-2) var(--space-3); background: var(--id-color-surface-subtle); border-radius: var(--id-radius-md); white-space: pre-wrap; overflow-wrap: anywhere; }
+.assistant-user { width: fit-content; max-width: 85%; margin: 0 0 0 auto; padding: var(--space-2) var(--space-3); background: var(--assistant-bubble); border-radius: var(--id-radius-md); white-space: pre-wrap; overflow-wrap: anywhere; }
 .assistant-answer { white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.65; }
+/* An answer keeps its text in place when it settles: a provisional one has the sheet's box without its color. */
+.assistant-sheet, .assistant-turn-foot { margin-inline: calc(-1 * var(--assistant-sheet-bleed)); padding-inline: var(--assistant-sheet-bleed); }
+.assistant-sheet { padding-block: var(--assistant-sheet-block); background: var(--assistant-sheet); transition: background-color var(--duration-normal) var(--ease-motion); }
+.assistant-sheet[data-provisional] { background: transparent; }
+.assistant-sheet + .assistant-sheet { padding-top: 0; }
+/* The changed files and answer actions continue the sheet they follow. */
+.assistant-turn-foot { padding-block: var(--space-1) var(--space-2); }
+.assistant-response:has(> .assistant-sheet:last-child) + .assistant-turn-foot { padding-top: var(--assistant-foot-gap); background: var(--assistant-sheet); }
+.assistant-file-change:first-child { border-top: var(--border-width) solid var(--assistant-foot-rule); }
+.assistant-file-change { display: flex; align-items: center; gap: var(--space-1); min-width: 0; font-size: var(--font-size-xs); color: var(--id-color-text-muted); }
+.assistant-file-change > span:first-child { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.assistant-file-change > button { padding-inline: var(--space-2); font-size: var(--font-size-xs); }
+.assistant-file-change > button:last-child { margin-inline-end: calc(-1 * var(--space-2)); }
+
+/* Work: one line of ticks that opens into its steps along a thread. */
+.assistant-work { margin-bottom: var(--space-2); }
+.assistant-sheet + .assistant-work { margin-top: var(--space-2); }
+.assistant-say { line-height: 1.65; opacity: 1; transition: opacity var(--duration-normal) var(--ease-motion); }
+.assistant-say > span { color: var(--id-color-text-muted); }
+@starting-style { .assistant-say { opacity: 0; } }
+.assistant-step-group { color: var(--id-color-text-subtle); }
+.assistant-step-group summary { display: flex; align-items: center; gap: var(--space-2); min-width: 0; min-height: var(--size-control-compact); cursor: pointer; border-radius: var(--id-radius-sm); }
+.assistant-step-group > summary:hover { color: var(--id-color-text); }
+.assistant-step-group summary > svg { flex: none; width: var(--size-icon-slot); height: var(--size-icon-slot); }
+.assistant-step-group > summary > svg { transition: transform var(--duration-normal) var(--ease-motion); }
 .assistant-step-group[open] > summary > svg { transform: rotate(90deg); }
-.assistant-steps { margin-block: var(--space-3); }
-.assistant-steps summary { cursor: pointer; padding-block: var(--space-2); }
-.assistant-steps p, .assistant-steps pre { white-space: pre-wrap; overflow-wrap: anywhere; margin-top: var(--space-1); }
+.assistant-work-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.assistant-work-label[data-code] { font-family: var(--font-family-mono); }
+.assistant-work-failed { color: var(--id-color-danger); }
+.assistant-ticks { display: inline-flex; flex: none; align-items: center; gap: 3px; height: var(--space-4); }
+.assistant-ticks:empty { display: none; }
+.assistant-ticks > i { width: var(--space-1); height: var(--space-2); border-radius: 2px; background: var(--id-color-border-control); }
+.assistant-ticks > [data-edit] { height: 14px; background: var(--id-color-text); }
+.assistant-ticks > [data-state="active"] { background: var(--id-color-accent); }
+.assistant-ticks > [data-state="failed"] { background: var(--id-color-danger); }
+.assistant-story { position: relative; padding-left: var(--space-5); }
+.assistant-story::before { content: ""; position: absolute; left: var(--space-1); block-size: calc(100% - var(--size-control-compact)); top: calc(var(--size-control-compact) / 2); width: var(--border-width); background: var(--id-color-border-control); }
+.assistant-note { padding-block: var(--space-2) var(--space-1); }
+.assistant-note .assistant-answer { font-weight: var(--font-weight-medium); line-height: var(--line-height-body); color: var(--id-color-text); }
+.assistant-steps { position: relative; }
+.assistant-steps::before { content: ""; position: absolute; left: calc(-1 * var(--space-4) - 3px); top: calc(var(--size-control-compact) / 2 - 3px); width: 7px; height: 7px; border-radius: 50%; background: var(--id-color-border-control); box-shadow: 0 0 0 3px var(--assistant-desk); }
+.assistant-steps[data-edit]::before { background: var(--id-color-text); }
+.assistant-steps[data-status="inProgress"]::before { background: var(--id-color-accent); }
+.assistant-steps:is([data-status="failed"], [data-status="declined"])::before { background: var(--id-color-danger); }
+.assistant-steps > :is(p, pre) { white-space: pre-wrap; overflow-wrap: anywhere; margin-block: var(--space-1) var(--space-2); }
+.assistant-steps > summary > span.type-helper { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: inherit; }
+.assistant-steps > summary > .screen-status { flex: none; }
+.assistant-steps > pre { font-family: var(--font-family-mono); background: var(--assistant-detail); padding: var(--space-2); max-height: 24rem; overflow: auto; }
 .assistant-provider-status { overflow-wrap: anywhere; }
 .assistant-provider-status > p { margin: 0 0 var(--space-2); }
 /* The actions are not destructive and not muted: keep their labels out of the line's tone. A filled step keeps its own label color. */
@@ -150,6 +208,11 @@
 .assistant-tab { display: flex; flex-direction: column; font-size: var(--font-size-sm); line-height: var(--line-height-label); container-type: size; }
 .assistant-tab[hidden] { display: none; }
 .assistant-tab .assistant-transcript { padding-inline: max(var(--space-4), calc((100% - var(--layout-content-width)) / 2)); }
+/* The sheet ends at the column instead of the tab's edges, with the text of every row still on one line. */
+.assistant-tab :is(.assistant-turn, .assistant-submission) { padding-inline: var(--assistant-sheet-bleed); }
+.assistant-tab :is(.assistant-sheet, .assistant-turn-foot) { border-radius: var(--id-radius-lg); }
+.assistant-tab .assistant-sheet:has(+ .assistant-sheet), .assistant-tab .assistant-response:has(+ .assistant-turn-foot) > .assistant-sheet:last-child { border-end-start-radius: 0; border-end-end-radius: 0; }
+.assistant-tab .assistant-sheet + .assistant-sheet, .assistant-tab .assistant-response:has(> .assistant-sheet:last-child) + .assistant-turn-foot { border-start-start-radius: 0; border-start-end-radius: 0; }
 .assistant-tab .assistant-context { margin-inline: max(var(--space-4), calc((100% - var(--layout-content-width)) / 2)); padding-inline: 0; }
 .assistant-tab .assistant-composer { padding-inline: max(var(--space-3), calc((100% - var(--layout-content-width)) / 2)); }
 .app-shell.app-shell--assistant.app-shell--navigation-overlay { --shell-panel: 0px; }
@@ -184,7 +247,12 @@ body:has(.assistant-panel--overlay:not([hidden])) .notification-center { visibil
 .assistant-answer { white-space: normal; min-width: 0; }
 .assistant-markdown { overflow-wrap: anywhere; word-break: keep-all; }
 .assistant-markdown > :first-child { margin-top: 0; }
-.assistant-answer .assistant-markdown :is(h1, h2, h3, h4, h5, h6) { font-size: var(--font-size-md); line-height: 1.5; }
+.assistant-answer .assistant-markdown :is(h1, h2, h3, h4, h5, h6) { margin-block: var(--space-5) var(--space-2); font-size: var(--font-size-sm); font-weight: var(--font-weight-semibold); line-height: 1.5; }
+.assistant-answer .assistant-markdown h1 { font-size: var(--font-size-lg); line-height: 1.35; }
+.assistant-answer .assistant-markdown h2 { font-size: var(--font-size-md); }
+.assistant-answer .assistant-markdown > :first-child { margin-top: 0; }
+.assistant-answer .assistant-markdown > :last-child { margin-bottom: 0; }
+.assistant-note .assistant-markdown :is(h1, h2, h3, h4, h5, h6, p, li) { font-size: var(--font-size-xs); }
 .assistant-markdown p, .assistant-markdown ul, .assistant-markdown ol { margin-block: var(--space-2); }
 .assistant-markdown ul, .assistant-markdown ol { padding-left: var(--space-6); }
 .assistant-markdown a { color: var(--id-color-accent); text-decoration: underline; }
@@ -192,6 +260,7 @@ body:has(.assistant-panel--overlay:not([hidden])) .notification-center { visibil
 .assistant-markdown .code-block { margin-block: var(--space-3); padding: var(--space-2); background: var(--id-color-surface-subtle); border-radius: var(--id-radius-md); }
 .assistant-markdown pre { margin: 0; overflow-x: auto; white-space: pre; }
 .assistant-markdown code { font-family: var(--font-family-mono); font-size: var(--font-size-xs); }
+.assistant-markdown :not(pre) > code { padding: 1px var(--space-1); border-radius: var(--id-radius-sm); background: var(--id-color-button); }
 .assistant-markdown table { display: block; overflow-x: auto; border-collapse: collapse; }
 .assistant-markdown th, .assistant-markdown td { border: 1px solid var(--id-color-border); padding: var(--space-2); }
 .assistant-markdown .math.block, .assistant-markdown .katex-display { overflow-x: auto; max-width: 100%; }
@@ -209,9 +278,8 @@ body:has(.assistant-panel--overlay:not([hidden])) .notification-center { visibil
 .assistant-question-input { display: block; width: 100%; margin-top: var(--space-1); }
 .assistant-question > :is(button, .assistant-question-submit) { justify-self: start; }
 .assistant-question-answer { white-space: pre-wrap; overflow-wrap: anywhere; }
-.assistant-turn-actions { display: flex; align-items: center; gap: var(--space-2); margin-top: var(--space-2); }
-.assistant-turn-actions > .assistant-turn-model { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.assistant-answer + .assistant-answer { margin-top: var(--space-2); }
+.assistant-turn-actions { display: flex; align-items: center; gap: var(--space-1); margin-left: calc(-1 * var(--space-1)); color: var(--id-color-text-subtle); }
+.assistant-turn-actions > .assistant-turn-model { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: inherit; }
 
 .assistant-references { display: flex; flex-wrap: wrap; gap: var(--space-2); min-width: 0; margin-block: var(--space-2); }
 .assistant-reference { display: inline-flex; align-items: center; min-width: 0; max-width: 100%; gap: var(--space-1); padding-inline: var(--space-2); border: var(--border-width) solid var(--id-color-border); border-radius: var(--id-radius-md); background: var(--id-color-surface); }
@@ -233,15 +301,9 @@ body:has(.assistant-panel--overlay:not([hidden])) .notification-center { visibil
 /* Explanations must not block the choices beside, above or behind them, or native-select clicks. */
 .ui-portal > :has(> .assistant-choice-help) { pointer-events: none; }
 
-.assistant-submission { margin-bottom: var(--space-6); }
+.assistant-submission { margin-bottom: var(--assistant-turn-gap); }
 .assistant-submission-status { display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: var(--space-2); overflow-wrap: anywhere; }
 .assistant-submission-status > span:not(:first-child) { flex-basis: 100%; text-align: right; }
 .assistant-submission-status [role="alert"] { color: var(--id-color-danger); }
 
 .assistant-approval-actions { display: flex; flex-wrap: wrap; gap: var(--space-2); margin-top: var(--space-3); }
-.assistant-steps summary { display: flex; align-items: center; gap: var(--space-2); min-width: 0; }
-.assistant-steps summary > svg { width: var(--space-4); height: var(--space-4); flex: none; }
-.assistant-steps summary > span:first-of-type { flex: 1; min-width: 0; }
-.assistant-steps summary > .screen-status { flex: none; }
-
-.assistant-steps pre { font-family: var(--font-family-mono); background: var(--id-color-surface-muted); padding: var(--space-2); max-height: 24rem; overflow: auto; }

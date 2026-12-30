@@ -77,7 +77,7 @@ async (page, { expect, openPath, assistantFixture, screenshots, brand }) => {
         await trigger.click();
       }
       if (state === 'history') { await panel.getByRole('button', { name: '대화 기록', exact: true }).click(); await expect(panel.locator('.assistant-history')).toBeVisible(); }
-      if (state === 'work') { await expect(panel.locator('.assistant-steps').first()).toBeVisible(); await panel.locator('.assistant-transcript').evaluate(el => el.scrollTop = 0); }
+      if (state === 'work') { await expect(panel.locator('.assistant-step-group').first()).toBeVisible(); await panel.locator('.assistant-transcript').evaluate(el => el.scrollTop = 0); }
       expect(await panel.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
       await page.screenshot({ path: `docs/design/assets/panel-headers-assistant-1686/after-${state}-${width}-${theme}-ko.png`, mask: [page.locator('.activity-bar-status'), page.locator('.document-location'), page.locator('.sidebar-folder-header')] });
       if (width === 640 && state === 'empty') {
@@ -96,18 +96,20 @@ async (page, { expect, openPath, assistantFixture, screenshots, brand }) => {
   {
     const header = panel.locator('.assistant-step-group > summary');
     await expect(header).toContainText('9 tool calls');
-    await expect(header.locator('.screen-status')).toHaveText('In progress');
+    await expect(header).toContainText('1 failed · 1 declined');
+    await expect(header.locator('[data-state=active]')).toHaveCount(3);
+    await expect(header.locator('[data-state=failed]')).toHaveCount(2);
     const firstStep = panel.locator('.assistant-steps[data-kind=tool]').first();
     await expect(firstStep).toBeHidden();
     await header.press('Enter');
     await expect(firstStep).toBeVisible();
-    const labels = ['Completed', 'Completed', 'Failed', 'Declined', 'Stopped', 'In progress', 'In progress', 'In progress', 'Unknown status'];
+    const labels = ['', '', 'Failed', 'Declined', 'Stopped', 'In progress', 'In progress', 'In progress', 'Unknown status'];
     for (const [i, label] of labels.entries()) {
       const row = panel.locator('.assistant-steps[data-kind=tool]').nth(i), status = row.locator('.screen-status');
+      if (i < 2) { await expect(row).toHaveAttribute('data-status', statuses[i]); await expect(status).toHaveCount(0); continue; }
       await expect(status).toHaveText(label);
       await expect(status).toHaveAttribute('data-tone', [2, 3].includes(i) ? 'error' : [5, 6, 7].includes(i) ? 'progress' : 'neutral');
       await expect(status.locator('svg')).toHaveCount([5, 6, 7].includes(i) ? 1 : 0);
-      if (i < 2) await expect(status.locator('span')).toHaveCount(0);
     }
     const colors = await panel.locator('.assistant-steps[data-kind=tool]').nth(2).locator('summary').evaluate(el => [getComputedStyle(el.querySelector('.type-helper')).color, getComputedStyle(el.querySelector('.screen-status')).color]);
     expect(colors[0]).not.toEqual(colors[1]);
@@ -115,10 +117,59 @@ async (page, { expect, openPath, assistantFixture, screenshots, brand }) => {
     await expect(firstStep).toBeHidden();
     const tools = conversation.turns[0].items.filter(item => item.kind === 'tool');
     for (const tool of tools) if (['pending', 'inProgress', 'running'].includes(tool.status)) tool.status = 'completed';
-    await expect(header.locator('.screen-status')).toHaveText('Failed');
-    await expect(header.locator('.screen-status')).toHaveAttribute('data-tone', 'error');
+    await expect(header.locator('[data-state=active]')).toHaveCount(0);
+    await expect(header.locator('.assistant-work-failed')).toHaveText('1 failed · 1 declined');
     tools.find(tool => tool.status === 'failed').status = 'completed';
-    await expect(header.locator('.screen-status')).toHaveText('Declined');
+    await expect(header.locator('.assistant-work-failed')).toHaveText('1 declined');
   }
   await capture('work'); await capture('history');
+  // #3028: work replaces itself on one line, folds when the answer settles, and never moves what is being read.
+  {
+    const turn = conversation.turns[0], transcript = panel.locator('.assistant-transcript');
+    const step = (id, status = 'completed') => ({ id, kind: 'tool', text: `node ${id}.js`, status, work: { kind: 'execute', detail: 'ok' } });
+    const say = (id, text, phase) => ({ id, kind: 'assistant', text, phase });
+    const group = panel.locator('.assistant-step-group').last(), header = group.locator(':scope > summary');
+    turn.items = [turn.items[0], say('plan', 'First I compare the totals.', 'commentary'), step('compare', 'failed'), step('check', 'inProgress')];
+    await expect(panel.locator('.assistant-say')).toHaveText('First I compare the totals.');
+    await expect(header.locator('.assistant-work-label')).toHaveText('node check.js');
+    await expect(group).not.toHaveAttribute('open');
+    await expect(panel.locator('.assistant-progress')).toHaveClass(/sr-only/);
+    await header.focus(); await page.keyboard.press('Enter');
+    await expect(panel.locator('.assistant-note')).toBeVisible();
+    // Text without a phase takes the answer's box at once, so settling only paints the sheet.
+    turn.items[3].status = 'completed';
+    turn.items.push(say('answer', 'The totals match.\n\n' + 'Each month was compared.\n\n'.repeat(40)));
+    const sheet = panel.locator('.assistant-sheet');
+    await expect(sheet).toHaveAttribute('data-provisional', 'true');
+    await expect(sheet).toContainText('The totals match.');
+    await expect(panel.locator('.assistant-say')).toHaveCount(0);
+    await expect(sheet).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
+    await expect(sheet.locator('p')).toHaveCount(41);
+    await expect(panel.getByRole('button', { name: 'Copy answer', exact: true })).toHaveCount(0);
+    // Reading above the end: neither the scroll position nor the text under it moves when the turn ends.
+    await transcript.hover(); await page.mouse.wheel(0, -300);
+    await expect(panel.getByRole('button', { name: /Jump to bottom$/ })).toBeVisible();
+    const place = () => sheet.locator('p').nth(20).evaluate(el => { const box = el.getBoundingClientRect(); return [box.x, box.y, getComputedStyle(el).fontSize]; });
+    let before = await place();
+    await expect.poll(async () => { const now = await place(), same = String(now) === String(before); before = now; return same; }).toBe(true);
+    turn.status = 'completed';
+    await expect(sheet).not.toHaveAttribute('data-provisional');
+    await expect(sheet).not.toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
+    expect(await place()).toEqual(before);
+    await expect(group, 'An opened group outlives the turn').toHaveAttribute('open', '');
+    await expect(header).toContainText('Ran 2 commands · 1 failed');
+    await page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
+    await panel.getByRole('button', { name: 'Copy answer', exact: true }).click();
+    const copied = await page.evaluate(() => navigator.clipboard.readText());
+    expect(copied).toContain('The totals match.');
+    expect(copied).not.toContain('First I compare the totals.');
+    // A later step turns that text into commentary, and a stopped turn still shows its last text.
+    turn.status = 'inProgress'; turn.items[4].text = 'Now I write the note.'; turn.items.push(step('write', 'inProgress'));
+    await expect(sheet).toHaveCount(0);
+    await expect(panel.locator('.assistant-say')).toHaveText('Now I write the note.');
+    turn.status = 'interrupted';
+    await expect(sheet).toHaveText('Now I write the note.');
+    await expect(panel.getByText('Stopped', { exact: true }).filter({ visible: true }).last()).toBeVisible();
+    await expect(group).toHaveAttribute('open', '');
+  }
 }

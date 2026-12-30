@@ -91,10 +91,12 @@ test("SDK restores around deleted sessions, preserving surviving segments and wa
   assert.match(resumed.turns[1]!.error!, /does not remember/);
   await host.send("new", c.id); await settled(resumed);
   assert.deepEqual(f.rows("session.send").map(r => r.message), ["gone", "new"]);
+  assert.equal(resumed.turns.at(-1)?.items.at(-1)?.phase, "commentary", "the phase announced before the text survives a value we do not know");
   await host.close();
   const restored = await f.open().chat.resume(c.id, settings);
   assert.equal(f.rows("session.resume").at(-1).sessionId, f.rows("session.send").at(-1).sessionId);
   assert.equal(restored.turns.at(-1)?.items.at(-1)?.text, "answer new");
+  assert.equal(restored.turns.at(-1)?.items.at(-1)?.phase, undefined, "an unknown phase stays empty");
 });
 
 test("SDK keeps the resumed session when stopped before the first user.message", async t => {
@@ -129,6 +131,7 @@ test("SDK distinguishes early cancellation, background tasks, policy, transient 
     assert.equal(c.turns.at(-1)?.status, status);
   }
   assert.equal(c.turns.at(-1)?.items.at(-1)?.text, "answer retry");
+  assert.equal(c.turns.at(-1)?.items.at(-1)?.phase, "final_answer");
 });
 
 test("SDK does not time out silent tools or approvals and explains rejection", async t => {

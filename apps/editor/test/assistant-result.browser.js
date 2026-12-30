@@ -206,7 +206,7 @@ async (page, { closeSettingsDialog, expect, openFolderPicker, assistantFixture, 
   await expect(activeDocument(page)).toContainText('Goal');
   const editRows = panel.getByTestId('assistant-file-change');
   await expect(editRows).toHaveCount(4);
-  const edits = panel.locator('.assistant-step-group').filter({ hasText: '2 edits' });
+  const edits = panel.locator('.assistant-step-group').filter({ hasText: 'Edited 4 files' });
   await expect(edits).not.toHaveAttribute('open');
   await expect(editRows.first()).toBeVisible();
   const comparison = page.getByRole('dialog', { name: /View changes|변경 보기/ });

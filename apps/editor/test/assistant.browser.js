@@ -678,7 +678,7 @@ async (page, { modelMenu, closeSettingsDialog, expect, openPath, openDocument, r
   await page.evaluate(() => window.postObserver.disconnect());
   await expect(message).toHaveValue('New draft during send');
   await message.fill('');
-  await expect(panel.locator('[data-kind=tool]').filter({ hasText: 'create_document' })).toContainText('Completed');
+  await expect(panel.locator('[data-kind=tool]').filter({ hasText: 'create_document' })).toHaveAttribute('data-status', 'completed');
   expect(sent[0].skills).toEqual([]);
   expect(sent[0].message).toBe('What changed in the current document?');
   expect(sent[0].document).toEqual({ path: assistantFixture.document });
@@ -751,8 +751,13 @@ async (page, { modelMenu, closeSettingsDialog, expect, openPath, openDocument, r
   await expect(transcriptGroups.last()).toBeInViewport();
   releaseSend(); sendGate = undefined;
   await expect(panel.locator('.assistant-steps').first()).not.toHaveAttribute('open');
-  await panel.locator('.assistant-steps').filter({ hasText: 'File reference received.' }).locator('summary').click();
-  await expect(panel.getByText('File reference received.', { exact: true })).toBeVisible();
+  const openStep = async text => {
+    const group = panel.locator('.assistant-step-group').filter({ hasText: text }).last();
+    if (await group.getAttribute('open') === null) await group.locator(':scope > summary').click();
+    await panel.locator('.assistant-steps').filter({ hasText: text }).last().locator('summary').click();
+    await expect(panel.locator('.assistant-steps').getByText(text, { exact: true }).last()).toBeVisible();
+  };
+  await openStep('File reference received.');
   await expect(panel.getByRole('group', { name: 'Your message', exact: true })).toHaveCount(2);
   expect(sent.at(-1).message).toBe('');
   expect(sent.at(-1).skills).toEqual([]);
@@ -766,8 +771,7 @@ async (page, { modelMenu, closeSettingsDialog, expect, openPath, openDocument, r
   await expect(panel.getByRole('button', { name: 'Stop response', exact: true })).toHaveCount(0);
   await panel.getByRole('button', { name: 'Steer conversation' }).click();
   await expect(message).toHaveValue('');
-  await panel.locator('.assistant-steps').filter({ hasText: 'Direction updated: focus on the unsaved paragraph.' }).last().locator('summary').click();
-  await expect(panel.getByText('Direction updated: focus on the unsaved paragraph.', { exact: true }).last()).toBeVisible();
+  await openStep('Direction updated: focus on the unsaved paragraph.');
   expect(sent.at(-1).skills).toEqual([{ name: skill.name, path: skill.path }]);
   expect(sent.at(-1).message).toBe('$litzio-guide Focus on the unsaved paragraph.');
   // Check the accessible reading order both live and after reopening the same turn.
@@ -858,14 +862,21 @@ async (page, { modelMenu, closeSettingsDialog, expect, openPath, openDocument, r
   progressTurn.items = [...progressItems.filter(item => item.kind === 'user'), progressReasoning];
   await expect(steps.locator('summary')).toContainText('Thinking… Checking the document.');
   await expect(steps).not.toHaveAttribute('open');
+  // #3028: the current step replaces itself on one line; the status stays a single live region.
+  const group = panel.locator('.assistant-step-group').first();
+  const groupHeader = group.locator(':scope > summary');
+  await expect(group).not.toHaveAttribute('open');
+  await expect(panel.locator('.assistant-say')).toHaveText('Thinking…');
+  await expect(groupHeader.locator('.assistant-work-label')).toHaveText('Checking the document.');
+  await expect(panel.locator('.assistant-progress')).toHaveText('Thinking…');
+  await expect(panel.locator('.assistant-progress')).toHaveClass(/sr-only/);
+  await groupHeader.click();
   await steps.locator('summary').click();
   progressReasoning.text += ' More context arrived.';
   await expect(steps).toContainText('More context arrived.');
   await expect(steps).toHaveAttribute('open', '');
   const progressTool = { id: 'progress-tool', kind: 'tool', text: 'read_document · document.md', status: 'inProgress' };
   progressTurn.items.push(progressTool);
-  const group = panel.locator('.assistant-step-group').first();
-  const groupHeader = group.locator(':scope > summary');
   await expect(groupHeader).toContainText('1 tool call');
   await expect(group).toHaveAttribute('open', '');
   const toolStep = panel.locator('.assistant-steps[data-kind=tool]').filter({ hasText: 'read_document · document.md' });
@@ -881,7 +892,9 @@ async (page, { modelMenu, closeSettingsDialog, expect, openPath, openDocument, r
   const shellStep = { id: 'shell-step', kind: 'tool', text: "rg -n 'timeline' apps/editor", status: 'inProgress', work: { kind: 'execute', detail: 'apps/editor: timeline output' } };
   progressTurn.items.push(shellStep);
   await expect(groupHeader).toContainText('Ran 1 command · 1 tool call');
-  await expect(groupHeader.locator('.screen-status')).toHaveText('In progress');
+  await expect(groupHeader.locator('.assistant-work-label')).toHaveText("rg -n 'timeline' apps/editor");
+  await expect(groupHeader.locator('.assistant-ticks > i')).toHaveCount(2);
+  await expect(groupHeader.locator('.assistant-ticks > i').last()).toHaveAttribute('data-state', 'active');
   await expect(group).toHaveAttribute('open', '');
   const shellRow = panel.locator('.assistant-steps').last();
   await expect(shellRow.locator('summary')).toContainText("Shell rg -n 'timeline'");
@@ -895,17 +908,19 @@ async (page, { modelMenu, closeSettingsDialog, expect, openPath, openDocument, r
   await expect(shellRow).toHaveAttribute('data-status', 'failed');
   await expect(shellRow.locator('.screen-status')).toHaveText('Failed');
   await expect(shellRow.locator('.screen-status')).toHaveAttribute('data-tone', 'error');
-  await expect(toolStep.locator('.screen-status')).toHaveText('Completed');
-  await expect(toolStep.locator('.screen-status > span')).toHaveCount(0);
+  await expect(groupHeader).toContainText('Ran 1 command · 1 tool call · 1 failed');
+  await expect(groupHeader.locator('.assistant-ticks > i').last()).toHaveAttribute('data-state', 'failed');
+  await expect(toolStep, 'A completed step does not repeat its state').toHaveAttribute('data-status', 'completed');
+  await expect(toolStep.locator('.screen-status')).toHaveCount(0);
   await shellRow.locator('summary').click();
   await expect(shellRow).not.toHaveAttribute('open');
 
   const progressAnswer = { id: 'progress-answer', kind: 'assistant', text: 'First answer.\n\n' + 'More explanation. 👨‍👩‍👧‍👦\n\n'.repeat(65) };
   // Progress observation remains independent of document and settings UI.
   await group.evaluate(el => { window.smoothSteps = el; window.smoothText = []; window.smoothObserver = new MutationObserver(() => {
-    const text = el.parentElement?.querySelector('.assistant-markdown')?.textContent ?? '';
+    const text = el.closest('.assistant-response')?.querySelector('.assistant-markdown')?.textContent ?? '';
     if (text && window.smoothText.at(-1) !== text) window.smoothText.push(text);
-  }); window.smoothObserver.observe(el.parentElement, { childList: true, characterData: true, subtree: true }); });
+  }); window.smoothObserver.observe(el.closest('.assistant-response'), { childList: true, characterData: true, subtree: true }); });
   progressTurn.items.push(progressAnswer);
   await expect(panel.locator('.assistant-markdown').first()).toContainText('More explanation.');
   expect(await group.evaluate(el => el === window.smoothSteps)).toBe(true);
@@ -913,7 +928,7 @@ async (page, { modelMenu, closeSettingsDialog, expect, openPath, openDocument, r
   expect(await page.evaluate(() => window.smoothText.every(text => !/[👨👩👧👦\u200d]/u.test(text.replaceAll('👨‍👩‍👧‍👦', ''))))).toBe(true);
   await page.evaluate(() => window.smoothObserver.disconnect());
   await expect(panel.locator('.assistant-progress')).toHaveText('Writing answer…');
-  await expect.poll(() => group.evaluate(el => !!(el.compareDocumentPosition(el.parentElement.querySelector('.assistant-answer')) & Node.DOCUMENT_POSITION_FOLLOWING))).toBe(true);
+  await expect.poll(() => group.evaluate(el => !!(el.compareDocumentPosition(el.closest('.assistant-response').querySelector('.assistant-answer')) & Node.DOCUMENT_POSITION_FOLLOWING))).toBe(true);
   await expect(steps).not.toHaveAttribute('open');
   await expect.poll(distanceFromEnd).toBeLessThanOrEqual(2);
   const transcriptBox = await transcript.boundingBox();
