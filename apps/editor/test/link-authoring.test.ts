@@ -50,6 +50,10 @@ test("link click feedback distinguishes editor gestures from native handling in 
   assert.equal(linkClickAction("./note.md", true, command, false), undefined);
   assert.equal(linkClickAction("./note.md", false, plain, false), undefined);
   assert.equal(linkClickAction("./note.md", true, command, true), "file");
+  for (const href of ["/note.md", "//example.invalid/path", "\\\\example.invalid\\path"]) {
+    assert.equal(linkClickAction(href, false, plain, true), undefined, href);
+    assert.equal(linkClickAction(href, false, command, false), undefined, href);
+  }
   assert.equal(linkClickAction("#heading", false, plain, false), "fragment");
   assert.equal(linkClickAction("#heading", true, { ...command, altKey: true }, false), undefined);
   assert.equal(linkClickAction("#heading", true, { ...command, shiftKey: true }, false), undefined);
