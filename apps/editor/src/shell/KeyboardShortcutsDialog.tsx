@@ -55,7 +55,7 @@ export function KeyboardShortcutGroups({ assistantAvailable = true }: { assistan
   useTranslation();
   return keyboardShortcutGroups(assistantAvailable).map(group => (
     <section key={group.label} className="grid gap-2" aria-label={i18n.t(group.label)}>
-      <h3 className="type-group-title">{i18n.t(group.label)}</h3>
+      <h3 className="type-item-name">{i18n.t(group.label)}</h3>
       <dl className="grid gap-2">
         {group.entries.map(entry => (
           <div key={entry.label} className="grid grid-cols-[minmax(0,1fr)_auto] items-start gap-4">

@@ -20,7 +20,7 @@ export function ItemList({ items, groups, currentId, onOpen, hideStatusLabel = f
   const known = new Set(groups?.map(group => group.id));
   const rows = (members: readonly ScreenItemListItem[]) => members.map(item => <li key={item.id}>
     <Button variant="ghost" className="item-list-row" data-item-list-target="" aria-current={item.id === currentId || undefined} onClick={() => onOpen(item)}>
-      <span className="item-list-name type-item-name">{item.label}</span>
+      <span className="item-list-name type-body">{item.label}</span>
       <span className="item-list-mark">{item.status ? <Status tone={item.status.tone} variant="plain" label="" /> : null}</span>
       {item.status && !statusColumn ? <span className="sr-only">{item.status.label}</span> : null}
       <span className="item-list-meta">
@@ -38,7 +38,7 @@ export function ItemList({ items, groups, currentId, onOpen, hideStatusLabel = f
       const open = expanded[group.id] ?? !group.collapsed;
       const listId = `${id}-${index}`;
       return <div key={group.id} className="item-list-group">
-        <Button variant="ghost" size="sm" id={`${listId}-title`} className="item-list-group-title type-group-title" data-item-list-target=""
+        <Button variant="ghost" size="sm" id={`${listId}-title`} className="item-list-group-title type-item-name" data-item-list-target=""
           aria-expanded={open} aria-controls={listId} onClick={event => {
             const list = document.getElementById(listId);
             // Keep keyboard focus visible: a focused row inside the group moves to its title before hiding.

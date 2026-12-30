@@ -189,6 +189,9 @@ async (page, { closeSettingsDialog, expect, clickAndWaitForPageClose, screenshot
   const serviceCard=page.getByRole('dialog',{name:'Background service',exact:true});
   const themeButton=page.getByRole('button',{name:/^Color mode:/});
   const recent=page.getByTestId('document-start').getByTitle(recentPath);
+  await expect(page.locator('#document-start-recent')).toHaveCSS('font-size','16px');
+  await expect(page.locator('#sidebar-recent-label')).toHaveCSS('font-size','14px');
+  await expect(recent.locator('.document-start-folder-name')).toHaveCSS('font-weight','400');
   for (const [trigger,card,target] of [[userButton,userCard,themeButton],[serviceButton,serviceCard,recent]]) {
     await trigger.click();
     await expect(card).toBeVisible();

@@ -257,6 +257,8 @@ async (page, { expect, screenshots, pluginFixture, openPath, waitForExplorerLayo
   await expect(search).toBeFocused();
   await expect(manager).toHaveCount(0);
   await expect(pick("Official fixture")).toBeVisible();
+  await expect(sidebar.locator('.plugin-group button[aria-expanded] > span').first()).toHaveCSS('font-weight', '600');
+  await expect(pick("Reader").getByText("Reader", { exact: true })).toHaveCSS('font-weight', '400');
   expect(reads).toBe(0);
   await expect(sidebar.getByRole("switch")).toHaveCount(0);
   await search.fill(".BLF");
@@ -287,6 +289,9 @@ async (page, { expect, screenshots, pluginFixture, openPath, waitForExplorerLayo
   await expect(panel.getByText(/Click a .blf file/)).toBeVisible();
   await expect(panel.getByText(/Right-click a .csv file.*Time series viewer → Log/)).toBeVisible();
   await expect(panel.getByText(/.dbc definition file/)).toBeVisible();
+  await expect(pick("Reader").getByText("Reader", { exact: true })).toHaveCSS('font-weight', '600');
+  await expect(panel.locator(".plugin-intro h4").first()).toHaveCSS('font-size', '16px');
+  await expect(panel.locator(".plugin-guide h4")).toHaveCSS('font-size', '16px');
   const zoom = panel.getByRole("button", { name: "Enlarge Overview" });
   const image = page.getByRole("dialog", { name: "Overview" });
   await zoom.click();

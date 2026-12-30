@@ -585,6 +585,14 @@ async (page, { expect, openFolderPicker, openPath, pluginFixture, screenshots, b
   await map.getByRole("button", { name: "1. Prepare recording" }).click();
   await expect(steps.getByText("Step input", { exact: true })).toBeVisible();
   await expect(steps.getByText("Step result", { exact: true })).toBeVisible();
+  const stepName = await steps.getByText("Prepare recording", { exact: true }).evaluate(headingStyle);
+  expect(stepName).toEqual(["14px", "400", stepTitle[2]]);
+  expect(parseFloat(stepTitle[0])).toBeGreaterThan(parseFloat(stepName[0]));
+  expect(await map.getByText("1. Prepare recording", { exact: true }).evaluate(headingStyle)).toEqual(stepName);
+  for (const label of ["Step input", "Step result"]) {
+    const detail = await steps.getByText(label, { exact: true }).evaluate(headingStyle);
+    expect(parseFloat(detail[0])).toBeLessThan(parseFloat(stepName[0]));
+  }
   const recordedNames = steps.getByText("Weekly review", { exact: true });
   await expect(recordedNames.first()).toBeVisible();
   await expect(recordedNames.nth(1)).toBeVisible();

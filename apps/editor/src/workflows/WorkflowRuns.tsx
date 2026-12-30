@@ -288,7 +288,7 @@ export function RunDetails({ run, summary, client, active, change, disabled, ope
         <summary>
           <StepMarker state={step.state} />
           <span className="workflow-step-heading">
-            <span className="workflow-meta type-item-name">{index + 1}. <Icon aria-label={stepKindLabel(item.kind)} /><span>{item.label}</span></span>
+            <span className="workflow-meta type-body">{index + 1}. <Icon aria-label={stepKindLabel(item.kind)} /><span>{item.label}</span></span>
             {step.state === "succeeded" || step.state === "queued"
               ? <span className="sr-only">{i18n.t(states[step.state][0])}</span>
               : <RunStatus state={step.state} />}
@@ -307,9 +307,9 @@ export function RunDetails({ run, summary, client, active, change, disabled, ope
               onClick={event => openConversation?.(conversation, event.currentTarget)}>{i18n.t("Open conversation")}</Button>
           </div>}
           {step.input !== undefined && <div className="workflow-result workflow-step-input">
-            <div className="type-item-name">{i18n.t("Step input")}</div><ResultValue value={step.input} /></div>}
+            <div className="type-helper">{i18n.t("Step input")}</div><ResultValue value={step.input} /></div>}
           {step.result !== undefined && <div className="workflow-result">
-            <div className="type-item-name">{i18n.t("Step result")}</div><ResultValue value={step.result} openOutput={openOutput} /></div>}
+            <div className="type-helper">{i18n.t("Step result")}</div><ResultValue value={step.result} openOutput={openOutput} /></div>}
         </div>
       </details>;
     })}</Section>

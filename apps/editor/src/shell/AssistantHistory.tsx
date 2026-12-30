@@ -104,7 +104,7 @@ export function AssistantHistory({ entries, state, pending, archiveUnavailable, 
         <WorkflowConversationTooltip entry={entry}>
           <Button ref={row => { if (row) rows.current.set(entry.id, row); else rows.current.delete(entry.id); }} className="assistant-history-open" variant="ghost" disabled={pending} onClick={event => onResume(entry, event.currentTarget)}>
             <StateMark state={shown} />
-            <strong className="type-item-name">{entry.title}</strong>
+            <strong className="type-body">{entry.title}</strong>
             {activity ? <span className="assistant-history-activity type-helper" title={activity}>{activity}</span> : null}
             <span className="type-helper"><time dateTime={new Date(entry.updatedAt).toISOString()}>{new Intl.DateTimeFormat(i18n.language, { dateStyle: "medium", timeStyle: "short" }).format(entry.updatedAt)}</time>{" · "}{providerLabel(entry.provider)}</span>
             {entry.folders.length ? <small className="type-helper" title={entry.folders.join("\n")}>{entry.folders.map(pathName).join(" · ")}</small> : null}

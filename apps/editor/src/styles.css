@@ -619,17 +619,13 @@ button {
 /* Without a chosen folder: one click lists a recently opened folder again. */
 .sidebar-recent {
   display: grid;
-  gap: var(--space-1);
   margin-top: var(--space-3);
 }
 
 .sidebar-recent-label {
   margin: 0;
-  padding: 0 var(--space-3);
-  color: var(--id-color-text-subtle);
-  font-size: var(--font-size-xs);
-  font-weight: var(--font-weight-semibold);
-  line-height: var(--line-height-meta);
+  padding: var(--space-1) var(--space-3);
+  line-height: var(--line-height-label);
 }
 
 .sidebar-recent ul {
@@ -1611,7 +1607,7 @@ body:has(.ui-portal [role="menu"]) :is(.app-titlebar, .top-bar) {
 
 .document-start-label {
   margin: 0;
-  line-height: var(--line-height-meta);
+  line-height: var(--line-height-label);
 }
 
 .document-start-recent {

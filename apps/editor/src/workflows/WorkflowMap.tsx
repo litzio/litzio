@@ -40,10 +40,10 @@ export function WorkflowMap({ start, steps, currentStep, openStep, openCard, hig
       <div className="workflow-map-item" aria-current={key && key === currentStep ? "step" : undefined} data-color={color} data-highlighted={highlight?.has(index) || undefined}
         onPointerEnter={() => onInspect?.("pointer", index)} onPointerLeave={() => onInspect?.("pointer")}>
         {openCard || (key && openStep)
-          ? <Button type="button" variant="ghost" size="sm" className="workflow-map-label" title={index === 0 ? start : label}
+          ? <Button type="button" variant="ghost" size="sm" className="workflow-map-label type-body" title={index === 0 ? start : label}
             aria-description={description} onClick={() => openCard ? openCard(key) : key && openStep?.(key)}
             onFocus={() => onInspect?.("focus", index)} onBlur={() => onInspect?.("focus")}>{title}</Button>
-          : <div className="workflow-map-label type-item-name" title={label} aria-description={description}>{title}</div>}
+          : <div className="workflow-map-label type-body" title={label} aria-description={description}>{title}</div>}
         {index === 0 && !openCard && <div className="workflow-map-status type-helper">{start}</div>}
         {status && <div className="workflow-map-status">{status}</div>}
       </div>

@@ -75,12 +75,16 @@ Indigo·Blue·Violet·Plum·Teal·Green·Graphite 프리셋은 같은 역할을 
 | 화면 제목 / `type-screen-title` (화면에 한 번) | `--font-size-xl` | `--font-weight-semibold` | `text` |
 | 범주 제목 / `type-category-title` | `--font-size-lg` | `--font-weight-semibold` | `text` |
 | 구역·Section 묶음 이름 / `type-section-title` | `--font-size-md` | `--font-weight-semibold` | `text` |
-| 메뉴·목록 등의 작은 구분 이름 / `type-group-title` | `--font-size-xs` | `--font-weight-semibold` | `text-muted`, 아래 `border-subtle` 구분선 |
-| 필드 이름·소제목 / `type-item-name` | `--font-size-sm` | `--font-weight-semibold` | `text` |
+| 메뉴·커맨드 센터·파일 선택 창의 작은 구분 이름 / `type-group-title` | `--font-size-xs` | `--font-weight-semibold` | `text-muted`, 아래 `border-subtle` 구분선 |
+| 좁은 목록의 묶음 이름·필드 이름·소제목 / `type-item-name` | `--font-size-sm` | `--font-weight-semibold` | `text` |
 | 읽기 전용 값·열 이름 / `type-value-name` | `--font-size-sm` | `--font-weight-normal` | `text-muted` |
 | 본문·줄 이름 / `type-body` | `--font-size-sm` | `--font-weight-normal` | `text` |
 | 보조 / `type-helper` | `--font-size-xs` | `--font-weight-normal` | `text-muted` |
 | 버튼·탭·메뉴 항목 / `type-control` | `--font-size-sm` | `--font-weight-medium` | 상태에 따름 |
+
+시작 화면과 플러그인 상세처럼 넓은 본문의 묶음 이름은 `type-section-title`을 쓴다.
+항목 목록(`ui.ItemList`), 사이드바와 단축키 대화상자에서는 묶음 이름을 `type-item-name`으로 표시한다.
+두 경우 모두 항목 이름은 `type-body`, 보조 정보는 `type-helper`다.
 
 앱의 기본 글씨는 14px·400이며 굵기는 400·500·600 셋, 최소 크기는 12px이다.
 의미 색(위험·경고·정상·포인트)은 역할의 색 자리를 대신할 수 있다.

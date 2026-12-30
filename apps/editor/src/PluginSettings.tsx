@@ -476,7 +476,7 @@ export function PluginSettings({ desktop, navigation, focus, detail, sources, sh
         {plugins.map(p => {
           if (!p.healthCheck && !p.secrets?.declarations.length && !Object.keys(p.settingsSchema?.properties ?? {}).length) return null;
           return <div key={p.registrationId ?? p.id} hidden={p !== plugin} className="plugin-fields">
-            <h4 className="type-item-name">{i18n.t(p.healthCheck ? "Connection information" : "Settings")}</h4>
+            <h4 className="type-section-title">{i18n.t(p.healthCheck ? "Connection information" : "Settings")}</h4>
             <ConnectionSettings plugin={p} change={change} busy={busy} listRead={listRead} />
           </div>;
         })}

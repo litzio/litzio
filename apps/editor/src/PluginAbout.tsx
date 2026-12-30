@@ -95,10 +95,10 @@ export function PluginIntroduction({ intro, version }: { intro: Intro; version?:
     {!shot && notice && <p className="type-helper">{notice}</p>}
     </div>
     <div className="plugin-intro">
-      <section><h4 className="type-item-name">{i18n.t("What you can do")}</h4>
+      <section><h4 className="type-section-title">{i18n.t("What you can do")}</h4>
       <ul>{intro.features.map((line, i) => <li key={i}>{line}</li>)}</ul>
       </section>
-      {!!intro.notes.length && <section><h4 className="type-item-name">{i18n.t("Things to know")}</h4>
+      {!!intro.notes.length && <section><h4 className="type-section-title">{i18n.t("Things to know")}</h4>
         <ul>{intro.notes.map((line, i) => <li key={i}>{line}</li>)}</ul></section>}
     </div>
   </>;
@@ -126,7 +126,7 @@ export function PluginGuide({ usage, installed, navigation, fresh }: {
   const files = actions.length || readers.length;
   if (!usage && !installed || installed?.artifactChanged) return null;
   return <section className="plugin-guide" data-fresh={fresh}>
-    <h4 className="type-item-name">{fresh ? <><Check />{i18n.t("Installed. Here’s how to get started.")}</> : i18n.t(off ? "How to use after turning it on" : "How to use")}</h4>
+    <h4 className="type-section-title">{fresh ? <><Check />{i18n.t("Installed. Here’s how to get started.")}</> : i18n.t(off ? "How to use after turning it on" : "How to use")}</h4>
     <ul>
       {needsInput && <li><Settings /><span>{i18n.t(installed ? "Enter connection details below." : "Enter connection details after installation.")}</span></li>}
       {!!title && <li><PanelLeft /><span>{i18n.t("Select {{name}} on the left activity bar.", { name: title })}</span></li>}
