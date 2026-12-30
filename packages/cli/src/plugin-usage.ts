@@ -22,6 +22,7 @@ export const PLUGINS_USAGE = "plugins " + [
   "publish <directory> --to <folder> [--platform <target>] [--min-sdk <version>] [--min-host <version>] [--source-name <name>]",
   "publish <github-url> --to <folder> [--platform <target>] [--track release|branch] [--min-sdk <version>] [--min-host <version>] [--source-name <name>]",
   "publish --installed <id> --to <source-id-or-folder> [--platform <target>] [--min-sdk <version>] [--min-host <version>] [--source-name <name>]",
+  "cleanup-bundles <file...> --from <source-id-or-folder>",
   "unpublish <id> --from <source-id-or-folder>",
   "mirror (<id...>|--all) --to <source-id-or-folder>",
   "scaffold [directory] --id <id> [--template greet|screen|chart]",
@@ -42,7 +43,7 @@ export const PLUGINS_USAGE = "plugins " + [
   "secret-status <id>",
   "secret-delete <id> <name>",
   "storage-show <id>",
-  "storage-clear <id>",
+  "storage-clear <id> [--if-unregistered]",
   "settings <id>",
   "settings <id> --file <json-file>",
 ].join("|") + " --host <origin> [--json]" +

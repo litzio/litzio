@@ -390,19 +390,46 @@ async function publishFiles(directory: string, catalog: Catalog, next: Catalog, 
   }
 }
 
-// Work from the files observed before replacing the list so a later upload
-// does not add a new candidate for deletion.
-async function pruneBundles(directory: string, id: string, keep: string | undefined, archives: Awaited<ReturnType<typeof listArchives>>) {
-  const prefix = id + "--";
-  const obsolete = archives.filter(item => item.isFile() && item.name !== keep && (!keep || item.name !== aboutName(keep)) &&
-    item.name.startsWith(prefix) && /^[0-9a-f]{64}\.(?:litzio-plugin\.tgz|about\.json)$/.test(item.name.slice(prefix.length)));
-  const remaining = await Promise.all(obsolete.map(async ({ name }) => {
+function isBundleFile(name: string) {
+  const [id, tail, extra] = name.split("--");
+  return extra === undefined && pluginId.safeParse(id).success && !!tail &&
+    /^[0-9a-f]{64}\.(?:litzio-plugin\.tgz|about\.json)$/.test(tail);
+}
+
+function cleanupResult(unreferencedFiles: string[]) {
+  return { unreferencedBundles: unreferencedFiles.length, unreferencedFiles };
+}
+
+async function removeFiles(directory: string, names: string[], recheckCatalog = false) {
+  const candidates = await Promise.all(names.map(async name => {
+    try { return (await catalogDeadline(lstat(path.join(directory, name)))).isFile() ? "file" : "blocked"; }
+    catch (error) { return codeOf(error) === "ENOENT" ? "missing" : "blocked"; }
+  }));
+  // Finish inspecting the entire request before the final catalog read. No unlink on read failure.
+  const current = recheckCatalog ? new Set((await readCatalog(directory)).plugins.flatMap(entry => [entry.file, aboutName(entry.file)])) : undefined;
+  const remaining = await Promise.all(names.map(async (name, index) => {
+    if (current?.has(name) || candidates[index] === "missing") return false;
+    if (candidates[index] !== "file") return true;
     try {
       await catalogDeadline(unlink(path.join(directory, name)));
       return false;
     } catch (error) { return codeOf(error) !== "ENOENT"; }
   }));
-  return remaining.filter(Boolean).length;
+  return names.filter((_, index) => remaining[index]);
+}
+
+// Only consider files observed before replacing the list, never later uploads.
+async function pruneBundles(directory: string, id: string, keep: string | undefined, archives: Awaited<ReturnType<typeof listArchives>>) {
+  const obsolete = archives.filter(item => item.isFile() && item.name !== keep && (!keep || item.name !== aboutName(keep)) &&
+    item.name.startsWith(id + "--") && isBundleFile(item.name));
+  return removeFiles(directory, obsolete.map(item => item.name));
+}
+
+export async function cleanupBundles(directory: string, files: string[]) {
+  if (!files.length || files.some(name => !isBundleFile(name))) {
+    throw new CatalogError("invalid_bundle_file", "Supply only plugin bundle or about filenames.");
+  }
+  return cleanupResult(await removeFiles(directory, [...new Set(files)], true));
 }
 
 export async function unpublishBundle(directory: string, id: string, expectedSha256?: string) {
@@ -414,7 +441,7 @@ export async function unpublishBundle(directory: string, id: string, expectedSha
   }
   const archives = await listArchives(directory);
   await publishFiles(directory, catalog, { ...catalog, plugins: catalog.plugins.filter(item => item.id !== id) }, archives);
-  return { entry, unreferencedBundles: await pruneBundles(directory, id, undefined, archives) };
+  return { entry, ...cleanupResult(await pruneBundles(directory, id, undefined, archives)) };
 }
 
 export async function publishBundle(directory: string, stage: string,
@@ -451,7 +478,7 @@ export async function publishBundle(directory: string, stage: string,
   });
   return {
     entry, changed, sourceName: nextName, sourceNameChanged, bytes, contents,
-    unreferencedBundles: await pruneBundles(directory, entry.id, entry.file, archives),
+    ...cleanupResult(await pruneBundles(directory, entry.id, entry.file, archives)),
     warnings: contents.bytes >= 300 * 1024 ** 2 ? ["The expanded bundle exceeds 300 MiB. Review the largest files before distributing."] : [],
   };
 }
@@ -512,7 +539,7 @@ export async function mirrorBundles(origin: string, directory: string, ids: stri
     if (!entry) throw new CatalogError("plugin_not_listed", "The plugin is no longer listed by the official source.");
     return entry;
   });
-  if (!entries.length) return { entries, importedIds: [], sourceName: catalog.name, unreferencedBundles: 0 };
+  if (!entries.length) return { entries, importedIds: [], sourceName: catalog.name, ...cleanupResult([]) };
 
   const archives = await listArchives(directory);
   const remaining = new Map(entries.map(entry => [entry.id, entry]));
@@ -528,11 +555,11 @@ export async function mirrorBundles(origin: string, directory: string, ids: stri
     about: entry => readSourceAbout(origin, entry),
   });
 
-  let unreferencedBundles = 0;
+  const files: string[] = [];
   for (const entry of entries) {
-    unreferencedBundles += await pruneBundles(directory, entry.id, entry.file, archives);
+    files.push(...await pruneBundles(directory, entry.id, entry.file, archives));
   }
-  return { entries, importedIds: entries.map(entry => entry.id), sourceName: catalog.name, unreferencedBundles };
+  return { entries, importedIds: entries.map(entry => entry.id), sourceName: catalog.name, ...cleanupResult(files) };
 }
 
 export async function stageBundle(directory: string, entry: CatalogEntry, stage: string, onCopy?: (bytes: number, total?: number) => void) {

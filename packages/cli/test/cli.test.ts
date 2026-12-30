@@ -4286,7 +4286,13 @@ test("plugin CLI exposes official source results and publication removal receipt
       body: { action: "install", id: "local.example", source: source.sourceId }, result: { id: "local.example" }, exit: 0 },
     { args: ["unpublish", "local.example", "--from", "C:/shared/plugins"],
       body: { action: "unpublish", id: "local.example", source: "C:/shared/plugins" },
-      result: { entry: { id: "local.example" }, unreferencedBundles: 1 }, exit: 0 },
+      result: { entry: { id: "local.example" }, unreferencedBundles: 1, unreferencedFiles: ["example"] }, exit: 0 },
+    { args: ["cleanup-bundles", "file1", "file2", "--from", source.sourceId],
+      body: { action: "cleanup-bundles", files: ["file1", "file2"], source: source.sourceId },
+      result: { unreferencedBundles: 1, unreferencedFiles: ["file2"] }, exit: 0 },
+    { args: ["storage-clear", "local.example", "--if-unregistered"],
+      body: { action: "storage-clear", unregisteredId: "local.example" },
+      result: { code: "plugin_already_registered" }, exit: 1 },
   ];
   let output = "";
   t.mock.method(process.stdout, "write", (chunk: string) => { output += chunk; return true; });

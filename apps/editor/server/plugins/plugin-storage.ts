@@ -56,8 +56,12 @@ export class PluginStorageStore {
     return { entries, revision: textRevision(text) };
   }
 
+  filePath(id: string) {
+    return path.resolve(this.directory, createHash("sha256").update(id).digest("hex") + ".json");
+  }
+
   private execute(id: string, action: unknown, key: unknown, value: unknown) {
-    const file = path.join(this.directory, createHash("sha256").update(id).digest("hex") + ".json");
+    const file = this.filePath(id);
     const directory = fs.lstatSync(this.directory, { throwIfNoEntry: false });
     if (directory && !directory.isDirectory()) throw corrupt();
     const info = fs.lstatSync(file, { throwIfNoEntry: false });
