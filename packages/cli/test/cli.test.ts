@@ -571,6 +571,17 @@ test("timeseries readers stream independent groups through the CLI and remember 
     [{ name: "a", columns: [], before: { time: 0, value: 2 } }],
     [{ name: "b", columns: [], before: { time: 0.5, value: 0 }, after: { time: 1, value: 1 } }],
   ]);
+  const direct = async (action: string, ...options: string[]) => {
+    stdout = "";
+    const args = ["timeseries", action, file, ...options, "--host", origin, "--json"];
+    assert.ok(isReadOnlyCommand(args));
+    assert.equal(await runCliAsync(args), 0, stdout);
+    return JSON.parse(stdout);
+  };
+  assert.deepEqual((await direct("measure", "--reader", target.reader, "--definition", definition,
+    "--signal", "a", "--signal", "b", "--start", "0", "--end", "3")).groups, stats.groups);
+  assert.equal((await direct("definition", "--reader", target.reader)).definition, canonicalDefinition);
+  assert.deepEqual((await direct("readers", "--remembered-only")).readers, [reader]);
   assert.equal((await lookup()).definition, canonicalDefinition);
   assert.equal((await lookup(other)).candidate, canonicalDefinition);
   const remembered = (path: string) => run("readers", { path, rememberedOnly: true });
@@ -740,6 +751,21 @@ test("timeseries CLI sends the selection to the chosen Host and preserves Root r
   assert.equal(view.groups[0].data[0].columns[1].gapBefore, true);
   const explicit = { ...range, csv: partial.csv, timeColumn: "T", width: 1, end: 4 };
   const aggregate = await manage("view", explicit);
+  stdout = "";
+  const direct = ["timeseries", "view", sample, "--time-column", "T", "--header-row", "2", "--delimiter", "tab",
+    "--signal", "V", "--start", "1", "--end", "4", "--width", "1", "--host", origin, "--json"];
+  assert.ok(isReadOnlyCommand(direct));
+  assert.equal(await runCliAsync(direct), 0, stdout);
+  assert.deepEqual(JSON.parse(stdout), aggregate);
+  for (const [key, value] of [["--input", input], ["--width", "2"], ["--unknown", "x"], ["--signal", "V"]]) {
+    progress = stdout = "";
+    assert.equal(await runCliAsync([...direct, key, value]), 1);
+    assert.ok(progress.includes(key), progress);
+    assert.equal(stdout, "");
+  }
+  progress = "";
+  assert.equal(await runCliAsync(direct.map(value => value === "4" ? "Infinity" : value)), 1);
+  assert.match(progress, /--end/);
   assert.equal(aggregate.receipt.reused, true);
   assert.deepEqual(aggregate.groups[0].data[0].columns, [{ pixel: 0, gapInside: true,
     first: { time: 1, value: 2 }, min: { time: 1, value: 2 }, last: { time: 3, value: 6 }, max: { time: 3, value: 6 } }]);
@@ -805,6 +831,21 @@ test("timeseries CLI sends the selection to the chosen Host and preserves Root r
   stdout = "";
   const outside = path.join(fixtures, "outside.csv");
   writeFileSync(outside, "t,v\n1,5\n");
+  for (const source of [outside, "missing.csv"]) {
+    stdout = "";
+    const info = ["timeseries", "info", source, "--host", origin, "--json"];
+    assert.ok(isReadOnlyCommand(info));
+    assert.equal(await runCliAsync(info), 1);
+    const refusal = JSON.parse(stdout);
+    assert.equal(refusal.code, "source");
+    assert.ok(refusal.error.includes(JSON.stringify(source)));
+    assert.match(refusal.error, /document\.path.*references/);
+  }
+  writeFileSync(sample, "t,--v\n-1,8\n0,9\n");
+  stdout = "";
+  assert.equal(await runCliAsync(["timeseries", "measure", sample, "--signal=--v", "--start", "-1",
+    "--end", "0", "--time-column", "t", "--host", origin, "--json"]), 0, stdout);
+  assert.equal(JSON.parse(stdout).groups[0].data[0].mean, 8);
   assert.equal((await manage("cache-clear", { path: outside }, 1)).code, "source");
   assert.equal((await manage("preset-list", { path: outside }, 1)).code, "source");
   stdout = "";

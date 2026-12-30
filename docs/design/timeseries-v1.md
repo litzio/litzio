@@ -6,7 +6,19 @@
 
 ## 호출
 
-[HTTP Host](http-host-v1.md)의 `POST /api/timeseries`에 JSON을 보낸다. CLI에서는 아래처럼 작업을 지정하고 요청에서 `action`을 뺀 JSON 파일을 준다. CLI는 `--input` 파일에 잘못된 UTF-8이 있으면 요청을 보내기 전에 거절한다. 시계열 파일은 지정한 Host가 읽는다. 연결 실패 시 로컬에서 다시 실행하지 않는다.
+[HTTP Host](http-host-v1.md)의 `POST /api/timeseries`에 JSON을 보낸다. CLI의 `info`, `measure`, `view`, `readers`, `definition` 조회는 파일을 하위 명령 바로 뒤에 적을 수 있다. `--host`와 `--json`은 두 방식 모두 필수다. CLI는 시계열·정의 파일 경로를 그대로 보낸다. 상대 경로는 Host 작업 디렉터리 기준이다. Host가 읽고 접근 범위를 검사하며 연결 실패 시 로컬에서 다시 실행하지 않는다. 직접 조회에서 `source`로 거절되면 CLI는 요청한 경로와 메시지의 `document.path` 또는 `references`의 `path`를 확인하라는 안내를 덧붙인다. 별도로 파일 존재 여부를 검사하지 않는다.
+
+```sh
+litzio timeseries view samples.csv --time-column Elapsed --signal voltage --signal current --start 0 --end 2 --width 800 --host http://127.0.0.1:8080 --json
+litzio timeseries measure sample.test.bin --reader fixture.stream.read --definition a.def --signal A --start 0 --end 1 --host http://127.0.0.1:8080 --json
+```
+
+- `measure`와 `view`는 `--signal`을 신호마다 한 번씩 쓰고 `--start`와 `--end`에 유한한 십진수를 준다. 음수도 허용한다. `--`로 시작하는 신호는 `--signal=--name`처럼 쓴다. `view`에는 `--width`도 필요하다.
+- `info`와 위 두 질의에서 CSV는 `--time-column <열>`과 `--header-row <줄> --delimiter <구분자>` 쌍을 독립적으로 지정할 수 있다. 구분자는 쉼표, 세미콜론, 탭 또는 `tab`이다. 해석기는 CSV 옵션 없이 `--reader <전체 작업 이름>`과 필요한 `--definition <파일>`을 쓴다.
+- `readers`에는 `--remembered-only`로 연결된 해석기만 요청할 수 있다. `definition`은 `--reader <전체 작업 이름>`을 받아 get만 수행한다.
+- 알 수 없는 옵션, 신호 외 옵션 반복, 같은 신호 중복, 직접 입력과 `--input`의 혼용은 거절한다.
+
+모든 작업은 `action`을 뺀 JSON 파일로도 요청할 수 있다. CLI는 `--input` 파일에 잘못된 UTF-8이 있으면 전송 전에 거절한다. 첫 번째 보기와 같은 요청은 다음과 같다.
 
 ```sh
 litzio timeseries view --input query.json --host http://127.0.0.1:8080 --json
