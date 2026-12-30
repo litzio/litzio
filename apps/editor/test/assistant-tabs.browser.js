@@ -91,6 +91,8 @@ async (page, { expect, openPath, assistantFixture, screenshots, brand }) => {
   await expect(panel).toContainText('16주차');
   await expect(outline(panel)).toHaveCount(0);
   await panel.getByRole('button', { name: '비서 닫기', exact: true }).click();
+  // Closing returns focus to the row on the next frame; a menu opened before that would close again.
+  await expect(row('검토 기록').getByRole('button', { name: /^검토 기록(,|$)/ })).toBeFocused();
   await rowMenu('검토 기록', '탭으로 열기');
   const review = view('review'), rail = outline(review);
   const tick = week => rail.getByRole('button', { name: `${week}주차 검토 결과를 정리해 주세요.`, exact: true });
