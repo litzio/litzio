@@ -1365,13 +1365,13 @@ Historical listed-search verification, measurements and result-limit decisions: 
 An ordinary click in Edit keeps editing. Ctrl/Cmd+single click on an ordinary
 link mark opens an absolute http(s) URL with `window.open(url, "_blank", "noopener")` in Edit view.
 In Read, comparisons and the plugin DocumentView, an ordinary single click, or Enter on a focused
-link, opens it the same way (#3042). The editor's own page stays, so unsaved changes raise no question.
+link, opens it the same way (#3042), also inside an endnote (#3045). The editor's own page stays, so unsaved changes raise no question.
 Modified and middle clicks, and other schemes such as `mailto:`, keep the browser's handling there.
 The cursor is a pointer when the current click would open a link (Ctrl/Cmd in Edit, ordinary click in Read) and a text cursor otherwise.
 The web Host opens a new tab; Desktop's existing `setWindowOpenHandler` sends it to the
-system browser. Composition, selection drags, multi-clicks and read-only endnotes do not open links.
-The endnote body cancels the browser's native Ctrl/Cmd+click navigation even when selecting
-the definition makes the editor's DOM read-only during the gesture.
+system browser. Composition, selection drags and multi-clicks do not open links. In Edit, neither does
+an endnote that is not being edited: its body cancels the browser's native navigation on click, with or
+without Ctrl/Cmd, even when selecting the definition makes the editor's DOM read-only during the gesture.
 The same gesture follows a `#fragment` in Edit, Read and the plugin DocumentView (#1956). Read and
 DocumentView also follow fragments on ordinary click or keyboard activation. The editor
 scrolls to the block and briefly shows the shared accent outline. Core resolves the target from
