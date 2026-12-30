@@ -123,7 +123,7 @@
 .assistant-controls > span { display: inline-flex; flex: none; }
 /* In a narrow panel the model's name gives way first; the write access keeps its name. */
 .assistant-controls > .assistant-model { flex: 0 1 auto; min-width: 0; }
-.assistant-controls button { padding-inline: var(--space-2); }
+.assistant-controls button { gap: var(--space-1); padding-inline: var(--space-1); }
 .assistant-model > button { min-width: 0; max-width: 100%; }
 .assistant-model-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .assistant-model-detail { color: var(--id-color-text-muted); font-weight: var(--font-weight-normal); }
