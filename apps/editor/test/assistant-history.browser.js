@@ -1,4 +1,4 @@
-async (page, { expect, openPath, assistantFixture, screenshots, brand, activeDocument }) => {
+async (page, { modelMenu, expect, openPath, assistantFixture, screenshots, brand, activeDocument }) => {
   const settings = { provider: 'codex', permissionMode: 'opened-folders', model: 'gpt-6.1-sol', reasoningEffort: 'medium' };
   const model = { id: 'sol', model: 'gpt-6.1-sol', displayName: 'GPT Sol', description: 'General model', defaultReasoningEffort: 'medium', supportedReasoningEfforts: ['medium', 'high'].map(reasoningEffort => ({ reasoningEffort })) };
   const copilotOptions = { reasoningEffortSource: 'cli', currentMode: 'agent', modes: [{ id: 'agent', name: 'Agent', description: '' }, { id: 'plan', name: 'Plan', description: '' }] };
@@ -533,7 +533,10 @@ async (page, { expect, openPath, assistantFixture, screenshots, brand, activeDoc
   // When the default provider's model list fails, the archived conversation still stops being the send target.
   await panel.getByRole('button', { name: '대화 기록' }).click();
   await newer.click();
-  await expect(panel.getByRole('button', { name: 'AI 공급자 설정' })).toBeDisabled();
+  const composer = modelMenu(panel);
+  await composer.open();
+  await expect(composer.option('AI 공급자', 'Codex')).toBeDisabled();
+  await composer.close();
   const failCodexModels = route => route.fulfill({ status: 503, json: { error: 'Fixture models unavailable.' } });
   await page.route('**/api/assistant/models?provider=codex*', failCodexModels);
   await panel.getByRole('button', { name: '대화 기록' }).click();
@@ -544,7 +547,9 @@ async (page, { expect, openPath, assistantFixture, screenshots, brand, activeDoc
   await expect(panel.getByRole('alert').filter({ hasText: 'Fixture models unavailable.' })).toBeVisible();
   await page.unroute('**/api/assistant/models?provider=codex*', failCodexModels);
   await panel.getByRole('button', { name: '대화 기록' }).click();
-  await expect(panel.getByRole('button', { name: 'AI 공급자 설정' })).toBeEnabled();
+  await composer.open();
+  await expect(composer.option('AI 공급자', 'Codex')).toBeEnabled();
+  await composer.close();
   expect(await page.evaluate(prefix => localStorage.getItem(prefix + '.assistantConversation.v2'), brand.storagePrefix)).toBe(null);
   await panel.getByRole('button', { name: '대화 기록' }).click();
   await archivedToggle.click();
@@ -626,22 +631,21 @@ async (page, { expect, openPath, assistantFixture, screenshots, brand, activeDoc
   await expect(newer).toHaveAccessibleDescription(/Fixture Copilot is unavailable/);
   await expect(unavailableCopilot.getByRole('button', { name: '비서 설정 열기' })).toBeVisible();
   await expect(search).toHaveValue('experiment');
-  const koreanProvider = panel.getByRole('button', { name: 'AI 공급자 설정' });
-  await expect(koreanProvider, 'A failed selection cannot send through the previous provider').toHaveCount(0);
+  const koreanModel = modelMenu(panel);
+  await expect(koreanModel.button, 'A failed selection cannot send through the previous provider').toHaveCount(0);
   copilotUnavailable = false;
   await newer.click();
   await expect(history).toBeHidden();
   await expect(koreanComposer).toBeFocused();
   await expect(koreanComposer).toHaveValue('Draft for the next conversation');
-  await expect(koreanProvider).toHaveText('GitHub Copilot');
-  await expect(koreanProvider).toBeDisabled();
-  await expect(panel.getByRole('button', { name: '추론 강도 설정' })).toHaveText('높음');
+  await expect(koreanModel.effort).toHaveText('높음');
   await expect(panel.getByRole('button', { name: '권한 모드 설정' })).toHaveText('읽기 전용');
-  const koreanModel = panel.getByRole('button', { name: '모델 설정' });
-  await expect(koreanModel).toHaveText('Copilot fixture model');
-  await koreanModel.click();
-  await expect(page.getByRole('menuitem', { name: 'Auto', exact: true })).toBeVisible();
-  await page.keyboard.press('Escape');
+  await expect(koreanModel.name).toHaveText('Copilot fixture model');
+  await koreanModel.open();
+  await expect(koreanModel.option('AI 공급자', 'GitHub Copilot')).toHaveAttribute('aria-checked', 'true');
+  await expect(koreanModel.option('AI 공급자', 'Codex')).toBeDisabled();
+  await expect(koreanModel.option('모델', 'Auto')).toBeVisible();
+  await koreanModel.close();
   await panel.getByRole('button', { name: '새 대화' }).click();
   await panel.getByRole('button', { name: '비서 닫기' }).click();
   await page.reload();

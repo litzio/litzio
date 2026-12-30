@@ -83,7 +83,7 @@ const allowance: Record<string, number> = {
   "App.tsx": 9,
   // 둘째 effect는 터미널 로그인 뒤 창으로 돌아온 것을 window focus와 visibilitychange로 듣는다(#2763).
   "AssistantCliUpdate.tsx": 3,
-  // 사용량 안내와 진단이 보이는 동안만 Host 조회를 동기화하고 닫히면 요청과 타이머를 끝낸다(#2971).
+  // 사용량 줄과 진단이 보이는 동안만 Host 조회를 맞추고 숨기거나 닫히면 요청과 타이머를 끝낸다(#2971, #3025).
   "AssistantAccountUsage.tsx": 1,
   "AssistantSettings.tsx": 2,
   "CommandMenu.tsx": 1,

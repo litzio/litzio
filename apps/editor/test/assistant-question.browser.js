@@ -354,7 +354,7 @@ async (page, { expect, brand, screenshots, openPath, assistantFixture, activeDoc
     for (const [width, height, theme] of [[1440, 900, 'light'], [1440, 900, 'dark'], [1920, 1080, 'light']]) {
       await page.setViewportSize({ width, height });
       await page.locator('html').evaluate((html, value) => { html.dataset.theme = value; }, theme);
-      await panel.getByRole('img', { name: '컨텍스트 사용량' }).hover();
+      await panel.getByRole('group', { name: '사용량', exact: true }).hover();
       await expect(page.locator('[data-slot=tooltip-content][data-open]')).toContainText('37.5% 사용');
       await page.screenshot({ path: `tmp/2971/after-ring-${width}-${theme}-ko.png`, style: '.activity-bar-status { visibility: hidden !important; }' });
       await page.mouse.move(0, 0);

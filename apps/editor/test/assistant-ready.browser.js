@@ -128,7 +128,7 @@ async (page, { expect, brand, closeSettingsDialog }) => {
   await expect(panel.locator('.assistant-submission')).toHaveCount(0);
   expect(sent).toHaveLength(3);
   releaseModels();
-  await expect(panel.getByRole('button', { name: '모델 설정' })).toHaveText('Luna');
+  await expect(panel.getByRole('button', { name: '모델 설정' }).locator('.assistant-model-name')).toHaveText('Luna');
   const select = async title => {
     await history.click();
     await panel.locator('.assistant-history-open').filter({ hasText: title }).click();

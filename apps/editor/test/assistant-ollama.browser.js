@@ -1,4 +1,4 @@
-async (page, { closeSettingsDialog, expect, screenshots, brand }) => {
+async (page, { modelMenu, closeSettingsDialog, expect, screenshots, brand }) => {
   // #1917: Ollama as the third AI provider — its settings row, diagnostics with the three reasons it cannot be used,
   // the address it is reached at, and the composer's provider choice. Synthetic Host values only.
   // An earlier scenario may leave its remembered conversation; this one starts with none.
@@ -202,13 +202,13 @@ async (page, { closeSettingsDialog, expect, screenshots, brand }) => {
   await closeSettingsDialog(page);
   await page.getByRole('button', { name: /^비서(?: — |$)/ }).first().click();
   const panel = page.getByTestId('assistant-panel');
-  const choice = panel.getByRole('button', { name: 'AI 공급자 설정', exact: true });
-  await expect(choice).toHaveText('Codex');
+  const composer = modelMenu(panel);
+  const usesProvider = name => expect(composer.button).toHaveAccessibleDescription(new RegExp('^' + name + '( · |$)'));
+  await usesProvider('Codex');
   // #2713: fixing the address from the panel saves a setting; the draft keeps Ollama instead of the Codex default.
   ollama = 'unreachable';
   await panel.locator('textarea').fill('로컬 질문');
-  await choice.click();
-  await page.getByRole('menuitem', { name: 'Ollama', exact: true }).click();
+  await composer.choose('AI 공급자', 'Ollama');
   const setupLine = panel.getByTestId('assistant-provider-setup');
   await expect(setupLine).toContainText('서버 연결 필요');
   await setupLine.getByRole('button', { name: '주소 설정', exact: true }).click();
@@ -221,52 +221,53 @@ async (page, { closeSettingsDialog, expect, screenshots, brand }) => {
   await reread;
   await closeSettingsDialog(page);
   await expect(setupLine).toHaveCount(0);
-  await expect(choice).toHaveText('Ollama');
+  await usesProvider('Ollama');
   await expect(panel.locator('textarea')).toHaveValue('로컬 질문');
   await panel.locator('textarea').fill('');
-  await choice.click();
-  await page.getByRole('menuitem', { name: 'Codex', exact: true }).click();
-  await expect(choice).toHaveText('Codex');
-  await choice.click();
-  await expect(page.getByRole('menuitem')).toHaveText([/^GitHub Copilot/, /^Codex/, /^Ollama/]);
+  await composer.choose('AI 공급자', 'Codex');
+  await usesProvider('Codex');
+  await composer.open();
+  await expect(composer.group('AI 공급자').getByRole('menuitemradio')).toHaveText(['GitHub Copilot', 'Codex', 'Ollama']);
   if (screenshots) {
     // #2724: the panel's provider list with each provider's description, light and dark, and in the narrow window.
     const theme = value => page.evaluate(next => { document.documentElement.dataset.theme = next; document.documentElement.style.colorScheme = next; }, value);
     for (const [name, width, height, mode] of [['1440-light', 1440, 1000, 'light'], ['1440-dark', 1440, 1000, 'dark'], ['640-dark', 640, 900, 'dark']]) {
       await page.keyboard.press('Escape');
       await page.setViewportSize({ width, height }); await theme(mode);
-      await choice.click();
-      await expect(page.getByRole('menuitem')).toHaveCount(3);
+      await composer.open();
       await page.mouse.move(0, 0);
       await page.screenshot({ path: `tmp/2724/panel-providers-${name}-ko.png` });
     }
     await page.keyboard.press('Escape');
     await page.setViewportSize({ width: 1440, height: 1000 }); await theme('light');
-    await choice.click();
+    await composer.open();
   }
-  await page.getByRole('menuitem', { name: 'Ollama', exact: true }).click();
-  await expect(choice).toHaveText('Ollama');
-  await expect(panel.getByRole('button', { name: '모델 설정', exact: true })).toHaveText('sample-toggle');
-  await expect(panel.getByRole('button', { name: '세션 모드 설정', exact: true })).toBeVisible();
-  const effort = panel.getByRole('button', { name: '추론 강도 설정', exact: true });
+  // The menu stays open while the other provider's choices replace the earlier ones.
+  await composer.option('AI 공급자', 'Ollama').click();
+  await expect(composer.option('모델', 'sample-toggle')).toHaveAttribute('aria-checked', 'true');
+  await expect(composer.group('세션 모드')).toBeVisible();
+  await composer.close();
+  await usesProvider('Ollama');
+  await expect(composer.name).toHaveText('sample-toggle');
+  const effort = composer.effort, effortOptions = composer.group('추론 강도').getByRole('menuitemradio');
   const snapshot = async name => { if (screenshots) await page.screenshot({ path: `tmp/1939/${name}.png` }); };
-  const modelButton = panel.getByRole('button', { name: '모델 설정', exact: true });
   await expect(effort).toHaveText('생각 켬');
   await snapshot('toggle-1440');
-  await effort.click();
-  await expect(page.getByRole('menuitem')).toHaveText(['생각 끔', '생각 켬']);
+  await composer.open();
+  await expect(effortOptions).toHaveText(['생각 끔', '생각 켬']);
   await snapshot('toggle-open-1440');
-  await page.getByRole('menuitem', { name: '생각 끔', exact: true }).click();
-  await modelButton.click();
-  await page.getByRole('menuitem', { name: 'sample-levels' }).click();
+  await composer.option('추론 강도', '생각 끔').click();
+  await expect(effort).toHaveText('생각 끔');
+  await composer.option('모델', 'sample-levels').click();
   await expect(effort).toHaveText('낮음');
-  await effort.click();
-  await expect(page.getByRole('menuitem')).toHaveText(['낮음', '높음']);
+  await expect(effortOptions).toHaveText(['낮음', '높음']);
   await snapshot('levels-1440');
-  await page.getByRole('menuitem', { name: '높음' }).click();
-  await modelButton.click();
-  await page.getByRole('menuitem', { name: 'sample-hidden' }).click();
+  await composer.option('추론 강도', '높음').click();
+  await expect(effort).toHaveText('높음');
+  await composer.option('모델', 'sample-hidden').click();
   await expect(effort).toHaveCount(0);
+  await expect(composer.group('추론 강도')).toHaveCount(0);
+  await composer.close();
   await snapshot('hidden-1440');
   if (screenshots) {
     await page.setViewportSize({ width: 1920, height: 1080 });

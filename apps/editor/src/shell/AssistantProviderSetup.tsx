@@ -73,7 +73,7 @@ export function AssistantProviderSetup({ client, provider, status, reason, onSet
     {attached ? null : <span className="type-item-name">{providerLabel(provider)}</span>}
     {checking ? <Status variant="plain" tone="progress" label={i18n.t(step.label)} /> : <Tooltip><TooltipTrigger render={<span tabIndex={0} aria-description={detail} />}>
       <Status variant="plain" tone={step.tone ?? "warning"} label={i18n.t(step.label)} />
-    </TooltipTrigger><TooltipContent>{detail}</TooltipContent></Tooltip>}
+    </TooltipTrigger><TooltipContent className="assistant-choice-help pointer-events-none">{detail}</TooltipContent></Tooltip>}
     {step.action || running ? <CliActionButton provider={cli} diagnostics={status?.details ?? status?.readiness} run={run.update} start={run.start} cancel={run.cancel}
       terminal={terminal} terminalOpened={terminalOpened} offerUpdate={!!step.update} primary={attached} /> : null}
     {step.recheck && !running ? <Button type="button" size="sm" variant="outline" onClick={onRecheck}>{i18n.t("Check again")}</Button> : null}

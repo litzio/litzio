@@ -3369,12 +3369,12 @@ body:has(.ui-portal [role="menu"]) :is(.app-titlebar, .top-bar) {
   background: transparent;
 }
 
-.view-toggle .view-toggle-option:is([aria-pressed="true"], [aria-selected="true"], :not([aria-disabled="true"]):enabled:hover) {
+.view-toggle .view-toggle-option:is([aria-pressed="true"], [aria-selected="true"], [aria-checked="true"], :not([aria-disabled="true"]):enabled:hover) {
   color: var(--id-color-text);
 }
 
-.view-toggle .view-toggle-option:is([aria-pressed="true"], [aria-selected="true"]),
-.view-toggle .view-toggle-option:is([aria-pressed="true"], [aria-selected="true"]):hover {
+.view-toggle .view-toggle-option:is([aria-pressed="true"], [aria-selected="true"], [aria-checked="true"]),
+.view-toggle .view-toggle-option:is([aria-pressed="true"], [aria-selected="true"], [aria-checked="true"]):hover {
   background: var(--id-color-surface);
   font-weight: var(--font-weight-semibold);
   box-shadow: var(--shadow-segment);
@@ -3590,7 +3590,7 @@ body:has(.ui-portal [role="menu"]) :is(.app-titlebar, .top-bar) {
   box-shadow: var(--focus-ring-inset);
   --tw-ring-shadow: 0 0 #0000;
 }
-.view-toggle .view-toggle-option:is([aria-pressed="true"], [aria-selected="true"]):focus-visible {
+.view-toggle .view-toggle-option:is([aria-pressed="true"], [aria-selected="true"], [aria-checked="true"]):focus-visible {
   box-shadow: var(--focus-ring-inset), var(--shadow-segment);
 }
 

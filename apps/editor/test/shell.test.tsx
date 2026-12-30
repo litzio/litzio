@@ -49,7 +49,7 @@ import { DocumentActions } from "../src/shell/DocumentActions.tsx";
 import { DocumentTabs } from "../src/shell/DocumentTabs.tsx";
 import { TopBar } from "../src/shell/TopBar.tsx";
 import { i18n } from "../src/i18n.ts";
-import { AssistantAccount, AssistantRateLimits } from "../src/AssistantAccountUsage.tsx";
+import { AssistantAccount, AssistantRateLimits, UsedLimit, usedLimits } from "../src/AssistantAccountUsage.tsx";
 import { MissingFileNotice, type Comparison } from "../src/shell/SourceCompare.tsx";
 import type { RecoveryDiff } from "../src/recovery-diff.ts";
 import { DocumentDiagnosticError } from "@litzio/core";
@@ -277,6 +277,26 @@ test("the transcript outline partitions every message and tracks the top through
   assert.equal(currentOutlineTick(tops, 3000), 2);
 });
 
+test("the composer shows only account limits the provider reports as a ratio, and the reset time once nearly used", async t => {
+  t.mock.timers.enable({ apis: ["Date"], now: new Date(2026, 10, 10, 12, 0).getTime() });
+  const resetsAt = new Date(2026, 10, 10, 14, 30).getTime() / 1000;
+  const windows = (first: number) => [{ usedPercent: first, windowDurationMins: 300, resetsAt }, { usedPercent: 41, windowDurationMins: 10080, resetsAt }];
+  const codex = { provider: "codex" as const, checkedAt: 0, account: { type: "chatgpt" }, rateLimits: [{ name: "Codex", windows: windows(23) }, { name: "Other", windows: windows(99) }] };
+  const text = (value: Parameters<typeof usedLimits>[0]) => usedLimits(value).map(limit => renderToStaticMarkup(<UsedLimit {...limit} />).replace(/<\/?span>/g, ""));
+  await i18n.changeLanguage("ko");
+  try {
+    assert.deepEqual(text(codex), ["5시간 23%", "주간 41%"], "the ordinary bucket only");
+    const near = (percent: number) => text({ ...codex, rateLimits: [{ name: "Codex", windows: windows(percent) }] })[0];
+    assert.equal(near(79.4), "5시간 79%");
+    assert.equal(near(79.5), '<span data-tone="warning">5시간 80%, 14:30 초기화');
+    t.mock.timers.setTime(resetsAt * 1000);
+    assert.equal(near(86), '<span data-tone="warning">5시간 86%', "a reset that has passed is not announced");
+    assert.deepEqual(text({ ...codex, rateLimits: [{ name: "Codex", windows: [], individualLimit: { limit: 500, used: 210, remainingPercent: null, resetsAt } }] }), ["개별 한도 42%"]);
+    assert.deepEqual(text({ provider: "copilot", checkedAt: 0, copilotLimits: [{ kind: "premium_interactions", remaining: 65 }, { kind: "chat", remaining: "unlimited" }] }), ["프리미엄 요청 35%"]);
+    for (const value of [undefined, { ...codex, account: { type: "apiKey" } }, { ...codex, account: null }, { ...codex, rateLimitsError: "Unavailable" }, { ...codex, rateLimits: [] }]) assert.deepEqual(text(value), []);
+  } finally { await i18n.changeLanguage("en"); }
+});
+
 test("assistant account and quota use readable localized units, login labels and compact reset times", async t => {
   t.mock.timers.enable({ apis: ["Date"], now: new Date(2026, 10, 10, 12, 0).getTime() });
   const value = { provider: "codex" as const, checkedAt: Date.now(), account: { type: "chatgpt", email: "demo@example.invalid", planType: "plus" },
@@ -290,14 +310,14 @@ test("assistant account and quota use readable localized units, login labels and
     assert.match(renderToStaticMarkup(<AssistantAccount value={value} />), /ChatGPT login · demo@example.invalid · plus/);
     let usage = renderToStaticMarkup(<AssistantRateLimits value={value} />);
     assert.match(usage, /5 hours · 28% used · Resets 14:00/);
-    assert.match(usage, /7 days · 12% used · Resets 11\/17, 09:00/);
+    assert.match(usage, /Weekly · 12% used · Resets 11\/17, 09:00/);
     assert.match(usage, /1 day 1 hour 1 minute/);
     await i18n.changeLanguage("ko");
     assert.match(renderToStaticMarkup(<AssistantAccount value={value} />), /ChatGPT 로그인/);
     assert.equal(renderToStaticMarkup(<AssistantAccount value={{ ...value, account: { type: "apiKey" } }} />), "API 키 로그인");
     usage = renderToStaticMarkup(<AssistantRateLimits value={value} />);
     assert.match(usage, /5시간 · 28% 사용 · 14:00 초기화/);
-    assert.match(usage, /7일 · 12% 사용 · 11\. 17\. 09:00 초기화/);
+    assert.match(usage, /주간 · 12% 사용 · 11\. 17\. 09:00 초기화/);
     assert.match(usage, /1일 1시간 1분/);
     assert.doesNotMatch(usage, /2026|09:00:|14:00:/);
     const business = { ...value, rateLimits: [{ name: "Codex", windows: [], planType: "business",

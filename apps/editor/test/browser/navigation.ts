@@ -26,6 +26,27 @@ export async function closeSettingsDialog(page: Page): Promise<void> {
   await dialog.waitFor({ state: "detached" });
 }
 
+/** The composer's model menu. It stays open after a choice, so `choose` closes it as a person would. */
+export function modelMenu(panel: Locator) {
+  const button = panel.getByRole("button", { name: /^(Model settings|모델 설정)$/ });
+  const menu = panel.page().getByRole("menu", { name: /^(Model settings|모델 설정)$/ });
+  const group = (name: string) => menu.getByRole("group", { name, exact: true });
+  const option = (groupName: string, name: string) => group(groupName).getByRole("menuitemradio", { name, exact: true });
+  const open = async () => { await button.click(); await expect(menu).toBeVisible(); };
+  const close = async () => { await menu.press("Escape"); await expect(menu).toHaveCount(0); };
+  return {
+    button, menu, group, option, open, close,
+    name: button.locator(".assistant-model-name"), effort: button.locator(".assistant-model-detail"),
+    async choose(groupName: string, name: string) {
+      await open();
+      await option(groupName, name).click();
+      await expect(option(groupName, name)).toHaveAttribute("aria-checked", "true");
+      await expect(menu).toBeVisible();
+      await close();
+    },
+  };
+}
+
 /** Resize completion may precede matchMedia delivery and the responsive React commit. */
 export async function waitForExplorerLayout(page: Page): Promise<void> {
   await page.waitForFunction(() => {
