@@ -461,7 +461,9 @@ A package-only update cannot replace Node's native Brotli decoder. Electron rele
 FFmpeg, PDFium and V8 backports. Its other v45.3.4...v45.4.1 changes need no application migration:
 the Windows tray tooltip is restored after Explorer restarts (`main.ts` sets it), and the remaining
 fixes cover macOS menus, extensions, service-worker preloads, `WebContentsView` drag regions,
-proxy/webRequest sessions and folder uploads, which Desktop does not use.
+proxy/webRequest sessions and folder uploads. Desktop uses `WebContentsView` and a dedicated
+`webRequest` session for [web tabs](desktop-distribution-v1.md#web-tab-isolation-3032).
+It does not configure a proxy or use web content as a window drag region.
 
 Of the Node 24.22.3 changes, the llhttp 9.4.4 update applies to the Host's plain HTTP/1
 parser path (`node:http`), and the bundled undici 7.30.2 and Brotli 1.2.1 updates apply to

@@ -79,6 +79,7 @@ export type SignedInUser = {
 export type ExplorerRequest = string | { plugin: string; actionId: string; path: string };
 
 export type DesktopBridge = {
+  web?: import("./web-tab.ts").WebBridge;
   capturePluginScreen?(bounds: ScreenBounds): Promise<import("./screen-check.ts").ScreenImage>;
   resetPlan?(): Promise<import("./app-reset.ts").AppResetPlan>;
   resetApp?(removeFolders: boolean, revision: string): Promise<RestartCheck>;
