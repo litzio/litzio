@@ -211,7 +211,7 @@ ContextMenu 항목 실행 뒤 닫힐 때 focus가 메뉴 안이나 body에 남�
 
 비서 패널(#931, #3025)은 U22 AI 설정과 같은 모델·강도 목록을 쓴다. 입력 상자의 ghost Button 하나가
 공급자·모델·강도·Copilot 모드를 묶은 DropdownMenu를 열고, 쓰기 범위는 옆의 ghost Button이 따로 연다.
-모델 메뉴의 묶음은 DropdownMenuRadioGroup이며 모델은 Check가 있는 세로 목록, 나머지는 보기 segment와 같은 한 줄이다.
+모델 메뉴의 묶음은 DropdownMenuRadioGroup이며 모델은 Check가 있는 세로 목록, 추론 강도는 한 줄 눈금 막대, 나머지는 보기 segment와 같은 한 줄이다.
 패널의 프로바이더·모델·강도·쓰기 범위·Copilot 모드는 해당 대화에만 적용한다.
 프로바이더는 대화 생성 뒤 잠그고 쓰기 범위는 다음 turn부터 적용한다. 실행 중 모델·강도는 잠근다.
 대화 언어 선택은 없으며 사용자 메시지 언어를 따른다. U22의 AI 기본 언어는
@@ -286,7 +286,7 @@ GitHub에서 추가하거나 업데이트를 적용하는 동안 해당 작업 �
 
 | 층 | 내용 | 모습 |
 | --- | --- | --- |
-| 1 | 답, 작업 중의 최근 설명 | 본문 14px과 `text`. 끝난 답만 `--id-color-assistant-sheet` 면에 놓는다. |
+| 1 | 답, 작업 중의 최근 설명 | 본문 14px과 `text` |
 | 2 | 펼친 작업의 중간 설명, 파일 이름 | 12px과 `text` 또는 `text-muted` |
 | 3 | 작업 줄, 단계, 답한 모델 | `type-helper` 크기와 `text-subtle` |
 
@@ -294,13 +294,14 @@ GitHub에서 추가하거나 업데이트를 적용하는 동안 해당 작업 �
 - **답을 기다리는 동안:** 질문이나 권한 확인에 답할 수 있게 최근 설명은 그대로 보이고 작업 줄은 요약을 보인다.
 - **작업 줄:** 이어진 단계와 중간 설명을 native details/summary 한 줄로 접는다. 눈금은 도구 호출 하나에 하나이며 최근 24개까지 보인다. 파일 수정은 길고 진하게, 진행은 포인트 색, 실패·거절은 위험 색이다. 눈금은 장식이므로 화면 낭독기에서 숨기고, 명령·도구·수정한 파일 수와 실패·거절을 옆의 글자로 쓴다.
 - **펼친 작업:** 설명과 단계를 일어난 순서로 잇는다. 단계 이름은 요약과 같은 말인 ‘명령’·‘편집’·‘도구’를 쓴다. 끝난 단계에는 상태를 쓰지 않고 실패·거절·중단·진행만 plain Status로 표시한다.
-- **답:** 제목은 20/16/14px·600 세 단계다. 인라인 코드만 옅은 바탕을 쓴다. 바뀐 파일과 [변경 보기]·[되돌리기], 복사와 답한 모델은 답 아래에 둔다. 넓은 탭에서는 답의 면이 본문 열 폭의 둥근 면이고, 패널에서는 패널 폭을 채운다. 대화 탭의 바탕은 머리·입력창과 같은 `canvas`다.
-- **내 메시지:** 복사·다시 사용 단추는 말풍선 왼쪽 아래에 있어 숨어 있을 때 높이를 차지하지 않는다.
-- **바뀌는 순간:** 답의 면은 짧게 옅어지며 나타나고, 움직임 줄이기에서는 바로 나타난다. 글의 크기와 위치는 작업 중과 같아서 턴이 끝나도 읽던 줄이 움직이지 않는다.
+- **답:** 제목은 20/16/14px·600 세 단계다. 인라인 코드만 옅은 바탕을 쓴다. 바뀐 파일과 [변경 보기]·[되돌리기], 복사와 답한 모델은 답 아래에 둔다. 답에는 면이 없고 작업 줄과 같은 시작선에서 대화 바탕에 바로 놓인다. 코드 블록과 단계의 출력은 바탕 위의 옅은 `button` 바탕으로 구분한다.
+- **바탕:** 대화는 한 색이며 놓인 자리를 따른다. 패널은 `surface`, 탭은 `canvas`로 각각 머리·입력창의 바탕과 이어진다. 대화와 대화는 바탕이 아니라 간격으로 구분한다.
+- **내 메시지:** 말풍선은 `--id-color-assistant-bubble`이다. 바탕 위에 글자색을 12% 섞은 값이라 패널과 탭, 밝음과 어두움에서 모두 바탕보다 글자색 쪽으로 같은 정도만큼 구분된다. 복사·다시 사용 단추는 말풍선 왼쪽 아래에 있어 숨어 있을 때 높이를 차지하지 않는다.
+- **바뀌는 순간:** 글의 크기와 위치는 작업 중과 같아서 턴이 끝나도 읽던 줄이 움직이지 않는다.
 
-어느 글이 답인지는 [비서 계약](main-agent-v1.md#대화와-표시)이 정한다. 바탕·면·말풍선·간격은 `assistant.css`의 `.assistant-reading--conversation` 묶음 한 곳과 `--id-color-assistant-*` 역할 토큰이 소유한다.
+어느 글이 답인지는 [비서 계약](main-agent-v1.md#대화와-표시)이 정한다. 바탕·말풍선·간격은 `assistant.css`의 `.assistant-reading--conversation` 묶음 한 곳과 `--id-color-assistant-bubble` 역할 토큰이 소유한다.
 
-한국어 1440px · 끝난 대화 [어두움](assets/assistant-transcript-3028/done-1440-dark.png)·[밝음](assets/assistant-transcript-3028/done-1440-light.png), [작업 중](assets/assistant-transcript-3028/working-1440-dark.png), [펼침](assets/assistant-transcript-3028/open-1440-dark.png), [실패](assets/assistant-transcript-3028/failed-1440-dark.png), [답을 기다림](assets/assistant-transcript-3028/waiting-1440-dark.png), [질문 카드](assets/assistant-transcript-3028/question-1440-dark.png) · 패널 [340px](assets/assistant-transcript-3028/done-340-dark.png) · 창 [640px](assets/assistant-transcript-3028/done-640-dark.png) · 대화 탭 [1920px](assets/assistant-transcript-3028/tab-1920-dark.png) · [영어](assets/assistant-transcript-3028/done-1440-dark-en.png)
+한국어 1440px · 끝난 대화 [어두움](assets/assistant-ground-3061/done-1440-dark.png)·[밝음](assets/assistant-ground-3061/done-1440-light.png), [작업 중](assets/assistant-ground-3061/working-1440-dark.png), [펼침](assets/assistant-ground-3061/open-1440-dark.png), [실패](assets/assistant-ground-3061/failed-1440-dark.png), [답을 기다림](assets/assistant-ground-3061/waiting-1440-dark.png), [질문 카드](assets/assistant-ground-3061/question-1440-dark.png) · 패널 [340px](assets/assistant-ground-3061/done-340-dark.png) · 창 [640px](assets/assistant-ground-3061/done-640-dark.png) · 대화 탭 [어두움](assets/assistant-ground-3061/tab-1440-dark.png)·[밝음](assets/assistant-ground-3061/tab-1440-light.png)·[1920px](assets/assistant-ground-3061/tab-1920-dark.png) · [영어](assets/assistant-ground-3061/done-1440-dark-en.png)
 
 ### 비서 패널 시각 확인 (#1686)
 

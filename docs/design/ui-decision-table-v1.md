@@ -48,7 +48,7 @@
 | 백그라운드 서비스 연결을 확인하고 다룬다 (#2869) | 작업 막대 맨 아래 서버 아이콘과 오른쪽 카드 | ghost icon-sm Button·Tooltip·Popover·Row(fact)·HostStatus·outline sm Button(다시 연결)·ghost sm Button | 연결됨·경고는 점, 연결 중은 빈 원, 끊김은 느낌표. 상태를 버튼 이름과 도움말에 포함. 브라우저는 실행 계정 표시. Desktop에서만 설명과 조작 제공. 다시 연결 실패 시 복구 대화상자 열기 | [서비스 버튼](editor-ux-shell-v1.md#background-service-2869) | 사용자 카드와 같은 사실 행 배치 |
 | 창의 알림을 확인한다 (#1994) | 작업 막대 아래 묶음의 설정 바로 위 종·버튼 오른쪽 수동 popover, 경고·오류 자동 목록은 작업 막대 바로 오른쪽 창 아래 | compact ghost icon Button·outline sm Button·Tooltip·기존 Base UI Popover | 정보는 `signal` 파랑, 경고·오류는 종과 같은 색으로 개수 배지를 채우고 2px 컷아웃으로 종과 구분·종은 문서와 비겹침·더 보기로 접히지 않음·수동 목록은 종 오른쪽 overlay·새 플러그인 정보는 탭 줄 아래 창 중앙에 출처와 최신 문구(최대 두 줄)를 보여 주는 고정 폭 5초 카드 한 장으로 묶고 목록이 열리면 목록만 표시·자리 잡은 자동 카드는 머리줄·탭 줄 동작과 비겹침, 탐색기 임시 겹침, focus를 가져가지 않음·목록 Escape는 종 복귀 | [알림 배치](editor-layout-rules-v1.md#activity-bar-notifications-1994), [P07](ui-patterns-v1.md#p07-입력-오류와-알림-센터) | 소유자 승인 위치 변경. 문서 높이·최소 높이 불변, 비편집 history 경계는 shell 밖에 유지 |
 | 문서나 플러그인 화면을 다른 창에서 작업한다 (#2221, #2374) | 문서·플러그인 탭의 컨텍스트 메뉴, 문서의 파일 작업 메뉴, 주 창 밖으로 탭 끌어 놓기 | ContextMenu·DropdownMenu·Lucide·탭과 알림 센터 | 새 창으로 옮기기·주 창으로 돌려보내기, 문서 닫기에는 기존 미저장 보호, 막힌 탭을 끌어 놓으면 메뉴의 사유를 알림 센터에 표시 | [탭 이동](editor-ux-shell-v1.md#move-a-document-to-another-window-2221) | 작업 막대가 없는 창에서는 탭 전체 화면의 알림 배치를 재사용 |
-| 비서에게 무엇으로 답할지 고른다 (#3025) | 입력 상자 마지막 줄의 모델 단추 → 메뉴 | AssistantModelMenu: ghost sm Button·DropdownMenu·DropdownMenuRadioGroup(모델은 Check 목록, 나머지는 view-toggle)·Tooltip | 공급자·모델·추론 강도·세션 모드를 한 메뉴에서 고르고 고른 뒤에도 열어 둠 | [대화와 표시](main-agent-v1.md#대화와-표시) | 쓰기 범위는 옆의 단추가 따로 연다 |
+| 비서에게 무엇으로 답할지 고른다 (#3025) | 입력 상자 마지막 줄의 모델 단추 → 메뉴 | AssistantModelMenu: ghost sm Button·DropdownMenu·DropdownMenuRadioGroup(모델은 Check 목록, 추론 강도는 눈금 막대, 나머지는 view-toggle)·ProviderIcon·Tooltip | 공급자·모델·추론 강도·세션 모드를 한 메뉴에서 고르고 고른 뒤에도 열어 둠 | [대화와 표시](main-agent-v1.md#대화와-표시) | 쓰기 범위는 옆의 단추가 따로 연다 |
 | 비서의 남은 사용량과 컨텍스트를 확인한다 (#1581, #3025) | 입력 상자 아래 사용량 줄 | AssistantUsageLine·Base UI Tooltip·기존 토큰 | 공급자가 준 비율을 늘 보이고 80%부터 경고색과 초기화 시각, 줄 전체의 hover·keyboard focus에 자세한 값 | [질문과 사용량](main-agent-v1.md#질문과-사용량) | 비율이 없는 공급자는 컨텍스트만 표시 |
 | 답변을 만든 모델을 확인한다 (#3026) | 답변 아래 동작 줄의 복사 단추 옆 | 흐린 type-helper 글자·`title`의 전체 이름 | 끝난 답변에만 표시, 모르면 비움 | [대화와 표시](main-agent-v1.md#대화와-표시) | 누르는 요소가 아니다 |
 | Desktop 새 버전을 설치한다 (#2810) | 제목 줄 오른쪽 묶음의 맨 앞 | 공용 sm Button(준비됨 default, 받지 못함 outline)·Lucide RefreshCw·Tooltip | 준비되면 설치할 때까지 유지하고 누르면 바로 업데이트를 시작. 받지 못했으면 설정의 업데이트를 열어 이유와 다시 받기를 표시. 응답을 기다리는 동안 누를 수 없음 | [업데이트 계약](desktop-distribution-v1.md#update-lifecycle-and-work-protection) | 내려받는 중에는 표시하지 않음. 알림 센터·설정 버튼에 중복 표시하지 않음 |
@@ -152,7 +152,7 @@ UI 원칙과 화면 종류별 바탕·여백은 [DESIGN.md](../../DESIGN.md)를 
 ## 화면별 구현 선택
 
 비서 대화 선택(#3025)은 입력 상자 안의 ghost Button·Tooltip·DropdownMenu와 DropdownMenuRadioGroup을 쓴다.
-현재 값은 Check나 선택한 segment로 표시한다. 대화별 선택·권한·복원은 [비서 계약](main-agent-v1.md#현재-한계)을 따른다.
+현재 값은 Check, 선택한 segment나 눈금 막대의 큰 점으로 표시한다. 추론 강도는 단계가 많아도 한 줄이어야 해서 눈금 막대를 쓰고, 메뉴의 방향키와 닫힘을 지키려고 공용 Slider 대신 라디오 항목의 모습만 바꾼다. 대화별 선택·권한·복원은 [비서 계약](main-agent-v1.md#현재-한계)을 따른다.
 
 | 상황 | 공통 구현·예외 | 동작을 소유하는 계약 |
 | --- | --- | --- |

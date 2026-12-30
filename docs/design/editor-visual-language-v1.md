@@ -40,7 +40,8 @@ The table lists `--id-color-` roles; selected roles come from the preset tables 
 | `surface-pressed` | `#e3e7ee` | `#37404d` | Neutral open/pressed face and segment track |
 | `text` | `#20242c` | `#edf0f5` | Main text |
 | `text-muted` / `text-subtle` | `#545c68` / `#606874` | `#c3cad5` / `#a4acb9` | Secondary labels / metadata |
-| `assistant-desk` / `assistant-sheet` / `assistant-bubble` | Aliases `surface-muted` / `surface` / `surface-pressed` | Aliases `surface-subtle` / `surface` / `surface-hover` | [Assistant conversation](ui-patterns-v1.md#비서-대화의-층): background / answer / user message |
+| `assistant-bubble` | Alias `button-hover` | Same alias | The person's messages in the [Assistant conversation](ui-patterns-v1.md#비서-대화의-층), on `surface` in the panel and `canvas` in a tab. Against the ground 1.26:1 light, 1.42:1 / 1.38:1 dark; text on it at least 8.7:1 |
+| `provider-mark` | `#000000` | `#ffffff` | AI provider logos only; never tinted |
 | `text-on-accent` | `#ffffff` | `#14171c` | Primary-action text |
 | `content-link` | Alias `accent-blue` | Alias `accent-blue` | Fixed blue for document links and resolved reference, citation and endnote numbers |
 | `border` / `border-subtle` / `border-strong` | `#d9dde4` / `#e7eaf0` / `#bbc2cd` | `#737f90` / `#363e4a` / `#8491a3` | Structural separators / quiet edges / stronger rules |

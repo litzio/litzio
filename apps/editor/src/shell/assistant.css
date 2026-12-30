@@ -7,24 +7,17 @@
 .assistant-context > span:last-child { flex-shrink: 0; }
 .assistant-context-file { display: flex; align-items: center; gap: var(--space-2); min-width: 0; }
 .assistant-context-file > span:last-child:not(:first-child) { flex-shrink: 0; }
-.assistant-reading { position: relative; flex: 1; min-height: 0; display: flex; flex-direction: column; background: var(--assistant-desk); }
-/* The conversation's look, in one place: messages and work lie on a sunken desk and the answer on a bright sheet as
-   wide as the panel, with no lines between them. For one surface throughout, set the desk to surface, the sheet to
-   transparent, the bubble and detail to surface-subtle, bleed and block to 0px, the turn gap to space-8, the
-   foot gap to space-3 and the rule to border-subtle; nothing else depends on the choice. */
+.assistant-reading { position: relative; flex: 1; min-height: 0; display: flex; flex-direction: column; background: var(--assistant-ground); }
+/* The conversation's look, in one place: messages, work and answers share one ground, that of the header and composer
+   around them. Only the person's messages have a face; the gap separates turns. */
 .assistant-reading--conversation {
-  --assistant-desk: var(--id-color-assistant-desk);
-  --assistant-sheet: var(--id-color-assistant-sheet);
+  --assistant-ground: var(--id-color-surface);
   --assistant-bubble: var(--id-color-assistant-bubble);
-  --assistant-detail: var(--id-color-assistant-sheet); /* A step's output, on the desk. */
-  --assistant-sheet-bleed: var(--space-4); /* How far the sheet passes the text on both sides. */
-  --assistant-sheet-block: var(--space-4);
-  --assistant-turn-gap: var(--space-5);
-  --assistant-foot-gap: 0px; /* Between the answer and its changed files, with the rule below it. */
-  --assistant-foot-rule: transparent;
+  --assistant-detail: var(--id-color-button); /* A step's output and code blocks: a tint that shows on either ground. */
+  --assistant-turn-gap: var(--space-8);
 }
 /* A tab has no edge between its context line, transcript and composer: they all lie on the tab's own background. */
-.assistant-tab .assistant-reading--conversation { --assistant-desk: var(--id-color-canvas); }
+.assistant-tab .assistant-reading--conversation { --assistant-ground: var(--id-color-canvas); }
 .assistant-transcript { flex: 1; min-height: 0; overflow-y: auto; padding: var(--space-4); }
 /* Overlay only in the unused left padding. Empty space between the ticks and the edges still scrolls. */
 .assistant-outline {
@@ -43,22 +36,16 @@
 .assistant-turn { margin-bottom: var(--assistant-turn-gap); }
 .assistant-user-message { display: flex; flex-direction: row-reverse; align-items: flex-end; gap: var(--space-1); margin-bottom: var(--space-3); }
 /* A message that steers a turn follows an answer without the gap between turns. */
-.assistant-response:has(> .assistant-sheet:last-child) + [data-outline-message] { margin-top: var(--space-3); }
+.assistant-response:has(> .assistant-reply:last-child) + [data-outline-message] { margin-top: var(--space-5); }
 /* Sent-message actions appear on hover or keyboard focus, as in reference chat services. They stand beside the bubble,
    which leaves them room, so that they take no height while hidden. */
 .assistant-user-actions { display: flex; flex: none; gap: var(--space-1); opacity: 0; }
 .assistant-user-message:hover .assistant-user-actions, .assistant-user-actions:focus-within { opacity: 1; }
 .assistant-user { width: fit-content; min-width: 0; max-width: 85%; margin: 0; padding: var(--space-2) var(--space-3); background: var(--assistant-bubble); border-radius: var(--id-radius-md); white-space: pre-wrap; overflow-wrap: anywhere; }
 .assistant-answer { white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.65; }
-/* An answer keeps its text in place when it settles: a provisional one has the sheet's box without its color. */
-.assistant-sheet, .assistant-turn-foot { margin-inline: calc(-1 * var(--assistant-sheet-bleed)); padding-inline: var(--assistant-sheet-bleed); }
-.assistant-sheet { padding-block: var(--assistant-sheet-block); background: var(--assistant-sheet); transition: background-color var(--duration-normal) var(--ease-motion); }
-.assistant-sheet[data-provisional] { background: transparent; }
-.assistant-sheet + .assistant-sheet { padding-top: 0; }
-/* The changed files and answer actions continue the sheet they follow. */
-.assistant-turn-foot { padding-block: var(--space-1) var(--space-2); }
-.assistant-response:has(> .assistant-sheet:last-child) + .assistant-turn-foot { padding-top: var(--assistant-foot-gap); background: var(--assistant-sheet); }
-.assistant-file-change:first-child { border-top: var(--border-width) solid var(--assistant-foot-rule); }
+.assistant-reply { margin-bottom: var(--space-2); }
+.assistant-reply + .assistant-reply { margin-top: var(--space-4); }
+.assistant-turn-foot + p { margin-top: var(--space-2); }
 .assistant-file-change { display: flex; align-items: center; gap: var(--space-1); min-width: 0; font-size: var(--font-size-xs); color: var(--id-color-text-muted); }
 .assistant-file-change > span:first-child { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .assistant-file-change > button { padding-inline: var(--space-2); font-size: var(--font-size-xs); }
@@ -66,7 +53,7 @@
 
 /* Work: one line of ticks that opens into its steps along a thread. */
 .assistant-work { margin-bottom: var(--space-2); }
-.assistant-sheet + .assistant-work { margin-top: var(--space-2); }
+.assistant-reply + .assistant-work { margin-top: var(--space-4); }
 .assistant-say { line-height: 1.65; opacity: 1; transition: opacity var(--duration-normal) var(--ease-motion); }
 .assistant-say > span { color: var(--id-color-text-muted); }
 @starting-style { .assistant-say { opacity: 0; } }
@@ -90,7 +77,7 @@
 .assistant-note { padding-block: var(--space-2) var(--space-1); }
 .assistant-note .assistant-answer { font-weight: var(--font-weight-medium); line-height: var(--line-height-body); color: var(--id-color-text); }
 .assistant-steps { position: relative; }
-.assistant-steps::before { content: ""; position: absolute; left: calc(-1 * var(--space-4) - 3px); top: calc(var(--size-control-compact) / 2 - 3px); width: 7px; height: 7px; border-radius: 50%; background: var(--id-color-border-control); box-shadow: 0 0 0 3px var(--assistant-desk); }
+.assistant-steps::before { content: ""; position: absolute; left: calc(-1 * var(--space-4) - 3px); top: calc(var(--size-control-compact) / 2 - 3px); width: 7px; height: 7px; border-radius: 50%; background: var(--id-color-border-control); box-shadow: 0 0 0 3px var(--assistant-ground); }
 .assistant-steps[data-edit]::before { background: var(--id-color-text); }
 .assistant-steps[data-status="inProgress"]::before { background: var(--id-color-accent); }
 .assistant-steps:is([data-status="failed"], [data-status="declined"])::before { background: var(--id-color-danger); }
@@ -189,6 +176,7 @@
 .assistant-model > button { min-width: 0; max-width: 100%; }
 .assistant-model-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .assistant-model-detail { color: var(--id-color-text-muted); font-weight: var(--font-weight-normal); }
+.provider-icon { flex: none; width: var(--size-icon-slot); height: var(--size-icon-slot); fill: var(--id-color-provider-mark); }
 .assistant-controls > .assistant-model svg, .assistant-choice > svg { color: var(--id-color-text-muted); }
 .assistant-choice[data-tone="warning"], .assistant-choice[data-tone="warning"] > svg { color: var(--id-color-warning); }
 .assistant-composer-status { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1) var(--space-2); margin-top: var(--space-2); }
@@ -212,11 +200,6 @@
 .assistant-tab { display: flex; flex-direction: column; font-size: var(--font-size-sm); line-height: var(--line-height-label); container-type: size; }
 .assistant-tab[hidden] { display: none; }
 .assistant-tab .assistant-transcript { padding-inline: max(var(--space-4), calc((100% - var(--layout-content-width)) / 2)); }
-/* The sheet ends at the column instead of the tab's edges, with the text of every row still on one line. */
-.assistant-tab :is(.assistant-turn, .assistant-submission) { padding-inline: var(--assistant-sheet-bleed); }
-.assistant-tab :is(.assistant-sheet, .assistant-turn-foot) { border-radius: var(--id-radius-lg); }
-.assistant-tab .assistant-sheet:has(+ .assistant-sheet), .assistant-tab .assistant-response:has(+ .assistant-turn-foot) > .assistant-sheet:last-child { border-end-start-radius: 0; border-end-end-radius: 0; }
-.assistant-tab .assistant-sheet + .assistant-sheet, .assistant-tab .assistant-response:has(> .assistant-sheet:last-child) + .assistant-turn-foot { border-start-start-radius: 0; border-start-end-radius: 0; }
 .assistant-tab .assistant-context { margin-inline: max(var(--space-4), calc((100% - var(--layout-content-width)) / 2)); padding-inline: 0; }
 .assistant-tab .assistant-composer { padding-inline: max(var(--space-3), calc((100% - var(--layout-content-width)) / 2)); }
 .app-shell.app-shell--assistant.app-shell--navigation-overlay { --shell-panel: 0px; }
@@ -224,7 +207,7 @@
 
 .assistant-choices { border-color: var(--id-color-border-control); }
 /* The model list alone gives way to a low window; the choices below it stay in view. */
-.assistant-model-menu { display: flex; flex-direction: column; gap: var(--space-2); width: 18rem; }
+.assistant-model-menu { display: flex; flex-direction: column; gap: var(--space-2); width: 20rem; }
 .assistant-model-group { display: grid; flex: none; gap: var(--space-1); }
 .assistant-model-group[data-list="long"] { grid-template-rows: auto minmax(0, 1fr); flex: 0 1 auto; min-height: 7rem; }
 .assistant-model-group > :is(.type-group-title, p) { margin: 0; padding: var(--space-1) var(--space-3); }
@@ -233,6 +216,31 @@
 .assistant-model-list > * > span { min-width: 0; overflow-wrap: anywhere; }
 .assistant-model-group > .view-toggle { display: flex; flex-wrap: wrap; margin-inline: var(--space-1); }
 .assistant-model-group .view-toggle-option { flex: 1 0 auto; place-content: center; }
+/* A provider's mark takes its own column before the name, whose bold width stays reserved. */
+.assistant-model-group .view-toggle-option:has(> .provider-icon) { grid-template-columns: auto auto; column-gap: var(--space-1); padding-inline: var(--space-1); }
+.view-toggle-option > .provider-icon ~ .view-toggle-label, .view-toggle-option:has(> .provider-icon)::before { grid-column: 2; }
+/* One line for any number of steps. Each step takes the space halfway to its neighbors, so no part of the line is dead,
+   and the first and last dots stand at the ends. */
+.assistant-scale-title { display: flex; justify-content: space-between; gap: var(--space-2); }
+.assistant-scale-value { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--id-color-text); }
+.assistant-scale { --scale-step: var(--size-control-compact); position: relative; display: flex; height: var(--scale-step); margin-inline: var(--space-1); }
+.assistant-scale::before, .assistant-scale::after { content: ""; position: absolute; inset-inline-start: calc(var(--scale-step) / 2); top: calc(50% - var(--space-1) / 2); height: var(--space-1); width: calc(100% - var(--scale-step)); border-radius: var(--id-radius-sm); background: var(--id-color-surface-pressed); }
+.assistant-scale::after { width: calc((100% - var(--scale-step)) * var(--assistant-scale-fill)); background: var(--id-color-accent); }
+.assistant-scale:has(> [data-disabled])::after { opacity: .5; }
+.assistant-scale > .assistant-scale-step { z-index: 1; flex: 2 1 0; justify-content: center; min-width: 0; min-height: 0; padding: 0; background: none; outline: none; }
+.assistant-scale > .assistant-scale-step:is(:first-child, :last-child) { flex: 1 1 calc(var(--scale-step) / 2); }
+.assistant-scale > .assistant-scale-step:first-child:not(:last-child) { justify-content: flex-start; }
+.assistant-scale > .assistant-scale-step:last-child:not(:first-child) { justify-content: flex-end; }
+.assistant-scale:has(> :only-child)::before { content: none; }
+.assistant-scale:has(> :only-child) + .assistant-scale-ends { display: none; }
+.assistant-scale-step::before { content: ""; box-sizing: border-box; flex: none; width: var(--space-2); height: var(--space-2); margin-inline: calc((var(--scale-step) - var(--space-2)) / 2); border-radius: 50%; background: var(--id-color-border-control); }
+.assistant-scale-step[data-reached]::before { background: var(--id-color-accent); }
+.assistant-scale-step[data-highlighted]::before { box-shadow: 0 0 0 var(--space-1) var(--id-color-surface-pressed); }
+.assistant-scale-step[aria-checked="true"]::before { width: var(--space-4); height: var(--space-4); margin-inline: calc((var(--scale-step) - var(--space-4)) / 2); border: 3px solid var(--id-color-surface); box-shadow: 0 0 0 2px var(--id-color-accent); }
+.assistant-scale-step[aria-checked="true"][data-highlighted]::before { box-shadow: 0 0 0 2px var(--id-color-accent), 0 0 0 5px var(--id-color-surface-pressed); }
+.assistant-scale > .assistant-scale-step:focus-visible::before { box-shadow: 0 0 0 2px var(--id-color-surface), 0 0 0 4px var(--id-color-border-focus); }
+.assistant-scale > .assistant-scale-step[aria-checked="true"]:focus-visible::before { box-shadow: 0 0 0 2px var(--id-color-accent), 0 0 0 4px var(--id-color-surface), 0 0 0 6px var(--id-color-border-focus); }
+.assistant-scale-ends { display: flex; justify-content: space-between; padding-inline: var(--space-3); }
 .assistant-trigger { --mark-behind: var(--id-color-surface-subtle); position: relative; }
 .assistant-trigger:hover { --mark-behind: var(--id-color-surface-hover); }
 .assistant-trigger[aria-expanded="true"] { --mark-behind: var(--id-color-surface-pressed); }
@@ -261,7 +269,7 @@ body:has(.assistant-panel--overlay:not([hidden])) .notification-center { visibil
 .assistant-markdown ul, .assistant-markdown ol { padding-left: var(--space-6); }
 .assistant-markdown a { color: var(--id-color-accent); text-decoration: underline; }
 .assistant-markdown blockquote { margin-inline: 0; padding-left: var(--space-3); border-left: 2px solid var(--id-color-border); }
-.assistant-markdown .code-block { margin-block: var(--space-3); padding: var(--space-2); background: var(--id-color-surface-subtle); border-radius: var(--id-radius-md); }
+.assistant-markdown .code-block { margin-block: var(--space-3); padding: var(--space-2); background: var(--assistant-detail); border-radius: var(--id-radius-md); }
 .assistant-markdown pre { margin: 0; overflow-x: auto; white-space: pre; }
 .assistant-markdown code { font-family: var(--font-family-mono); font-size: var(--font-size-xs); }
 .assistant-markdown :not(pre) > code { padding: 1px var(--space-1); border-radius: var(--id-radius-sm); background: var(--id-color-button); }
