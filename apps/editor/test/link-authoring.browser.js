@@ -459,6 +459,44 @@ async (page, { closeSettingsDialog, openPath, openFolderPicker, screenshots, exp
   await page.getByTestId('view-read').click();
   const readUrl = page.url();
   const readPages = page.context().pages().length;
+  // Read opens an external link in one new tab and keeps the editor's own tab, also with unsaved changes (#3042).
+  await page.context().route('https://openai.com/**', route => route.fulfill({contentType:'text/html',body:'External link'}));
+  const readLink = editor.locator('a[href="https://openai.com/research"]');
+  const unloadPrompts = [];
+  page.on('dialog', dialog => { unloadPrompts.push(dialog.type()); void dialog.dismiss(); });
+  const opensOnce = async (activate, name) => {
+    const opened = page.context().waitForEvent('page');
+    await activate();
+    const tab = await opened;
+    await tab.waitForLoadState();
+    expect(tab.url(), name).toBe('https://openai.com/research');
+    // A second tab from the same gesture would exist by the time the editor answers another frame.
+    await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+    expect(page.context().pages().length, name).toBe(readPages + 1);
+    await tab.close();
+    expect(page.url(), name).toBe(readUrl);
+    expect(unloadPrompts, name).toEqual([]);
+  };
+  await opensOnce(() => readLink.click(), 'Read click');
+  await opensOnce(() => readLink.press('Enter'), 'Read Enter');
+  await page.getByTestId('view-visual').click();
+  await editor.locator('p.paragraph', {hasText:'A plain paragraph'}).click({position:{x:4,y:4}});
+  await page.keyboard.type('Unsaved. ');
+  await page.getByTestId('view-read').click();
+  await opensOnce(() => readLink.click(), 'Unsaved Read click');
+  await opensOnce(() => readLink.press('Enter'), 'Unsaved Read Enter');
+  await page.getByRole('button', {name:'File actions', exact:true}).click();
+  await page.getByRole('menuitem', {name:'Changes before saving', exact:true}).click();
+  const comparison = page.getByTestId('save-comparison');
+  const comparedLink = comparison.getByRole('link', {name:'OPENAI', exact:true}).first();
+  await opensOnce(() => comparedLink.click(), 'Comparison click');
+  await opensOnce(() => comparedLink.press('Enter'), 'Comparison Enter');
+  await page.keyboard.press('Escape');
+  await comparison.waitFor({state:'detached'});
+  await page.getByTestId('view-visual').click();
+  await editor.locator('.ProseMirror').press('ControlOrMeta+z');
+  await expect(editor).not.toContainText('Unsaved. ');
+  await page.getByTestId('view-read').click();
   await editor.locator('a[href="#Appendix-Notes"]').click();
   await expect(editor.getByTestId('link-target-outline')).toBeVisible();
   expect(page.url()).toBe(readUrl);

@@ -684,12 +684,16 @@ function trackDetachedWindow(child: BrowserWindow): void {
   guardWindowNavigation(contents);
 }
 
+/** App windows never leave the bundled UI. A clicked link continues in the system browser; a redirect only stops. */
 function guardWindowNavigation(contents: WebContents): void {
-  const guard = (event: { preventDefault(): void }, url: string) => {
+  contents.on("will-navigate", (event, url) => {
+    if (trustedDesktopUrl(url)) return;
+    event.preventDefault();
+    openExternal(url);
+  });
+  contents.on("will-redirect", (event, url) => {
     if (!trustedDesktopUrl(url)) event.preventDefault();
-  };
-  contents.on("will-navigate", guard);
-  contents.on("will-redirect", guard);
+  });
 }
 
 async function closeChildrenThenPrimary(primary: BrowserWindow): Promise<void> {
