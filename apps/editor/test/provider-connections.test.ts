@@ -1771,6 +1771,11 @@ test("Codex Windows read-only confirms a private profile, resets the shell on mo
   const readOnly = { type: "readOnly", networkAccess: false };
   let failure = "";
   let profilesAvailable = false;
+  let proxyAvailable = false;
+  const probe = t.mock.method(connection.client, "probeWindowsSandbox", async (args: string[]) => {
+    assert.ok(args.includes("--include-managed-config") && args.includes("windows.sandbox=mxc"));
+    return proxyAvailable;
+  });
   t.mock.method(connection.client, "connect", async () => {
     await Promise.resolve();
     connection.client.supportsWindowsProfiles = profilesAvailable;
@@ -1778,7 +1783,12 @@ test("Codex Windows read-only confirms a private profile, resets the shell on mo
   t.mock.method(connection, "models", async () => ({ models: [{ model: settings.model, supportedReasoningEfforts: [{ reasoningEffort: "low" }] }] }));
   t.mock.method(connection.client, "request", async (method: string, params: any) => {
     await connection.client.connect();
+    if (method === "config/read") return { config: { features: failure === "opt-out" ? { network_proxy: false } : {} } };
+    if (method === "configRequirements/read") return { requirements: failure === "policy" ? { allowedWindowsSandboxImplementations: ["unelevated"] } : null };
     calls.push({ method, params });
+    if (method === "experimentalFeature/list") return { data: [
+      { name: "prefer_mxc", enabled: true }, { name: "network_proxy", enabled: failure !== "no-proxy" },
+    ] };
     if (method === "thread/unsubscribe") return { status: "unsubscribed" };
     if (method === "thread/turns/list") return { data: [{ id: "previous", status: "completed", items: [] }] };
     if (params.permissions && failure === method) throw Object.assign(new Error("invalid thread settings override: sandbox_mode"), { providerCode: -32600 });
@@ -1789,13 +1799,17 @@ test("Codex Windows read-only confirms a private profile, resets the shell on mo
     }
     const thread = { id: params.threadId ?? crypto.randomUUID() };
     if (!params.permissions || failure === "ignored") return { thread, sandbox: readOnly };
+    const local = params.config["features.prefer_mxc"] === true;
+    if (!proxyAvailable) assert.equal(local, false);
     assert.deepEqual(params.config, {
       [`permissions.${params.permissions}.filesystem`]: { ":root": "read", [scratch]: "write" },
-      [`permissions.${params.permissions}.network.enabled`]: false,
+      [`permissions.${params.permissions}.network.enabled`]: local,
+      ...(local && { default_permissions: params.permissions, "features.network_proxy": true, "features.prefer_mxc": true,
+        [`permissions.${params.permissions}.network.allow_local_binding`]: true }),
       "shell_environment_policy.set.TEMP": scratch, "shell_environment_policy.set.TMP": scratch,
     });
     return { thread, activePermissionProfile: { id: params.permissions }, sandbox: { type: "workspaceWrite",
-      writableRoots: [scratch], excludeTmpdirEnvVar: true, excludeSlashTmp: true, networkAccess: false } };
+      writableRoots: [scratch], excludeTmpdirEnvVar: true, excludeSlashTmp: true, networkAccess: local } };
   });
   const last = () => calls.at(-1)!.params;
   const previous = await conversations.send(input, settings);
@@ -1838,6 +1852,30 @@ test("Codex Windows read-only confirms a private profile, resets the shell on mo
   await conversations.send({ ...input, id: emptyId, permissionMode: "read-only" }, settings);
   assert.deepEqual(calls.slice(retry).map(call => call.method), ["turn/start"]);
   assert.deepEqual(last().sandboxPolicy, readOnly);
+  if (process.platform === "win32") {
+    assert.equal(probe.mock.callCount(), 1);
+    proxyAvailable = true;
+    connection.client.emit("disconnected", "Codex app-server exited.");
+    for (failure of ["opt-out", "policy"]) {
+      await conversations.send(input, settings);
+      assert.equal(calls.at(-2)!.params.config["features.prefer_mxc"], undefined);
+    }
+    assert.equal(probe.mock.callCount(), 1);
+    failure = "no-proxy";
+    await conversations.send(input, settings);
+    assert.deepEqual(calls.slice(-5).map(call => call.method),
+      ["thread/start", "experimentalFeature/list", "thread/unsubscribe", "thread/start", "turn/start"]);
+    assert.equal(calls.at(-2)!.params.config[`permissions.${last().permissions}.network.enabled`], false);
+    failure = "";
+    const local = await conversations.send(input, settings);
+    assert.equal(calls.at(-2)!.params.threadId, local.id);
+    assert.equal(calls.at(-3)!.params.config[`permissions.${last().permissions}.network.enabled`], true);
+    assert.equal(probe.mock.callCount(), 2);
+    await conversations.send({ ...input, id: local.id, permissionMode: "opened-folders" }, settings);
+    assert.equal(calls.at(-2)!.params.config, undefined);
+    assert.equal(last().sandboxPolicy.networkAccess, true);
+    await conversations.resume(id, settings);
+  }
   rmSync(scratch, { recursive: true });
   symlinkSync(root, scratch, process.platform === "win32" ? "junction" : "dir");
   await conversations.send({ ...input, id }, settings);
