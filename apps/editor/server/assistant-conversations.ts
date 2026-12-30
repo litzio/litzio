@@ -6,6 +6,7 @@ export { conversationForDisplay } from "./assistant-conversation-display.ts";
 import { AssistantAttachments } from "./assistant-attachments.ts";
 import { AssistantFileChanges } from "./assistant-file-changes.ts";
 import { codexApproval } from "./assistant-approvals.ts";
+import { CodexReadOnly, profileRejected } from "./codex-read-only.ts";
 import { assistantToolFailure, assistantToolResult } from "./assistant-tool-results.ts";
 import { AssistantMcp, type HostToolCall, type HostToolResult } from "./assistant-mcp.ts";
 import { copilotLogRoot, sessionIdPattern, validateProviderLog } from "./provider-session-log.ts";
@@ -156,6 +157,7 @@ export class AssistantConversations {
     } catch (error) { this.mcp.revoke(lease); throw error; }
   }
   private loaded = new Set<string>();
+  private readonly codexReadOnly: CodexReadOnly;
   // Litzio keeps the original id (attachments, questions and receipts) across session boundaries.
   private replacements = new Map<string, string>();
   private sessionId(id: string) { return this.replacements.get(id) ?? id; }
@@ -179,6 +181,7 @@ export class AssistantConversations {
   constructor(private connection: ProviderConnections, private access: FileAccess, private pluginHost?: () => PluginHost | undefined, private recheck?: (provider: AiProvider) => void,
     initial = AssistantConversationIndex.open(connection.cwd, connection.processLog)) {
     this.index = initial.index;
+    this.codexReadOnly = new CodexReadOnly(connection.client);
     this.attachments = new AssistantAttachments(connection.cwd, initial);
     for (const provider of AI_PROVIDERS) if (providerCli(provider) === "copilot") {
       const acp = connection.acp(provider);
@@ -285,6 +288,7 @@ export class AssistantConversations {
     const provider = this.conversations.get(id)?.provider;
     if (provider) this.connection.sdkFor(provider)?.release(this.sessionId(id));
     this.replacements.delete(id);
+    this.codexReadOnly.forget(id);
     this.shellGrants.delete(id); this.fileChanges.delete(id); this.conversations.delete(id); this.loaded.delete(id); this.scopes.delete(id);
   }
   /** Rename, archive and unarchive keep the history position and updatedAt. */
@@ -477,8 +481,8 @@ export class AssistantConversations {
         throw error;
       }
     }
-    const result = await this.connection.client.request("thread/resume", { threadId: id, cwd: this.connection.cwd,
-      approvalPolicy: settings.permissionMode === "full-access" ? "never" : "on-request", sandbox: "read-only", excludeTurns: true });
+    const result = await this.codexReadOnly.open("thread/resume", { threadId: id, cwd: this.connection.cwd,
+      approvalPolicy: settings.permissionMode === "full-access" ? "never" : "on-request", excludeTurns: true }, settings.permissionMode === "read-only");
     // Codex uses paginated histories; hydrate full turns rather than only the latest page.
     const turns: any[] = []; let cursor: string | null = null;
     do {
@@ -598,8 +602,8 @@ export class AssistantConversations {
       }
       if (!conversation) {
         attempt.stage = "session";
-        const result = await this.connection.client.request("thread/start", { model: input.model, cwd: this.connection.cwd,
-          approvalPolicy: settings.permissionMode === "full-access" ? "never" : "on-request", sandbox: "read-only", ephemeral: false, dynamicTools: this.tools });
+        const result = await this.codexReadOnly.open("thread/start", { model: input.model, cwd: this.connection.cwd,
+          approvalPolicy: settings.permissionMode === "full-access" ? "never" : "on-request", ephemeral: false, dynamicTools: this.tools }, settings.permissionMode === "read-only");
         conversation = { id: result.thread.id, supportsSteering: true, ...(workflow ? { workflow } : {}),
           title: workflow ? workflowTitle(workflow) : (input.message.trim() || [...initial.references, ...skills].map(file => file.name).join(", ")).slice(0, ASSISTANT.conversationTitleLimit), folders, createdAt: Date.now(), updatedAt: Date.now(),
           turns: [], provider: settings.provider, permissionMode: settings.permissionMode, model: input.model, reasoningEffort: input.reasoningEffort };
@@ -622,11 +626,13 @@ export class AssistantConversations {
         onDispatch?.();
         await this.connection.client.request("turn/steer", { threadId: conversation.id, expectedTurnId: active.id, input: messages });
       } else {
+        try { await this.codexReadOnly.prepare(conversation.id, permissionMode === "read-only", permissionMode === "full-access" ? "never" : "on-request"); }
+        catch (error) { this.loaded.delete(conversation.id); throw error; }
         if (input.permissionMode !== undefined && input.permissionMode !== conversation.permissionMode) delete conversation.permissionFallback;
         conversation.model = input.model; conversation.reasoningEffort = input.reasoningEffort; conversation.permissionMode = settings.permissionMode;
         // A writable OS temp folder keeps Windows PowerShell out of ConstrainedLanguage,
         // where Codex cannot switch shell output to UTF-8 (#2234).
-        const start = () => {
+        const start = (permissions?: string) => {
           const { workflowSources } = checkReferences(settings.permissionMode, conversation!.id);
           this.scopes.set(conversation!.id, { folders: documentFolders(folders, settings.permissionMode, this.access), permissionMode: settings.permissionMode, access: this.access, workflowSources });
           const writableRoots = [...folders];
@@ -636,28 +642,36 @@ export class AssistantConversations {
           messages[1] = { type: "text", text: CONTEXT + JSON.stringify(context), text_elements: [] };
           this.dispatch(input, conversation!);
           onDispatch?.();
+          const sandboxPolicy = settings.permissionMode === "full-access" ? { type: "dangerFullAccess" } :
+            settings.permissionMode === "opened-folders" ? { type: "workspaceWrite", writableRoots, networkAccess: true,
+              excludeTmpdirEnvVar: false, excludeSlashTmp: true } : { type: "readOnly", networkAccess: false };
           return this.connection.client.request("turn/start", { threadId: conversation!.id, input: messages,
-          cwd: this.connection.cwd, model: input.model, effort: input.reasoningEffort, summary: "auto", approvalPolicy: settings.permissionMode === "full-access" ? "never" : "on-request",
-          sandboxPolicy: settings.permissionMode === "full-access" ? { type: "dangerFullAccess" } : settings.permissionMode === "opened-folders" ? { type: "workspaceWrite", writableRoots,
-            networkAccess: true, excludeTmpdirEnvVar: false, excludeSlashTmp: true } : { type: "readOnly", networkAccess: false } });
+            cwd: this.connection.cwd, model: input.model, effort: input.reasoningEffort, summary: "auto",
+            approvalPolicy: settings.permissionMode === "full-access" ? "never" : "on-request",
+            ...(permissions ? { permissions } : { sandboxPolicy }) });
         };
         const turnsBeforeStart = conversation.turns.length;
         attempt.stage = "turn";
         let result;
-        try { result = await start(); }
+        const permissions = permissionMode === "read-only" ? this.codexReadOnly.permission(conversation.id) : undefined;
+        try { result = await start(permissions); }
         catch (error) {
           // This explicit configuration rejection means the turn was not admitted.
-          if (settings.permissionMode !== "full-access" || !fullAccessRejected((error as Error).message) || conversation.turns.length !== turnsBeforeStart || conversation.turns.some(turn => turn.status === "inProgress")) throw error;
+          if (conversation.turns.length !== turnsBeforeStart || conversation.turns.some(turn => turn.status === "inProgress")) throw error;
+          const reduce = settings.permissionMode === "full-access" && fullAccessRejected((error as Error).message);
+          if (!reduce && !(permissions && profileRejected(error))) throw error;
           // A failed fallback preflight is a rejection. Only the next RPC makes delivery uncertain again.
           const submission = input.submissionId && this.submissions.get(input.submissionId);
           if (submission) submission.dispatched = false;
-          settings = { ...settings, permissionMode: "opened-folders" };
-          conversation.permissionMode = "opened-folders";
-          conversation.permissionFallback = true;
-          folders = checkedFolders(folders, this.access, skipped);
-          if (context.folders) context.folders = folders;
-          conversation.folders = folders;
-          this.save(conversation);
+          if (reduce) {
+            settings = { ...settings, permissionMode: "opened-folders" };
+            conversation.permissionMode = "opened-folders";
+            conversation.permissionFallback = true;
+            folders = checkedFolders(folders, this.access, skipped);
+            if (context.folders) context.folders = folders;
+            conversation.folders = folders;
+            this.save(conversation);
+          }
           result = await start();
         }
         const scope = this.scopes.get(conversation.id); if (scope) scope.turnId = result.turn.id;

@@ -1683,6 +1683,65 @@ test("skills use only assistant cwd, enabled catalog, explicit input and context
 
 
 
+test("Codex Windows read-only confirms a private profile, resets the shell on mode changes and fails closed", async t => {
+  const root = testDirectory(t, "codex-profile-"), cwd = path.join(root, "assistant");
+  const connection = new ProviderConnections(cwd);
+  t.after(() => connection.close());
+  const conversations = new AssistantConversations(connection, null);
+  const settings = { provider: "codex" as const, permissionMode: "read-only" as const, model: "gpt-6-luna", reasoningEffort: "low" };
+  const input = { message: "Check", folders: [], model: settings.model, reasoningEffort: settings.reasoningEffort };
+  const calls: { method: string; params: any }[] = [];
+  const scratch = path.join(canonicalFilePath(root), "assistant", "read-only-tmp");
+  const readOnly = { type: "readOnly", networkAccess: false };
+  let failure = "";
+  t.mock.method(connection, "models", async () => ({ models: [{ model: settings.model, supportedReasoningEfforts: [{ reasoningEffort: "low" }] }] }));
+  t.mock.method(connection.client, "request", async (method: string, params: any) => {
+    calls.push({ method, params });
+    if (method === "thread/unsubscribe") return { status: "unsubscribed" };
+    if (params.permissions && failure === method) throw Object.assign(new Error("invalid thread settings override: sandbox_mode"), { providerCode: -32600 });
+    if (method === "turn/start") {
+      if (failure === "lost") throw new Error("Connection closed");
+      return { turn: { id: String(calls.length), status: "completed", items: [] } };
+    }
+    const thread = { id: params.threadId ?? crypto.randomUUID() };
+    if (!params.permissions || failure === "ignored") return { thread, sandbox: readOnly };
+    assert.deepEqual(params.config, {
+      [`permissions.${params.permissions}.filesystem`]: { ":root": "read", [scratch]: "write" },
+      [`permissions.${params.permissions}.network.enabled`]: false,
+      "shell_environment_policy.set.TEMP": scratch, "shell_environment_policy.set.TMP": scratch,
+    });
+    return { thread, activePermissionProfile: { id: params.permissions }, sandbox: { type: "workspaceWrite",
+      writableRoots: [scratch], excludeTmpdirEnvVar: true, excludeSlashTmp: true, networkAccess: false } };
+  });
+  const last = () => calls.at(-1)!.params;
+  await conversations.send(input, settings);
+  assert.equal(calls[0]!.params.config, undefined);
+  assert.deepEqual(last().sandboxPolicy, readOnly);
+  connection.client.supportsWindowsProfiles = true;
+  const { id } = await conversations.send(input, settings);
+  assert.ok(last().permissions && !last().sandboxPolicy);
+  await conversations.send({ ...input, id, permissionMode: "opened-folders" }, settings);
+  assert.deepEqual(calls.slice(-3).map(call => call.method), ["thread/unsubscribe", "thread/resume", "turn/start"]);
+  assert.equal(calls.at(-2)!.params.config, undefined);
+  assert.equal(last().sandboxPolicy.type, "workspaceWrite");
+  await conversations.send({ ...input, id, permissionMode: "read-only" }, settings);
+  assert.ok(last().permissions && !last().sandboxPolicy);
+  for (failure of ["thread/start", "turn/start", "ignored"]) {
+    await conversations.send(input, settings);
+    assert.deepEqual(last().sandboxPolicy, readOnly);
+    assert.equal(last().permissions, undefined);
+  }
+  failure = "lost";
+  const before = calls.length;
+  await assert.rejects(conversations.send({ ...input, id }, settings), /Connection closed/);
+  assert.equal(calls.length, before + 1);
+  failure = "";
+  rmSync(scratch, { recursive: true });
+  symlinkSync(root, scratch, process.platform === "win32" ? "junction" : "dir");
+  await conversations.send({ ...input, id }, settings);
+  assert.deepEqual(last().sandboxPolicy, readOnly);
+});
+
 test("Codex requirements disable full access; policy rejection retries once before execution and remembers reduced access", async t => {
   const root = mkdtempSync(path.join(tmpdir(), "litzio-policy-"));
   const opened = path.join(root, "opened"); mkdirSync(opened);
