@@ -119,6 +119,7 @@ import type {
   FolderResponse,
 } from "../shared/document-protocol.ts";
 import type { PluginDestination } from "./PluginAbout.tsx";
+import { withoutCredentials } from "../shared/web-tab.ts";
 import type { RestartCheck } from "../shared/desktop-bridge.ts";
 import { Button } from "@/components/ui/button.tsx";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog.tsx";
@@ -985,6 +986,13 @@ function EditorApp() {
     rememberTabs();
   }
   const rightGroup = navigation.groups[1]?.id ?? 1 - navigation.groups[0]!.id;
+  const openWebBeside = useRef<(id: string, url: string) => void>(() => {});
+  openWebBeside.current = (id, url) => {
+    const source = navigation.groups.find(group => group.active === id);
+    if (!web || !source || !canSplit || operationRef.current || continuation || sessions.current.get(id)?.busyRef.current) return;
+    placeTab(addWeb(withoutCredentials(url)), navigation.groups.find(group => group !== source)?.id ?? rightGroup);
+  };
+  const followWebLink = useCallback((id: string, url: string) => openWebBeside.current(id, url), []);
   function moveTab(id: string, right = false, placement?: TabPlacement): void {
     if (operationRef.current || continuation || (!placement && !canSplit) || sessions.current.get(id)?.busyRef.current) return;
     const owner = navigation.groups.find(group => group.tabs.includes(id));
@@ -3003,7 +3011,9 @@ function EditorApp() {
             return <DocumentTab client={tab.client} settingsDisabled={Boolean(operation || fileOperationPending || continuationPending)} key={tab.id} id={tab.id} file={tab.file} restored={tab.restored} recoveryId={tab.recoveryId}
               active={focusOnly ? activeId === tab.id : group?.active === tab.id} focused={tab.id === activeId} groupIndex={groupIndex} locked={deletions.holds(tab.path)} onFocus={focusDocument}
               report={reportSession} onAssetChange={onAssetChange} renameImage={renameImage} onReveal={revealDocument}
-              onOpenFileLink={followFileLink} onCompare={compareExternal} />;
+              onOpenFileLink={followFileLink} onOpenWebLink={web ? followWebLink : undefined}
+              webLinkDisabled={!canSplit || Boolean(operation || fileOperationPending || continuationPending || sessions.current.get(tab.id)?.busy)}
+              onCompare={compareExternal} />;
           })}
           {/* Keep a boundary outside removable work tabs; document sessions remain siblings. */}
           <ScreenBoundary closing={!viewTabs.some(tab => tab.id === activeId)} resetKey={activeId ?? undefined}>{viewTabs.map(tab => {

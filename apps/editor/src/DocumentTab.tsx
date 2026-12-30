@@ -32,6 +32,8 @@ type TabProps = {
   locked: boolean;
   onFocus(id: string): void;
   onReveal(id: string): void;
+  onOpenWebLink?(id: string, url: string): void;
+  webLinkDisabled: boolean;
   onOpenFileLink(href: string, documentPath: string, client: HostClient): void;
   report(id: string, session: EditorSession | null): void;
   onAssetChange(documentPath: string, assetPath: string): void;
@@ -53,7 +55,7 @@ export const DocumentTab = memo(function DocumentTab(props: TabProps) {
   </HostClientContext.Provider>;
 });
 
-const NativeDocumentTab = memo(function NativeDocumentTab({ client, settingsDisabled, id, file, restored, recoveryId, active, focused, groupIndex, locked, onFocus, report, onAssetChange, renameImage, onReveal, onOpenFileLink, replaceFile, onCompare }:
+const NativeDocumentTab = memo(function NativeDocumentTab({ client, settingsDisabled, id, file, restored, recoveryId, active, focused, groupIndex, locked, onFocus, report, onAssetChange, renameImage, onReveal, onOpenFileLink, onOpenWebLink, webLinkDisabled, replaceFile, onCompare }:
   Omit<TabProps, "file" | "restored"> & { file: DocumentFileResponse; restored?: DocumentSessionSnapshot; replaceFile(file: EditorFileResponse): void }) {
   useTranslation();
   const [settingsExpanded, setSettingsExpanded] = useState(false);
@@ -88,6 +90,7 @@ const NativeDocumentTab = memo(function NativeDocumentTab({ client, settingsDisa
               validateReplacement={session.validateReplacement}
               settingsExpanded={settingsExpanded} onSettingsExpandedChange={setSettingsExpanded} settingsDisabled={settingsDisabled || session.busy}
               document={session.document} bibliography={session.bibliography} initialSnapshot={session.initialEditorSnapshot} documentPath={session.openedPath}
+              onOpenWebLink={onOpenWebLink && (url => onOpenWebLink(id, url))} webLinkDisabled={webLinkDisabled}
               onOpenFileLink={(href, path) => onOpenFileLink(href, path, client)} {...session.editorCallbacks} />
           </EditorVisibility>
         </div>

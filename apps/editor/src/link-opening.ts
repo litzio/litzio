@@ -187,12 +187,21 @@ export function handleLinkKeyDown(view: EditorView, event: KeyboardEvent, follow
   return true;
 }
 
-function linkMarkAt(view: EditorView, source: EventTarget | null) {
+/** The explicit menu action also applies to a definition outside endnote editing. */
+export function webMenuUrl(view: EditorView, source: EventTarget | null) {
+  const link = linkMarkAt(view, source, true);
+  if (link) return externalLinkUrl(link.href);
+  if (source !== view.dom || !view.editable || !view.state.selection.empty) return;
+  const mark = view.state.selection.$from.marks().find(mark => mark.type.name === "link");
+  if (mark) return externalLinkUrl(mark.attrs.href);
+}
+
+function linkMarkAt(view: EditorView, source: EventTarget | null, menu = false) {
   const target = source instanceof Element ? source : null;
   const anchor = target?.closest("a[href]");
   if (!anchor || !view.dom.contains(anchor)) return undefined;
   // An endnote is aria-readonly in Read as well, where its links open like the body's.
-  const boundary = target?.closest(view.editable ? '[contenteditable="false"], [aria-readonly="true"]' : '[contenteditable="false"]');
+  const boundary = target?.closest(view.editable && !menu ? '[contenteditable="false"], [aria-readonly="true"]' : '[contenteditable="false"]');
   if (boundary && boundary !== view.dom && view.dom.contains(boundary)) return undefined;
   // Only ordinary link marks, never anchors rendered by other NodeViews.
   const href = anchor.getAttribute("href")!;
