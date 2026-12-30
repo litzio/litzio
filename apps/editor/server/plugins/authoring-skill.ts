@@ -240,6 +240,7 @@ With SDK 0.48.0+, set group on ui.ContextMenu actions to draw separators where t
 ## Storage
 
 - Use screen storage and context.storage for the same plugin-owned preferences across tabs, reload and Host restart.
+- Unregister deletes stored values. To keep them after edits, run install again with the same ID without unregistering first.
 - Await get(key), set(key,value) or delete(key).
 - Missing keys resolve to undefined.
 - Store JSON, for example await storage.set("view",{order:"latest"}).

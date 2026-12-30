@@ -73,8 +73,7 @@ export function PluginSettings({ desktop, navigation, focus, detail, sources, sh
   const { destination } = navigation;
   const active = shown || !!destination || !!sources || pending || !!batch;
   const [notices, setNotices] = useState<CleanupNotice[]>([]);
-  const watchingRemoval = notices.some(notice => notice.kind !== "bundles");
-  const { plugins, loaded, error, change, applyProgress, listRead } = usePlugins(active || watchingRemoval, active);
+  const { plugins, loaded, error, change, applyProgress, listRead } = usePlugins(active, active);
   const currentNotices = notices.filter(notice => notice.kind === "bundles" || !plugins.some(plugin => plugin.id === notice.plugin));
   if (currentNotices.length !== notices.length) setNotices(currentNotices);
   const [addingFromGitHub, setAddingFromGitHub] = useState(false);
