@@ -627,7 +627,7 @@ Web tabs share the dedicated `persist:web-tabs` session so persistent login cook
 restart. This partition has no app protocol handler. Pages have sandbox, context isolation and
 web security enabled, with no preload, Node or Desktop bridge. Permission checks and requests
 are denied. Certificate failures cannot be bypassed. Only HTTP(S) navigation and redirects are
-allowed. Only the first new-window request within 500 ms of a mouse or keyboard press in the
+allowed. Only the first new-window request within 5 seconds of a mouse or keyboard press in the
 visible page can open an allowed HTTP(S) URL in the default browser. Other requests are discarded.
 For downloads, the user chooses a destination in the operating system's Save dialog.
 

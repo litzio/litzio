@@ -156,11 +156,29 @@ async function verifyWebTab(app: ElectronApplication, page: Page) {
     await expect.poll(visible).toBe(false);
     await page.keyboard.press("Escape");
     await expect.poll(visible).toBe(true);
-    await win.evaluate(window => {
+    const clickPage = (x: number) => win.evaluate((window, x) => {
       const view = window.contentView.children.at(-1) as Electron.WebContentsView;
-      view.webContents.sendInputEvent({ type: "mouseDown", x: 14, y: 14, button: "left", clickCount: 1 });
-      view.webContents.sendInputEvent({ type: "mouseUp", x: 14, y: 14, button: "left", clickCount: 1 });
-    });
+      for (const type of ["mouseDown", "mouseUp"] as const) {
+        view.webContents.sendInputEvent({ type, x, y: 14, button: "left", clickCount: 1 });
+      }
+    }, x);
+    // An unchanged title need not emit page-title-updated again.
+    await win.evaluate(window => new Promise<void>(resolve => {
+      const view = window.contentView.children.at(-1) as Electron.WebContentsView;
+      view.webContents.once("did-stop-loading", () => resolve());
+      view.webContents.reload();
+    }));
+    await expect(tab).toBeVisible();
+    const field = page.getByRole("textbox", { name: "Search or enter a web address" });
+    await field.fill("");
+    // This short menu ends above the native page. The shell never receives its outside press.
+    await page.getByRole("button", { name: "Tab actions", exact: true }).click();
+    await expect(page.getByRole("menu")).toBeVisible();
+    await expect(field).toHaveValue(`http://127.0.0.1:${address.port}/`);
+    await expect.poll(visible).toBe(true);
+    await clickPage(90);
+    await expect(page.getByRole("menu")).toBeHidden();
+    await clickPage(14);
     await expect(page.locator(".web-area [role=alert]")).toHaveText("This address cannot be opened.");
     // Playwright locators wait for a navigation that Electron cancels. Locate the close button first.
     const close = await page.locator('[data-tab-id^="web-"] .document-tab-close').boundingBox();

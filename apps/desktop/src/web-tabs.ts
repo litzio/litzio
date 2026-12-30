@@ -45,8 +45,12 @@ function createTab(win: BrowserWindow, id: string, ses: Session, blocked: (url: 
   };
   // A page can request multiple windows from one press, or without any input.
   let openUntil = 0;
+  const allowOneWindow = () => { openUntil = performance.now() + 5_000; };
   contents.on("input-event", (_, input) => {
-    if (input.type === "mouseDown") openUntil = performance.now() + 500;
+    if (input.type !== "mouseDown") return;
+    allowOneWindow();
+    // A shell menu can open without the native page losing focus.
+    send({ id, focused: true });
   });
   contents.setWindowOpenHandler(({ url }) => {
     const allowed = performance.now() < openUntil;
@@ -65,24 +69,29 @@ function createTab(win: BrowserWindow, id: string, ses: Session, blocked: (url: 
     const shortcut = { key: input.key, code: input.code, ctrlKey: input.control, metaKey: input.meta,
       shiftKey: input.shift, altKey: input.alt, repeat: input.isAutoRepeat, isComposing: input.isComposing };
     if (!forwardsWebKey(shortcut, fullscreen)) {
-      if (!input.isAutoRepeat) openUntil = performance.now() + 500;
+      if (!input.isAutoRepeat) allowOneWindow();
       return;
     }
     event.preventDefault();
     if (shortcut.key.toLowerCase() !== "s") win.webContents.focus();
     send({ id, shortcut });
   });
+  // Electron doesn't repeat the favicon event when the icon is unchanged.
+  // Recheck the committed origin as a redirect may have crossed sites.
+  const retainedIcon = (target: URL) => {
+    if (target.origin === webUrl(page.url)?.origin) return page.icon;
+    icon?.abort();
+  };
   contents.on("did-start-navigation", event => {
     if (!event.isMainFrame || event.isSameDocument) return;
     const target = webUrl(event.url);
     if (!target) return;
-    icon?.abort();
-    update({ url: target.href, loading: true, shown: page.shown && !page.error, title: "", icon: undefined, error: undefined });
+    update({ url: target.href, loading: true, shown: page.shown && !page.error, title: "", icon: retainedIcon(target), error: undefined });
   });
   contents.on("did-navigate", (_, address) => {
     openUntil = 0;
     const url = webUrl(address);
-    if (url && !page.error) update({ url: url.href, shown: true });
+    if (url && !page.error) update({ url: url.href, shown: true, icon: retainedIcon(url) });
   });
   contents.on("did-navigate-in-page", (_, address, main) => {
     const url = webUrl(address);
@@ -96,20 +105,21 @@ function createTab(win: BrowserWindow, id: string, ses: Session, blocked: (url: 
     view.setVisible(false);
     update({ error, shown: false, loading: false, url: url?.href ?? page.url, title: "", icon: undefined });
   });
+  const tabTitle = (title: string) => (webUrl(title)?.href ?? title).slice(0, 256);
   contents.on("did-stop-loading", () => {
-    if (!disposed && !page.error) update({ loading: false, url: webUrl(contents.getURL())?.href ?? "" });
+    if (!disposed && !page.error) update({ loading: false, url: webUrl(contents.getURL())?.href ?? "", title: tabTitle(contents.getTitle()) });
   });
   contents.on("page-title-updated", (_, title) => {
-    if (!page.error) update({ title: (webUrl(title)?.href ?? title).slice(0, 256) });
+    if (!page.error) update({ title: tabTitle(title) });
   });
   contents.on("page-favicon-updated", (_, links) => {
     const url = webUrl(links[0]);
-    if (!url || page.error || blocked(url)) return;
     icon?.abort();
+    if (!url || page.error || blocked(url)) return update({ icon: undefined });
     icon = new AbortController();
     const { signal } = icon;
     void siteIcon(ses, url, signal).then(value => {
-      if (!signal.aborted && !page.error && value) update({ icon: value });
+      if (!signal.aborted && !page.error) update({ icon: value });
     }).catch(() => {});
   });
   contents.on("render-process-gone", () => {

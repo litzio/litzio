@@ -30,6 +30,7 @@ export function WebViewer({ id, web, tab, active, visible, onChange, onFocus }: 
   const canvas = useRef<HTMLCanvasElement>(null);
   const errorId = useId();
   const [draft, setDraft] = useState<string>();
+  const discardEmptyDraft = () => setDraft(value => value?.trim() ? value : undefined);
   const [invalid, setInvalid] = useState<"file" | "invalid">();
   const [unavailable, setUnavailable] = useState(false);
   const { initial, page } = tab;
@@ -46,8 +47,16 @@ export function WebViewer({ id, web, tab, active, visible, onChange, onFocus }: 
     const unsubscribe = web.subscribe(event => {
       if (event.id !== id) return;
       if ("page" in event) latest.current.onChange(event.page);
-      else if ("focused" in event) latest.current.onFocus();
-      else {
+      else if ("focused" in event) {
+        // Native focus can leave the address field without a DOM blur. Base UI dismisses
+        // menus on an outside press and popovers on an outside click.
+        discardEmptyDraft();
+        latest.current.onFocus();
+        if (document.querySelector('.ui-portal [data-slot$="menu-content"], .ui-portal [data-slot="popover-content"]')) {
+          canvas.current?.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, pointerType: "mouse" }));
+          canvas.current?.click();
+        }
+      } else {
         const key = event.shortcut;
         // Dialog finalFocus can return to this DOM proxy after a web-originated command.
         if (key.key === "/" || key.key === "F7") {
@@ -90,6 +99,7 @@ export function WebViewer({ id, web, tab, active, visible, onChange, onFocus }: 
       {page?.loading ? control("stop", t("Stop loading"), X, false) : control("reload", t("Reload"), RotateCw, !url)}
       <Input ref={input} aria-label={t("Search or enter a web address")} placeholder={t("Search Google or enter a web address")}
         autoComplete="off" spellCheck={false} value={draft ?? url} onFocus={event => event.currentTarget.select()}
+        onBlur={discardEmptyDraft}
         aria-invalid={!!invalid} aria-describedby={invalid ? errorId : undefined}
         onChange={event => { setDraft(withoutCredentials(event.target.value)); setInvalid(undefined); }}
         onKeyDown={event => {

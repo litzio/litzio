@@ -2477,10 +2477,11 @@ Bare domain names default to HTTPS, localhost and IP addresses to HTTP. Names en
 supported text file extension, .hwp or .hwpx are not bare domains. Only the address field
 submits other words, including ambiguous filenames and versions, to Google. Windows paths, file
 URLs and unsupported schemes stay in the field with a local explanation. URL credentials are
-stripped. Navigation updates the address unless the user has a draft. Escape restores the current
-address and Enter during composition does nothing.
+stripped. Navigation preserves a nonblank address draft. Leaving a blank field or pressing Escape
+restores the current address. Enter during composition does nothing.
 
-The tab shows the page title or host, site icon or globe, and a spinner while loading. The toolbar
+The tab shows the page title or host, site icon or globe, and a spinner while loading. Reloading
+keeps an unchanged page title and site icon once loading finishes. The toolbar
 provides back/forward (Alt+Left/Right), reload (Ctrl+R or F5) or stop, address (Ctrl+L), and open in
 the default browser. A connection failure, refused address or certificate error appears in the page
 area. Tab moves from the toolbar into the page. The page handles Shift+Tab. Ctrl+L returns
@@ -2490,7 +2491,8 @@ nothing in a web tab. Page editing and ordinary typing stay with the site.
 
 Web tabs participate in tab ordering, split groups and full screen. They stay in the main window,
 keep their page while hidden and are excluded from session restoration and reopen closed tab.
-While a shell overlay covers the page, the shell displays a still image in memory, or the page
+Menus and popovers outside the page leave it live. Focusing or pressing the page dismisses
+them and keeps focus on the page. While a shell overlay covers the page, the shell displays a still image in memory, or the page
 background if capture fails. The page keeps running. Pressing the still dismisses transient surfaces
 without clicking through. Automatic alerts fold into the bell and keep their entries. During panel
 motion and tab or divider drags, the shell owns the drop and resize area. The full-screen bell
