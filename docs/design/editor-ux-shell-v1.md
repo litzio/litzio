@@ -1391,6 +1391,12 @@ file links in the body and endnotes keep the text cursor. A click, including Ctr
 leaves the view in place without opening a file or prompting about unsaved changes.
 Middle clicks keep the browser's handling.
 
+In Read, including plugin document views and visual comparisons (#3051), links whose
+href starts with `/` or `\` (including `//host/path` and `\\host\path`) keep the text cursor
+in the body and endnotes. Clicking with or without modifiers or pressing Enter on the
+focused link leaves the view in place without opening a file or prompting about unsaved
+changes. Middle clicks keep the browser's handling.
+
 The Link form's keyboard-accessible **Open / 열기** uses the current URL draft for http(s), a
 resolved fragment, or a relative file link in a document tab. Unsupported URLs disable Open with a tooltip. **Choose document target / 문서 안
 대상 고르기** expands a search input and the same candidate rows, names and search rules as slash
