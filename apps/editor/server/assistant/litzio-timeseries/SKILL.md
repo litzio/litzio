@@ -15,6 +15,9 @@ description: CSV와 플러그인 해석기로 여는 로그를 조회·측정하
   - 신호는 보이는 묶음에서만 찾고, 후보가 여럿일 때도 보이는 묶음의 것만 다룬다. 보이는 묶음에 없으면 숨긴 묶음에서 이름만 확인해 있는지 알린다.
   - 사용자가 신호나 묶음의 이름을 직접 말하면 숨긴 묶음에서도 조회하고, 숨긴 묶음에 있다고 알린다.
   - 신호 목록은 보이는 묶음으로 답하고 숨긴 묶음의 수를 한 줄로 덧붙인다.
+- 시계열 조회는 리치오 기본 기능이다. 일반 CSV에는 플러그인이 필요 없다. `invoke_plugin_operation` 대신 셸에서 `litzio timeseries <명령> --input <요청 JSON 파일> --host <LITZIO_HOST_ORIGIN 값> --json`을 실행한다.
+- `readers`·`definition`·`info`·`measure`·`view`는 CLI 명령이다. 요청을 명령 이름으로 감싸지 말고 JSON 최상위에 `path`를 둔다. 구간 통계는 반드시 `measure`로 확인한다.
+- 현재 권한은 메시지의 `permissionMode`로 판단한다. 즐겨찾기 폴더만(`opened-folders`)에서는 비서 작업 폴더(`LITZIO_ASSISTANT_CWD`)에 요청 파일을 쓸 수 있다. 읽기 전용(`read-only`)에서는 쓰기가 제한된다.
 - 비서 작업 폴더는 공유하므로 질문마다 고유한 이름으로 요청 JSON(UTF-8)을 저장한다. 아래 PowerShell 예시의 `$query`에 그 경로를 넣고 `info`를 원하는 명령으로 바꾼다. CSV는 `readers`에 `{"path":"자료의 절대 경로","rememberedOnly":true}`를 보내 연결된 해석기가 있으면 아래처럼 정의를 확인한다. 없으면 경로만 보내 `info`로 읽는다. `csv`·`time` 거절이면 이유를 알리고 일치하는 해석기를 찾아 하나뿐이어도 사용자에게 선택을 받는다. 그 밖의 형식(예: CAN 로그 BLF)은 먼저 해석기를 정한다.
   1. `readers`에 `{"path"}`를 보내 해석기를 찾는다. 여럿이면 `depth`가 가장 큰 것을 쓰고, 같으면 사용자에게 묻는다. 없으면 그 형식을 읽는 플러그인을 설치하거나 켜야 한다고 알린다.
   2. 해석기에 `definitionExtension`이 있으면 정의 파일이 필요하다. 사용자가 지정하지 않았으면 `definition`에 `{"path","reader":"<operation 값>","mode":"get"}`을 보낸다. `definition`이 있으면 그것을 쓴다. `candidate`만 있거나 둘 다 없으면 추측하지 말고 어떤 정의 파일을 쓸지 사용자에게 묻는다. `candidate`는 다른 파일에 마지막으로 쓴 정의이므로 선택지로만 보인다.
