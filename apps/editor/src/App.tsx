@@ -2609,7 +2609,13 @@ function EditorApp() {
       keywords: ["fullscreen", "전체화면"], run: () => { if (fullscreen) setTabFullscreen(false); else enterFullscreen(); } },
     ...(fullscreen && activeId ? [{ id: "close-active-tab", kind: "command" as const, label: i18n.t("Close tab"), icon: X,
       disabled: busy || Boolean(continuation), run: () => closeTab(activeId) }] : []),
-    ...screens.filter((screen,index,all)=>all.findIndex(s=>s.plugin===screen.plugin&&s.id===screen.id)===index).map(screen=>({id:`screen:${screen.plugin}:${screen.id}`,kind:"command" as const,label:`${screen.plugin}: ${screen.title} ${i18n.t("Open view")}`,icon:viewScreenIcon(screen.icon),takesFocus:true,run:()=>openScreen(screen)})),
+    ...screens.filter((screen,index,all)=>all.findIndex(s=>s.plugin===screen.plugin&&s.id===screen.id)===index).map(screen => {
+      // The Host lists every screen of a plugin together; the primary screen's title is the plugin name.
+      const plugin = screens.find(item => item.primary && item.plugin === screen.plugin)?.title ?? screen.title;
+      return { id: `screen:${screen.plugin}:${screen.id}`, kind: "command" as const,
+        label: screen.primary ? i18n.t("{{plugin}}: Open", { plugin }) : i18n.t("{{plugin}}: Open {{title}}", { plugin, title: screen.title }),
+        keywords: [screen.plugin], icon: viewScreenIcon(screen.icon), takesFocus: true, run: () => openScreen(screen) };
+    }),
     ...(assistantAvailable ? [{ id: "assistant", kind: "command" as const, label: i18n.t("Assistant"), icon: MessageSquare, takesFocus: true,
       shortcut: ASSISTANT_SHORTCUT.label, keywords: ["assistant", "비서"], run: () => {
         if (fullscreen && assistantOpen) closeAssistant();

@@ -546,7 +546,17 @@ async (page, { modelMenu, expect, pluginFixture, screenshots, openFolderPicker, 
   await leaveBeta();
   await expect(listUpToDate).toBeVisible();
   await expect(external.getByRole("button", { name: "Vite fixture", exact: true })).toHaveAttribute("aria-current", "false");
-  await expect(page.getByRole("button", { name: /^Open view ·/ })).toHaveCount(0);
+  for (const [language, name] of [["ko", "Vite fixture: 열기"], ["en", "Vite fixture: Open"]]) {
+    await page.evaluate(async language => (await import("/src/i18n.ts")).i18n.changeLanguage(language), language);
+    await page.keyboard.press("Control+/");
+    for (const query of [">Vite fixture", ">fixture.vite"]) {
+      await page.getByRole("combobox").fill(query);
+      await expect(page.getByRole("option")).toHaveCount(1);
+      await expect(page.getByRole("option", { name, exact: true })).toBeVisible();
+    }
+    await page.keyboard.press("Escape");
+    await expect(page.getByRole("option")).toHaveCount(0);
+  }
   await external.getByRole("button", { name: "Vite fixture", exact: true }).click();
   const dialog = page.getByRole("article", { name: "Vite fixture", exact: true });
   const switchRow = dialog.getByRole('switch', {name:'Simulate failure',exact:true}).locator('xpath=ancestor::*[contains(concat(" ", normalize-space(@class), " "), " settings-row ")]');
