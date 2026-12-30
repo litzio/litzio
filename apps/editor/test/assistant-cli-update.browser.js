@@ -8,12 +8,18 @@ async (page, { expect, screenshots, brand, closeSettingsDialog }) => {
   let version = { version: 'codex-cli 0.171.0', versionStatus: 'available', latestVersion: '0.172.0', latestCheckedAt: 1793590000000 }, reads = 0;
   let update = { provider: 'codex', status: 'idle', output: '' }, started = 0, codexStarts = [];
   let codex = { path: 'C:\\Example\\bin\\codex.exe', connected: true, account: { type: 'apiKey' } };
+  let versionHeld, versionReads = 0;
   let copilot = { path: null, version: null, connected: false, error: 'Copilot CLI is unavailable on the Host.', versionStatus: 'unknown', updateUnavailable: 'missing', installable: true };
   let copilotRun = { provider: 'copilot', status: 'idle', output: '' }, copilotStarts = [];
   await page.route('**/api/assistant/settings*', route => route.fulfill({ json: settings }));
   await page.route('**/api/assistant/models*', route => route.fulfill({ json: { provider: route.request().url().includes('provider=copilot') ? 'copilot' : 'codex', updatedAt: 1, models: [model] } }));
   await page.route('**/api/assistant/environment*', route => route.fulfill({ json: { cwd: 'C:\\Example\\assistant', instructions: 'C:\\Example\\assistant\\AGENTS.md', skills: [] } }));
-  await page.route('**/api/assistant/diagnostics*', route => {
+  await page.route('**/api/assistant/diagnostics*', async route => {
+    if (route.request().url().includes('summary=version')) {
+      versionReads++;
+      await versionHeld;
+      return route.fulfill({ json: { provider: 'codex', checkedAt: 1793590000000, path: codex.path, ...version } });
+    }
     if (route.request().url().includes('provider=copilot') && route.request().url().includes('summary=account-usage')) {
       return route.fulfill({ json: { provider: 'copilot', checkedAt: Date.now(), copilotLimits: [
         { kind: 'premium_interactions', remaining: 75 }, { kind: 'chat', remaining: 62.5, resetsAt: 2145916800 },
@@ -62,6 +68,94 @@ async (page, { expect, screenshots, brand, closeSettingsDialog }) => {
   await page.evaluate(() => { window.opened = []; window.open = url => { window.opened.push(url); return null; }; });
   await page.getByRole('button', { name: '설정', exact: true }).click();
   await page.getByRole('navigation', { name: '설정 분류' }).getByRole('button', { name: '비서', exact: true }).click();
+
+  // #3015: the default provider's row says whether a newer version is out and updates from there. The version read neither
+  // holds up the provider's state nor moves the row when it arrives; the diagnostics' own line stays as below.
+  {
+    const settingsDialog = page.getByTestId('settings-dialog'), rowUpdate = settingsDialog.getByTestId('assistant-cli-update');
+    const row = settingsDialog.locator('.shared-row').filter({ has: page.getByRole('button', { name: 'Codex 모델', exact: true }) }), line = row.getByTestId('assistant-provider-version');
+    const available = version, shot = async (name, sizes = [[1440, 'light'], [1440, 'dark']]) => {
+      if (!screenshots) return;
+      for (const [width, theme] of sizes) {
+        await page.setViewportSize({ width, height: 1000 });
+        await page.evaluate(value => { document.documentElement.dataset.theme = value; document.documentElement.style.colorScheme = value; }, theme);
+        await page.mouse.move(0, 999);
+        await settingsDialog.screenshot({ path: `tmp/3015/${name}-${width}-${theme}-ko.png` });
+      }
+      await page.setViewportSize({ width: 1440, height: 1000 });
+      await page.evaluate(() => { document.documentElement.dataset.theme = 'light'; document.documentElement.style.colorScheme = 'light'; });
+    };
+    const reopen = async () => {
+      await closeSettingsDialog(page);
+      await page.getByRole('button', { name: '설정', exact: true }).click();
+      await page.getByRole('navigation', { name: '설정 분류' }).getByRole('button', { name: '비서', exact: true }).click();
+    };
+    await expect(line).toHaveText('새 버전 0.172.0 있음 · 지금 0.171.0');
+    let release;
+    versionHeld = new Promise(resolve => { release = resolve; });
+    await reopen();
+    await expect(row).toContainText('사용 가능');
+    await expect(line).toHaveCount(0);
+    await expect(rowUpdate).toHaveCount(0);
+    await shot('checking', [[1440, 'light']]);
+    const { height } = await row.boundingBox();
+    versionHeld = undefined; release();
+    await expect(line).toHaveText('새 버전 0.172.0 있음 · 지금 0.171.0');
+    expect((await row.boundingBox()).height).toBe(height);
+    await expect(row).toContainText('사용 가능');
+    await shot('available', [[1440, 'light'], [1440, 'dark'], [640, 'dark']]);
+
+    await rowUpdate.click();
+    await expect(rowUpdate).toHaveText('업데이트 중…');
+    await expect(rowUpdate).toBeDisabled();
+    await expect(line).toHaveText('0.171.0 → 0.172.0');
+    await shot('running');
+    // A failure stays on the row, with the button to try again; its output is in the diagnostics.
+    update = { ...update, status: 'failed', exitCode: 1, finishedAt: 2, output: update.output + 'error: release download failed\n' };
+    await expect(row).toContainText('업데이트하지 못함');
+    await expect(row).not.toContainText('사용 가능');
+    await expect(line).toHaveText('새 버전 0.172.0 있음 · 지금 0.171.0');
+    await expect(rowUpdate).toBeEnabled();
+    await expect(settingsDialog.getByTestId('assistant-cli-update-output')).toHaveCount(0);
+    // The row already says it: the notification is kept without opening over the list.
+    await expect(settingsDialog.getByRole('button', { name: '알림', exact: true })).toHaveAttribute('aria-expanded', 'false');
+    await shot('failed', [[1440, 'light'], [1440, 'dark'], [640, 'dark']]);
+    await rowUpdate.click();
+    await expect(rowUpdate).toHaveText('업데이트 중…');
+    version = { ...available, version: 'codex-cli 0.172.0', versionStatus: 'current' };
+    update = { ...update, status: 'succeeded', exitCode: 0, finishedAt: 3 };
+    await expect(line).toHaveText('0.172.0 · 최신 버전');
+    await expect(rowUpdate).toHaveCount(0);
+    await expect(row).toContainText('사용 가능');
+    await shot('current');
+    expect(codexStarts).toEqual(['update', 'update']);
+
+    // A release that could not be read, or a CLI without its own update command: the installed version, and no button.
+    update = { provider: 'codex', status: 'idle', output: '' };
+    version = { version: 'codex-cli 0.171.0', versionStatus: 'unknown' };
+    const entered = versionReads;
+    await reopen();
+    await expect(line).toHaveText('0.171.0 · 새 버전 확인 못 함');
+    await expect(rowUpdate).toHaveCount(0);
+    expect(versionReads).toBe(entered + 1);
+    await shot('unknown', [[1440, 'light']]);
+    version = { ...version, updateUnavailable: 'unsupported' };
+    await reopen();
+    await expect(line).toHaveText('0.171.0');
+    await expect(rowUpdate).toHaveCount(0);
+    // A CLI too old to connect keeps its one first-step button.
+    const usableCodex = codex;
+    codex = { ...codex, connected: false, account: undefined, error: 'Codex 0.141.0 or later is required.' };
+    version = available;
+    await reopen();
+    await expect(row).toContainText('업데이트 필요');
+    await expect(line).toHaveText('새 버전 0.172.0 있음 · 지금 0.171.0');
+    await expect(rowUpdate).toHaveCount(1);
+    await expect(rowUpdate).toBeEnabled();
+    codex = usableCodex; started = 0; codexStarts = [];
+    await reopen();
+    await expect(line).toHaveText('새 버전 0.172.0 있음 · 지금 0.171.0');
+  }
   await page.getByTestId('settings-dialog').getByRole('button', { name: '진단', exact: true }).first().click();
   await expect(page.getByRole('heading', { name: 'Codex 진단', exact: true })).toBeVisible();
   const status = page.getByTestId('assistant-cli-version-status'), button = page.getByTestId('assistant-cli-update');
@@ -293,10 +387,10 @@ async (page, { expect, screenshots, brand, closeSettingsDialog }) => {
   // The provider list offers the same first step on the Codex row.
   await page.getByRole('button', { name: '← 비서', exact: true }).click();
   await expect(install).toHaveText('설치');
-  // The list shows the Copilot result above again; once read, the Codex steps start from an empty notification list.
+  // The list shows the Copilot result and the failed Codex update above again; once read, the Codex steps start from an empty notification list.
   const bell = dialog.getByRole('button', { name: '알림', exact: true });
   if (await bell.getAttribute('aria-expanded') === 'false') await bell.click();
-  await page.locator('li', { has: notice('GitHub Copilot에 로그인했습니다.') }).getByRole('button', { name: '알림 닫기', exact: true }).click();
+  for (const text of ['GitHub Copilot에 로그인했습니다.', '업데이트하지 못했습니다(종료 코드 1).']) await page.locator('li', { has: notice(text) }).getByRole('button', { name: '알림 닫기', exact: true }).click();
   await expect(result).toHaveCount(0);
   await codexShot('list-missing');
   await install.click();

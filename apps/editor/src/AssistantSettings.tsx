@@ -3,12 +3,12 @@ import { Row, Section, SectionCard } from "./components/ui/row.tsx";
 import { Status } from "./components/ui/status.tsx";
 import { Tooltip, TooltipTrigger, TooltipContent } from "./components/ui/tooltip.tsx";
 import { AssistantAccount, AssistantRateLimits, CopilotLimits, useAccountUsage } from "./AssistantAccountUsage.tsx";
-import { CLI_PROBLEMS, CliActionButton, CliDeviceCode, CliUpdateResult, CliVersionStatus, signInEnded, useCliUpdate, useFirstRunPreparing, useTerminalReturn } from "./AssistantCliUpdate.tsx";
+import { CLI_PROBLEMS, CliActionButton, CliDeviceCode, CliUpdateResult, CliVersionStatus, cliVersionLine, signInEnded, useCliUpdate, useFirstRunPreparing, useTerminalReturn } from "./AssistantCliUpdate.tsx";
 import { useHostClient } from "./host-context.tsx";
 import { saveFirstDefault } from "./assistant-api.ts";
 import { Fragment, useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from "react";
 import { ChevronDown, ChevronRight } from "lucide-react";
-import { ASSISTANT, DEFAULT_OLLAMA_URL, PROVIDER_CLIS, checkedOllamaUrl, providerCli, providerHealthy, type AssistantSettings, type AiModels, type AssistantDiagnostics, type AssistantEnvironment, type AiProvider, type ProviderCli, type ProviderUpdate } from "../shared/assistant.ts";
+import { ASSISTANT, DEFAULT_OLLAMA_URL, PROVIDER_CLIS, checkedOllamaUrl, providerCli, providerHealthy, type AssistantSettings, type AiModels, type AssistantCliVersion, type AssistantDiagnostics, type AssistantEnvironment, type AiProvider, type ProviderCli, type ProviderUpdate } from "../shared/assistant.ts";
 import { PROVIDER_CHOICES, providerDescription, providerLabel } from "./shell/AssistantHistory.tsx";
 import { latestAnswer, needsDetails, providerIssue, unavailableReason, type ProviderStatus } from "./shell/useAssistantProviderOptions.ts";
 import { AssistantProviderSetup, FIRST_RUN, setupStep } from "./shell/AssistantProviderSetup.tsx";
@@ -66,7 +66,11 @@ export function AssistantSettings({ onSaved, providerReadRevision, provider: tar
     const [selectingProvider, setSelectingProvider] = useState(false);
     const latest = useRef<AssistantSettings | undefined>(undefined), queue = useRef(Promise.resolve()), revision = useRef(0);
     const [connections, setConnections] = useState<Partial<Record<AiProvider, AssistantDiagnostics>>>({});
-    const diagnostics = connections[inspecting];
+    // What is known of each CLI's version, whoever read it last; its providers' rows share it.
+    const [versions, setVersions] = useState<Partial<Record<ProviderCli, AssistantCliVersion>>>({});
+    const [versionReads, setVersionReads] = useState<Partial<Record<ProviderCli, number>>>({});
+    const versionRounds = useRef<Partial<Record<ProviderCli, number>>>({});
+    const diagnostics = withVersion(connections[inspecting], versions[providerCli(inspecting)]);
     // How far the diagnostics shown have arrived: the installation, then the connection, then the complete result.
     const [phases, setPhases] = useState<Partial<Record<AiProvider, DiagnosticsPhase>>>({});
     const diagnosticRounds = useRef<Partial<Record<AiProvider, { round: number; phase?: DiagnosticsPhase }>>>({});
@@ -121,6 +125,7 @@ export function AssistantSettings({ onSaved, providerReadRevision, provider: tar
         if (phase === "full") {
           checkRounds.current[provider] = (checkRounds.current[provider] ?? 0) + 1;
           setChecks(current => ({ ...current, [provider]: { provider, readiness: value, details: value } }));
+          learnVersion(value);
         }
         setPhases(current => ({ ...current, [provider]: PHASES[Math.max(PHASES.indexOf(phase), PHASES.indexOf(current[provider] ?? "installation"))] }));
       };
@@ -135,6 +140,21 @@ export function AssistantSettings({ onSaved, providerReadRevision, provider: tar
       if (failed) throw failed.reason;
     };
     const report = (error: Error) => { if (alive.current) setProblem(i18n.t(error.message, { defaultValue: error.message })); };
+    /** Complete diagnostics and the version read both say it; a remembered result does not replace a later one. */
+    const learnVersion = (value: AssistantCliVersion) => {
+      if (!value.versionStatus) return;
+      const cli = providerCli(value.provider);
+      setVersions(current => (current[cli]?.checkedAt ?? 0) > value.checkedAt ? current : { ...current, [cli]: value });
+    };
+    /** In the background: the provider's state neither waits for it nor changes with it. */
+    const readVersion = async (provider: AiProvider) => {
+      const cli = providerCli(provider), round = versionRounds.current[cli] = (versionRounds.current[cli] ?? 0) + 1;
+      setVersionReads(current => ({ ...current, [cli]: round }));
+      const value = await request<AssistantCliVersion>(`${ASSISTANT.diagnosticsRoute}?provider=${provider}&summary=version`).catch(() => undefined);
+      if (!alive.current || versionRounds.current[cli] !== round) return;
+      if (value) learnVersion(value);
+      setVersionReads(current => ({ ...current, [cli]: undefined }));
+    };
     /**
      * Readiness, and the provider's diagnostics only when readiness cannot tell a missing CLI, as the panel does.
      * A healthy readiness the Host remembers answers at once unless `fresh`.
@@ -148,14 +168,17 @@ export function AssistantSettings({ onSaved, providerReadRevision, provider: tar
       return request<AssistantDiagnostics>(`${ASSISTANT.diagnosticsRoute}?provider=${provider}&summary=readiness${cache}`).then(async readiness => {
         if (!alive.current) return;
         const details = needsDetails(readiness);
-        let answer = readiness;
+        let answer = readiness, versionRead = false;
         if (current()) setChecks(value => ({ ...value, [provider]: { provider, readiness, details: details ? value[provider]?.details : undefined, checking: details } }));
         if (details) {
           const value = await request<AssistantDiagnostics>(`${ASSISTANT.diagnosticsRoute}?provider=${provider}${cache}`).catch(() => null);
           answer = latestAnswer(readiness, value);
+          if (value?.versionStatus && alive.current) { versionRead = true; learnVersion(value); }
           if (current()) setChecks(previous => ({ ...previous, [provider]: { provider, readiness: answer, details: value, checking: false } }));
         }
         if (!alive.current) return answer;
+        // Only the default provider's version is read by itself, and not from a CLI that has just run out of time.
+        if (!versionRead && provider === latest.current?.provider && !answer.timedOut && !answer.updateUnavailable) void readVersion(provider);
         // The CLI answers: an earlier timeout no longer stands, and the model list that failed with it is read again.
         if (!answer.timedOut) setProblem(problem => problem === t("Copilot ACP request timed out.") ? "" : problem);
         if ((fresh || answer !== readiness) && providerHealthy(answer)) void loadModels(provider).catch(report);
@@ -348,7 +371,11 @@ export function AssistantSettings({ onSaved, providerReadRevision, provider: tar
     /** A finished run: the Host forgot its providers' checks. One the CLI's first run kept from starting changed nothing. */
     const cliFinished = (cli: ProviderCli) => (run: ProviderUpdate) => {
       closeTerminalNote(cli);
-      if (!run.firstRunTimedOut) recheckCli(cli, run.action !== "update" && run.status !== "failed");
+      if (run.firstRunTimedOut) return;
+      // The version shown is no longer the one installed. The default provider's check reads it again; another's shows what was known.
+      if (run.status === "succeeded") setVersions(current => ({ ...current, [cli]: undefined }));
+      if (versions[cli] && !(savedProvider && providerCli(savedProvider) === cli)) void readVersion(cli);
+      recheckCli(cli, run.action !== "update" && run.status !== "failed");
     };
     const copilotRun = useCliUpdate("copilot", request, cliFinished("copilot"));
     const codexRun = useCliUpdate("codex", request, cliFinished("codex"));
@@ -357,8 +384,6 @@ export function AssistantSettings({ onSaved, providerReadRevision, provider: tar
     const afterSignIn = (provider: AiProvider) => signInEnded(provider, cliRuns[providerCli(provider)].update, terminalOpened === provider);
     const terminalState = terminalOpened && phases[terminalOpened] === "full" ? connections[terminalOpened] : undefined;
     useTerminalReturn(!!terminalState && !providerHealthy(terminalState) && !terminalState.timedOut && cliRuns[terminalOpened!].update?.status !== "running", () => recheckCli(terminalOpened!, true));
-    // The list reports the Codex line's own steps; a Codex update's result stays in the diagnostics it ran from.
-    const listResult = (cli: ProviderCli) => cli === "codex" && (cliRuns.codex.update?.action ?? "update") === "update" ? undefined : cliRuns[cli].update;
     useNotifications(problem ? [{ id: `assistant-settings:${problem}`, message: problem, severity: "error" }] : []);
     const copilot = inspecting === "copilot", ollama = inspecting === "ollama";
     const ollamaModelCount = diagnostics?.ollama?.models ?? 0;
@@ -424,13 +449,20 @@ export function AssistantSettings({ onSaved, providerReadRevision, provider: tar
     const providerRow = (provider: AiProvider) => {
       const value = checked(provider), current = status(provider), reason = statusReason(provider), cli = providerCli(provider);
       const step = value?.readiness && !providerHealthy(value.readiness) ? setupStep(value) : undefined;
-      // A first-use step (install, sign-in) or the run in progress; updates stay in diagnostics.
-      const action = provider !== "ollama" && (cliRuns[cli].update?.status === "running" || !!step?.action);
-      return <Row key={provider} label={providerOpen(provider)}>
-        {current ? <Tooltip><TooltipTrigger render={<span tabIndex={0} />}><Status variant="plain" tone={current.tone} label={current.label} /></TooltipTrigger>
+      const run = cliRuns[cli].update, running = run?.status === "running", ownRun = (run?.action ?? "update") === "update";
+      const line = step?.recheck ? undefined : cliVersionLine(versions[cli], running && ownRun, provider === "ollama");
+      // The place of a line on its way is kept, so the row does not grow when it arrives.
+      const awaited = !step && (versionReads[cli] !== undefined || provider === settings?.provider && (!value || !!value.checking));
+      // One next step at a time: a first-use step (install, sign-in, a CLI too old to connect) goes before a newer version.
+      const update = !running && !step?.action && !!line && versions[cli]?.versionStatus === "available";
+      const failed = !running && run?.status === "failed" && ownRun && (step ? !!step.update : update);
+      const action = running && (ownRun || provider !== "ollama") || provider !== "ollama" && !!step?.action;
+      return <Row key={provider} label={providerOpen(provider)} description={line ? <span data-testid="assistant-provider-version">{line}</span> : awaited ? "\u00a0" : undefined}>
+        {failed ? <Tooltip><TooltipTrigger render={<span tabIndex={0} />}><Status variant="plain" tone="error" label={t("Couldn't update")} /></TooltipTrigger>
+          <TooltipContent>{t("The output is in Diagnostics.")}</TooltipContent></Tooltip> : current ? <Tooltip><TooltipTrigger render={<span tabIndex={0} />}><Status variant="plain" tone={current.tone} label={current.label} /></TooltipTrigger>
           <TooltipContent>{reason ? <p>{reason}</p> : null}{t("Last checked")}: {date((value?.readiness ?? value?.details ?? undefined)?.checkedAt)}</TooltipContent></Tooltip> : null}
-        {action ? <CliActionButton terminal={terminal(cli)} terminalOpened={terminalOpened === cli} provider={cli} diagnostics={value?.details ?? value?.readiness} run={cliRuns[cli].update}
-          start={cliRuns[cli].start} cancel={cliRuns[cli].cancel} offerUpdate={!!step?.update} /> : null}
+        {action || update ? <CliActionButton terminal={terminal(cli)} terminalOpened={terminalOpened === cli} provider={cli} diagnostics={update ? versions[cli] : value?.details ?? value?.readiness} run={run}
+          start={cliRuns[cli].start} cancel={cliRuns[cli].cancel} offerUpdate={update || !!step?.update} /> : null}
         {step?.recheck ? <Button variant="outline" size="sm" onClick={() => void check(provider, true)}>{t("Check again")}</Button> : null}
         <Button variant="ghost" onClick={() => openDiagnostics(provider)}>{t("Diagnostics")}</Button>
       </Row>;
@@ -485,7 +517,7 @@ export function AssistantSettings({ onSaved, providerReadRevision, provider: tar
         </Button>
         <div id={othersId} hidden={!othersOpen}>{PROVIDER_CHOICES.filter(provider => provider !== settings?.provider).map(providerRow)}</div>
         </div>
-        {PROVIDER_CLIS.map(cli => <Fragment key={cli}><CliDeviceCode run={cliRuns[cli].update} /><CliUpdateResult update={listResult(cli)} problem={cliRuns[cli].problem} output={false} /></Fragment>)}
+        {PROVIDER_CLIS.map(cli => <Fragment key={cli}><CliDeviceCode run={cliRuns[cli].update} /><CliUpdateResult update={cliRuns[cli].update} problem={cliRuns[cli].problem} output={false} onRow /></Fragment>)}
         </Section>
         <Section title={t("Defaults")} description={t("Changes apply to the next task.")}>
         <SettingsSelect label={t("Default provider")} value={settings?.provider ?? ""} disabled={!settings || selectingProvider}
@@ -527,6 +559,13 @@ export function AssistantSettings({ onSaved, providerReadRevision, provider: tar
       </Dialog>
     </section>;
 
+}
+
+/** The diagnostics and the provider list say the same of the CLI's version: the later read counts. */
+function withVersion(value?: AssistantDiagnostics, known?: AssistantCliVersion) {
+  if (!value?.versionStatus || !known || value.updateUnavailable || known.updateUnavailable || known.checkedAt <= value.checkedAt) return value;
+  const { version, versionStatus, latestVersion, latestCheckedAt } = known;
+  return { ...value, version, versionStatus, latestVersion, latestCheckedAt };
 }
 
 function DiagnosticStatus({ label, reason: message, tone = "error" }: { label: string; reason?: string; tone?: "error" | "warning" }) {

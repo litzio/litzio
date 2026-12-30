@@ -7,7 +7,7 @@ import { Tooltip, TooltipTrigger, TooltipContent } from "./components/ui/tooltip
 import { CopyButton } from "./components/CopyButton.tsx";
 import { openExternalLink } from "./link-opening.ts";
 import { i18n } from "./i18n.ts";
-import { ASSISTANT, CLI_POLICY, providerCli, wingetInstall, type AiProvider, type ProviderCli, type ProviderCliAction, type AssistantDiagnostics, type ProviderUpdate } from "../shared/assistant.ts";
+import { ASSISTANT, CLI_POLICY, providerCli, wingetInstall, type AiProvider, type ProviderCli, type ProviderCliAction, type AssistantCliVersion, type AssistantDiagnostics, type ProviderUpdate } from "../shared/assistant.ts";
 
 type Request = <T>(route: string, method?: string, body?: unknown) => Promise<T>;
 const POLL_MS = 1000;
@@ -36,6 +36,23 @@ export function CliVersionStatus({ diagnostics }: { diagnostics?: AssistantDiagn
   </TooltipTrigger><TooltipContent>{status === "unknown" ? i18n.t("Could not read the latest public release. Run diagnostics to check again.")
     : `${i18n.t("Latest release {{version}}", { version: diagnostics.latestVersion ?? "" })} · ${i18n.t("Last checked")}: ${checked}`}</TooltipContent></Tooltip>;
 }
+
+/**
+ * The provider list's line under the name: the installed version and whether a newer one is out, or the update in
+ * progress. Nothing without a CLI that answers its version. `runtime` names the CLI where the row's provider is not its own.
+ */
+export function cliVersionLine(version: AssistantCliVersion | undefined, updating: boolean, runtime = false) {
+  const installed = versionNumber(version?.version), latest = version?.latestVersion;
+  if (!version || !installed) return undefined;
+  const newer = version.versionStatus === "available" && latest;
+  const text = updating && newer ? `${installed} → ${latest}`
+    : newer ? i18n.t("New version {{latest}} available · Now {{version}}", { latest, version: installed })
+    : version.versionStatus === "current" ? i18n.t("{{version}} · Up to date", { version: installed })
+    : version.updateUnavailable ? installed : i18n.t("{{version}} · Couldn't check for a new version", { version: installed });
+  return <span className={newer && !updating ? "agent-provider-newer" : undefined}>{runtime ? "Copilot CLI " : ""}{text}</span>;
+}
+/** The CLIs print their name around the number. */
+const versionNumber = (value?: string | null) => value?.match(/\d+\.\d+\.\d+(?:-[\w.]*\w)?/)?.[0];
 
 /**
  * Follows the executable's one run on the target Host (its update, installation or the provider's sign-in) and starts
@@ -131,7 +148,7 @@ export function useTerminalReturn(waiting: boolean, recheck: () => void) {
  * `offerUpdate={false}` (the Assistant panel's setup line) shows only a first-use step or the run, never [Update].
  */
 /** `primary` fills the install or sign-in button where it is the screen's one next step. */
-export function CliActionButton({ provider, diagnostics, run, start, cancel, terminal, terminalOpened, offerUpdate = true, primary = false }: { provider: ProviderCli; diagnostics?: AssistantDiagnostics; run?: ProviderUpdate;
+export function CliActionButton({ provider, diagnostics, run, start, cancel, terminal, terminalOpened, offerUpdate = true, primary = false }: { provider: ProviderCli; diagnostics?: Partial<AssistantDiagnostics>; run?: ProviderUpdate;
   start(action: ProviderCliAction, deviceCode?: boolean): void; cancel(): void; terminal(): void; terminalOpened: boolean; offerUpdate?: boolean; primary?: boolean }) {
   const running = run?.status === "running" ? run.action ?? "update" : undefined;
   // The wait and its [Cancel] wrap together, so [Cancel] never reads as a label of the next value.
@@ -172,7 +189,7 @@ export function CliDeviceCode({ run }: { run?: ProviderUpdate }) {
   </span></Row>;
 }
 
-function CliUpdateButton({ provider, diagnostics, running, start }: { provider: ProviderCli; diagnostics?: AssistantDiagnostics; running: boolean; start(): void }) {
+function CliUpdateButton({ provider, diagnostics, running, start }: { provider: ProviderCli; diagnostics?: Partial<AssistantDiagnostics>; running: boolean; start(): void }) {
   const reason = diagnostics?.updateUnavailable ? i18n.t(CLI_PROBLEMS[diagnostics.updateUnavailable])
     // The screen only: the Host operation and CLI still run the CLI's own update when it is current.
     : diagnostics?.versionStatus === "current" ? i18n.t("Already up to date.") : undefined;
@@ -192,8 +209,8 @@ const CODEX_SUCCEEDED = { update: RESULTS.update.succeeded, install: "Installed 
 /** Windows error codes, winget's own and those it passes through, are searched for in hexadecimal. */
 const installExitCode = (code: number) => code >= 0x80000000 ? `0x${code.toString(16).toUpperCase()}` : code;
 
-/** Result and output of the last run in this daemon session; a cancelled sign-in reports nothing. Without output, only the result and the manual install. */
-export function CliUpdateResult({ update, problem, output: showOutput = true }: { update?: ProviderUpdate; problem: string; output?: boolean }) {
+/** Result and output of the last run in this daemon session; a cancelled sign-in reports nothing. Without output, only the result and the manual install. `onRow`: the provider's row shows an update's result, so its notification does not open by itself. */
+export function CliUpdateResult({ update, problem, output: showOutput = true, onRow = false }: { update?: ProviderUpdate; problem: string; output?: boolean; onRow?: boolean }) {
   const finished = update?.status === "succeeded" || update?.status === "failed";
   const texts = RESULTS[update?.action ?? "update"];
   const installing = update?.action === "install";
@@ -205,7 +222,7 @@ export function CliUpdateResult({ update, problem, output: showOutput = true }: 
   const message = problem || result;
   const occurrence = problem ? "request" : update?.startedAt ?? update?.finishedAt ?? "result";
   useNotifications(message ? [{ id: `assistant-cli-update:${occurrence}:${message}`, testId: "assistant-cli-update-result", message,
-    severity: !problem && update?.status === "succeeded" ? "info" : "error" }] : []);
+    severity: !problem && update?.status === "succeeded" ? "info" : "error", ...(onRow && !problem && (update?.action ?? "update") === "update" ? { autoExpand: false } : {}) }] : []);
   if (problem || update?.status === "idle") return null;
   // Without a Host install, the person runs the command themselves; not past an administrator policy.
   const manual = installing && update.status === "failed" && update.error !== CLI_POLICY ? <Row kind="fact" label={i18n.t("Install manually")} testId="assistant-cli-install-command"><span className="agent-cli-command">

@@ -131,6 +131,8 @@ export type ProviderVersion = { versionStatus?: "current" | "available" | "unkno
   updateUnavailable?: "missing" | "broken" | "policy" | "slow" | "unsupported";
   /** The CLI is missing or broken and the Host can install it (with winget on Windows). */
   installable?: true };
+/** `summary=version`: only the installed CLI against its latest release; it says nothing about the connection. */
+export type AssistantCliVersion = Pick<AssistantDiagnostics, "provider" | "checkedAt" | "path" | "version"> & ProviderVersion;
 /** What a provider CLI run does: the executable's own update, its installation, or the provider's sign-in. */
 export type ProviderCliAction = "update" | "install" | "login";
 /**

@@ -106,6 +106,7 @@ export function createAssistantHost(access: FileAccess = LOCAL_FILE_ACCESS, sett
   function forgetChecks(selected: AiProvider) {
     readReadiness.forget(selected);
     readDiagnostics.forget(selected);
+    providerConnection().updates.forget(providerCli(selected));
   }
   const recheckProvider = (selected: AiProvider) => {
     if (closed) return;
@@ -140,6 +141,7 @@ export function createAssistantHost(access: FileAccess = LOCAL_FILE_ACCESS, sett
   const startCli = (selected: ProviderCli, request: ProviderCliRequest) =>
     providerConnection().updateCli(selected, () => {
       const { firstRunTimedOut } = providerConnection().updates.state(selected);
+      if (!firstRunTimedOut) providerConnection().updates.forget(selected);
       // A sign-in concerns the account's own provider; Ollama runs the Copilot CLI without one.
       for (const value of AI_PROVIDERS) if (request.action === "login" ? value === selected : providerCli(value) === selected) {
         // The run never started because the CLI did not answer: only a person's own check asks it again.
@@ -164,6 +166,8 @@ export function createAssistantHost(access: FileAccess = LOCAL_FILE_ACCESS, sett
       const selected = provider(args);
       const connection = providerConnection();
       if (args?.summary === "readiness") return readReadiness.read(selected, args.cache === "healthy" ? "healthy" : undefined);
+      // The provider list's version line: no connection, and nothing the provider's state waits for or depends on.
+      if (args?.summary === "version") return connection.version(selected);
       // Running the diagnostics again is a new check of the provider: Settings' remembered check does not outlive it.
       if (!args?.cache && (args?.summary === undefined || args.summary === "installation")) readReadiness.drop(selected);
       if (args?.summary === "installation" || args?.summary === "connection") return diagnosticsPart(selected, args.summary, args.cache);

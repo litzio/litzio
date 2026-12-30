@@ -141,6 +141,19 @@ async (page, { closeSettingsDialog, expect, screenshots, brand }) => {
   await expect(page.locator('[data-slot=tooltip-content][data-open]')).toContainText('Copilot CLI가 설치돼 있지 않습니다.');
   cliMissing = false;
 
+  // #3015: as the default, Ollama's row names the Copilot CLI it runs through; the Copilot row shows the same CLI's version.
+  const copilotRow = dialog.locator('.shared-row').filter({ has: page.getByRole('button', { name: 'Copilot 모델', exact: true }) });
+  await expect(copilotRow.getByTestId('assistant-provider-version')).toHaveCount(0);
+  Object.assign(cli, { versionStatus: 'available', latestVersion: '1.0.115' });
+  await dialog.getByLabel('기본 AI 공급자', { exact: true }).selectOption('ollama');
+  const before = providerReads.filter(url => url.includes('provider=copilot')).length;
+  await expect(ollamaRow.getByTestId('assistant-provider-version')).toHaveText('Copilot CLI 새 버전 1.0.115 있음 · 지금 1.0.114');
+  await expect(copilotRow.getByTestId('assistant-provider-version')).toHaveText('새 버전 1.0.115 있음 · 지금 1.0.114');
+  for (const row of [ollamaRow, copilotRow]) await expect(row.getByTestId('assistant-cli-update')).toBeEnabled();
+  expect(providerReads.filter(url => url.includes('provider=copilot'))).toHaveLength(before);
+  await capture('versions-shared-1440-light-ko');
+  Object.assign(cli, { versionStatus: 'current', latestVersion: '1.0.114' });
+
   // #2724: back to no default, the question checks nothing, not even a provider opened before that was not healthy.
   ollama = 'unreachable';
   const defaultChoice = dialog.getByLabel('기본 AI 공급자', { exact: true });

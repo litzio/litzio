@@ -2,7 +2,7 @@ import { removeTestDirectory, testDirectory } from "../../../test/helpers/test-d
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { createHash } from "node:crypto";
-import fs, { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
+import fs, { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, renameSync, rmSync, statSync, writeFileSync, utimesSync } from "node:fs";
 import { syncBuiltinESMExports } from "node:module";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -714,6 +714,9 @@ test("provider CLI update is one Host run shared by HTTP and the explicit-Host C
   try {
     assert.equal(await runCliAsync(["assistant", "provider-update", "codex", "--check", "--host", origin]), 0);
     assert.deepEqual((({ version, versionStatus, latestVersion, update }) => [version, versionStatus, latestVersion, update.status])(JSON.parse(output.pop()!)), ["codex-cli 0.150.0", "available", "0.151.0", "idle"]);
+    // The version line keeps no version from before the update (below).
+    const versionLine = async () => { const { version, versionStatus } = await (await fetch(`${origin}/api/assistant/diagnostics?provider=codex&summary=version`)).json() as any; return [version, versionStatus]; };
+    assert.deepEqual(await versionLine(), ["codex-cli 0.150.0", "available"]);
     assert.equal((await post("/api/assistant/provider-update", { provider: "codex" })).status, 200);
     const second = await post("/api/assistant/provider-update", { provider: "codex" });
     assert.equal(second.status, 400); assert.match((await second.json() as any).error, /already running/);
@@ -732,6 +735,7 @@ test("provider CLI update is one Host run shared by HTTP and the explicit-Host C
     assert.equal(await runCliAsync(["assistant", "provider-update", "codex", "--host", origin]), 0);
     const updated = JSON.parse(output.pop()!);
     assert.deepEqual([updated.update.status, updated.update.deferred, updated.version, updated.versionStatus], ["succeeded", true, "codex-cli 0.151.0", "current"]);
+    assert.deepEqual(await versionLine(), ["codex-cli 0.151.0", "current"]);
   } finally { stdout.mock.restore(); stderr.mock.restore(); }
   assert.equal(pids().length, 1, "the running turn keeps its process");
   await agent.client.request("fixture/finish", { threadId: running.id });
@@ -1380,7 +1384,8 @@ test("Settings check a provider once: a healthy result answers later entries wit
   mkdirSync(path.join(root, "copilot"));
   const copilot = fakeProviderCli(path.join(root, "copilot"), { version: "1.0.124" });
   const agent = new ProviderConnections(path.join(root, "assistant"), undefined, { bin: copilot.bin, args: copilot.args(fileURLToPath(new URL("./fixtures/copilot-acp.mjs", import.meta.url)), log) });
-  useReleaseSource(agent, { latest: async () => "1.0.124" });
+  let latest: string | undefined = "1.0.124", released = 0;
+  useReleaseSource(agent, { latest: async () => { released++; if (!latest) throw new Error("offline"); return latest; } });
   const file = path.join(root, "settings.json");
   writeFileSync(file, JSON.stringify({ provider: "copilot", model: "auto", reasoningEffort: "medium", permissionMode: "full-access" }));
   const host = createAssistantHost(null, file, { agent });
@@ -1410,6 +1415,25 @@ test("Settings check a provider once: a healthy result answers later entries wit
   // Opening the diagnostics again takes that healthy result, whichever part is asked for.
   assert.equal((await diagnose("installation", "healthy")).checkedAt, complete.checkedAt);
   assert.equal(runs().length, 5);
+
+  // #3015: the provider list's version line takes what the diagnostics read. The release is asked again only after its own
+  // ten minutes, without a CLI run, and one that cannot be read leaves the provider healthy.
+  const versionLine = () => host.invoke("assistantDiagnostics", { provider: "copilot", summary: "version" });
+  const line = async () => { const { version, versionStatus, latestVersion } = await versionLine(); return [version, versionStatus, latestVersion]; };
+  assert.deepEqual([await line(), runs().length, released], [["codex-cli 1.0.124", "current", "1.0.124"], 5, 1]);
+  latest = undefined;
+  const later = t.mock.method(Date, "now", () => complete.checkedAt + 11 * 60_000);
+  try {
+    assert.deepEqual([await line(), runs().length, released], [["codex-cli 1.0.124", "unknown", undefined], 5, 2]);
+    latest = "1.0.125";
+    assert.deepEqual([await line(), runs().length, released], [["codex-cli 1.0.124", "available", "1.0.125"], 5, 3]);
+  } finally { later.mock.restore(); }
+  assert.equal((await check()).checkedAt, first.checkedAt);
+  // A CLI replaced outside the app is read again, once for the Copilot and Ollama rows together.
+  copilot.write({ version: "1.0.125" });
+  utimesSync(copilot.bin, new Date(), new Date(Date.now() + 5_000));
+  await Promise.all([versionLine(), host.invoke("assistantDiagnostics", { provider: "ollama", summary: "version" })]);
+  assert.deepEqual([(await line()).slice(0, 2), runs().slice(5).sort()], [["codex-cli 1.0.125", "current"], ["--help", "--version"]]);
 
   // Running the diagnostics again is a new check, and the next entry checks again too.
   await diagnose("installation");
