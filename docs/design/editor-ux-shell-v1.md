@@ -926,8 +926,8 @@ This display preference needs no Core operation or CLI command.
 
 Each opened folder's More actions menu offers Refresh before Close folder. Refresh reuses the
 one-level Host listing path for that root and its reachable, already loaded child listings,
-including cached collapsed children. Never-loaded folders are not read. The command center has
-one Refresh folder command per opened root, identified by its full path and using the same handler.
+including cached collapsed children. Never-loaded folders are not read. With at least one opened root, Command Center offers
+**Refresh all folders** / **모든 폴더 새로고침** once. It calls the same handler for each opened root.
 Refresh keeps section/child expansion, current document selection, tabs, editor state and preferences.
 Removed entries disappear and new entries appear in the refreshed listings; existing Host errors
 remain explicit and late responses retain the newest-request guard.
@@ -1177,8 +1177,7 @@ Without an open document, the center still offers folder/settings/view-layout co
 Use Ctrl/Cmd+Shift+F7 or run the Switch Assistant command. The dedicated view lists every unarchived
 conversation, and Enter opens the first result when no other row has been chosen. Arrow keys move
 through the results and typing narrows them by conversation name. If the general center has a search
-query, its Conversations group uses the same rows and opens the same panel. A blank general search
-keeps its usual document and command results. The dedicated view shows the existing empty-result
+query, its Conversations group uses the same rows and opens the same panel. A blank general search omits conversations. The dedicated view shows the existing empty-result
 surface with ‘No conversations yet.’ or ‘No matching conversations’.
 
 [1920×1080 light](assets/assistant-switch-2345/1920-light.png) · [1440×900 dark](assets/assistant-switch-2345/1440-dark.png) · [Conversation name search](assets/assistant-switch-2345/1440-dark-search.png)
@@ -1191,11 +1190,21 @@ requiring an editor caret. Selection stages the existing bibliography declaratio
 applies it. See [bibliography connections](citations-v1.md#connect-and-disconnect-bibliography-files-438).
 
 Base UI Combobox owns keyboard/pointer highlighting, selection and IME handling inside the shared
-Dialog. The first 50 ranked matches are displayed under named groups in this order: open tabs,
-unopened Markdown documents, other searchable files (text and HTML), and commands. Within each
-group, the search rank is preserved. Same-name file or document results in a group expose their displayed path as an accessible description. Only groups with matches are shown, with a divider between
-groups. Command-only search has a single Commands group when it has matches. The status counts all
-matches, including any beyond the display limit. Filtering highlights the first displayed match;
+Dialog. A blank search shows up to five **Recent commands** / **최근 쓴 명령**, then all other
+commands, with unavailable commands last. Only in tab full screen, **Open tabs** comes first
+so the hidden tab row remains accessible. The status explains how to find documents by name.
+Typing `>` alone shows recent and remaining commands without tabs. Neither list is truncated.
+Choosing a command records only its ID in localStorage when the dialog closes. The five most
+recent distinct IDs exclude paths, queries, documents, conversations and addresses. Missing or
+unavailable commands are skipped in the recent group. Empty groups are omitted, and the center
+works without history if storage is unavailable.
+
+A query ranks groups by their best match. Ties prefer Documents, File, Conversations, Commands,
+then Web page. An explicit HTTP(S) address puts the web action first. Documents and files that
+need the path or description to match appear together last under **Folder name matches** /
+**폴더 이름에만 있는 문서**. Search includes additional task tabs in full screen. Only the first
+50 rows in display order appear. A divider separates groups. Same-name files and documents
+expose their displayed path as an accessible description. Filtering highlights the first displayed match;
 the first Down moves to the next available result, across group boundaries.
 Hover moves the same active highlight, using selected surface/text without a marker and the shared control radius (#515); arrows continue from
 that item. Enter runs the chosen item. The search input autofocuses on mount so typing immediately
@@ -1214,12 +1223,13 @@ No-match feedback and controls are translated with the existing UI language.
 Korean 1440px captures: [file menu](assets/menu-groups-2199/file-menu-1440-ko-light.png),
 [tab menu](assets/menu-groups-2199/tab-menu-1440-ko-light.png),
 [blank search](assets/menu-groups-2199/center-1440-ko-light.png),
-[filtered search](assets/menu-groups-2199/search-1440-ko-light.png), and
+[settings search](assets/menu-groups-2199/search-1440-ko-light.png),
+[full screen](assets/menu-groups-2199/fullscreen-1440-ko-light.png), and
 [dark theme](assets/menu-groups-2199/center-1440-ko-dark.png).
 
 This is Editor shell navigation and existing-history dispatch. It adds no semantic operation or CLI command;
 Core and the existing file/session handlers remain authoritative. There is no command plugin system,
-recent-command persistence, filesystem index or independent document-content implementation.
+filesystem index or independent document-content implementation.
 
 ### Action and search scope (#556)
 
@@ -1325,11 +1335,13 @@ Search itself neither requests Host listings/document reads nor expands folders,
 the filesystem, builds an index or stores the search source in preferences.
 
 Results use the Host-resolved path as identity: an opened tab replaces that file's listing result,
-and overlapping opened roots yield one file result. Opened tabs keep tab order and show `Opened tab`
-with the full path; unopened Markdown follows in full-path locale sort order and shows `Files` with
-its full path. Existing commands follow in their existing order before filtering. For a nonempty query,
-matches whose label contains every query word come before matches requiring detail/path or aliases
-(#556). Existing order is stable inside each grade; an empty query and `>` alone retain original order.
+and overlapping opened roots yield one file result. Open Markdown tabs join Documents, other open files
+(including plugin files) join File, and web tabs join Web page. Their details start with
+**Open** / **열려 있음**. Listed files show Explorer and their full path.
+Within each group, exact names come first (also ignoring a Markdown extension or a command's
+trailing ellipsis), then name prefixes, all words in the name, all words including aliases,
+then matches requiring details. Equal grades prefer open tabs and otherwise preserve input order,
+including path order for listed files. Conversations match names only.
 Case/width normalization, all-word matching across name/path/aliases and the `>` commands-only mode
 remain. Only when the query finds nothing and every word is letters-only or contains Hangul, it is
 retried by jamo with the same contains rule and grades: a letters-only word is read as Hangul typed on the
@@ -1338,15 +1350,13 @@ and ㅒ/ㅖ; #1874), and a Hangul word is split into jamo so a syllable still be
 results (`ㅈ` or `저자` → 저장; #1887). Results follow the text shown in the input during an IME
 composition, without waiting for it to end, and keep the first result highlighted (#3056). Filtering always searches
 **all** candidates before presentation.
-The existing height-bounded, scrolling Combobox renders only the first 50 matches in that order.
-A persistent count status shows the full match count, including zero. Above 50 it shows the visible
+For a nonempty search, the scrolling Combobox status shows the full match count, including zero. Above 50 it shows the visible
 and total counts with guidance to type more to narrow the search, in Korean or English. Base UI's
 always-mounted `Combobox.Status` supplies a polite, atomic live region, including its initial text
 announcement handling. Base UI still owns highlight, arrows and Enter within the displayed matches;
 there are no page controls. To reach a match outside the first 50, narrow the query: filtering still
 searches the entire source. This explicit presentation limit replaces the earlier pagination decision
-without changing source scope or shell action handlers. #556 adds only the two match grades above; no search index,
-virtualization library or document-content command is introduced.
+without changing source scope or shell action handlers.
 
 As in Files, Markdown entries show their filenames and the standard file icon. Core determines
 admission at Open. Images, other regular files and folders retain their sidebar entry points.

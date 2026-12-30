@@ -22,7 +22,7 @@ async (page, { openPath, waitForActivePath, activeDocument, waitForExplorerLayou
     const command = center().getByRole('option', {name, exact:true});
     check(await command.count() === 1 && await command.getAttribute('aria-disabled') !== 'true', `Command unavailable: ${name}`);
     const matches = await center().getByRole('option').evaluateAll(nodes => nodes.map(n => n.getAttribute('aria-label')));
-    // Folder paths also match the query. Navigate to the named command before Enter.
+    // Aliases can match several commands. Navigate to the named command before Enter.
     for (let step = 0; step < matches.length && await command.getAttribute('data-highlighted') === null; step++) {
       await page.keyboard.press('ArrowDown');
     }
@@ -47,6 +47,9 @@ async (page, { openPath, waitForActivePath, activeDocument, waitForExplorerLayou
     return JSON.stringify(n.editor.getJSON());
   });
   await open();
+  await expect(center().getByRole('group')).toHaveCount(1);
+  await expect(center().getByRole('group')).toHaveAccessibleName('Commands');
+  await expect(center().getByTestId('command-center-count')).toHaveText('Type a name to find open documents and documents in your folders.');
   await center().evaluate(async el=>{
     await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
     await Promise.allSettled(el.getAnimations().map(a=>a.finished));
@@ -338,18 +341,18 @@ async (page, { openPath, waitForActivePath, activeDocument, waitForExplorerLayou
   const matches = await center().getByRole('option').allTextContents();
   check(matches.some(text => text.includes('technical-8.md')), 'Sidebar-listed unopened document missing from search');
   check(await center().getByRole('option',{name:'technical-1.md',exact:true}).count() === 1, 'Opened tab duplicated by sidebar listing');
-  check((await center().getByRole('option',{name:'technical-1.md',exact:true}).innerText()).includes('Opened tab'), 'Opened tab not distinguished');
+  check((await center().getByRole('option',{name:'technical-1.md',exact:true}).innerText()).includes('Open · '), 'Opened tab not distinguished');
   check((await center().getByRole('option',{name:'technical-8.md',exact:true}).innerText()).includes('Explorer'), 'Unopened file not distinguished');
   check(JSON.stringify(await center().getByRole('option').evaluateAll(nodes => nodes.map(n => n.getAttribute('aria-label')))) ===
     JSON.stringify(Array.from({length:8}, (_,i) => `technical-${i+1}.md`)), 'Results did not keep tabs first and unopened files in path order');
-  const tabResult = center().getByRole('group', {name:'Open tabs',exact:true}).getByRole('option', {name:'technical-1.md',exact:true});
+  const tabResult = center().getByRole('group', {name:'Documents',exact:true}).getByRole('option', {name:'technical-1.md',exact:true});
   const documentResult = center().getByRole('group', {name:'Documents',exact:true}).getByRole('option', {name:'technical-2.md',exact:true});
   const activeResult = () => input().getAttribute('aria-activedescendant');
   check(await activeResult() === await tabResult.getAttribute('id'), 'Search did not highlight the open tab');
   await page.keyboard.press('ArrowDown');
-  check(await activeResult() === await documentResult.getAttribute('id'), 'ArrowDown did not reach the next group');
+  check(await activeResult() === await documentResult.getAttribute('id'), 'ArrowDown did not reach the listed document');
   await page.keyboard.press('ArrowUp');
-  check(await activeResult() === await tabResult.getAttribute('id'), 'ArrowUp did not return to the previous group');
+  check(await activeResult() === await tabResult.getAttribute('id'), 'ArrowUp did not return to the open document');
   await input().fill('guide.md');
   check(await center().getByRole('option').count() === 0, 'Unlisted subfolder document appeared in search');
   check(await center().locator('.command-center-empty').isVisible(), 'Unlisted subfolder has no scope guidance');
@@ -405,9 +408,17 @@ async (page, { openPath, waitForActivePath, activeDocument, waitForExplorerLayou
   check(await center().getByRole('option',{name:'guide.md',exact:true}).count() === 1, 'Contained folder navigation duplicated a document');
   await page.keyboard.press('Escape'); await center().waitFor({state:'detached'});
 
-  // Ensure settings search matches a Refresh folder path on every checkout and OS.
-  const secondFolder = [root, 'tmp', 'command-center-settings'].join(sep);
+  // A folder path matches the settings query on every checkout and OS.
+  const secondFolder = [root, 'tmp', 'command-center-settings-설정 자료'].join(sep);
   await openFolder(secondFolder);
+  await open();
+  await expect(center().getByRole('option', {name:'Refresh all folders',exact:true})).toHaveCount(1);
+  await expect(center().getByRole('group', {name:'Open tabs'})).toHaveCount(0);
+  const refreshed = [folderPath, secondFolder].map(root =>
+    page.waitForResponse(response => forFolder(response, '/api/folder', root) && response.ok()));
+  await center().getByRole('option',{name:'Refresh all folders',exact:true}).click();
+  await center().waitFor({state:'detached'});
+  await Promise.all(refreshed);
   await open('notes.txt');
   const notesResults = center().getByRole('group', { name: 'File', exact: true }).getByRole('option', { name: 'notes.txt', exact: true });
   check(await notesResults.count() === 2, 'Both notes.txt candidates must be available');
@@ -422,6 +433,28 @@ async (page, { openPath, waitForActivePath, activeDocument, waitForExplorerLayou
   await center().waitFor({state:'detached'});
   await waitForActivePath(page, secondNotes);
   await page.getByRole('button', { name: 'Close notes.txt', exact: true }).click();
+
+  await run('View full screen');
+  await expect(page.getByRole('button',{name:'Exit full screen',exact:true})).toBeVisible();
+  await open();
+  await expect(center().getByRole('group').first()).toHaveAccessibleName('Open tabs');
+  const openTab = center().getByRole('group').first().getByRole('option',{name:'technical-1.md'});
+  await expect(openTab).toBeVisible();
+  const recent = center().getByRole('group',{name:'Recent commands',exact:true});
+  await expect(recent.getByRole('option').first()).toHaveAccessibleName('Exit full screen');
+  await expect(center().getByRole('option',{name:'Exit full screen'})).toHaveCount(1);
+  await openTab.hover();
+  await expect(openTab).toHaveAttribute('data-highlighted','');
+  await page.keyboard.press('ArrowDown');
+  await expect(recent.getByRole('option').first()).toHaveAttribute('data-highlighted','');
+  await page.keyboard.press('ArrowUp');
+  await expect(openTab).toHaveAttribute('data-highlighted','');
+  await input().fill('>');
+  await expect(center().getByRole('group').first()).toHaveAccessibleName('Recent commands');
+  await expect(recent.getByRole('option').first()).toHaveAttribute('data-highlighted','');
+  await page.keyboard.press('Enter');
+  await center().waitFor({state:'detached'});
+  await expect(trigger).toBeVisible();
 
   if (screenshots) {
     await run('Settings');
@@ -439,7 +472,7 @@ async (page, { openPath, waitForActivePath, activeDocument, waitForExplorerLayou
         const parts = text.split(/[\\/]/);
         if (parts.length > 1) {
           const source = text.includes(' · ') ? text.slice(0, text.indexOf(' · ') + 3) : '';
-          node.firstChild.nodeValue = source + '예제/' + parts.at(-1);
+          node.firstChild.nodeValue = source + (text.includes('설정 자료') ? '설정 자료/' : '예제/') + parts.at(-1);
         }
         return text;
       }));
@@ -471,16 +504,25 @@ async (page, { openPath, waitForActivePath, activeDocument, waitForExplorerLayou
     await trigger.click();
     await waitForInput();
     await capture('center-1440-ko-light');
-    await korean.getByRole('combobox').fill('technical');
+    await korean.getByRole('combobox').fill('설정');
     await capture('search-1440-ko-light');
     await page.keyboard.press('Escape');
     await korean.waitFor({state:'detached'});
+    await page.keyboard.press('F11');
+    await trigger.waitFor({state:'hidden'});
+    await open();
+    await korean.getByRole('group',{name:'열린 탭'}).waitFor();
+    await capture('fullscreen-1440-ko-light');
+    await page.keyboard.press('Escape');
+    await korean.waitFor({state:'detached'});
+    await page.keyboard.press('F11');
+    await trigger.waitFor();
     const theme = page.getByRole('button',{name:/^색상 모드:/});
     await theme.click();
     await page.locator('html[data-theme="dark"]').waitFor();
     await trigger.click();
     await waitForInput();
-    await korean.getByText('명령',{exact:true}).scrollIntoViewIfNeeded();
+    await korean.getByText('최근 쓴 명령',{exact:true}).waitFor();
     await capture('center-1440-ko-dark');
     await korean.getByRole('combobox').fill('> settings');
     await korean.getByRole('option',{name:'설정',exact:true}).click();
@@ -665,8 +707,12 @@ async (page, { openPath, waitForActivePath, activeDocument, waitForExplorerLayou
   // Settings keeps document and Command Center shortcuts behind the modal.
   await editor().focus();
   const folderReturnTarget = await page.evaluateHandle(() => document.activeElement);
-  const settingsMatches = await run('Settings');
-  check(settingsMatches.includes('Refresh folder'), 'Settings search did not exercise a matching folder path');
+  await open('Settings');
+  await expect(center().getByRole('option').first()).toHaveAccessibleName('Settings');
+  await expect(center().getByRole('group').last()).toHaveAccessibleName('Folder name matches');
+  await expect(center().getByRole('group').last().getByRole('option',{name:'notes.txt'})).toBeVisible();
+  await page.keyboard.press('Enter');
+  await center().waitFor({state:'detached'});
   await page.getByTestId('settings-dialog').waitFor();
   await page.getByTestId('settings-dialog').locator('nav button[aria-current=page]').and(page.locator(':focus')).waitFor();
   await page.keyboard.press('Control+Slash');
@@ -892,7 +938,13 @@ async (page, { openPath, waitForActivePath, activeDocument, waitForExplorerLayou
   check(await korean.getByText('문서는 열린 탭과 읽어 온 폴더 목록에서 찾습니다. 아직 읽지 않은 하위 폴더는 펼쳐야 포함되며, 폴더를 새로고침하면 읽어 온 목록이 갱신됩니다.',{exact:true}).isVisible(), 'Korean no-match scope guidance missing');
   await korean.getByRole('combobox').fill('> save');
   check(await korean.getByRole('option',{name:'저장',exact:true}).count()===1, 'English alias did not find a Korean command');
+  await korean.getByRole('combobox').fill('설정');
+  await expect(korean.getByRole('option').first()).toHaveAccessibleName('설정');
+  await expect(korean.getByRole('group').last()).toHaveAccessibleName('폴더 이름에만 있는 문서');
+  const pathMatches = korean.getByRole('group').last();
+  for (const name of ['계획.md', '일정.md']) await expect(pathMatches.getByRole('option',{name,exact:true})).toBeVisible();
   await korean.getByRole('combobox').fill('> 저장');
+  await expect(korean.getByRole('option').first()).toHaveAccessibleName('저장');
   check(await korean.getByRole('option',{name:'저장',exact:true}).count()===1, 'Korean command search failed');
   const koreanMatches = await korean.getByRole('option').count();
   check(await korean.getByRole('option',{name:'저장 전 변경 내용 보기',exact:true}).count() === 1, 'Korean Save comparison command missing');

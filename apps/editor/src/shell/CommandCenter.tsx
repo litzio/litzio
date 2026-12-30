@@ -4,14 +4,16 @@ import { Globe, Search } from "lucide-react";
 import { webAddress, withoutCredentials } from "../../shared/web-tab.ts";
 import { useTranslation } from "react-i18next";
 import { i18n } from "../i18n.ts";
+import { recentCommands, rememberCommand } from "../preferences.ts";
 import { Input } from "@/components/ui/input.tsx";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog.tsx";
-import { filterCommandCenterItems, type CommandCenterItem } from "./command-center.ts";
+import { commandCenterResults, type CommandCenterItem } from "./command-center.ts";
 import { conversationStateLabel, StateMark } from "./AssistantHistory.tsx";
 
 export type CommandCenterMode = "all" | "assistant";
 
 type Props = {
+  fullscreen: boolean;
   mode: CommandCenterMode | null;
   items: CommandCenterItem[];
   openWeb?(address?: string): void;
@@ -20,17 +22,7 @@ type Props = {
   onClose(): void;
 };
 
-// Search all candidates, then bound DOM work. Further matches require a narrower query.
-const MAX_VISIBLE_RESULTS = 50;
-const RESULT_GROUPS = [
-  { kind: "tab", label: "Open tabs" },
-  { kind: "document", label: "Documents" },
-  { kind: "file", label: "File" },
-  { kind: "conversation", label: "Conversations" },
-  { kind: "command", label: "Commands" },
-] as const;
-
-export function CommandCenter({ mode, items, returnFocus, onClose, openWeb, webDisabled }: Props) {
+export function CommandCenter({ fullscreen, mode, items, returnFocus, onClose, openWeb, webDisabled }: Props) {
   useTranslation();
   const open = mode !== null;
   const [search, setSearch] = useState({ mode: "all" as CommandCenterMode, open: false, query: "" });
@@ -50,36 +42,30 @@ export function CommandCenter({ mode, items, returnFocus, onClose, openWeb, webD
     if (mode && previousMode.current && mode !== previousMode.current) input.current?.focus({ preventScroll: true });
     previousMode.current = mode;
   }, [mode]);
+  const recent = useMemo(() => mode === "all" ? recentCommands() : [], [mode]);
   const filtered = useMemo(() => {
-    if (!open) return [];
-    const matches = filterCommandCenterItems(items.filter(item => assistantOnly
-      ? item.kind === "conversation" : item.kind !== "conversation" || Boolean(query.trim())), query);
-    if (!openWeb || assistantOnly) return matches;
+    if (!open) return { groups: [], total: 0 };
+    const options = { assistantOnly, fullscreen, recent };
+    if (!openWeb || assistantOnly) return commandCenterResults(items, query, options);
     const address = webAddress(query);
     const command: CommandCenterItem = { id: "open-web", kind: "command", label: i18n.t("Open web page"),
       keywords: ["브라우저", "주소", "인터넷", "web", "url", "browser"], icon: Globe,
       disabled: webDisabled, takesFocus: true, run: () => openWeb() };
     if (address.kind === "url") {
       const web: CommandCenterItem = { ...command, kind: "web", detail: address.url, run: () => openWeb(address.url) };
-      if (/^https?:\/\//i.test(query.trim())) matches.unshift(web);
-      else matches.push(web);
-    } else matches.push(...filterCommandCenterItems([command], query));
-    return matches;
-  }, [items, query, mode, openWeb, webDisabled]);
+      return commandCenterResults(items, query, { ...options, address: web });
+    }
+    return commandCenterResults([...items, command], query, options);
+  }, [items, query, open, assistantOnly, fullscreen, recent, openWeb, webDisabled]);
   // The combobox tracks highlight by index. Keep the displayed conversation order during a search
   // while refreshing each row's content. Re-rank for the next query or opening.
   const previousOrder = useRef<{ mode: typeof mode; query: string; ids: string[] }>(undefined);
   const groups = useMemo(() => {
-    const results = assistantOnly ? filtered : filtered.slice(0, MAX_VISIBLE_RESULTS);
     const previous = previousOrder.current;
     const ranks = new Map(previous?.mode === mode && previous?.query === query ? previous.ids.map((id, index) => [id, index]) : []);
-    const web = { kind: "web", label: "Web page" } as const;
-    const order = results[0]?.kind === "web" ? [web, ...RESULT_GROUPS] : [...RESULT_GROUPS, web];
-    return order.map(group => {
-      const rows = results.filter(item => item.kind === group.kind);
-      if (group.kind === "conversation") rows.sort((a, b) => (ranks.get(a.id) ?? ranks.size) - (ranks.get(b.id) ?? ranks.size));
-      return { ...group, items: rows };
-    }).filter(group => group.items.length > 0);
+    return filtered.groups.map(group => group.kind !== "conversation" ? group : {
+      ...group, items: [...group.items].sort((a, b) => (ranks.get(a.id) ?? ranks.size) - (ranks.get(b.id) ?? ranks.size)),
+    });
   }, [filtered, mode, query]);
   useLayoutEffect(() => {
     previousOrder.current = { mode, query, ids: groups.find(group => group.kind === "conversation")?.items.map(item => item.id) ?? [] };
@@ -92,7 +78,7 @@ export function CommandCenter({ mode, items, returnFocus, onClose, openWeb, webD
     selected.current = item;
     transfersFocus.current = Boolean(item.takesFocus);
     // Activate the retained tab in the same commit as dismissal; Dialog owns final focus.
-    if (item.kind === "tab") item.run();
+    if (item.openTab) item.run();
     onClose();
   };
   return (
@@ -101,7 +87,8 @@ export function CommandCenter({ mode, items, returnFocus, onClose, openWeb, webD
       const item = selected.current;
       selected.current = null;
       // Release focus/inertness before commands or file admission open another dialog.
-      if (item && item.kind !== "tab") item.run();
+      if (item?.kind === "command") rememberCommand(item.id);
+      if (item && !item.openTab) item.run();
     }}>
       <DialogContent className="command-center-dialog" showCloseButton={false} initialFocus={input}
         finalFocus={() => transfersFocus.current ? false : returnFocus.current ?? true}>
@@ -153,7 +140,7 @@ export function CommandCenter({ mode, items, returnFocus, onClose, openWeb, webD
                       ? item.state && (item.state !== "failed" || !item.detail)
                         ? [conversationStateLabel(item.state), item.detail].filter(Boolean).join(" · ")
                         : item.detail
-                      : (kind === "file" || kind === "document") && items.some(other => other !== item && other.label === item.label)
+                      : (item.kind === "file" || item.kind === "document") && items.some(other => other !== item && other.label === item.label)
                         ? item.detail : undefined;
                     return <Combobox.Item key={item.id} value={item} index={indexById.get(item.id)} disabled={item.disabled} aria-keyshortcuts={item.ariaShortcut}
                       className="command-center-result" aria-label={item.label} aria-description={description}>
@@ -171,9 +158,10 @@ export function CommandCenter({ mode, items, returnFocus, onClose, openWeb, webD
             ))}
           </Combobox.List>
           <Combobox.Status className="command-center-footer" data-testid="command-center-count">
-            {filtered.length > visible.length
-              ? i18n.t("Showing {{shown}} of {{total}} results. Type more to narrow your search.", { shown: visible.length, total: filtered.length })
-              : i18n.t("Results: {{total}}", { total: filtered.length })}
+            {!assistantOnly && !query.trim() ? i18n.t("Type a name to find open documents and documents in your folders.")
+              : filtered.total > visible.length
+              ? i18n.t("Showing {{shown}} of {{total}} results. Type more to narrow your search.", { shown: visible.length, total: filtered.total })
+              : i18n.t("Results: {{total}}", { total: filtered.total })}
           </Combobox.Status>
           <div className="command-center-footer">
             <kbd title={i18n.t("Navigate")}>↑↓</kbd><kbd title={i18n.t(assistantOnly ? "Open" : "Run")}>Enter</kbd>

@@ -1,4 +1,4 @@
-import { readOpenFolders, writeOpenFolders, readRecentFolders, rememberRecentFolder } from "../src/preferences.ts";
+import { recentCommands, rememberCommand, readOpenFolders, writeOpenFolders, readRecentFolders, rememberRecentFolder } from "../src/preferences.ts";
 import { readTableWrapDefault, readTableWrapDocuments, writeTableWrapPreferences, TABLE_WRAP_DEFAULT_KEY, TABLE_WRAP_DOCUMENTS_KEY } from "../src/preferences.ts";
 import { setTableWrap, setTableWrapDefault, relocateTableWrap } from "../src/table-wrap.ts";
 import assert from "node:assert/strict";
@@ -491,7 +491,7 @@ import { messageText, type UiMessage } from "../src/ui-message.ts";
 import { ACCENT_COLORS, ACCENT_COLOR_KEY, readAccentColor, writeAccentColor, readUiLanguage, writeUiLanguage, UI_LANGUAGE_KEY } from "../src/preferences.ts";
 import { filterInsertCommands } from "../src/block-commands.ts";
 import { FileText } from "lucide-react";
-import { filterCommandCenterItems, type CommandCenterItem } from "../src/shell/command-center.ts";
+import { commandCenterResults, type CommandCenterItem } from "../src/shell/command-center.ts";
 import { ASSISTANT_SHORTCUT, ASSISTANT_SWITCH_SHORTCUT, CLOSE_TAB_SHORTCUT, COMMAND_CENTER_SHORTCUT, EDITOR_SHORTCUTS, FIND_NEXT_SHORTCUT, FIND_PREVIOUS_SHORTCUT, FIND_SHORTCUT, LINK_SHORTCUT, PROPERTY_APPLY_SHORTCUT, REPLACE_SHORTCUT, SAVE_SHORTCUT, UNDO_SHORTCUT, REDO_SHORTCUT, shortcutLabel } from "../src/shortcuts.ts";
 import { KeyboardShortcutGroups, keyboardShortcutGroups } from "../src/shell/KeyboardShortcutsDialog.tsx";
 import { SelectionToolbar } from "../src/SelectionToolbar.tsx";
@@ -847,20 +847,48 @@ test("collapsed section preferences contain only root paths and tolerate malform
   }
 });
 
+test("recent commands store only distinct command IDs and tolerate unavailable storage", () => {
+  const storage = Object.getOwnPropertyDescriptor(globalThis, "localStorage");
+  let saved = "{broken";
+  let blocked = false;
+  try {
+    Object.defineProperty(globalThis, "localStorage", { configurable: true, value: {
+      getItem: () => saved, setItem: (_: string, value: string) => {
+        if (blocked) throw Error("blocked");
+        saved = value;
+      },
+    } });
+    assert.deepEqual(recentCommands(), []);
+    for (const id of ["read", "save", "undo", "redo", "settings", "screen:example:home", "undo", "file:/docs/sample.md"]) rememberCommand(id);
+    assert.deepEqual(JSON.parse(saved), ["undo", "screen:example:home", "settings", "redo", "save"]);
+    blocked = true;
+    rememberCommand("reload");
+    assert.deepEqual(recentCommands(), []);
+    blocked = false;
+    rememberCommand("reload");
+    assert.equal(recentCommands()[0], "reload");
+  } finally {
+    if (storage) Object.defineProperty(globalThis, "localStorage", storage); else Reflect.deleteProperty(globalThis, "localStorage");
+  }
+});
+
+const visibleItems = (items: CommandCenterItem[], query: string) =>
+  commandCenterResults(items, query).groups.flatMap(group => group.items);
+
 test("command center searches document paths and translated commands, with an explicit command-only prefix", () => {
   const items: CommandCenterItem[] = [
     { id: "document", kind: "document", label: "save-guide.md", detail: "C:/guides/문서/save-guide.md", icon: FileText, run() {} },
     { id: "save", kind: "command", label: "저장", keywords: ["save"], disabled: true, icon: FileText, run() {} },
     { id: "copy", kind: "command", label: "Copy path", keywords: ["경로 복사"], icon: FileText, run() {} },
   ];
-  const ids = (query: string) => filterCommandCenterItems(items, query).map(item => item.id);
+  const ids = (query: string) => visibleItems(items, query).map(item => item.id);
   assert.deepEqual(ids("SAVE"), ["document", "save"]);
   assert.deepEqual(ids("> SAVE"), ["save"]);
   assert.deepEqual(ids("저장"), ["save"]);
   assert.deepEqual(ids("문서 GUIDE"), ["document"]);
   assert.deepEqual(ids("> 경로 복사"), ["copy"]);
   assert.deepEqual(ids("unknown"), []);
-  assert.equal(filterCommandCenterItems(items, "> save")[0]?.disabled, true);
+  assert.equal(visibleItems(items, "> save")[0]?.disabled, true);
   // Hangul typed in English mode matches by jamo anywhere, only when the query finds nothing.
   assert.deepEqual(ids("wjwkd"), ["save"]);
   assert.deepEqual(ids("> qhr"), ["copy"]);
@@ -874,20 +902,43 @@ test("command center searches document paths and translated commands, with an ex
   // A lone jamo is a compatibility letter, which NFKC would turn into a different (conjoining) one.
   const web: CommandCenterItem[] = [{ id: "web", kind: "command", label: "웹 페이지 열기", icon: FileText, run() {} }];
   for (const query of ["ㅇ", "우", "웨", "웹", "웹 ㅍ", "> ㅇ", "dnpq", "ｄｎｐｑ"]) {
-    assert.deepEqual(filterCommandCenterItems(web, query).map(item => item.id), ["web"], query);
+    assert.deepEqual(visibleItems(web, query).map(item => item.id), ["web"], query);
   }
   const ranked: CommandCenterItem[] = [
     { id: "path", kind: "file", label: "guide.md", detail: "C:/settings/guide.md", icon: FileText, run() {} },
-    { id: "refresh", kind: "command", label: "Refresh folder", detail: "C:/settings", icon: FileText, run() {} },
+    { id: "refresh", kind: "command", label: "Refresh all folders", detail: "C:/settings", icon: FileText, run() {} },
     { id: "alias", kind: "command", label: "설정", keywords: ["settings"], icon: FileText, run() {} },
     { id: "settings", kind: "command", label: "Settings", icon: FileText, run() {} },
     { id: "document-settings", kind: "command", label: "Document settings…", icon: FileText, run() {} },
     { id: "named-file", kind: "document", label: "settings.md", icon: FileText, run() {} },
   ];
-  const order = (query: string) => filterCommandCenterItems(ranked, query).map(item => item.id);
-  assert.deepEqual(order("ＳＥＴＴＩＮＧＳ"), ["settings", "document-settings", "named-file", "path", "refresh", "alias"]);
-  assert.deepEqual(order("> settings"), ["settings", "document-settings", "refresh", "alias"]);
-  assert.deepEqual(order(""), ranked.map(item => item.id));
+  const order = (query: string) => visibleItems(ranked, query).map(item => item.id);
+  assert.deepEqual(order("ＳＥＴＴＩＮＧＳ"), ["named-file", "settings", "document-settings", "alias", "refresh", "path"]);
+  assert.deepEqual(order("> settings"), ["settings", "document-settings", "alias", "refresh"]);
+  assert.deepEqual(order(""), ["refresh", "alias", "settings", "document-settings"]);
+  const korean: CommandCenterItem[] = [
+    ...Array.from({ length: 52 }, (_, n) => ({ ...items[0]!, id: String(n), label: n + ".md", detail: "설정 자료" })),
+    { ...items[1]!, id: "as", label: "다른 이름으로 저장…" }, items[1]!,
+    { ...items[1]!, id: "prefix", label: "저장 전 변경" },
+    { ...items[1]!, id: "settings", label: "설정…" },
+  ];
+  const found = commandCenterResults(korean, "설정");
+  assert.equal(found.total, 53);
+  assert.deepEqual(found.groups.map(g => [g.kind, g.items.length]), [["command", 1], ["path", 49]]);
+  for (const query of ["저장", "wjwkd"]) {
+    assert.deepEqual(visibleItems(korean, query).map(item => item.id), ["save", "prefix", "as"]);
+  }
+  const docs = korean.slice(0, 52).map(item => ({ ...item, label: "설정 계획.md" }));
+  docs[51]!.openTab = true;
+  const limited = commandCenterResults([...docs, ...korean.slice(52)], "설정");
+  assert.deepEqual(limited.groups.map(g => [g.kind, g.items[0]!.id, g.items.length]), [["command", "settings", 1], ["document", "51", 49]]);
+  docs[0]!.label = "설정.md";
+  const tied = commandCenterResults([...docs, ...korean.slice(52)], "설정");
+  assert.deepEqual(tied.groups.map(g => [g.kind, g.items.length]), [["document", 50]]);
+  assert.deepEqual(tied.groups[0]!.items.slice(0, 2).map(item => item.id), ["0", "51"]);
+  assert.deepEqual(commandCenterResults(items, ">", { recent: ["missing", "save", "copy"] }).groups.map(g => [g.kind, g.items[0]!.id]),
+    [["recent", "copy"], ["command", "save"]]);
+  assert.equal(commandCenterResults(docs.map(item => ({ ...item, kind: "command", icon: FileText })), "").groups[0]!.items.length, 52);
   assert.deepEqual(order(">"), ["refresh", "alias", "settings", "document-settings"]);
 });
 
@@ -896,7 +947,7 @@ test("the command center matches conversations by name and excludes them from co
     { id: "review", kind: "conversation", label: "문서 검토", state: "working", detail: "Copy path", run() {} },
     { id: "copy", kind: "command", label: "Copy path", icon: FileText, run() {} },
   ];
-  const ids = (query: string) => filterCommandCenterItems(items, query).map(item => item.id);
+  const ids = (query: string) => visibleItems(items, query).map(item => item.id);
   assert.deepEqual(ids("rjaxh"), ["review"]);
   assert.deepEqual(ids("Copy path"), ["copy"]);
   assert.deepEqual(ids("> 문서 검토"), []);

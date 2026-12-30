@@ -2555,7 +2555,7 @@ function EditorApp() {
     }
     return [...listed.values()].sort((a, b) => a.path.localeCompare(b.path));
   }, [commandOpen, folders.trees]);
-  const openedPaths = new Set([...tabs.map(tab => tab.path), ...viewTabs.flatMap(tab => tab.html ? [tab.html] : [])]);
+  const openedPaths = new Set([...tabs.map(tab => tab.path), ...viewTabs.map(tab => tab.fileTarget?.path ?? viewerPath(tab))]);
   const inlineInsertionDisabled = !document || documentBusy || view !== "visual" ||
     !editorRef.current?.canInsertInline() || commandReturnFocus.current !== editorRef.current?.getFocusTarget();
   const historyDisabled = !document || documentBusy || view !== "visual";
@@ -2633,8 +2633,9 @@ function EditorApp() {
     ...(samplePath ? [{ id: "open-sample", kind: "command" as const, label: i18n.t("Open sample document"), icon: FileText, takesFocus: true, disabled: busy || Boolean(continuation),
       keywords: ["sample", "샘플"], run: openSample }] : []),
     ...tabs.map((tab, index) => ({
-      id: `tab:${tab.id}`, kind: "tab" as const, label: commandDocumentNames[index]!,
-      detail: `${i18n.t("Opened tab")} · ${tab.path}`, icon: FileText, disabled: busy || Boolean(continuation),
+      id: `tab:${tab.id}`, kind: /\.md$/i.test(tab.path) ? "document" as const : "file" as const, openTab: true,
+      label: commandDocumentNames[index]!, fileName: splitDocumentPath(tab.path).name,
+      detail: `${i18n.t("Open tab status")} · ${tab.path}`, icon: FileText, disabled: busy || Boolean(continuation),
       run: () => {
         activateTab(tab.id);
         const owner = sessions.current.get(tab.id);
@@ -2643,13 +2644,20 @@ function EditorApp() {
           : globalThis.document.getElementById(`${fullscreen ? "panel" : "tab"}-${tab.id}`);
       },
     })),
-    ...taskTabs.filter(tab => fullscreen || viewTabs.some(view => view.id === tab.id && (view.html || view.fileTarget || view.web))).map(tab => ({
-      id: `tab:${tab.id}`, kind: "tab" as const, label: tab.title, detail: i18n.t("Opened tab"), icon: FileText,
-      disabled: busy || Boolean(continuation), run: () => {
-        activateTab(tab.id);
-        commandReturnFocus.current = globalThis.document.getElementById(`${fullscreen ? "panel" : "tab"}-${tab.id}`);
-      },
-    })),
+    ...taskTabs.flatMap(tab => {
+      const view = viewTabs.find(candidate => candidate.id === tab.id);
+      const path = view?.fileTarget?.path ?? (view && viewerPath(view));
+      if (!fullscreen && !path && !view?.web) return [];
+      return [{
+        id: `tab:${tab.id}`, openTab: true, label: tab.title, icon: FileText,
+        kind: view?.web ? "web" as const : path ? "file" as const : "tab" as const,
+        detail: [i18n.t("Open tab status"), path].filter(Boolean).join(" · "),
+        disabled: busy || Boolean(continuation), run: () => {
+          activateTab(tab.id);
+          commandReturnFocus.current = globalThis.document.getElementById(`${fullscreen ? "panel" : "tab"}-${tab.id}`);
+        },
+      }];
+    }),
     ...listedDocuments.filter(entry => !openedPaths.has(entry.path)).map(entry => ({
       id: `file:${entry.path}`, kind: /\.md$/i.test(entry.name) ? "document" as const : "file" as const, label: entry.name,
       detail: `${i18n.t("Explorer")} · ${entry.path}`,
@@ -2679,9 +2687,9 @@ function EditorApp() {
       keywords: ["move tab group", "탭 그룹 이동"], run: () => { if (activeId) moveTab(activeId); } },
     { id: "open-folder", kind: "command", label: i18n.t("Open folder…"), icon: FolderOpen, takesFocus: true,
       keywords: ["open folder", "폴더 열기"], run: () => { dialogReturnFocus.current = commandReturnFocus.current; openFolderDialog(); } },
-    ...folders.trees.map(tree => ({ id: 'refresh-folder:' + tree.root, kind: "command" as const,
-      label: i18n.t("Refresh folder"), detail: tree.root, icon: RotateCw,
-      keywords: ["refresh folder", "폴더 새로고침"], run: () => folders.refreshRoot(tree.root) })),
+    ...(folders.trees.length ? [{ id: "refresh-all-folders", kind: "command" as const,
+      label: i18n.t("Refresh all folders"), icon: RotateCw,
+      keywords: ["refresh folder", "폴더 새로고침"], run: () => folders.trees.forEach(tree => folders.refreshRoot(tree.root)) }] : []),
     { id: "save", kind: "command", label: i18n.t("Save"), icon: Save, disabled: !session || documentBusy || view === "read",
       keywords: ["save", "저장"], shortcut: SAVE_SHORTCUT.label, run: () => void save() },
     { id: "save-comparison", kind: "command", label: i18n.t("Changes before saving"), icon: FileDiff,
@@ -3148,7 +3156,7 @@ function EditorApp() {
         saveNotice={workflowData.saveNotice} open={() => openTask("workflows")} />
       <NotificationSource items={themeProblem && !settingsOpen ? [{ id: "theme-storage", severity: "error", message: i18n.t("Theme could not be saved. This choice applies until you close this page.") }] : []} />
       <DocumentCharacterCountDialog ref={characterCountDialog} />
-      <CommandCenter mode={commandMode} items={commandItems}
+      <CommandCenter fullscreen={fullscreen} mode={commandMode} items={commandItems}
         openWeb={openWeb} webDisabled={busy || Boolean(continuation)}
         returnFocus={commandReturnFocus} onClose={() => setCommandMode(null)} />
       <KeyboardShortcutsDialog open={shortcutsOpen} assistantAvailable={assistantAvailable}
