@@ -34,6 +34,8 @@ export class CodexReadOnly {
 
   async open(method: "thread/start" | "thread/resume", params: Record<string, unknown>, readOnly: boolean) {
     const ordinary = () => this.client.request(method, { ...params, sandbox: "read-only" });
+    // A cold resume can precede model discovery. Launch determines profile support.
+    if (readOnly && process.platform === "win32") await this.client.connect();
     if (!readOnly || !this.client.supportsWindowsProfiles) return ordinary();
     const directory = scratch(this.client.cwd);
     const fallback = async () => {

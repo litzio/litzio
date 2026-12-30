@@ -128,7 +128,7 @@ GitHub Copilot과 Ollama는 두 제한 권한에서 SDK와 ACP 모두 비서 작
 
 셸 승인 카드 · [1440px 밝음 전](assets/assistant-approvals-2994/before-1440-light-ko.png) · [후](assets/assistant-approvals-2994/after-1440-light-ko.png) · [어두움 전](assets/assistant-approvals-2994/before-1440-dark-ko.png) · [후](assets/assistant-approvals-2994/after-1440-dark-ko.png) · [1920px](assets/assistant-approvals-2994/after-1920-light-ko.png)
 
-Windows에서 PowerShell이 임시 폴더에 쓰지 못하면 ConstrainedLanguage로 시작해 Codex가 셸 출력을 UTF-8로 바꾸지 못하고 한국어가 깨질 수 있다. 읽기 전용에서는 Host가 비서 작업 폴더 아래 `read-only-tmp`를 만들어 재사용한다. Host는 이 폴더의 내용을 자동으로 지우지 않는다. Codex CLI 0.180.0 이상에서 이 폴더에만 쓰기를 허용하는 권한 프로필을 확인하고, 해당 스레드의 `TEMP`와 `TMP`를 이 폴더로 지정한다. 읽기 전용과 다른 권한 사이를 오갈 때는 같은 대화를 다시 불러와 셸 환경을 바꾼다. 즐겨찾기 폴더만은 OS 임시 폴더 쓰기를 허용한다.
+Windows에서 PowerShell이 임시 폴더에 쓰지 못하면 ConstrainedLanguage로 시작해 Codex가 셸 출력을 UTF-8로 바꾸지 못하고 한국어가 깨질 수 있다. 읽기 전용에서는 Host가 비서 작업 폴더 아래 `read-only-tmp`를 만들어 재사용한다. Host는 이 폴더의 내용을 자동으로 지우지 않는다. Codex CLI 0.180.0 이상에서 이 폴더에만 쓰기를 허용하는 권한 프로필을 확인하고, 해당 스레드의 `TEMP`와 `TMP`를 이 폴더로 지정한다. 첫 턴이 접수된 뒤 읽기 전용과 다른 권한 사이를 오갈 때는 같은 대화를 다시 불러와 셸 환경을 바꾼다. 아직 접수된 턴이 없으면 다시 열지 않고 현재 스레드에 선택한 권한으로 전송한다. 즐겨찾기 폴더만은 OS 임시 폴더 쓰기를 허용한다.
 
 다른 OS나 이전 버전, 임시 폴더가 링크이거나 경로를 확인하지 못한 경우, 프로필을 확인하지 못했거나 Codex가 실행 전에 설정을 명시적으로 거절한 경우에는 `readOnly`를 쓴다. 읽기 전용에서는 두 방식 모두 네트워크를 허용하지 않도록 요청한다. Codex의 Windows `unelevated` 샌드박스는 환경 변수로 네트워크를 제한해 직접 여는 TCP 연결은 막지 못한다.
 

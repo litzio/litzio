@@ -626,8 +626,11 @@ export class AssistantConversations {
         onDispatch?.();
         await this.connection.client.request("turn/steer", { threadId: conversation.id, expectedTurnId: active.id, input: messages });
       } else {
-        try { await this.codexReadOnly.prepare(conversation.id, permissionMode === "read-only", permissionMode === "full-access" ? "never" : "on-request"); }
-        catch (error) { this.loaded.delete(conversation.id); throw error; }
+        // Until Codex accepts the first turn there is no saved thread to resume.
+        if (conversation.turns.length) {
+          try { await this.codexReadOnly.prepare(conversation.id, permissionMode === "read-only", permissionMode === "full-access" ? "never" : "on-request"); }
+          catch (error) { this.loaded.delete(conversation.id); throw error; }
+        }
         if (input.permissionMode !== undefined && input.permissionMode !== conversation.permissionMode) delete conversation.permissionFallback;
         conversation.model = input.model; conversation.reasoningEffort = input.reasoningEffort; conversation.permissionMode = settings.permissionMode;
         // A writable OS temp folder keeps Windows PowerShell out of ConstrainedLanguage,
