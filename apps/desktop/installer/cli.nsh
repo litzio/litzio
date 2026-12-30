@@ -386,9 +386,24 @@
     DeleteRegKey HKCU "${LITZIO_FOLDER_BACKGROUND_MENU}"
     InitPluginsDir
     File "/oname=$PLUGINSDIR\explorer-files.ps1" "${LITZIO_EXPLORER_SOURCE}"
-    nsExec::ExecToStack /TIMEOUT=15000 '"$SYSDIR\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "$PLUGINSDIR\explorer-files.ps1" -AppId "@APP_ID@" -Remove -LogFolder "$APPDATA\@DATA_FOLDER@\logs"'
-    Pop $0
-    Pop $1
+    ; The x86 uninstaller would start a cold WOW64 PowerShell via $SYSDIR.
+    ; Use the same native PowerShell as Desktop. Retry only a timeout or a busy FileActions mutex.
+    StrCpy $2 1
+    ${Do}
+      nsExec::ExecToStack /TIMEOUT=15000 '"$WINDIR\Sysnative\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "$PLUGINSDIR\explorer-files.ps1" -AppId "@APP_ID@" -Remove -LogFolder "$APPDATA\@DATA_FOLDER@\logs"'
+      Pop $0
+      Pop $1
+      ${if} $0 == 0
+        !insertmacro litzioLog "File Explorer cleanup attempt $2: $1"
+        ${ExitDo}
+      ${endif}
+      !insertmacro litzioLog "File Explorer cleanup attempt $2 failed (nsExec: $0)."
+      ${if} $0 != "timeout"
+      ${andIf} $0 != 2
+        ${ExitDo}
+      ${endif}
+      IntOp $2 $2 + 1
+    ${LoopUntil} $2 > 2
     ClearErrors
   ${endif}
 !macroend

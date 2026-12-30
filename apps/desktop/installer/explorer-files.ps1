@@ -162,15 +162,23 @@ try {
   # never publish a stale snapshot after the executable has been removed.
   $mutex = [Threading.Mutex]::new($false, "Local\$AppId.FileActions")
   try { $locked = $mutex.WaitOne(10000) } catch [Threading.AbandonedMutexException] { $locked = $true }
-  if (!$locked -or (!$Remove -and ![IO.File]::Exists($inputData.exe))) { throw 'Installation unavailable' }
+  if (!$locked) { throw 'FileActions mutex wait timed out' }
+  if (!$Remove -and ![IO.File]::Exists($inputData.exe)) { throw 'Installation unavailable' }
   Sync-ExplorerFiles ([Microsoft.Win32.Registry]::CurrentUser) ([Microsoft.Win32.Registry]::LocalMachine) "$env:LOCALAPPDATA\$AppId\FileIcons" $inputData
   if ($script:changed) {
     Add-Type -Name Shell -Namespace Explorer -MemberDefinition '[System.Runtime.InteropServices.DllImport("shell32.dll")] public static extern void SHChangeNotify(int e, int f, System.IntPtr a, System.IntPtr b);'
     [Explorer.Shell]::SHChangeNotify(0x8000000, 0, [IntPtr]::Zero, [IntPtr]::Zero)
   }
-  'ok'
+  if ($Remove) { [Console]::Write("ok ($([IntPtr]::Size * 8)-bit)") } else { 'ok' }
 } catch {
-  if ($Remove) { [IO.File]::AppendAllText("$LogFolder\desktop.log", "Could not clean up File Explorer actions." + [Environment]::NewLine) }
+  if ($Remove) {
+    $reason = "File Explorer cleanup failed at line $($_.InvocationInfo.ScriptLineNumber): $($_.Exception.Message)"
+    try {
+      [void][IO.Directory]::CreateDirectory($LogFolder)
+      [IO.File]::AppendAllText("$LogFolder\desktop.log", $reason + [Environment]::NewLine)
+    } catch { } # NSIS also records the result if the script cannot write its diagnostic.
+    if ($locked -eq $false) { exit 2 }
+  }
   exit 1
 } finally {
   if ($locked) { $mutex.ReleaseMutex() }

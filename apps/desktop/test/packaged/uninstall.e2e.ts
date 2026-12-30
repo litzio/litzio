@@ -21,6 +21,7 @@ const work = path.resolve(desktop, "../../tmp/desktop-uninstall");
 process.env.LITZIO_DAEMON_DIR = path.join(work, "daemon");
 process.env.LITZIO_DATA_DIR = path.join(work, "host-data");
 const local = process.env.LOCALAPPDATA!;
+const desktopLog = path.join(process.env.APPDATA!, brand.folders.desktopData, "logs/desktop.log");
 const logFolder = path.join(local, brand.folders.cli, "uninstall-logs");
 const bin = path.join(local, brand.folders.cli, "bin");
 const environment = windowsEnvironment();
@@ -95,7 +96,7 @@ test("NSIS removal cleans owned CLI entries, preserves user files and survives o
         try {
           assert.equal(spawnSync(installer, ["--updated", "/S"], { timeout: 60_000 }).status, 0);
           assert.equal(readFileSync(broken, "utf8"), "\0");
-          const log = readFileSync(path.join(process.env.APPDATA!, brand.folders.desktopData, "logs/desktop.log"), "utf8");
+          const log = readFileSync(desktopLog, "utf8");
           assert.match(log, /development\/instance.json inspection failed \(invalid record\)/);
           assert.match(log, /Verified LITZIO_DAEMON_DIR \(restore\) after previous removal/);
         } finally { unlinkSync(broken); }
@@ -130,6 +131,7 @@ test("NSIS removal cleans owned CLI entries, preserves user files and survives o
       const channel = version.includes("-") ? "beta" : "stable";
       const otherChannel = channel === "beta" ? "stable" : "beta";
       let icon: string | undefined;
+      let logStart = 0;
       let status: number | null;
       try {
         if (silent && fault === "empty") {
@@ -138,7 +140,7 @@ test("NSIS removal cleans owned CLI entries, preserves user files and survives o
           try {
             const refused = spawnSync(uninstaller, args, { env, encoding: "utf8", timeout: 60_000 });
             assert.equal(refused.status, 1, "CLI-owned daemon blocks removal");
-            const log = readFileSync(path.join(process.env.APPDATA!, brand.folders.desktopData, "logs/desktop.log"), "utf8");
+            const log = readFileSync(desktopLog, "utf8");
             assert.match(log, new RegExp(`CLI daemon.*PID ${cli.record.pid}.*Stop it.*--channel ${otherChannel}`));
             assert.equal(entries(), registration, "blocked removal preserves registration");
             assert.deepEqual(folderMenus(), expectedFolderMenus(install), "blocked removal preserves the menus");
@@ -191,6 +193,7 @@ test("NSIS removal cleans owned CLI entries, preserves user files and survives o
           assert.equal(await editor.evaluate((window) => window.isVisible()), false, "uninstall must find a tray-hidden window");
           // The uninstaller must carry its own helper even when the installed copy is gone.
           unlinkSync(path.join(install, "resources/prepare-installation.cjs"));
+          logStart = readFileSync(desktopLog).length;
         }
         if (silent) {
           // Playwright must service stderr and detach its Node inspector when Electron
@@ -235,8 +238,12 @@ test("NSIS removal cleans owned CLI entries, preserves user files and survives o
       assert.equal(entries(), "", `${label}: uninstall registration removed`);
       assert.deepEqual(folderMenus(), [null, null], `${label}: File Explorer's folder menus removed`);
       if (icon) {
+        // Full scope has already run other removals. Keep only this removal's diagnostic.
+        const log = readFileSync(desktopLog).subarray(logStart).toString("utf8");
+        writeFileSync(path.join(work, `${label}-explorer-cleanup.txt`), log);
         assert.deepEqual(explorerRegistration(), absent);
         assert.equal(existsSync(icon), false);
+        assert.match(log, /File Explorer cleanup attempt \d+: ok \(64-bit\)/);
       }
       assert.equal(registry("query", otherMenu, "/ve").status, 0, `${label}: another program's menu remains`);
       assert.equal(existsSync(integration.executable), false, `${label}: app executable removed`);
