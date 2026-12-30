@@ -74,6 +74,8 @@ async (page, { openPath, reloadDocument, waitForEditorFocus, bibliographyFixture
   } else {
     await settingsConnect.click();
     await page.getByRole('group', { name: 'Bibliography files in this folder', exact: true }).waitFor();
+    // The list shows before the dialog takes focus; until then Escape belongs to Document settings below it.
+    await page.getByRole('dialog', { name: 'Connect bibliography…', exact: true }).and(page.locator(':focus-within')).waitFor();
     await page.keyboard.press('Escape');
     await settingsConnect.and(page.locator(':focus')).waitFor();
     assert(await settingsConnect.evaluate(n=>n===document.activeElement),'Bibliography must return focus to Connect');
