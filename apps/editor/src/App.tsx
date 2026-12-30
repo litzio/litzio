@@ -20,6 +20,7 @@ import { isHtmlPreviewFile } from "../shared/html-preview.ts";
 import { isEditorFile, PLAIN_TEXT_EXTENSIONS } from "../shared/text-files.ts";
 import type { OpenFileDelivery } from "../shared/open-file.ts";
 import { HtmlViewer, type HtmlViewerHandle } from "./shell/HtmlViewer.tsx";
+import { WebViewer, WebIcon, webTitle } from "./shell/WebViewer.tsx";
 import { DropdownMenuItem } from "@/components/ui/dropdown-menu.tsx";
 import { fileActionMatchDepth, matchesFileAction } from "../shared/plugin-file-actions.ts";
 import { ViewWorkspace } from "./views/ViewWorkspace.tsx";
@@ -288,6 +289,12 @@ function EditorApp() {
   const assistantAvailable = !detached;
   const htmlViewers = useRef(new Map<string, HtmlViewerHandle>());
   const [viewTabs, setViewTabs] = useState<ViewTab[]>([]);
+  const web = !detached && desktop?.web;
+  const openWeb = web ? (initial = "") => {
+    const id = `web-${++nextId.current}`;
+    setViewTabs(previous => [...previous, { id, client: getHostClient(), root: "", web: { initial } }]);
+    placeTab(id);
+  } : undefined;
   const latestViewTabs = useRef(viewTabs);
   const admittedScreenOpens = useRef(new Set<string>());
   const openingScreenFocus = useRef(new Map<string, Element | null>());
@@ -542,11 +549,11 @@ function EditorApp() {
     ? screenFileTabTitle(tab.screen, screenFileNames.get(tab.fileTarget.path)!)
     : tab.label ?? tab.screen?.title ?? "";
   const taskTabs = [...viewTabs.map(tab => ({
-    id: tab.id, path: tab.fileTarget?.path ?? viewerPath(tab) ?? tab.root,
-    icon: tab.screen ? <PluginIcon client={tab.client} plugin={tab.screen.plugin}
+    id: tab.id, path: tab.web?.page?.url || (tab.fileTarget?.path ?? viewerPath(tab) ?? tab.root),
+    icon: tab.web ? <WebIcon page={tab.web.page} /> : tab.screen ? <PluginIcon client={tab.client} plugin={tab.screen.plugin}
       digest={tab.screen.primary ? screens.find(screen => screen.plugin === tab.screen!.plugin)?.iconDigest : undefined}
       fallback={(() => { const Icon = viewScreenIcon(tab.screen.icon); return <Icon aria-hidden="true" />; })()} /> : undefined,
-    title: screenTabTitle(tab),
+    title: tab.web ? webTitle(tab.web.page) || i18n.t("New web tab") : screenTabTitle(tab),
   })),
     ...openTasks.map(({ id, label, icon }) => ({ id, path: id, title: label, icon }))];
   const narrow = useSyncExternalStore(narrowWindow.subscribe, narrowWindow.get, narrowWindow.get);
@@ -2597,7 +2604,7 @@ function EditorApp() {
           : globalThis.document.getElementById(`${fullscreen ? "panel" : "tab"}-${tab.id}`);
       },
     })),
-    ...taskTabs.filter(tab => fullscreen || viewTabs.some(view => view.id === tab.id && (view.html || view.fileTarget))).map(tab => ({
+    ...taskTabs.filter(tab => fullscreen || viewTabs.some(view => view.id === tab.id && (view.html || view.fileTarget || view.web))).map(tab => ({
       id: `tab:${tab.id}`, kind: "tab" as const, label: tab.title, detail: i18n.t("Opened tab"), icon: FileText,
       disabled: busy || Boolean(continuation), run: () => {
         activateTab(tab.id);
@@ -2824,7 +2831,8 @@ function EditorApp() {
           {sidebarOpen && !sidebarOverlay ? <span aria-hidden="true">{productName(i18n.language)}</span> : null}
         </div>
         <div className="top-bar-container">
-          <TopBar onOpenCommandCenter={() => openCommandCenter()} documentPath={activeViewPath ?? openedPath}
+          <TopBar onOpenCommandCenter={() => openCommandCenter()} documentPath={activeViewTab?.web
+            ? webTitle(activeViewTab.web.page) || i18n.t("New web tab") : activeViewPath ?? openedPath}
             fullscreen={fullscreen} fullscreenDisabled={!activeId || fileOperationPending}
             onFullscreen={() => { if (fullscreen) setTabFullscreen(false); else enterFullscreen(); }}
             onAssistant={assistantAvailable ? () => toggleAssistant() : undefined} assistantOpen={assistantOpen} assistantStatus={assistant.status}
@@ -2981,7 +2989,10 @@ function EditorApp() {
               hidden={!visible} inert={!visible || Boolean(tab.fileTarget && deletions.holds(tab.fileTarget.path))} data-document-tab={tab.id} data-active={activeId === tab.id ? "true" : "false"}
               data-group-index={groupIndex}
               onFocusCapture={event => focusViewTab(tab.id, event)} onPointerDownCapture={() => focusDocument(tab.id)}>
-              {tab.series ? <Suspense fallback={null}><SeriesViewer key={tab.series.generation} changeDefinition={() => void openSeries(tab.series!.path, tab.root, tab.client, undefined, undefined, "change")} client={tab.client} {...tab.series} /></Suspense> : tab.html ? <HtmlViewer client={tab.client} root={tab.root} path={tab.html} label={tab.label ?? ""}
+              {tab.web && web ? <WebViewer web={web} id={tab.id} tab={tab.web} visible={visible} active={activeId === tab.id}
+                onFocus={() => focusDocument(tab.id)} onChange={page => setViewTabs(previous => previous.map(current =>
+                  current.id === tab.id && current.web ? { ...current, web: { ...current.web, page } } : current))} />
+                : tab.series ? <Suspense fallback={null}><SeriesViewer key={tab.series.generation} changeDefinition={() => void openSeries(tab.series!.path, tab.root, tab.client, undefined, undefined, "change")} client={tab.client} {...tab.series} /></Suspense> : tab.html ? <HtmlViewer client={tab.client} root={tab.root} path={tab.html} label={tab.label ?? ""}
                 ref={viewer => { if (viewer) htmlViewers.current.set(tab.id, viewer); else htmlViewers.current.delete(tab.id); }} /> : tab.pdf ? <Suspense fallback={null}><PdfViewer client={tab.client} root={tab.root} path={tab.pdf} active={visible}
                 words={activeHighlightSet(tab.pdf, highlightState)?.set.words} /></Suspense> : tab.screen ?
                 <ViewWorkspace windowScreens={screenCatalog?.client === tab.client ? screenCatalog : undefined} check={checking?.tab === tab.id && checking.client === tab.client ? checking.check : undefined}
@@ -3094,6 +3105,7 @@ function EditorApp() {
       <NotificationSource items={themeProblem && !settingsOpen ? [{ id: "theme-storage", severity: "error", message: i18n.t("Theme could not be saved. This choice applies until you close this page.") }] : []} />
       <DocumentCharacterCountDialog ref={characterCountDialog} />
       <CommandCenter mode={commandMode} items={commandItems}
+        openWeb={openWeb} webDisabled={busy || Boolean(continuation)}
         returnFocus={commandReturnFocus} onClose={() => setCommandMode(null)} />
       <KeyboardShortcutsDialog open={shortcutsOpen} assistantAvailable={assistantAvailable}
         returnFocus={shortcutsReturnFocus} onClose={() => setShortcutsOpen(false)} />

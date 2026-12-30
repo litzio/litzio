@@ -1,6 +1,7 @@
 import { Fragment, useLayoutEffect, useMemo, useRef, useState, type RefObject } from "react";
 import { Combobox } from "@base-ui/react/combobox";
-import { Search } from "lucide-react";
+import { Globe, Search } from "lucide-react";
+import { webAddress, withoutCredentials } from "../../shared/web-tab.ts";
 import { useTranslation } from "react-i18next";
 import { i18n } from "../i18n.ts";
 import { Input } from "@/components/ui/input.tsx";
@@ -13,6 +14,8 @@ export type CommandCenterMode = "all" | "assistant";
 type Props = {
   mode: CommandCenterMode | null;
   items: CommandCenterItem[];
+  openWeb?(address?: string): void;
+  webDisabled?: boolean;
   returnFocus: RefObject<HTMLElement | null>;
   onClose(): void;
 };
@@ -20,6 +23,7 @@ type Props = {
 // Search all candidates, then bound DOM work. Further matches require a narrower query.
 const MAX_VISIBLE_RESULTS = 50;
 const RESULT_GROUPS = [
+  { kind: "web", label: "Web page" },
   { kind: "tab", label: "Open tabs" },
   { kind: "document", label: "Documents" },
   { kind: "file", label: "File" },
@@ -27,7 +31,7 @@ const RESULT_GROUPS = [
   { kind: "command", label: "Commands" },
 ] as const;
 
-export function CommandCenter({ mode, items, returnFocus, onClose }: Props) {
+export function CommandCenter({ mode, items, returnFocus, onClose, openWeb, webDisabled }: Props) {
   useTranslation();
   const open = mode !== null;
   const [search, setSearch] = useState({ mode: "all" as CommandCenterMode, open: false, query: "" });
@@ -47,8 +51,19 @@ export function CommandCenter({ mode, items, returnFocus, onClose }: Props) {
     if (mode && previousMode.current && mode !== previousMode.current) input.current?.focus({ preventScroll: true });
     previousMode.current = mode;
   }, [mode]);
-  const filtered = useMemo(() => open ? filterCommandCenterItems(items.filter(item => assistantOnly
-    ? item.kind === "conversation" : item.kind !== "conversation" || Boolean(query.trim())), query) : [], [items, query, mode]);
+  const filtered = useMemo(() => {
+    if (!open) return [];
+    const matches = filterCommandCenterItems(items.filter(item => assistantOnly
+      ? item.kind === "conversation" : item.kind !== "conversation" || Boolean(query.trim())), query);
+    if (!openWeb || assistantOnly) return matches;
+    const address = webAddress(query);
+    const command: CommandCenterItem = { id: "open-web", kind: "command", label: i18n.t("Open web page"),
+      keywords: ["브라우저", "주소", "인터넷", "web", "url", "browser"], icon: Globe,
+      disabled: webDisabled, takesFocus: true, run: () => openWeb() };
+    if (address.kind === "url") matches.unshift({ ...command, kind: "web", detail: address.url, run: () => openWeb(address.url) });
+    else matches.push(...filterCommandCenterItems([command], query));
+    return matches;
+  }, [items, query, mode, openWeb, webDisabled]);
   // The combobox tracks highlight by index. Keep the displayed conversation order during a search
   // while refreshing each row's content. Re-rank for the next query or opening.
   const previousOrder = useRef<{ mode: typeof mode; query: string; ids: string[] }>(undefined);
@@ -92,13 +107,14 @@ export function CommandCenter({ mode, items, returnFocus, onClose }: Props) {
           : "Search open tabs, documents in loaded folder lists, conversations and commands. Type > for commands only.")}</DialogDescription>
         <Combobox.Root<CommandCenterItem> key={searchMode} inline open={open} onOpenChange={close} autoHighlight
           items={visible} filteredItems={visible} value={null} inputValue={query}
-          onInputValueChange={query => setSearch({ mode: searchMode, open, query })} itemToStringLabel={item => item.label}
+          onInputValueChange={query => setSearch({ mode: searchMode, open, query: openWeb && !assistantOnly ? withoutCredentials(query) : query })} itemToStringLabel={item => item.label}
           isItemEqualToValue={(a, b) => a.id === b.id}
           onValueChange={choose}>
           <div className="command-center-search">
             <Search aria-hidden="true" size={16} />
             <Combobox.Input ref={input} autoFocus aria-label={i18n.t(assistantOnly ? "Search conversations" : "Search documents and commands")}
-              placeholder={i18n.t(assistantOnly ? "Search conversations" : "Search open tabs, loaded documents and commands")}
+              placeholder={i18n.t(assistantOnly ? "Search conversations" : openWeb
+                ? "Search open tabs, loaded documents and commands, or open a web address" : "Search open tabs, loaded documents and commands")}
               title={assistantOnly ? undefined : i18n.t("Type > for commands")}
               onKeyDown={event => {
                 if (!assistantOnly || event.key !== "Enter" || event.nativeEvent.isComposing ||

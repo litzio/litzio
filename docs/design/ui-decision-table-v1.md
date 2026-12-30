@@ -164,6 +164,7 @@ UI 원칙과 화면 종류별 바탕·여백은 [DESIGN.md](../../DESIGN.md)를 
 | 탭 전체화면 | 제목 줄의 공용 compact ghost icon Button·Lucide Maximize/Minimize·Tooltip. 전체화면과 비서 버튼은 두 모드에서 같은 위치 | [Editor UX Shell](editor-ux-shell-v1.md#tab-full-screen-2037) |
 | PDF 읽기 | task tab·DocumentTabs·Button·Tooltip·Input·InPlaceStatus·HighlightSetMenu. 원본 종이는 테마와 무관하게 흰색 PDF paper 역할 | [Shell PDF](editor-ux-shell-v1.md#read-only-pdf-tabs-1337), [Host](filesystem-host-boundary-v1.md#pdf-byte-preview-1337) |
 | HTML 읽기 | 작업 탭·DocumentTabs·TabFileMenu·InPlaceStatus. 본문은 원본 HTML 프레임을 사용하고 새 도구 줄을 추가하지 않는다. | [HTML 탭](editor-ux-shell-v1.md#read-only-html-tabs-2115) |
+| Desktop 웹 탭 | 주 창 CommandCenter·DocumentTabs·TabFileMenu. 주소 줄은 Button·Input·Tooltip·FieldError, 연결 실패는 InPlaceStatus. 앱 화면이 WebContentsView와 겹치면 메모리의 정지 화면으로 바꾼다. | [웹 탭](editor-ux-shell-v1.md#web-tabs-3032) |
 | 자료와 문서 블록 대조 | 플러그인 `ui.LinkedDocumentView`와 기존 DocumentView·Button·블록 윤곽. 자료 내용과 분류 표시는 화면 코드가 제공 | [연결 띠 계약](plugin-screens-v1.md#자료와-문서-블록의-연결-띠) |
 
 ### 갤러리 탐색과 네이티브 목록

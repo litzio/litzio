@@ -9,6 +9,8 @@ import { createRequire } from "node:module";
 //   pnpm --filter @litzio/desktop package && pnpm --filter @litzio/desktop test:packaged
 // Files live in the repository's ignored tmp/desktop-e2e; each test uses its own fixed profile there.
 import assert from "node:assert/strict";
+import { createServer } from "node:http";
+import { listenForFetch } from "../../../../test/helpers/fetch-server.ts";
 import { execFileSync, spawn } from "node:child_process";
 import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
@@ -117,8 +119,56 @@ test("packaged HTML preview keeps script execution outside the Desktop bridge", 
       await page.mouse.move(1080, 50);
       await page.screenshot({ path: path.join(repo, "tmp", "2115-html-preview", "desktop-unpacked.png") });
     }
+    await verifyWebTab(app, page);
   } finally { await closeApp(app); }
 });
+
+// Reuse the packaged preview window. Only a real native child exercises the separate session,
+// same-site navigation without Origin, and removal on tab close.
+async function verifyWebTab(app: ElectronApplication, page: Page) {
+  const server = createServer((_request, response) => {
+    response.writeHead(200, { "Content-Type": "text/html" });
+    response.end(`<title>Fixture</title><a href="${origin}/api/document">Host</a>`);
+  });
+  await listenForFetch(server);
+  try {
+    const address = server.address();
+    assert.ok(address && typeof address !== "string");
+    const win = await app.browserWindow(page);
+    const count = () => win.evaluate(window => window.contentView.children.length);
+    const before = await count();
+    await page.locator(".command-center-trigger").click();
+    const search = page.locator(".command-center-search input");
+    await search.fill(`http://127.0.0.1:${address.port}/`);
+    await expect(page.getByRole("option", { name: "Open web page" })).toBeVisible();
+    await search.press("Enter");
+    const tab = page.getByRole("tab", { name: "Fixture", exact: true });
+    await expect(tab).toBeVisible();
+    await expect.poll(count).toBe(before + 1);
+    const isolation = await win.evaluate(window => {
+      const view = window.contentView.children.at(-1) as Electron.WebContentsView;
+      return view.webContents.executeJavaScript("[typeof window.litzioDesktop, typeof window.require, typeof window.process, Notification.permission]");
+    });
+    assert.deepEqual(isolation, ["undefined", "undefined", "undefined", "denied"]);
+    await tab.click({ button: "right" });
+    await expect(page.getByRole("menu")).toBeVisible();
+    const visible = () => win.evaluate(window => window.contentView.children.at(-1)?.getVisible());
+    await expect.poll(visible).toBe(false);
+    await page.keyboard.press("Escape");
+    await expect.poll(visible).toBe(true);
+    await win.evaluate(window => {
+      const view = window.contentView.children.at(-1) as Electron.WebContentsView;
+      view.webContents.sendInputEvent({ type: "mouseDown", x: 14, y: 14, button: "left", clickCount: 1 });
+      view.webContents.sendInputEvent({ type: "mouseUp", x: 14, y: 14, button: "left", clickCount: 1 });
+    });
+    await expect(page.locator(".web-area [role=alert]")).toHaveText("This address cannot be opened.");
+    await page.locator('[data-tab-id^="web-"] .document-tab-close').click();
+    await expect.poll(count).toBe(before);
+  } finally {
+    server.closeAllConnections();
+    await new Promise<void>(resolve => server.close(() => resolve()));
+  }
+}
 const figuresLoaded = (page: Page) => page.waitForFunction(() => {
   const images = [...document.querySelectorAll<HTMLImageElement>('[data-testid="figure-image"]')];
   return images.length > 0 && images.every((image) => image.complete && image.naturalWidth > 0);

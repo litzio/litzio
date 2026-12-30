@@ -2464,6 +2464,45 @@ The first viewer supports vertical scrolling, zoom buttons, Ctrl+wheel, fit widt
 
 Upstream viewer CSS is scoped to the PDF viewer to avoid changing the app shell. The app bundles pdfjs-dist 6.5.438 and a same-origin worker, CMaps, standard fonts and JavaScript image-decoder fallback assets. The library uses no eval compiler; WASM and XFA are disabled. Only canvas and TextLayer APIs are used: no scripting manager, annotation/form layer, link service, printing, search, thumbnails or editing. CSP and Electron webPreferences are unchanged. This Editor-only reading interaction adds no CLI command; byte delivery extends the existing Host preview API.
 
+## Web tabs (#3032)
+
+In the main Desktop window the general command center accepts an explicit web address as its
+first result. Enter opens it. **Open web page** / **웹 페이지 열기** opens a blank tab with focus in
+the address field. Existing document and command results keep their relative order. The center
+never offers a Google search. The browser Editor and detached windows have no web tabs.
+
+The address field and command center share address recognition. HTTP(S) URLs keep their scheme.
+Bare domain names default to HTTPS, localhost and IP addresses to HTTP. Only the address field
+submits other words, including ambiguous filenames and versions, to Google. Windows paths, file
+URLs and unsupported schemes stay in the field with a local explanation. URL credentials are
+stripped. Navigation updates the address unless the user has a draft. Escape restores the current
+address and Enter during composition does nothing.
+
+The tab shows the page title or host, site icon or globe, and a spinner while loading. The toolbar
+provides back/forward (Alt+Left/Right), reload (Ctrl+R or F5) or stop, address (Ctrl+L), and open in
+the default browser. A connection failure, refused address or certificate error appears in the page
+area. Tab moves from the toolbar into the page and Shift+Tab returns to the toolbar. Shell shortcuts
+retain priority, including full screen, the command center, Assistant, close and Save. Save does
+nothing in a web tab. Page editing and ordinary typing stay with the site.
+
+Web tabs participate in tab ordering, split groups and full screen. They stay in the main window,
+keep their page while hidden and are excluded from session restoration and reopen closed tab.
+While a shell overlay covers the page, the shell displays a still image in memory, or the page
+background if capture fails. The page keeps running. Pressing the still dismisses transient surfaces
+without clicking through. Automatic alerts fold into the bell and keep their entries. During panel
+motion and tab or divider drags, the shell owns the drop and resize area. The full-screen bell
+has room beside the page. See [Desktop isolation](desktop-distribution-v1.md#web-tab-isolation-3032).
+
+| Desktop | Light | Dark |
+| --- | --- | --- |
+| 1440 × 900 | [Document](assets/web-tabs-3032/before.png) · [Web](assets/web-tabs-3032/normal.png) · [Split](assets/web-tabs-3032/split.png) | [Web](assets/web-tabs-3032/normal-dark.png) · [Split](assets/web-tabs-3032/split-dark.png) |
+| 1920 × 1080 | [Web](assets/web-tabs-3032/normal-1920.png) · [Split](assets/web-tabs-3032/split-1920.png) | [Web](assets/web-tabs-3032/normal-1920-dark.png) · [Split](assets/web-tabs-3032/split-1920-dark.png) |
+| 640 × 900 | [Web](assets/web-tabs-3032/narrow.png) | [Web](assets/web-tabs-3032/narrow-dark.png) |
+
+[Tab menu](assets/web-tabs-3032/menu.png) · [Command center](assets/web-tabs-3032/center.png) ·
+[Alert](assets/web-tabs-3032/error.png) · [Connection failure](assets/web-tabs-3032/failed.png) ·
+[Blank tab](assets/web-tabs-3032/blank.png)
+
 ## Read-only HTML tabs (#2115)
 
 Explorer, Command Center, file links and assistant results open `.html` and `.htm` in an ordinary task tab. A file directly at a drive, UNC share or POSIX root opens no tab. The notification asks the user to move it into a folder and open it again. A Host access refusal on an HTML link reports the location restriction. Opening the same path selects that tab. The shared tab menu provides Reload, Open in browser and View full screen. The [title strip toggle](#tab-full-screen-2037) enters and exits full screen and stays visible in both modes. The frame keeps its state while hidden, so audio and timers can continue. A detected change to the entry file reloads it, through the Explorer's folder polling inside favorites and otherwise when the window becomes active again. Reload also refreshes its local resources. The tab fixes the base for the Host's hidden-name and link checks until it closes. It uses the containing favorite if present and otherwise the HTML file's own directory. Removing that folder from favorites or opening an ancestor that absorbs it leaves the tab, its preview address, Reload, Open in browser and scope renewal unchanged. Closing the tab releases its preview scope. Reopening a closed tab chooses the base again by the same rule. HTML has no startup tab restoration, editing, Save or recovery record.
