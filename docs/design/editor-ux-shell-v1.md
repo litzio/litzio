@@ -2499,7 +2499,7 @@ image. It has the field, count, buttons and keys of [Find in document](#find-in-
 without Replace. Ctrl+F in an open row selects its text. F3 also works while the page has focus.
 Following a link keeps the row and searches the new page once it has loaded. Each tab keeps its own
 search. Esc or Close clears the highlights and returns focus to the page. The row does not open
-on a blank or failed page.
+on a blank or failed page. A row that is already open shows no count there.
 
 A page can open a window within 5 seconds of a press in it, one per press. A link or `window.open`
 without a size opens a web tab directly to the right and selects it. Middle-click and Ctrl+click
@@ -2507,7 +2507,8 @@ open it there in the background. When a page closes the selected tab it was open
 opened it is selected again. A window that the page gives a size or shape, such as a sign-in, opens
 as a popup over the main window. Its title starts with the current site's host, followed by the page
 title or a load failure. Popups close with their tab, and when the main window closes, hides to
-the tray or reloads. There is no limit on the number of web tabs.
+the tray or reloads. Minimizing it keeps them. While the main window is hidden or minimized, a page
+cannot open a tab or popup. There is no limit on the number of web tabs.
 
 Web tabs participate in tab ordering, split groups and full screen. They stay in the main window,
 keep their page while hidden and are excluded from session restoration and reopen closed tab.

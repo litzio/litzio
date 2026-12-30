@@ -98,7 +98,7 @@ export function openWebPopup(parent: BrowserWindow, options: Parameters<OpenWebW
   // A page without a visible question must not keep its window, or the app, from closing.
   contents.on("will-prevent-unload", event => event.preventDefault());
   contents.on("render-process-gone", () => popup.destroy());
-  const press = guardWebPage(contents, blocked, () => popup.isVisible(), open);
+  const press = guardWebPage(contents, blocked, () => parent.isVisible() && popup.isVisible(), open);
   contents.on("before-input-event", (_, input) => { if (input.type === "keyDown") press(input); });
   const { width, height } = popup.getBounds(), owner = parent.getBounds();
   fit({ width, height, x: options.x ?? Math.round(owner.x + (owner.width - width) / 2),

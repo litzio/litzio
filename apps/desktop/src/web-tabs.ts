@@ -54,7 +54,8 @@ function createTab(win: BrowserWindow, id: string, ses: Session, blocked: (url: 
     popup.once("closed", () => popups.delete(popup));
   };
   const closePopups = () => { for (const popup of popups) popup.destroy(); };
-  const press = guardWebPage(contents, blocked, () => view.getVisible(), open);
+  // Hiding or minimizing the main window leaves the view itself visible.
+  const press = guardWebPage(contents, blocked, () => !disposed && win.isVisible() && view.getVisible(), open);
   // A shell menu can open without the native page losing focus.
   contents.on("before-mouse-event", (_, mouse) => { if (mouse.type === "mouseDown") send({ id, focused: true }); });
   contents.on("focus", () => send({ id, focused: true }));

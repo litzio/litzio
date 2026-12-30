@@ -632,7 +632,8 @@ allowed. For downloads, the user chooses a destination in the operating system's
 Only the first new-window request within 5 seconds of a mouse or keyboard press in the visible page
 is accepted, for an allowed HTTP(S) URL or an empty window that its opener fills in. Presses in
 cross-origin frames count. Modifier keys alone and keys the shell takes do not. Other requests are
-discarded. Main hands the `WebContents` that Chromium created to a `WebContentsView` (tab) or
+discarded, including any that arrive while the main window is hidden or minimized. Main hands the
+`WebContents` that Chromium created to a `WebContentsView` (tab) or
 `BrowserWindow` (popup), so `window.opener` and `postMessage` work and `noopener` still severs them.
 It sets the preferences above again, as adoption otherwise resets them. A tab or popup that only
 starts a download closes once the Save dialog is answered.

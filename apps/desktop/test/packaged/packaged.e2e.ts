@@ -192,6 +192,14 @@ async function verifyWebTab(app: ElectronApplication, page: Page) {
     await expect(tab).toHaveAttribute("aria-selected", "true");
     await expect.poll(count).toBe(before + 1);
     await expect.poll(visible).toBe(true);
+    // The view stays visible while its window is hidden. A request that arrives then opens nothing.
+    await clickPage(90);
+    assert.equal(await win.evaluate(async window => {
+      const view = window.contentView.children.at(-1) as Electron.WebContentsView;
+      window.hide();
+      try { return await view.webContents.executeJavaScript("window.open('/', 'late', 'width=400,height=300') === null"); }
+      finally { window.show(); }
+    }), true);
     // One press opens one popup, with the site first in its title and the same isolation.
     await clickPage(210);
     const popups = () => win.evaluate(window => window.getChildWindows().map((child: Electron.BrowserWindow) => child.getTitle()));
@@ -207,10 +215,11 @@ async function verifyWebTab(app: ElectronApplication, page: Page) {
     await expect(find).toBeFocused();
     await find.fill("Host");
     await expect(page.getByTestId("document-find-count")).toHaveText("1 / 1");
-    await find.press("Escape");
-    await expect(find).toBeHidden();
     await clickPage(14);
     await expect(page.locator(".web-area [role=alert]")).toHaveText("This address cannot be opened.");
+    await expect(page.getByTestId("document-find-count")).toHaveText("");
+    await find.press("Escape");
+    await expect(find).toBeHidden();
     // Playwright locators wait for a navigation that Electron cancels. Locate the close button first.
     const close = await page.locator('[data-tab-id^="web-"] .document-tab-close').boundingBox();
     assert.ok(close);

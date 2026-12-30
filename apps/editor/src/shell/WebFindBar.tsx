@@ -56,7 +56,7 @@ export function WebFindBar({ web, id, active, available, onClose }: {
     onKeyDown={event => {
       if (event.key === "Escape" && !event.nativeEvent.isComposing) { event.preventDefault(); event.stopPropagation(); close(); }
     }}>
-    <FindControls input={input} label={t("Find in page")} text={text} found={found} caseSensitive={caseSensitive}
+    <FindControls input={input} label={t("Find in page")} text={text} found={available ? found : undefined} caseSensitive={caseSensitive}
       onText={value => { setText(value); search(value, caseSensitive); }}
       onCaseSensitive={value => { setCaseSensitive(value); search(text, value); }}
       onMove={move} onClose={close} />
