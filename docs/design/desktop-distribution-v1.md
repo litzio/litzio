@@ -5,7 +5,7 @@
 AI는 daemon 공식 기능이며 [비서 계약](main-agent-v1.md)을 따른다. Host 클라이언트와 Desktop 번들 UI는 [HTTP 계약](http-host-v1.md#desktop-bundled-origin-1150-⑤)을 따른다.
 
 - Status: Implemented
-- Last verified: 2026-12-29 — #2959 and #2961 installer decisions checked with isolated Desktop and daemon unit tests and the NSIS templates. Verified the public Beta 0.0.6-beta.10 tag, workflow, asset hashes and Korean release notes. No local installation, removal or release update run.
+- Last verified: 2026-12-30 — #2957 checked with isolated Explorer tests and instrumented NSIS removals on disposable Windows runners. No local installation, removal or release update run.
 - Log-folder access: 2026-10-29 (#712; [Host-only diagnostics](#log-folder-and-process-diagnostics-712)).
 - Authority: [ADR-0004](../adr/0004-desktop-host-distribution.md); document semantics and Save remain owned by [ADR-0002](../adr/0002-document-persistence-semantic-ownership.md), [Filesystem Host](filesystem-host-boundary-v1.md) and [Editing session](editing-session-save-v1.md).
 - Scope: Windows x64 per-user Electron/NSIS app, Stable/Beta updates and local/CI packaging. Publication requires an owner-authorized release and manual workflow dispatch from main; no separate environment approval is required after validation succeeds.
@@ -577,11 +577,17 @@ and standalone Hosts do not register anything.
   shows 16, 20, 24, 32, 48 and 256 px. The smallest three use a plain backing. The application icon is the
   fallback on failure. Changes retire unused icons and notify the shell. Updates preserve the registration.
   Only after successful executable deletion does the uninstaller run its embedded cleanup. A refused removal
-  leaves the menu working. Failures are logged to `desktop.log` and do not block the app or installer.
+  leaves the menu working. Registration and cleanup share a per-app mutex. Registration checks that the
+  executable still exists while holding it. Cleanup removes only verbs and ProgIDs whose `Owner` matches
+  the app ID. The uninstaller uses the same 64-bit Windows PowerShell as Desktop. It retries once only
+  if nsExec times out (15 seconds per attempt) or the mutex wait expires (10 seconds). It logs each
+  result and any script error to `desktop.log` on a best-effort basis. Failure does not block removal.
 
 The Desktop unit tests use injected registry roots. The [browser scenario](../../apps/editor/test/reveal-folder.browser.js)
 uses a stand-in bridge. Disposable Windows removal tests exercise the real registration, launch arguments and
-cleanup. Same-source release tests cover updates. The comparison shows the generated artwork. Windows Explorer's
+cleanup. The silent empty-bin case saves the removal's new `desktop.log` entries in the existing
+`*-cleanup.txt` failure diagnostics and checks the PowerShell architecture. Same-source release tests cover updates.
+The comparison shows the generated artwork. Windows Explorer's
 menu placement, icon cache and actual double-click behavior require a separate manual check.
 
 ## Start-up document path Unicode (#287)
@@ -602,7 +608,7 @@ The native window enforces a minimum width of **640px** (minimum height 480px), 
 
 - App/product name: `Litzio`; App ID: `io.github.litzio.litzio`; updater cache: `%LOCALAPPDATA%\litzio-updater`; preferences/sample/logs: `%APPDATA%\litzio`. These official defaults come from [brand.ts](../../brand.ts); #859 intentionally starts new identities without migrating previous Beta data.
 - Windows EXE, NSIS installer/uninstaller, shortcuts and runtime window use the [Litzio wing/document icon](app-icon-v1.md). Its SVG source and generated ICO are tracked together; this does not replace previously published Beta assets.
-- The per-user one-click NSIS installer requires no separate Node.js/pnpm/browser installation. Uninstall keeps user data. The Host supplies the first valid existing `.md` or `.txt` command-line file (case-insensitive extensions), or start information with writable samples prepared under the [Native sample lifetime](#native-sample). Without an accepted argument it supplies no default document; the Editor may still restore tabs. Startup priority and session protection follow [Editing session and Save](editing-session-save-v1.md#tab-navigation-memory-383); if no tabs open, the Editor shows its [start](editor-ux-shell-v1.md#start-without-a-document-174). The sample opens only when chosen, through the same Open path as any file. A running instance ignores document arguments of another launch and opens only its [folder arguments](#open-a-folder-from-file-explorer-2789). OS file association is not implemented.
+- The per-user one-click NSIS installer requires no separate Node.js/pnpm/browser installation. Uninstall keeps user data. The Host supplies the first valid existing `.md` or `.txt` command-line file (case-insensitive extensions), or start information with writable samples prepared under the [Native sample lifetime](#native-sample). Without an accepted argument it supplies no default document; the Editor may still restore tabs. Startup priority and session protection follow [Editing session and Save](editing-session-save-v1.md#tab-navigation-memory-383); if no tabs open, the Editor shows its [start](editor-ux-shell-v1.md#start-without-a-document-174). The sample opens only when chosen, through the same Open path as any file. A running instance ignores ordinary document arguments of another launch and handles its File Explorer requests for [folders](#open-a-folder-from-file-explorer-2789) and [plugin files](#open-a-plugin-file-from-file-explorer-2940).
 - Electron main owns window lifecycle, protocol, preferences and updater. The sandboxed, isolated renderer has no Node integration; its typed preload exposes the scoped Desktop calls described here. Host/Markdown/file writes never pass through this bridge.
 - IPC accepts the bundled app windows' main frames for their respective bridge methods. Window creation permits the detached tab route described above. Untrusted navigation is denied and http(s) links open in the system browser. Static paths are confined to the production build, including symlinks. CSP permits own scripts, own/inline styles needed by the editor/KaTeX, and local/data/blob plus registered exact-origin images; no remote code or frames.
 - Electron grants `clipboard-sanitized-write` to the primary and detached windows' main frames at the bundled `litzio://app` origin. This includes trusted plugin screen code in either window's main frame. Clipboard read and all other web permission requests and checks are denied.
