@@ -1078,6 +1078,19 @@ async (page, { modelMenu, closeSettingsDialog, expect, openPath, openDocument, r
   selected.turns[0].items = emptyItems;
   await expect(panel.getByText('Completed without a reasoning summary.', { exact: true })).toBeVisible();
   if (screenshots) await page.screenshot({ path: 'tmp/976-evidence/empty-1440.png' });
+  // #3026: the answer names the model the Host recorded, not the current choice; without one it stays empty.
+  const answeredBy = panel.locator('.assistant-turn-model');
+  await expect(answeredBy).toHaveCount(0);
+  selected.turns[0].model = 'gpt-6-luna';
+  await expect(answeredBy).toHaveText('Answered by: GPT Luna');
+  await expect(composer.name).toHaveText('GPT Sol');
+  selected.turns[0].model = 'unlisted-model';
+  await expect(answeredBy).toHaveText('Answered by: unlisted-model');
+  selected.turns[0].status = 'inProgress';
+  await expect(answeredBy).toHaveCount(0);
+  selected.turns[0].status = 'interrupted';
+  await expect(answeredBy).toHaveCount(1);
+  delete selected.turns[0].model;
   const emptyDisclosureCount = await panel.locator('details').count();
   selected.turns[0].items = originalItems;
   await expect(panel.getByText('The unsaved paragraph adds a clear qualification.', { exact: false })).toBeVisible();

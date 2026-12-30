@@ -517,6 +517,7 @@ export function AssistantConversationView({ view, history }: { view: AssistantCo
           {turn.error ? <p role="alert">{i18n.t(turn.error, { defaultValue: turn.error })}</p> : null}
           {turn.items.some(item => item.kind === "assistant" && item.text.trim()) ? <div className="assistant-turn-actions">
             <CopyButton iconOnly text={turn.items.filter(item => item.kind === "assistant").map(item => item.text).join("\n\n")} label={i18n.t("Copy answer")} portalContainer={panel.current} />
+            {turn.model && turn.status !== "inProgress" ? <AnsweringModel name={models?.models.find(value => value.model === turn.model)?.displayName ?? turn.model} /> : null}
           </div> : null}
         </section>)}
       {!historyOpen && !steerTurn && localRows}
@@ -583,6 +584,10 @@ export function AssistantConversationView({ view, history }: { view: AssistantCo
       preserveOutsideFocus={() => !filePicked.current}
       finalFocus={() => (filePicked.current ? input.current : fileButton.current) ?? true} />
   </>;
+}
+/** The Host's record of the turn, not the current choice. A narrow panel shortens the name and hovering shows it whole. */
+function AnsweringModel({ name }: { name: string }) {
+  return <span className="assistant-turn-model type-helper" title={name}><span className="sr-only">{i18n.t("Answered by")}: </span>{name}</span>;
 }
 function workSummary(items: AssistantConversationItem[]) {
   let edits = 0, commands = 0, tools = 0;

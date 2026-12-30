@@ -256,6 +256,19 @@ test("SDK leaves failed answers uncertain and isolates a cancelled steer echoed 
   assert.equal(unread.status, "unknown");
 });
 
+test("SDK names the model of each answer, also after the history is read again, and leaves an unknown one empty", async t => {
+  const f = fixture(t), host = f.open(), c = await host.send("models gpt-6-luna");
+  await settled(c);
+  for (const message of ["models claude-haiku-5.5", "models gpt-6-luna claude-haiku-5.5", "models gpt-6-luna none", "models auto"]) {
+    await host.send(message, c.id); await settled(c);
+  }
+  const expected = ["gpt-6-luna", "claude-haiku-5.5", "claude-haiku-5.5", undefined, undefined];
+  assert.deepEqual(c.turns.map(turn => turn.model), expected);
+  assert.equal(c.model, "auto", "the choice stays Auto");
+  await host.close();
+  assert.deepEqual((await f.open().chat.resume(c.id, settings)).turns.map(turn => turn.model), expected);
+});
+
 test("SDK shares only normalized Copilot quotas, separated by account and connection", async t => {
   const f = fixture(t), host = f.open(), sdk = host.connection.sdk!;
   const ready = await host.connection.connection("copilot", await host.connection.installation("copilot"));
@@ -330,6 +343,7 @@ test("Ollama isolates models, steering and session failure from GitHub login and
   assert.ok(info.connected && !info.copilotAccountUsage);
   const a = await chat.send({ ...local, folders: [], message: "background" }, local);
   assert.ok(a.supportsSteering && !a.copilot?.accountUsage);
+  assert.equal(a.turns[0]?.model, "vision", "without a model from the provider, the one it was asked with");
   const b = await chat.send({ ...local, model: "text", reasoningEffort: "high", folders: [], message: "error" }, local);
   await settled(b);
   assert.equal(b.turns[0]?.status, "failed");
@@ -348,6 +362,10 @@ test("Ollama isolates models, steering and session failure from GitHub login and
   await chat.send({ ...local, folders: [], id: a.id, message: "late" }, local);
   await settled(a);
   assert.equal(a.turns[0]?.items.at(-1)?.text, "late reply");
+  assert.equal(a.turns[0]?.model, "vision");
+  await chat.send({ ...local, folders: [], id: a.id, message: "models ollama/vision:latest" }, local);
+  await settled(a);
+  assert.equal(a.turns.at(-1)?.model, "vision:latest", "the provider's own name, without Copilot CLI's prefix");
   assert.ok(f.rows("session.send").filter(row => row.sessionId === a.id).every(row => row.mode === "immediate" && row.pid === f.rows("session.create")[0].pid));
 });
 

@@ -26,11 +26,11 @@ rpc.onRequest(async (method, params) => {
     void rpc.sendNotification("session.event", { sessionId, event });
   }
   const events = () => rows().filter(row => row.sessionId === sessionId && row.event).map(row => row.event);
-  function answer(content) {
+  function answer(content, model) {
     pending.delete(sessionId);
     const messageId = randomUUID();
     emit("assistant.message_delta", { messageId, deltaContent: "partial" });
-    emit("assistant.message", { messageId, content });
+    emit("assistant.message", { messageId, content, ...(model ? { model } : {}) });
     emit("session.idle");
   }
   switch (method) {
@@ -86,6 +86,13 @@ rpc.onRequest(async (method, params) => {
             answer("cancelled echo");
           }
           if (message === "retry" || message === "error") emit("session.error", { message: "Server error", errorType: "network" });
+          // "models a b": one answer from each; "none" does not name its model.
+          if (message?.startsWith("models ")) {
+            const names = message.split(" ").slice(1), last = names.pop();
+            for (const model of names) emit("assistant.message", { messageId: randomUUID(), content: "step", model });
+            answer("answered", last === "none" ? undefined : last);
+            return { messageId: randomUUID() };
+          }
           if (message === "hold") setTimeout(answer, 630, "still here");
           else if (message === "background") emit("assistant.idle");
           else if (message?.startsWith("permission")) emit("permission.requested", { requestId: randomUUID(), permissionRequest: { kind: "shell",

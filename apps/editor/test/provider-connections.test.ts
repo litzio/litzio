@@ -393,6 +393,7 @@ test("Copilot ACP lists its models, streams one turn, applies permission scope, 
   await conversations.submit(input, () => { throw new Error("Duplicate reached provider"); });
   assert.equal(conversation.turns.length, 1, "ACP selector updates must not create transcript turns");
   const turn = conversation.turns[0]!;
+  assert.equal("model" in turn, false, "ACP does not tell which model Auto chose");
   await t.test("response and permission arrive over the child stdio", async () => {
     await new Promise<void>((resolve, reject) => {
       const deadline = setTimeout(() => reject(new Error("Missing ACP update")), 5000);
@@ -610,6 +611,7 @@ test("Copilot ACP lists its models, streams one turn, applies permission scope, 
       await turnSettled(configConversation);
       const writes = () => acpRows(log).filter(row => row.params?.sessionId === configConversation.id && row.method?.startsWith("session/set"));
       assert.equal(writes().length, 0, "the session already reported all four chosen values");
+      assert.equal(configConversation.turns.at(-1)!.model, "copilot-model", "a named choice is the model that answers");
       const same = { ...input, id: configConversation.id, model: "copilot-model", reasoningEffort: "low", mode: "agent", message: "COMPLETE THIS TURN" };
       const lost = t.mock.method(await configConnection.copilot.connect(), "setSessionConfigOption", async () => { throw new Error("lost permission reply"); });
       await assert.rejects(configConversations.send({ ...same, permissionMode: "full-access" }, settings), /lost permission reply/);
@@ -850,6 +852,31 @@ test("conversation streams summaries, steers and interrupts one Codex thread; on
     await resumedConnection.close(); assert.equal(lastActive.status, "failed"); assert.match(lastActive.error!, /exited/);
   } finally { await resumedConnection.close(); }
 });
+test("each Codex turn keeps the model it was asked with or rerouted to while the Host lives, and a history read by another Host names none", async t => {
+  const root = mkdtempSync(path.join(tmpdir(), "ai-answer-model-")), cwd = path.join(root, "assistant");
+  const open = () => new ProviderConnections(cwd, { bin: process.execPath, args: [fakeServer, path.join(root, "rpc.jsonl")] });
+  const connection = open(), later = open();
+  t.after(async () => { await connection.close(); await later.close(); removeTestDirectory(root); });
+  const chat = new AssistantConversations(connection, new RootAccess([root]));
+  const settings = { provider: "codex" as const, permissionMode: "read-only" as const, model: "gpt-6.1-sol", reasoningEffort: "medium" };
+  const send = (model: string, reasoningEffort: string, id?: string) => chat.send({ id, message: "Question", folders: [], model, reasoningEffort }, settings);
+  const { id } = await send("gpt-6.1-sol", "medium");
+  await chat.interrupt(id);
+  await send("chosen-model", "xhigh", id);
+  const models = () => chat.current(id).turns.map(turn => turn.model);
+  assert.deepEqual(models(), ["gpt-6.1-sol", "chosen-model"], "another choice names only the next answer");
+  await chat.interrupt(id);
+  await send("gpt-6.1-sol", "medium", id);
+  connection.client.emit("notification", "model/rerouted", { threadId: id, turnId: chat.current(id).turns[2]!.id, fromModel: "gpt-6.1-sol", toModel: "safer-model", reason: "highRiskCyberActivity" });
+  await chat.interrupt(id);
+  const known = ["gpt-6.1-sol", "chosen-model", "safer-model"];
+  assert.deepEqual(models(), known);
+  const seen = chat.current(id);
+  assert.notEqual(await chat.resume(id, settings), seen, "the history was read again");
+  assert.deepEqual(models(), known);
+  assert.deepEqual((await new AssistantConversations(later, new RootAccess([root])).resume(id, settings)).turns.map(turn => turn.model), [undefined, undefined, undefined]);
+});
+
 test("stdio splits UTF-8 safely", () => {
   const messages: any[] = [], decoder = new LineDecoder(message => messages.push(message));
   const bytes = Buffer.from('{"result":"한글"}\n{"result":2}\n');

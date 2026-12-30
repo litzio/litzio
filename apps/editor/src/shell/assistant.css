@@ -209,7 +209,8 @@ body:has(.assistant-panel--overlay:not([hidden])) .notification-center { visibil
 .assistant-question-input { display: block; width: 100%; margin-top: var(--space-1); }
 .assistant-question > :is(button, .assistant-question-submit) { justify-self: start; }
 .assistant-question-answer { white-space: pre-wrap; overflow-wrap: anywhere; }
-.assistant-turn-actions { margin-top: var(--space-2); }
+.assistant-turn-actions { display: flex; align-items: center; gap: var(--space-2); margin-top: var(--space-2); }
+.assistant-turn-actions > .assistant-turn-model { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .assistant-answer + .assistant-answer { margin-top: var(--space-2); }
 
 .assistant-references { display: flex; flex-wrap: wrap; gap: var(--space-2); min-width: 0; margin-block: var(--space-2); }

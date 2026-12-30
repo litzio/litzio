@@ -1,7 +1,7 @@
 import type { PermissionRequest, SessionEvent } from "@microsoft/copilot-sdk";
 import type { RequestPermissionRequest, SessionNotification } from "@agentclientprotocol/sdk";
 import type { AssistantConversation } from "../shared/assistant.ts";
-import { itemFrom } from "./assistant-provider-items.ts";
+import { answeringModel, itemFrom } from "./assistant-provider-items.ts";
 
 /** Use the same Host path checks and approval card on both transports. */
 export function approval(id: string, request: PermissionRequest): RequestPermissionRequest {
@@ -57,6 +57,12 @@ export function transcript(conversation: AssistantConversation, tool: ToolUpdate
           turn.items.push(item);
         }
         item.text = "deltaContent" in data ? item.text + data.deltaContent : data.content;
+        if (event.type === "assistant.message") {
+          const ollama = conversation.provider === "ollama", model = answeringModel(event.data.model, ollama);
+          if (model) turn.model = model;
+          // An answer that does not name its model gets no earlier answer's name; Ollama keeps the model it was asked with.
+          else if (!ollama) delete turn.model;
+        }
         break;
       }
       case "assistant.usage": {
