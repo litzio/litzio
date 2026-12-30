@@ -624,7 +624,19 @@ Overlay images live only in memory and are discarded on resume. The app does not
 addresses, titles or cookies.
 
 Web tabs share the dedicated `persist:web-tabs` session so persistent login cookies survive
-restart. This partition has no app protocol handler. Pages have sandbox, context isolation and
+restart. Session cookies expire on exit. Clearing web tab sign-in data works even without an
+open tab. Main waits for the pages and popups to be destroyed, then stops running service
+workers in this partition. It uses a temporary blank target in the same session and detaches
+the debugger after sending the stop command. If the command fails or the running list does
+not empty within five seconds, clearing fails before storage removal. Main then closes
+connections, clears browsing data (including cookies, local storage, IndexedDB, service
+worker registrations and caches) and clears the HTTP authentication cache. Only completion
+of all steps confirms removal. Surviving tabs get new views at their current addresses,
+including after a failure.
+Other partitions, including the Editor's own storage and recovery, are untouched.
+If a page's `keepalive` fetch or `sendBeacon` request is in flight during clearing and no service worker handles it, a late response can restore a cookie.
+
+This partition has no app protocol handler. Pages have sandbox, context isolation and
 web security enabled, with no preload, Node or Desktop bridge. Permission checks and requests
 are denied. Certificate failures cannot be bypassed. Only HTTP(S) navigation and redirects are
 allowed. For downloads, the user chooses a destination in the operating system's Save dialog.

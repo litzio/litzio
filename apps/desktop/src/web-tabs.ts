@@ -4,6 +4,32 @@ import { captureBounds } from "./screen-capture.ts";
 import { protectWebSession } from "./web-session.ts";
 import { closeAfterDownload, guardWebPage, openWebPopup, pageTitle, webPreferences, type OpenWebWindow } from "./web-windows.ts";
 
+// A worker's outstanding fetch can renew a cookie even after its last page is gone.
+async function stopWebServiceWorkers(ses: Session) {
+  const running = () => Object.keys(ses.serviceWorkers.getAllRunning()).length > 0;
+  if (!running()) return;
+  // A blank target in this partition also works when there are no open tabs.
+  const view = new WebContentsView({ webPreferences: webPreferences(ses) });
+  const { webContents } = view;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const timeout = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => reject(new Error("Web tab service workers did not stop.")), 5_000);
+  });
+  try {
+    webContents.debugger.attach();
+    try {
+      await Promise.race([webContents.debugger.sendCommand("ServiceWorker.enable"), timeout]);
+      await Promise.race([webContents.debugger.sendCommand("ServiceWorker.stopAllWorkers"), timeout]);
+    } finally {
+      webContents.debugger.detach();
+    }
+    while (running()) await Promise.race([new Promise(resolve => setTimeout(resolve, 25)), timeout]);
+  } finally {
+    clearTimeout(timer);
+    view.webContents.close();
+  }
+}
+
 // Only send a small decoded icon to the Editor. Its own session must never fetch the site's resources.
 async function siteIcon(ses: Session, url: URL, signal: AbortSignal) {
   const response = await ses.fetch(url.href, { signal, redirect: "error", credentials: "omit" });
@@ -80,7 +106,7 @@ function createTab(win: BrowserWindow, id: string, ses: Session, blocked: (url: 
     update({ url: target.href, loading: true, shown: page.shown && !page.error, title: "", icon: retainedIcon(target), error: undefined });
   });
   const find = (step?: WebSearch["step"]) => {
-    if (search && page.shown) searchId = contents.findInPage(search.text, { matchCase: search.matchCase, findNext: !step, forward: step !== -1 });
+    if (search && page.shown && view.getVisible()) searchId = contents.findInPage(search.text, { matchCase: search.matchCase, findNext: !step, forward: step !== -1 });
   };
   contents.on("found-in-page", (_, { requestId, finalUpdate, activeMatchOrdinal, matches }) => {
     if (search && requestId === searchId && finalUpdate) send({ id, found: { current: activeMatchOrdinal, total: matches } });
@@ -161,6 +187,17 @@ function createTab(win: BrowserWindow, id: string, ses: Session, blocked: (url: 
   };
   return {
     closePopups,
+    get address() { return page.url; },
+    get query() { return search; },
+    async suspend() {
+      // Drop the still and detach the area watcher before replacing this native view.
+      update({ shown: false, loading: false, icon: undefined, title: "" });
+      const closed = [contents, ...Array.from(popups, popup => popup.webContents)]
+        .filter(target => !target.isDestroyed())
+        .map(target => new Promise<void>(resolve => target.once("destroyed", () => resolve())));
+      this.close();
+      await Promise.all(closed);
+    },
     close() {
       dispose();
       if (contents.isDestroyed()) return;
@@ -188,6 +225,8 @@ function createTab(win: BrowserWindow, id: string, ses: Session, blocked: (url: 
             fullscreen = flag;
             view.setBounds(bounds);
             view.setVisible(true);
+            // A replacement view has no layout for findInPage until its first show.
+            if (searchId === undefined && !page.loading) find();
           } catch { view.setVisible(false); }
           return;
         }
@@ -225,23 +264,55 @@ export function webTabs(primary: () => BrowserWindow, connectedPort: () => numbe
     tabs.clear();
   };
   const add = (win: BrowserWindow, id: string, { session, blocked }: NonNullable<typeof partition>, opened?: WebContents) => {
-    tabs.set(id, createTab(win, id, session, blocked, (contents, background) => {
+    const tab = createTab(win, id, session, blocked, (contents, background) => {
       const next = `web-page-${++sequence}`;
       add(win, next, { session, blocked }, contents);
       win.webContents.send("desktop:web-event", { id: next, opener: id, background } satisfies WebEvent);
-    }, opened));
+    }, opened);
+    tabs.set(id, tab);
+    return tab;
   };
-  return (id: unknown, action: unknown, value: unknown) => {
+  const webPartition = () => {
+    if (!partition) {
+      const ses = session.fromPartition("persist:web-tabs");
+      partition = { session: ses, blocked: protectWebSession(ses, connectedPort) };
+      ses.on("will-download", (_event, item, contents) => closeAfterDownload(item, contents));
+    }
+    return partition;
+  };
+  let clearing: Promise<void> | undefined;
+  const clearData = async () => {
+    const win = primary();
+    const target = webPartition();
+    const previous = [...tabs];
+    try {
+      await Promise.all(previous.map(([, tab]) => tab.suspend()));
+      await stopWebServiceWorkers(target.session);
+      await target.session.closeAllConnections();
+      await target.session.clearData();
+      await target.session.clearAuthCache();
+    } finally {
+      // A close or shell reload during the clear invalidates the original tab.
+      for (const [id, tab] of previous) {
+        if (tabs.get(id) !== tab || win.isDestroyed()) continue;
+        const next = add(win, id, target);
+        if (tab.query) await next.run("find", tab.query);
+        if (tab.address) await next.run("navigate", tab.address);
+        else await next.run("create", undefined);
+      }
+    }
+  };
+  return async (id: unknown, action: unknown, value: unknown) => {
+    if (id === null && action === "clear-data" && value === undefined) {
+      if (!clearing) clearing = clearData().finally(() => { clearing = undefined; });
+      await clearing;
+      return true;
+    }
     if (typeof id !== "string" || !/^web-(?:page-)?\d+$/.test(id)) throw new Error("Invalid web tab.");
     if (action === "create" && !tabs.has(id)) {
       // The page can close its own new tab before the shell shows it.
       if (id.startsWith("web-page-")) return;
       const win = primary();
-      if (!partition) {
-        const ses = session.fromPartition("persist:web-tabs");
-        partition = { session: ses, blocked: protectWebSession(ses, connectedPort) };
-        ses.on("will-download", (_event, item, contents) => closeAfterDownload(item, contents));
-      }
       if (owner !== win) {
         owner = win;
         win.webContents.on("did-navigate", clear);
@@ -250,10 +321,16 @@ export function webTabs(primary: () => BrowserWindow, connectedPort: () => numbe
         // Closing to the tray only hides the main window. Windows leaves its owned windows visible.
         win.on("hide", () => { for (const tab of tabs.values()) tab.closePopups(); });
       }
-      add(win, id, partition);
+      add(win, id, webPartition());
       return;
     }
     const tab = tabs.get(id);
+    // New shell tabs may mount and unmount during a clear. Register their blank views
+    // immediately, but never load a page until removal settles or replay an old shell's request.
+    if (clearing && action === "navigate") {
+      await clearing.catch(() => {});
+      if (tabs.get(id) !== tab) return;
+    }
     if (action !== "close") return tab?.run(action, value);
     tabs.delete(id);
     tab?.close();

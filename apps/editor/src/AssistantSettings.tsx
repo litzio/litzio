@@ -50,7 +50,7 @@ const statusTone = (step: ReturnType<typeof setupStep>) => step.label === "Insta
  * A healthy result the Host remembers is shown again without a new check.
  * `provider` opens on that provider's diagnostics and checks only it until the person goes back to the overview.
  */
-export function AssistantSettings({ onSaved, providerReadRevision, provider: target }: { onSaved(): void; providerReadRevision: number; provider?: AiProvider }) {
+export function AssistantSettings({ onSaved, providerReadRevision, provider: target }: { onSaved(): void; providerReadRevision: number | undefined; provider?: AiProvider }) {
     const client = useHostClient();
     const request = createRequest(client);
     const [settings, setSettings] = useState<AssistantSettings>();
@@ -329,7 +329,7 @@ export function AssistantSettings({ onSaved, providerReadRevision, provider: tar
     const savedProvider = storedSettings?.provider;
     // Entering checks only the default provider and the providers the person opened; without a default, none.
     useEffect(() => {
-      if (savedProvider === undefined) return;
+      if (savedProvider === undefined || providerReadRevision === undefined) return;
       if (!overview) { void loadDiagnostics(target!).catch(report); return; }
       // Back to the question: the providers opened before are not checked again.
       if (!savedProvider) { opened.current.clear(); return; }

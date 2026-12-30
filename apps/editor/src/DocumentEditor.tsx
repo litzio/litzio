@@ -8,11 +8,11 @@ import { useDocumentReading, type ReadingCallbacks } from "./document-reading.ts
 import { NumberingNotice, editorNumberingReport, changeEditorNumbering } from "./numbering-properties.tsx";
 import { documentScrollContainer, PointerSelection, pointerSelectionInsideViewport } from "./document-scroll.ts";
 import type { OverlayAnchor } from "./ui/use-overlay-bounds.ts";
-import { bindLinkCursor, fragmentTarget, handleLinkActivation, handleLinkClick, handleLinkKeyDown, handleLinkMouseDown, unresolvedLink } from "./link-opening.ts";
+import { webMenuUrl, bindLinkCursor, fragmentTarget, handleLinkActivation, handleLinkClick, handleLinkKeyDown, handleLinkMouseDown, unresolvedLink } from "./link-opening.ts";
 import type { EditorView } from "@tiptap/pm/view";
 import { ReadingPreview } from "./ReadingPreview.tsx";
 import { DocumentFind } from "./document-find.ts";
-import { X } from "lucide-react";
+import { Globe, X } from "lucide-react";
 import { type EditedSection, findEditedSection, trackEditedSection } from "./edited-section.ts";
 import { changeHeadingFolds, foldingKey, headingFolding, revealFoldedBlocks } from "./heading-folding.ts";
 import { highlightExtension, highlightRedraw, highlightWordAt } from "./highlight-decorations.ts";
@@ -87,7 +87,7 @@ import type { SaveErrorLocation } from "./save-error.ts";
 import { forEachTableRow } from "./table-structure.ts";
 
 /** `highlight` is the set's word under a context menu (#2020). */
-type BlockMenu = { kind: "insert" | "block" | "list-format" | "highlight-color"; index: number; top: number; left?: number; context?: boolean; highlight?: { word: string; color: HighlightColor; setId: string; revision: string } };
+type BlockMenu = { kind: "insert" | "block" | "list-format" | "highlight-color"; index: number; top: number; left?: number; context?: boolean; webUrl?: string; highlight?: { word: string; color: HighlightColor; setId: string; revision: string } };
 type InlineMathDraft = { pos: number; path: string; marks: readonly Mark[]; deleted: boolean };
 
 /** An insert command or reference item as the insert menu shows it: grouped, with its icon. */
@@ -173,6 +173,8 @@ type DocumentEditorProps = ReadingCallbacks & {
   /** Internal initialization only; the opening model remains the structural baseline. */
   initialSnapshot?: EditorSnapshot;
   documentPath?: string;
+  onOpenWebLink?(url: string): void;
+  webLinkDisabled?: boolean;
   onOpenFileLink?(href: string, documentPath: string): void;
   onStructuralReject: (reason?: UiMessage) => void;
   onNotice?: (message: UiMessage, action?: () => void) => void;
@@ -196,7 +198,7 @@ type DocumentEditorProps = ReadingCallbacks & {
 };
 
 export const DocumentEditor = forwardRef<DocumentEditorHandle, DocumentEditorProps>(function DocumentEditor(
-  { readOnly = false, preview = false, contentOnly = false, validateReplacement, inputHeld = false, onBlockLeave, comparison, showHeadingLevels = !readOnly && !contentOnly, onReadingLayout, onReadingSelection, settingsExpanded = false, onSettingsExpandedChange, settingsDisabled = false, document, bibliography, initialSnapshot, documentPath, onOpenFileLink, onStructuralReject, onNotice, onDraftChange, onAssetPendingChange, onAssetError, onAssetChange, onDirtyChange, onAppliedEdit, onSaveLocationsChange, onHeadingNumberingChange, onReferenceTemplatesChange, validateFigure, chooseImage, renameImage, onOutlineChange },
+  { readOnly = false, preview = false, contentOnly = false, validateReplacement, inputHeld = false, onBlockLeave, comparison, showHeadingLevels = !readOnly && !contentOnly, onReadingLayout, onReadingSelection, settingsExpanded = false, onSettingsExpandedChange, settingsDisabled = false, document, bibliography, initialSnapshot, documentPath, onOpenFileLink, onOpenWebLink, webLinkDisabled, onStructuralReject, onNotice, onDraftChange, onAssetPendingChange, onAssetError, onAssetChange, onDirtyChange, onAppliedEdit, onSaveLocationsChange, onHeadingNumberingChange, onReferenceTemplatesChange, validateFigure, chooseImage, renameImage, onOutlineChange },
   ref,
 ) {
   useTranslation();
@@ -497,6 +499,7 @@ export const DocumentEditor = forwardRef<DocumentEditorHandle, DocumentEditorPro
     editor.view.dispatch(editor.state.tr.setMeta("addToHistory", false));
     setBlockMenu(null);
   }, [editor, readOnly]);
+  const hasWebMenu = !!onOpenWebLink;
   const hasFileHandler = !!onOpenFileLink;
   useEffect(() => {
     if (editor && visible && !comparison) return bindLinkCursor(editor.view, hasFileHandler);
@@ -518,7 +521,7 @@ export const DocumentEditor = forwardRef<DocumentEditorHandle, DocumentEditorPro
   }, [editor, draftRevision]);
 
   useEffect(() => {
-    if (!editor || !visible || readOnly || contentOnly) return;
+    if (!editor || !visible || (readOnly && !hasWebMenu) || contentOnly) return;
     const { view } = editor;
     const dom = view.dom;
     let selectedAtPointer: Selection | null = null;
@@ -528,6 +531,8 @@ export const DocumentEditor = forwardRef<DocumentEditorHandle, DocumentEditorPro
       const field = target instanceof Element ? target.closest('input, textarea, select, button, [role="textbox"], pre') : null;
       return !!field && field !== dom;
     };
+    const webTarget = (target: EventTarget | null) => hasWebMenu && target instanceof Element && target.closest("a[href]")
+      ? webMenuUrl(view, target) : undefined;
     const blockAt = (target: EventTarget | null) => {
       let block: { index: number; pos: number } | undefined;
       editor.state.doc.forEach((_node, pos, index) => {
@@ -539,7 +544,7 @@ export const DocumentEditor = forwardRef<DocumentEditorHandle, DocumentEditorPro
     const pointer = (event: MouseEvent) => {
       selectedAtPointer = null;
       nativeKeyboardMenu = false;
-      if (event.button !== 2 || !editor.isEditable || nativeTarget(event.target)) return;
+      if (event.button !== 2 || !editor.isEditable || nativeTarget(event.target) && !webTarget(event.target)) return;
       const { selection } = editor.state;
       // Test the actual selected lines, not the selection's bounding box (which includes gaps).
       const native = dom.ownerDocument.getSelection();
@@ -559,7 +564,7 @@ export const DocumentEditor = forwardRef<DocumentEditorHandle, DocumentEditorPro
         event.stopPropagation();
       }
     };
-    const open = (index: number, x: number, y: number) => {
+    const open = (index: number, x: number, y: number, webUrl?: string) => {
       const rect = host.current?.getBoundingClientRect();
       if (!rect || !editor.state.doc.maybeChild(index)) return false;
       const word = highlightWordAt(editor.state, editor.state.selection.from);
@@ -567,7 +572,7 @@ export const DocumentEditor = forwardRef<DocumentEditorHandle, DocumentEditorPro
       const active = word ? activeHighlightSet(documentPathRef.current ?? "", snapshot) : null;
       const match = active && word ? highlightWordIn(active.set, word) : undefined;
       const highlight = active && match ? { word: match.text, color: match.color, setId: active.set.id, revision: snapshot.revision } : undefined;
-      setBlockMenu({ kind: "block", index, left: x - rect.left, top: y - rect.top, context: true, highlight });
+      setBlockMenu({ kind: "block", index, left: x - rect.left, top: y - rect.top, context: true, highlight, webUrl });
       return true;
     };
     const context = (event: MouseEvent) => {
@@ -575,7 +580,8 @@ export const DocumentEditor = forwardRef<DocumentEditorHandle, DocumentEditorPro
       selectedAtPointer = null;
       const nativeKey = nativeKeyboardMenu;
       nativeKeyboardMenu = false;
-      if (!editor.isEditable || nativeKey || nativeTarget(event.target)) return;
+      const url = webTarget(event.target);
+      if (nativeKey || !url && (!editor.isEditable || nativeTarget(event.target))) return;
       if (retained) {
         // NodeViews can handle secondary mousedown themselves. Native Copy still needs the text selection.
         if (!retained.eq(editor.state.selection)) view.dispatch(editor.state.tr.setSelection(retained));
@@ -583,6 +589,12 @@ export const DocumentEditor = forwardRef<DocumentEditorHandle, DocumentEditorPro
       }
       const block = blockAt(event.target);
       if (!block) return;
+      if (readOnly) {
+        // A disabled single item cannot take focus. Keep Escape and return focus on the link.
+        if (event.target instanceof Element) event.target.closest("a")?.focus({ preventScroll: true });
+        if (url && open(block.index, event.clientX, event.clientY, url)) event.preventDefault();
+        return;
+      }
       const hit = view.posAtCoords({ left: event.clientX, top: event.clientY });
       const node = editor.state.doc.child(block.index);
       const readonly = event.target instanceof Element ? event.target.closest('[contenteditable="false"]') : null;
@@ -596,11 +608,22 @@ export const DocumentEditor = forwardRef<DocumentEditorHandle, DocumentEditorPro
         ? NodeSelection.create(editor.state.doc, atomPos)
         : Selection.near(editor.state.doc.resolve(hit?.pos ?? block.pos + 1));
       view.dispatch(editor.state.tr.setSelection(selection));
-      if (open(block.index, event.clientX, event.clientY)) event.preventDefault();
+      if (open(block.index, event.clientX, event.clientY, url)) event.preventDefault();
     };
     const key = (event: KeyboardEvent) => {
       if (!(event.key === "ContextMenu" || event.key === "F10" && event.shiftKey) ||
-          event.isComposing || !editor.isEditable) return;
+          event.isComposing || view.composing) return;
+      const url = hasWebMenu ? webMenuUrl(view, event.target) : undefined;
+      if (url && event.target instanceof Element && event.target.closest("a[href]")) {
+        const rect = event.target.getBoundingClientRect();
+        const block = blockAt(event.target);
+        if (block && open(block.index, rect.left, rect.bottom, url)) {
+          event.preventDefault();
+          event.stopPropagation();
+        }
+        return;
+      }
+      if (!editor.isEditable) return;
       const { selection } = editor.state;
       if (nativeTarget(event.target) || (!selection.empty && !(selection instanceof NodeSelection)) || selection.$from.parent.type.spec.code) {
         // Some Hosts emit contextmenu after the unhandled key as well.
@@ -608,7 +631,7 @@ export const DocumentEditor = forwardRef<DocumentEditorHandle, DocumentEditorPro
         return;
       }
       const coords = view.coordsAtPos(selection.from);
-      if (open(selection.$from.index(0), coords.left, coords.bottom)) {
+      if (open(selection.$from.index(0), coords.left, coords.bottom, url)) {
         event.preventDefault();
         event.stopPropagation();
       }
@@ -622,7 +645,7 @@ export const DocumentEditor = forwardRef<DocumentEditorHandle, DocumentEditorPro
       dom.removeEventListener("contextmenu", context, true);
       dom.removeEventListener("keydown", key, true);
     };
-  }, [editor, visible, readOnly]);
+  }, [editor, visible, readOnly, hasWebMenu, contentOnly]);
 
   useEffect(() => {
     // Re-evaluate decoration text (placeholders/title) without a transaction, history entry,
@@ -1117,7 +1140,7 @@ export const DocumentEditor = forwardRef<DocumentEditorHandle, DocumentEditorPro
   };
   const closeBlockMenu = (event?: MouseEvent) => {
     setBlockMenu(null);
-    if (blockMenu?.context && event) {
+    if (!readOnly && blockMenu?.context && event) {
       // A click on inert shell space must not blur the restored editor as its default action.
       // Actual controls and document clicks still receive their normal focus/caret handoff.
       if (event?.target instanceof Element &&
@@ -1206,12 +1229,21 @@ export const DocumentEditor = forwardRef<DocumentEditorHandle, DocumentEditorPro
     canInsertInlineMathAt(editor.state, inlineMathDraft.pos) && canEditEndnoteAt(editor.state, inlineMathDraft.pos) &&
     String(editor.state.doc.resolve(inlineMathDraft.pos).node(1).attrs.sourcePath) === inlineMathDraft.path;
   const slashStyle = !readOnly && slashOpen && slash ? caretStyle(slash.from, true) : undefined;
-  const blockMenuStyle: CSSProperties | undefined = visible && !readOnly && blockMenu ? {
+  const webItems: CommandMenuItem[] = blockMenu?.webUrl && onOpenWebLink
+    ? [{ id: "open-web", label: i18n.t("Open in {{product}}"), icon: Globe, disabled: webLinkDisabled }] : [];
+  const blockMenuStyle: CSSProperties | undefined = visible && blockMenu && (!readOnly || blockMenu.webUrl) ? {
     top: blockMenu.top + (blockMenu.context ? 0 : 32), left: blockMenu.left ?? "var(--space-2)",
   } : undefined;
 
   return (
     <EditorAuthoring value={!readOnly}><EditorContentOnly value={contentOnly}><article data-read-only={readOnly} data-content-only={contentOnly || undefined}
+      onKeyDownCapture={event => {
+        if (readOnly && blockMenu?.webUrl && webLinkDisabled && event.key === "Escape") {
+          event.preventDefault();
+          event.stopPropagation();
+          setBlockMenu(null);
+        }
+      }}
       onMouseDownCapture={event => {
         if (readOnly && event.button === 0 && event.target instanceof Element && event.target.closest(".document-editor")) {
           editor.view.dom.focus({ preventScroll: true });
@@ -1378,20 +1410,25 @@ export const DocumentEditor = forwardRef<DocumentEditorHandle, DocumentEditorPro
         />
       ) : null}
       {blockMenu?.kind === "block" && blockMenuStyle ? (
+        <div style={{ display: "contents" }} data-endnote-editor={endnoteEditorToken(editor)}
+          data-endnote-owner={blockMenu.webUrl ? endnoteAt(editor.state, editor.state.selection.from) ?? undefined : undefined}>
         <CommandMenu
           key={`block-${blockMenu.index}`}
-          label={i18n.t("Block actions")}
-          items={[...highlightMenuItems(blockMenu.highlight), ...objectMenuItems(blockMenu.index), ...(editor.state.doc.child(blockMenu.index).type.name === "orderedList"
+          label={readOnly ? i18n.t("Link") : i18n.t("Block actions")}
+          items={readOnly ? webItems : [...webItems, ...highlightMenuItems(blockMenu.highlight), ...objectMenuItems(blockMenu.index), ...(editor.state.doc.child(blockMenu.index).type.name === "orderedList"
             ? [{ id: "list-format", label: i18n.t("List format"), group: i18n.t("Lists"), icon: insertCommandIcon("numbered-list") }] : []),
             ...blockMenuItems(blockMenu.index), ...(editor.state.doc.child(blockMenu.index).type.name === "table" ? [{
             id: "table-wrap", label: i18n.t("This document’s tables: wrap long text"),
             group: i18n.t("View"), checked: tableWrap, checkRole: "checkbox" as const,
           }] : [])]}
           focusOnOpen
-          onReturnFocus={blockMenu.context ? () => editor.view.focus() : undefined}
+          onReturnFocus={!readOnly && blockMenu.context ? () => editor.view.focus() : undefined}
           style={blockMenuStyle}
           onSelect={id => {
-            if (id === "highlight-color") setBlockMenu(menu => menu ? { ...menu, kind: "highlight-color" } : null);
+            if (id === "open-web" && blockMenu.webUrl) {
+              closeBlockMenu();
+              onOpenWebLink?.(blockMenu.webUrl);
+            } else if (id === "highlight-color") setBlockMenu(menu => menu ? { ...menu, kind: "highlight-color" } : null);
             else if (id === "highlight-remove") {
               const highlight = blockMenu.highlight;
               if (highlight) setHighlightWord(highlight.setId, highlight.word, null, highlight.revision);
@@ -1404,6 +1441,7 @@ export const DocumentEditor = forwardRef<DocumentEditorHandle, DocumentEditorPro
           }}
           onClose={closeBlockMenu}
         />
+        </div>
       ) : null}
       {blockMenu?.kind === "highlight-color" && blockMenu.highlight && blockMenuStyle ? (
         <CommandMenu

@@ -18,8 +18,8 @@ export function WebIcon({ page }: { page?: WebPage }) {
   return <Globe aria-hidden="true" />;
 }
 
-export function webTitle(page?: WebPage) {
-  return page?.title || (page?.url && URL.parse(page.url)?.host);
+export function webTitle(page?: WebPage, initial = "") {
+  return page?.title || URL.parse(page?.url ?? initial)?.host;
 }
 
 /** Pages open and close tabs in main. Listen here even when the opener's viewer is already gone. */
@@ -45,6 +45,8 @@ export function WebViewer({ id, web, tab, active, visible, onChange, onFocus }: 
   const [invalid, setInvalid] = useState<"file" | "invalid">();
   const [unavailable, setUnavailable] = useState(false);
   const { initial, page } = tab;
+  const [started, setStarted] = useState(!tab.deferred || visible);
+  if (!started && visible) setStarted(true);
   const url = page?.url ?? initial;
   const site = URL.parse(url)?.host ?? "";
   const ready = !!page?.shown && !page.error && !unavailable;
@@ -56,6 +58,7 @@ export function WebViewer({ id, web, tab, active, visible, onChange, onFocus }: 
   const latest = useRef({ onChange, onFocus });
   latest.current = { onChange, onFocus };
   useLayoutEffect(() => {
+    if (!started) return;
     const unsubscribe = web.subscribe(event => {
       if (event.id !== id) return;
       if ("page" in event) latest.current.onChange(event.page);
@@ -84,7 +87,7 @@ export function WebViewer({ id, web, tab, active, visible, onChange, onFocus }: 
     else if (!tab.opener) input.current?.focus();
     else if (visible) canvas.current?.focus();
     return () => { unsubscribe(); void web.run(id, "close").catch(() => {}); };
-  }, [id, web, initial]);
+  }, [id, web, initial, started]);
   useLayoutEffect(() => {
     if (!visible || !ready) return;
     const stop = watchWebArea(web, id, canvas.current!);

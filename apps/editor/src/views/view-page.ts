@@ -29,7 +29,7 @@ export function screenFileTabTitle(screen: Pick<ViewScreen, "id" | "title">, fil
 export type ViewTab={id:string;client:import("../host-client.ts").HostClient;root:string;pdf?:string;series?:{generation?:number;path:string;initial:import("../timeseries/api.ts").Info | import("../timeseries/api.ts").Preview};html?:string;label?:string;screen?:ViewScreen;fileOpen?:ScreenFileOpen;notificationOpen?:ScreenNotificationOpen;
   fileTarget?: ScreenFileTarget;
   /** `opener` is the tab whose page opened this one. */
-  web?: { initial: string; opener?: string; page?: import("../../shared/web-tab.ts").WebPage };
+  web?: { initial: string; deferred?: boolean; opener?: string; page?: import("../../shared/web-tab.ts").WebPage };
   /** The one file this screen tab works on (screen `setCurrentFile`, initially the entry path); the assistant reads it while the tab is active. */
   currentFile?:string;
   currentFileRevision?: ScreenFileRevision;

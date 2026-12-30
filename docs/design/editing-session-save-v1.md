@@ -25,7 +25,7 @@ Brand defaults and packager overrides follow [the branding guide](../guides/bran
 
 | 자료 | 현재 형식 | 옛 형식과의 분리 |
 | --- | --- | --- |
-| 탭·열린/최근 폴더·접힌 구역 | `${prefix}.openTabs.v2`, `.openFolders.v2`, `.recentFolders.v2`, `.collapsedFolderSections.v2`; 기존 path 목록/activePath 값 | Host tuple 키와 이전 path-only 키를 읽거나 지우지 않음 |
+| 탭·열린/최근 폴더·접힌 구역 | `${prefix}.openTabs.v2`, `.openFolders.v2`, `.recentFolders.v2`, `.collapsedFolderSections.v2`; 문서 탭의 paths·activePath와 Desktop 웹 탭의 선택적 web 목록 | Host tuple 키와 이전 path-only 키를 읽거나 지우지 않음 |
 | 최근 문서 | `${prefix}.recentDocuments.v1`에 `{ path, openedAt, savedAt, section? }[]` | 열린 탭과 독립된 origin별 기록 |
 | 문서별 표 줄바꿈 | `${prefix}.tableWrapDocuments.v2`; path → boolean | 옛 tuple 키/값을 읽거나 지우지 않음; 전역 기본값 키는 유지 |
 | 비서 마지막 대화 포인터 | `${prefix}.assistantConversation.v2`; conversationId | 옛 `:local`/원격 포인터는 읽거나 합치지 않음; Host의 대화 본문은 변경 없음 |
@@ -916,9 +916,13 @@ Markdown 문서 탭에서 사용자가 마지막으로 편집한 범위의 시�
 
 Under [ADR-0007 decision 3](../adr/0007-editing-session-lifetime.md#3-여러-문서를-탭으로-열어-두고-탭마다-독립된-세션을-가진다)
 and the owner-approved [#380 decision](https://github.com/litzio/litzio/issues/380),
-`litzio.openTabs.v2` in origin-local `localStorage` holds only `{ paths, activePath }`:
+`litzio.openTabs.v2` in origin-local `localStorage` holds `{ paths, activePath }` plus optional Desktop web tab positions:
 Host-normalized document paths in flattened left-to-right group/tab order and the focused active
-document path (or null). Editor groups themselves are page memory; Reload restores one group.
+document path (or null). Each entry in the optional `web` array records an HTTP(S) URL without
+username or password, the number of preceding document paths (`after`) and, for the selected
+web tab, `active: true`. The same startup precedence, recovery check and exclusions apply.
+Restoration interleaves addresses with surviving documents and loads a page only when first
+visible. Changing a web address also updates navigation memory. Editor groups themselves are page memory; Reload restores one group.
 It stores no content, selection, cursor, undo, session snapshot, Host state or file. This is UI
 navigation, not a Core semantic operation; no CLI parity command is needed. Vite, Desktop and HTTP
 origins do not share preferences. Disabled/malformed preference storage does not block navigation.

@@ -262,7 +262,7 @@ Korean browser captures at 1440px show the main window in [light](assets/detache
 
 Desktop Ctrl+Shift+T and the Command Center's **Reopen closed tab** command open the most recently closed tab. [Chrome reserves Ctrl+Shift+T for reopening its own tabs](https://support.google.com/chrome/answer/157179?hl=en). Use Command Center in the browser. A window remembers up to ten successful closes across its groups, including tabs closed after Save or Don't save. Cancelled and refused closes leave the history alone. Reloading or restarting clears the history.
 
-Reopen uses the ordinary open paths for documents, PDF, HTML, [time series](timeseries-viewer-v1.md), plugin screens, Workflows, Plugins and [conversation tabs](#assistant-conversation-tabs-2349). PDF, HTML, CSV and log tabs can reopen after their folder is removed from favorites. PDF reopening checks availability with HEAD before creating the tab. Documents are read from disk, and a plugin file tab reopens its screen for the remembered file path with a fresh request. Explorer deletion closes affected document, PDF, HTML, time series and file-action tabs without adding a close-history entry. If a file or plugin is unavailable, the window shows the reason and ends the attempt. A further invocation tries the previous entry. Reopening while a tab is full screen keeps that view active.
+Reopen uses the ordinary open paths for documents, PDF, HTML, [time series](timeseries-viewer-v1.md), plugin screens, Workflows, Plugins, [web tabs](#web-tabs-3032) and [conversation tabs](#assistant-conversation-tabs-2349). PDF, HTML, CSV and log tabs can reopen after their folder is removed from favorites. PDF reopening checks availability with HEAD before creating the tab. Documents are read from disk, and a plugin file tab reopens its screen for the remembered file path with a fresh request. Explorer deletion closes affected document, PDF, HTML, time series and file-action tabs without adding a close-history entry. If a file or plugin is unavailable, the window shows the reason and ends the attempt. A further invocation tries the previous entry. Reopening while a tab is full screen keeps that view active.
 
 Command Center captures: [1440 light](assets/reopen-tab-2040/1440-light.png), [1440 dark](assets/reopen-tab-2040/1440-dark.png), [1920 light](assets/reopen-tab-2040/1920-light.png) and [1920 dark](assets/reopen-tab-2040/1920-dark.png).
 
@@ -1362,6 +1362,14 @@ Historical listed-search verification, measurements and result-limit decisions: 
 
 ### Open ordinary links (#725)
 
+In main-window Desktop document tabs, the context menu on an ordinary HTTP(S) link in the
+body or an endnote offers **Open in Litzio** / **Litzio에서 열기**. It opens a [web tab](#web-tabs-3032)
+in the other group, creating it if needed. Like **Open to the right**, it is disabled when the
+window cannot split. In Edit this action leads the block menu, separated from the other items.
+In Read it is the only item. Shift+F10 and the Menu key work at the caret in Edit or on a
+focused link in Read. Detached windows, comparisons, plugin document views and the browser
+Editor omit the action. The normal activation gestures below are unchanged.
+
 An ordinary click in Edit keeps editing. Ctrl/Cmd+single click on an ordinary
 link mark opens an absolute http(s) URL with `window.open(url, "_blank", "noopener")` in Edit view.
 In Read, comparisons and the plugin DocumentView, an ordinary single click, or Enter on a focused
@@ -1792,7 +1800,7 @@ In editable Visual view, secondary click on a body block opens its existing bloc
 at the pointer, including Table, Figure and Equation. Shift+F10 and the Menu key inside
 the editor open the current block's same menu by the caret. It shares the gutter menu's
 items, icons, disabled reasons, command execution and Undo/Redo; no separate action data,
-clipboard items, Core operation or CLI command is introduced. On a highlighted word the menu leads with that
+clipboard items, Core operation or CLI command is introduced. After any [web link action](#open-ordinary-links-725), a highlighted word offers that
 word's [Highlight group](#highlight-sets-2020). The shared CommandMenu
 fits inside the owning document viewport, including its right/bottom edges and panels.
 Its shared surface is portaled beyond the fixed document scroll viewport, at the same
@@ -1807,8 +1815,8 @@ selects the rendered atomic block before opening its menu. An inline NodeView (m
 citation or cross-reference) retains the engine's inline selection while its enclosing
 block supplies the menu; Escape followed by typing preserves the surrounding content.
 Inputs and code/equation source editing retain native menus; keyboard context-menu
-entry with selected text also stays native. Read view, read-only documents and unavailable block targets never
-suppress the browser menu. Folder/Outline and existing file/tab menus are unchanged.
+entry with selected text also stays native. Read view, read-only documents and unavailable block targets keep the browser menu
+except for the single [web link action](#open-ordinary-links-725) in Desktop Read. Folder/Outline and existing file/tab menus are unchanged.
 
 The menu focuses its first enabled item. Escape and dismissal return focus to the
 editor with its retained selection; clicking another control/document position keeps
@@ -2522,7 +2530,23 @@ the tray or reloads. Minimizing it keeps them. While the main window is hidden o
 cannot open a tab or popup. There is no limit on the number of web tabs.
 
 Web tabs participate in tab ordering, split groups and full screen. They stay in the main window,
-keep their page while hidden and are excluded from session restoration and reopen closed tab.
+keep their page while hidden and share [tab navigation memory](editing-session-save-v1.md#tab-navigation-memory-383)
+with documents. Restart and **Reopen closed tab** open the address without back/forward history.
+Restored tabs show the host until first viewed. Blank tabs and popups are excluded. Closing a tab
+from the page itself leaves the ten-entry close history alone.
+
+In **Saving & recovery**, **Web tab sign-in data** / **웹 탭 로그인 정보** offers **Clear all…**.
+After confirmation the app signs out of all web sites, closes popups and reloads open pages.
+The confirmation stays open with an error if removal cannot be confirmed.
+
+| Korean Desktop, 1440 × 900 | Light | Dark |
+| --- | --- | --- |
+| Saving & recovery | [Light](assets/web-tabs-3032/settings-1440-light.png) | [Dark](assets/web-tabs-3032/settings-1440-dark.png) |
+| Clear sign-in data | [Light](assets/web-tabs-3032/clear-1440-light.png) | [Dark](assets/web-tabs-3032/clear-1440-dark.png) |
+| Edit link | [Light](assets/web-tabs-3032/edit-1440-light.png) | [Dark](assets/web-tabs-3032/edit-1440-dark.png) |
+| Read link | [Light](assets/web-tabs-3032/read-1440-light.png) | [Dark](assets/web-tabs-3032/read-1440-dark.png) |
+| Restored tabs | [Light](assets/web-tabs-3032/restore-1440-light.png) | [Dark](assets/web-tabs-3032/restore-1440-dark.png) |
+
 Menus and popovers outside the page leave it live. Focusing or pressing the page dismisses
 them and keeps focus on the page. While a shell overlay covers the page, the shell displays a still image in memory, or the page
 background if capture fails. The page keeps running. Pressing the still dismisses transient surfaces

@@ -763,6 +763,15 @@ test("tab preferences distinguish absent/empty memory and tolerate malformed or 
     }
     saved = JSON.stringify({ paths: ["/a.md", 42, "", "/a.md", "/b.md"], activePath: "/missing.md" });
     assert.deepEqual(readOpenTabs(), { paths: ["/a.md", "/b.md"], activePath: null });
+    writeOpenTabs({ paths: ["/a.md"], activePath: null, web: [
+      { after: 0, url: "https://user:secret@example.org/" }, { after: 1, url: "https://example.org/", active: true },
+    ] });
+    assert.doesNotMatch(saved!, /user|secret/);
+    const mixed = JSON.parse(saved!);
+    saved = JSON.stringify({ ...mixed, web: [...mixed.web, null, { after: 1, url: "file:///doc" }, { after: -1, url: "https://example.org" }] });
+    assert.deepEqual(readOpenTabs(), { paths: ["/a.md"], activePath: null, web: [
+      { after: 0, url: "https://example.org/" }, { after: 1, url: "https://example.org/", active: true },
+    ] });
     Object.defineProperty(globalThis, "localStorage", { configurable: true, get() { throw Error("blocked"); } });
     assert.equal(readOpenTabs(), null);
     assert.doesNotThrow(() => writeOpenTabs({ paths: ["/a.md"], activePath: "/a.md" }));

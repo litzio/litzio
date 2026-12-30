@@ -1,3 +1,4 @@
+import type { ViewTab } from "./views/view-page.ts";
 import { recordRecentDocument } from "./recent-documents.ts";
 import { useEffect, useReducer, useRef, useState, type Dispatch, type MutableRefObject, type SetStateAction } from "react";
 import type { DesktopBridge } from "../shared/desktop-bridge.ts";
@@ -12,7 +13,7 @@ import type { Operation } from "./operation.ts";
 import { findDetachedDocument } from "./shell/detached-documents.ts";
 
 /** Kept separate from restoration so the existing memory effect runs before shell effects. */
-export function useTabNavigationMemory(tabs: Tab[], navigation: EditorGroups, activeId: string | null, detachedPaths: string[], readOnly: boolean) {
+export function useTabNavigationMemory(tabs: Tab[], views: ViewTab[], navigation: EditorGroups, activeId: string | null, detachedPaths: string[], readOnly: boolean) {
   const startupOverrides = useRef(new Set<string>());
   const [tabsRestored, setTabsRestored] = useState(false);
   // A startup failure protects old memory until the user navigates this Host explicitly.
@@ -22,9 +23,19 @@ export function useTabNavigationMemory(tabs: Tab[], navigation: EditorGroups, ac
     explicitNavigation.current = true;
     advanceTabMemory();
   }
-  const serializedTabs = JSON.stringify({ paths: [...navigation.groups.flatMap(group => group.tabs).flatMap(id => {
-    const tab = tabs.find(tab => tab.id === id); return tab ? [tab.path] : [];
-  }), ...detachedPaths], activePath: tabs.find(tab => tab.id === activeId)?.path ?? null });
+  const paths: string[] = [];
+  const web: { after: number; url: string; active?: true }[] = [];
+  for (const id of navigation.groups.flatMap(group => group.tabs)) {
+    const tab = tabs.find(tab => tab.id === id);
+    if (tab) paths.push(tab.path);
+    else {
+      const page = views.find(view => view.id === id)?.web;
+      const url = page?.page?.url ?? page?.initial;
+      if (url) web.push({ after: paths.length, url, ...(activeId === id && { active: true }) });
+    }
+  }
+  const serializedTabs = JSON.stringify({ paths: [...paths, ...detachedPaths], web,
+    activePath: tabs.find(tab => tab.id === activeId)?.path ?? null });
   // Like folder memory, explicit actions remember the live list, even after another tab wrote it.
   // Session reports, Save and restoration alone never write navigation preferences.
   useEffect(() => {
@@ -39,11 +50,12 @@ export function useTabNavigationMemory(tabs: Tab[], navigation: EditorGroups, ac
 }
 
 /** Restore local navigation; admission owns registration and rejects late results. */
-export function useHostTabRestore({ memory, desktop, addInitial, detached,
+export function useHostTabRestore({ memory, desktop, addInitial, restoreWeb, detached,
   refreshRecovery, reviewRecovery, setStart, setAllowedRoots, setTabs, navigate, setError, operationRef, setOperation, onRestored }: {
   memory: ReturnType<typeof useTabNavigationMemory>;
   desktop: DesktopBridge | undefined;
   addInitial: ReturnType<typeof createTabAdmission>["addInitial"];
+  restoreWeb: (url: string) => string;
   detached: boolean;
   refreshRecovery: (client: HostClient, reopening: ReadonlySet<string>) => Promise<RecoveryRecord[] | null>;
   reviewRecovery: (record: RecoveryRecord, preserveCurrent?: boolean) => void;
@@ -94,6 +106,7 @@ export function useHostTabRestore({ memory, desktop, addInitial, detached,
       // Explicit URL/ Desktop launch documents win over navigation memory. The Vite default
       // is only a fallback when no preference exists; an empty preference keeps the start screen.
       const explicit = Boolean(path || desktop && !("start" in next));
+      const positions: number[] = [];
       let activePath: string | null = null;
       let recovery: RecoveryRecord | undefined;
       if (explicit || !saved) {
@@ -105,6 +118,7 @@ export function useHostTabRestore({ memory, desktop, addInitial, detached,
       } else if (records) {
         for (const remembered of saved.paths) {
           if (!current) return;
+          positions.push(initialTabs.length);
           // Even malformed/unsupported recovery records retain their existing review flow.
           if (records.some(record => record.path === remembered)) continue;
           try {
@@ -114,6 +128,7 @@ export function useHostTabRestore({ memory, desktop, addInitial, detached,
                 !await findDetachedDocument(client.url("/"), file.path)) add(file);
           } catch { /* Missing, refused and non-native documents are quietly left out. */ }
         }
+        positions.push(initialTabs.length);
         activePath = saved.activePath;
         recovery = records.find(record => saved.paths.includes(record.path));
       }
@@ -124,10 +139,21 @@ export function useHostTabRestore({ memory, desktop, addInitial, detached,
       if (memory.explicitNavigation.current) return;
       if (explicit && !("start" in next)) void recordRecentDocument(next.canonicalPath ?? next.path, "open");
       setTabs(initialTabs);
-      navigate({ type: "reset", tabs: initialTabs.map(tab => tab.id), active: openedTab(initialTabs, activePath ?? "")?.id ?? initialTabs[0]?.id ?? null });
+      const order = initialTabs.map(tab => tab.id);
+      let active = openedTab(initialTabs, activePath ?? "")?.id;
+      if (!explicit && desktop?.web && records && saved?.web) {
+        // Count surviving documents before each address, even if a path was refused or needs recovery.
+        let inserted = 0;
+        for (const item of saved.web) {
+          const id = restoreWeb(item.url);
+          order.splice(positions[item.after]! + inserted++, 0, id);
+          if (item.active) active = id;
+        }
+      }
+      navigate({ type: "reset", tabs: order, active: active ?? order[0] ?? null });
       // With no clean tabs, the existing start-screen list already offers every record.
       // If clean tabs hide that list, surface the newest matching record in its usual dialog.
-      if (recovery && (explicit || !saved || initialTabs.length > 0)) reviewRecovery(recovery);
+      if (recovery && (explicit || !saved || order.length > 0)) reviewRecovery(recovery);
     })().catch(cause => { if (current) setError(cause instanceof Error ? cause : String(cause)); }).finally(() => {
       if (current) { operationRef.current = false; setOperation(""); setTabsRestored(true); onRestored(); }
     });

@@ -3,6 +3,9 @@ import type { WebBridge, WebEvent } from "../../editor/shared/web-tab.ts";
 
 // Keep the bitmap in the isolated world. Only the canvas, never a URL or a file, backs an overlay.
 export const webBridge: WebBridge = {
+  async clearData() {
+    if (await ipcRenderer.invoke("desktop:web", null, "clear-data") !== true) throw new Error("Web data removal was not confirmed.");
+  },
   async run(id, action, value) {
     const result = await ipcRenderer.invoke("desktop:web", id, action, value);
     if (action !== "capture" || typeof value !== "string" || !result) return;
