@@ -30,6 +30,8 @@ function options(action: string, args: string[]) {
   const channel = (values.channel ?? daemonChannel(productVersion)) as DaemonChannel;
   if (!["stable", "beta", "development"].includes(channel)) throw new Error("--channel must be stable, beta or development.");
   if (values.host !== undefined && !isIP(values.host)) throw new Error("--host must be an IP address (default: 127.0.0.1).");
+  // Status uses only recorded URLs. Resolving the default port runs whoami on Windows.
+  if (action === "status") return { ...values, channel, port: 0, local: true };
   const port = values.port === undefined ? daemonPort(channel) : Number(values.port);
   if ((values.port !== undefined && !/^\d+$/.test(values.port)) || !Number.isInteger(port) || port < 1 || port > 65535) throw new Error("--port must be an integer from 1 to 65535.");
   return { ...values, channel, port, local: !values.root && !values.host && !values.port && !values["public-origin"] };

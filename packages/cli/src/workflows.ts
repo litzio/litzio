@@ -11,7 +11,7 @@ const TARGET: Record<string, "id" | "run" | "file"> = { register: "file", show: 
 // Windows editors may save a leading BOM.
 const readJson = (file: string): unknown => JSON.parse(decodeUtf8(readFileSync(file)).replace(/^﻿/u, ""));
 
-function request(args: string[]) {
+export function parseWorkflowArgs(args: string[]) {
   const { positionals: [command, ...targets], values, tokens } = parseArgs({ args, allowPositionals: true, tokens: true, options: {
     host: { type: "string" }, json: { type: "boolean" }, input: { type: "string" },
   } });
@@ -23,24 +23,28 @@ function request(args: string[]) {
   const valid = command === "list" ? targets.length === 0 : command === "runs" ? targets.length <= 1
     : decision ? targets.length === 2 : field !== undefined && targets.length === 1;
   if (!valid || (values.input !== undefined && command !== "start")) throw new Error(WORKFLOWS_USAGE);
-  const [target, step] = targets;
+  return { origin, command: command!, reading: READS.has(command!), targets, field, decision, values };
+}
+
+function request(args: string[]) {
+  const { origin, command, reading, targets: [target, step], field, decision, values } = parseWorkflowArgs(args);
   const body: Record<string, unknown> = { action: command };
   if (field === "file") body.definition = readJson(target!);
   else if (decision) Object.assign(body, { run: target, step });
   else if (field) body[field] = target;
   else if (target !== undefined) body.id = target;
   if (values.input !== undefined) body.input = readJson(values.input);
-  return { origin, command: command!, body };
+  return { origin, command, reading, body };
 }
 
 export async function workflowsCli(args: string[]): Promise<number> {
   let dispatchedWrite = false;
   let target: string | undefined;
   try {
-    const { origin, command, body } = request(args);
+    const { origin, command, reading, body } = request(args);
     target = origin.origin;
     const headers = await checkedHostHeaders(origin);
-    dispatchedWrite = !READS.has(command);
+    dispatchedWrite = !reading;
     // Registration can wait for plugins to start and cancel for the step's current call; neither is bounded here.
     const unbounded = command === "register" || command === "cancel";
     const response = await requestHostJson(new URL(WORKFLOWS_API, origin), body, { method: "POST",

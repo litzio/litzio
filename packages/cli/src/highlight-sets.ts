@@ -4,7 +4,7 @@ import { createFile, decodeUtf8 } from "@litzio/file-commit";
 import { HIGHLIGHT_API } from "../../../apps/editor/shared/highlight-sets.ts";
 import { checkedHostHeaders, parseHostOrigin, rejectDuplicateOptions, requestHostJson } from "./host-json-request.ts";
 
-function input(args: string[]) {
+export function parseHighlightArgs(args: string[]) {
   const { positionals: [command, ...targets], values, tokens } = parseArgs({ args, allowPositionals: true, tokens: true, options: {
     host: { type: "string" }, json: { type: "boolean" }, file: { type: "string" },
     out: { type: "string" }, preset: { type: "string" },
@@ -30,7 +30,11 @@ function input(args: string[]) {
       (reading && revision !== undefined) || (command === "delete" && !revision)) {
     throw new Error("See highlight-sets --help for command options.");
   }
-  const [target, choice] = targets;
+  return { origin, command, targets, values, readingSettings, exchangeRead, reading, importing, withFile, revision };
+}
+
+function input(args: string[]) {
+  const { origin, command, targets: [target, choice], values, readingSettings, exchangeRead, reading, importing, withFile, revision } = parseHighlightArgs(args);
   const raw = withFile ? decodeUtf8(readFileSync(values.file!)) : undefined;
   const file: unknown = raw === undefined ? undefined : JSON.parse(importing ? raw.replace(/^\uFEFF/u, "") : raw);
   if (withFile && (!file || typeof file !== "object" || Array.isArray(file))) throw new Error("Expected a JSON object in --file.");
