@@ -28,9 +28,9 @@ export function watchWebArea(web: WebBridge, id: string, canvas: HTMLCanvasEleme
     cancelAnimationFrame(discard);
     if (canvas.width) canvas.width = 0;
   };
-  function freeze(moving: boolean) {
+  function freeze(tabDragging: boolean) {
     if (canvas.dataset.capture) {
-      if (moving && last) hide();
+      if (tabDragging && last) hide();
       return;
     }
     clearImage();
@@ -38,13 +38,13 @@ export function watchWebArea(web: WebBridge, id: string, canvas: HTMLCanvasEleme
     canvas.dataset.capture = token;
     if (!last) return;
     // Give Chromium a paint between drawing the new canvas and removing the native surface.
-    // A rejected/empty capture still uncovers the menu. During a drag, release hit testing immediately.
+    // A rejected/empty capture still uncovers the menu. Only tab drops need the hit area immediately.
     const finish = () => {
       if (canvas.dataset.capture !== token || !last) return;
       hide();
     };
     const shot = run("capture", token);
-    if (moving) finish();
+    if (tabDragging) finish();
     else void shot.then(() => requestAnimationFrame(() => requestAnimationFrame(finish)));
   }
   function hide() {
@@ -61,7 +61,8 @@ export function watchWebArea(web: WebBridge, id: string, canvas: HTMLCanvasEleme
       clearImage();
       return;
     }
-    const moving = dragging || shell.hasAttribute("data-panel-motion") || shell.hasAttribute("data-tab-dragging");
+    const tabDragging = shell.hasAttribute("data-tab-dragging");
+    const moving = dragging || shell.hasAttribute("data-panel-motion");
     const covered = [...document.querySelectorAll(surfaces)].find(surface =>
       overlaps(rect, surface.getBoundingClientRect()) && getComputedStyle(surface).visibility === "visible");
     // A discrete display transition can finish after the last DOM change (automatic alerts).
@@ -70,8 +71,8 @@ export function watchWebArea(web: WebBridge, id: string, canvas: HTMLCanvasEleme
       if (covered) resize.observe(covered);
       covering = covered;
     }
-    if (moving || covered) {
-      freeze(moving);
+    if (moving || tabDragging || covered) {
+      freeze(tabDragging);
       return;
     }
     const { x, y, width, height } = rect;
@@ -96,7 +97,8 @@ export function watchWebArea(web: WebBridge, id: string, canvas: HTMLCanvasEleme
   mutation.observe(document.body, { subtree: true, childList: true, attributes: true,
     attributeFilter: ["class", "style", "hidden", "data-panel-motion", "data-tab-dragging", "data-open", "data-closed"] });
   const drag = (event: Event) => {
-    if (event.target instanceof Element && event.target.closest(".panel-resize")) {
+    // Panel widths follow the pointer live. Only the split preview moves over the unchanged page.
+    if (event.target instanceof Element && event.target.closest(".editor-group-resize")) {
       dragging = event.type === "gotpointercapture";
       schedule();
     }

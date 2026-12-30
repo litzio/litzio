@@ -31,7 +31,7 @@ import { DocumentPanel } from "../src/shell/DocumentPanel.tsx";
 import { DocumentSettings } from "../src/shell/DocumentSettings.tsx";
 import { documentLocation, splitDocumentPath, unquotePath } from "../src/shell/document-path.ts";
 import { countsAsPress, webAddress, webUrl, forwardsWebKey } from "../shared/web-tab.ts";
-import { overlaps } from "../src/shell/web-area.ts";
+import { overlaps, watchWebArea } from "../src/shell/web-area.ts";
 
 import { connectionMessage, recoveryState } from "../src/shell/DaemonRecoveryDialog.tsx";
 import { MessageArea, SaveErrorContent } from "../src/shell/MessageArea.tsx";
@@ -83,6 +83,47 @@ test("explicit web addresses, local paths and queries stay distinct", () => {
     assert.equal(webUrl(value), undefined);
   }
   for (const invalid of [null, 123, {}, "file:///test", "//example.org", "http://"]) assert.equal(webUrl(invalid), undefined);
+});
+
+test("panel motion keeps the live page until its replacement has had a paint", async t => {
+  const frames: FrameRequestCallback[] = [];
+  const paint = () => frames.splice(0).forEach(callback => callback(0));
+  class Observer { observe() {} disconnect() {} }
+  const document = Object.assign(new EventTarget(), { querySelectorAll: () => [] });
+  const globals = {
+    document, window: new EventTarget(), devicePixelRatio: 1, ResizeObserver: Observer, MutationObserver: Observer,
+    requestAnimationFrame: (callback: FrameRequestCallback) => frames.push(callback), cancelAnimationFrame() {},
+  };
+  for (const [name, value] of Object.entries(globals)) Object.defineProperty(globalThis, name, { configurable: true, value });
+  t.after(() => { for (const name of Object.keys(globals)) Reflect.deleteProperty(globalThis, name); });
+  let moving = false;
+  const shell = { hasAttribute: (name: string) => moving && name === "data-panel-motion", classList: { contains: () => false } };
+  const canvas = { closest: () => shell, dataset: {}, width: 0,
+    getBoundingClientRect: () => ({ x: 0, y: 0, width: 800, height: 600 }) };
+  const actions: string[] = [];
+  const capture = Promise.withResolvers<void>();
+  const stop = watchWebArea({
+    async clearData() {}, subscribe: () => () => {},
+    run(_id, action) {
+      actions.push(action);
+      return action === "capture" ? capture.promise : Promise.resolve();
+    },
+  }, "page", canvas as unknown as HTMLCanvasElement);
+  try {
+    moving = true;
+    document.dispatchEvent(new Event("scroll"));
+    paint();
+    document.dispatchEvent(new Event("scroll"));
+    paint();
+    assert.deepEqual(actions, ["show", "capture"]);
+    canvas.width = 800;
+    capture.resolve();
+    await new Promise(resolve => setImmediate(resolve));
+    paint();
+    assert.deepEqual(actions, ["show", "capture"]);
+    paint();
+    assert.deepEqual(actions, ["show", "capture", "hide"]);
+  } finally { stop(); }
 });
 
 test("only a shared painted area covers a web tab, including fractional layout edges", () => {
