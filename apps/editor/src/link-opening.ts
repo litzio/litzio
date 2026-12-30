@@ -102,7 +102,11 @@ type LinkModifiers = Pick<MouseEvent, "ctrlKey" | "metaKey" | "altKey" | "shiftK
 const opensInRead = (href: string, keys: LinkModifiers) =>
   !keys.ctrlKey && !keys.metaKey && !keys.altKey && !keys.shiftKey && !!externalLinkUrl(href);
 
+// Browsers can resolve either leading separator against the app URL.
+const blockedInRead = (href: string, editable: boolean) => !editable && /^[\\/]/.test(href.trimStart());
+
 export function linkClickAction(href: string, editable: boolean, keys: LinkModifiers, hasFileHandler: boolean) {
+  if (blockedInRead(href, editable)) return undefined;
   const fragment = href.startsWith("#");
   const file = relativeFileLink(href);
   if (file && !hasFileHandler) return undefined;
@@ -166,8 +170,8 @@ export function handleLinkActivation(view: EditorView, event: MouseEvent, follow
   const file = relativeFileLink(href);
   const follow = href.startsWith("#") ? followFragment : file ? followFile
     : !view.editable && opensInRead(href, event) ? openExternalLink : undefined;
-  // Without a file handler, a relative link must still never replace the editor page.
-  if (!file && !follow) return false;
+  // Root paths and relative links without a handler must never replace the editor page.
+  if (!file && !follow && !blockedInRead(href, view.editable)) return false;
   event.preventDefault();
   if (!view.editable && event.detail === 0) follow?.(href);
   return true;

@@ -504,6 +504,15 @@ async (page, { closeSettingsDialog, openPath, openFolderPicker, screenshots, exp
   await opensOnce(() => readLink.press('Enter'), 'Read Enter');
   await opensOnce(() => readNoteLink.click(), 'Read endnote click', noteUrl);
   await opensOnce(() => readNoteLink.press('Enter'), 'Read endnote Enter', noteUrl);
+  // A root path must neither replace the document nor open a native tab (#3051).
+  const rootLink = note.getByRole('link', {name:'Root path'});
+  await rootLink.hover();
+  await expect(rootLink).toHaveCSS('cursor', 'text');
+  await rootLink.press('Enter');
+  await rootLink.click({modifiers:['ControlOrMeta']});
+  await rootLink.click();
+  expect(page.url()).toBe(readUrl);
+  expect(page.context().pages().length).toBe(readPages);
   await page.getByTestId('view-visual').click();
   // The comparison shows blocks near a change: the body link and the endnote each need one.
   for (const text of ['A plain paragraph', 'See the attachment']) {
@@ -527,6 +536,7 @@ async (page, { closeSettingsDialog, openPath, openFolderPicker, screenshots, exp
   // Without a file handler, the native click would prompt to leave the unsaved document (#3048).
   const comparedFile = comparison.getByRole('link', {name:'Nearby file', exact:true}).first();
   await comparedFile.click();
+  await comparison.getByRole('link', {name:'Root path'}).first().click();
   await expect(comparison).toBeVisible();
   expect(page.url()).toBe(readUrl);
   expect(unloadPrompts).toEqual([]);

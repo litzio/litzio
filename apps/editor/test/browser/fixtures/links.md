@@ -23,4 +23,4 @@ Open [the appendix](#Appendix-Notes) or [the missing section](#missing).
 
 See the attachment for an example.
 
-[^link-open]: [External note](https://note.example/) and [Nearby file](./Nearby%20note.md)
+[^link-open]: [External note](https://note.example/), [Nearby file](./Nearby%20note.md) and [Root path](/note.md)
