@@ -25,7 +25,7 @@ Brand defaults and packager overrides follow [the branding guide](../guides/bran
 
 | 자료 | 현재 형식 | 옛 형식과의 분리 |
 | --- | --- | --- |
-| 탭·열린/최근 폴더·접힌 구역 | `${prefix}.openTabs.v2`, `.openFolders.v2`, `.recentFolders.v2`, `.collapsedFolderSections.v2`; 기존 path 목록/activePath 값 | Host tuple 키와 이전 path-only 키를 읽거나 지우지 않음 |
+| 탭·열린/최근 폴더·접힌 구역 | `${prefix}.openTabs.v2`, `.openFolders.v2`, `.recentFolders.v2`, `.collapsedFolderSections.v2`; 문서 탭의 paths·activePath와 Desktop 웹 탭의 선택적 web 목록 | Host tuple 키와 이전 path-only 키를 읽거나 지우지 않음 |
 | 최근 문서 | `${prefix}.recentDocuments.v1`에 `{ path, openedAt, savedAt, section? }[]` | 열린 탭과 독립된 origin별 기록 |
 | 문서별 표 줄바꿈 | `${prefix}.tableWrapDocuments.v2`; path → boolean | 옛 tuple 키/값을 읽거나 지우지 않음; 전역 기본값 키는 유지 |
 | 비서 마지막 대화 포인터 | `${prefix}.assistantConversation.v2`; conversationId | 옛 `:local`/원격 포인터는 읽거나 합치지 않음; Host의 대화 본문은 변경 없음 |

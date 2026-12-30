@@ -240,13 +240,13 @@ const OPEN_TABS_KEY = `${brand.storagePrefix}.openTabs.v2`;
 type WebPosition = { after: number; url: string; active?: true };
 type OpenTabsPreference = { paths: string[]; activePath: string | null; web?: WebPosition[] };
 
-function webPositions({ paths, web }: OpenTabsPreference) {
+function webPositions(paths: string[], web?: WebPosition[]) {
   if (!Array.isArray(web)) return;
   const positions: WebPosition[] = [];
   for (const item of web) {
-    const url = webUrl(item?.url);
+    const url = typeof item?.url === "string" && webUrl(withoutCredentials(item.url));
     if (!url || !Number.isInteger(item.after) || item.after < 0 || item.after > paths.length) continue;
-    positions.push({ after: item.after, url: withoutCredentials(url.href), ...(item.active === true && { active: true }) });
+    positions.push({ after: item.after, url: url.href, ...(item.active === true && { active: true }) });
   }
   return positions.length ? positions : undefined;
 }
@@ -257,14 +257,14 @@ export function readOpenTabs(): OpenTabsPreference | null {
     const value = JSON.parse(globalThis.localStorage?.getItem(OPEN_TABS_KEY) ?? "null") as OpenTabsPreference | null;
     if (!value || !Array.isArray(value.paths)) return null;
     const paths = [...new Set(value.paths.filter((item): item is string => typeof item === "string" && item.length > 0))];
-    const web = webPositions({ paths, activePath: null, web: value.web });
+    const web = webPositions(paths, value.web);
     return { paths, ...(web && { web }), activePath: typeof value.activePath === "string" && paths.includes(value.activePath) ? value.activePath : null };
   } catch { return null; }
 }
 
 /** Navigation only: never content, editor snapshots, or Host authorization. */
 export function writeOpenTabs(tabs: OpenTabsPreference): void {
-  try { globalThis.localStorage?.setItem(OPEN_TABS_KEY, JSON.stringify({ ...tabs, web: webPositions(tabs) })); }
+  try { globalThis.localStorage?.setItem(OPEN_TABS_KEY, JSON.stringify({ ...tabs, web: webPositions(tabs.paths, tabs.web) })); }
   catch { /* Disabled storage leaves the current page's tabs usable. */ }
 }
 

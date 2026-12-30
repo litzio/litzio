@@ -181,6 +181,19 @@ async function verifyWebTab(app: ElectronApplication, page: Page) {
     await expect.poll(visible).toBe(true);
     await clickPage(90);
     await expect(page.getByRole("menu")).toBeHidden();
+    // A still-running old page could write its credentials back after the clear.
+    const oldPage = await win.evaluate(async window => {
+      const { webContents } = window.contentView.children.at(-1) as Electron.WebContentsView;
+      await webContents.executeJavaScript("localStorage.signIn = 'fixture'; document.cookie = 'login=yes; path=/'");
+      return webContents.id;
+    });
+    await page.evaluate(() => window.litzioDesktop!.web!.clearData());
+    await expect(tab).toBeVisible();
+    await expect.poll(visible).toBe(true);
+    assert.deepEqual(await win.evaluate(async (window, oldPage) => {
+      const { webContents } = window.contentView.children.at(-1) as Electron.WebContentsView;
+      return [webContents.id !== oldPage, ...await webContents.executeJavaScript("[localStorage.getItem('signIn'), document.cookie]")];
+    }, oldPage), [true, null, ""]);
     // The opener receives a new tab's page, and gets the selection back when that page closes itself.
     await clickPage(310);
     await expect(page.getByRole("tab", { name: "Next", exact: true })).toHaveAttribute("aria-selected", "true");

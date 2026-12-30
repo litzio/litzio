@@ -80,7 +80,7 @@ function createTab(win: BrowserWindow, id: string, ses: Session, blocked: (url: 
     update({ url: target.href, loading: true, shown: page.shown && !page.error, title: "", icon: retainedIcon(target), error: undefined });
   });
   const find = (step?: WebSearch["step"]) => {
-    if (search && page.shown) searchId = contents.findInPage(search.text, { matchCase: search.matchCase, findNext: !step, forward: step !== -1 });
+    if (search && page.shown && view.getVisible()) searchId = contents.findInPage(search.text, { matchCase: search.matchCase, findNext: !step, forward: step !== -1 });
   };
   contents.on("found-in-page", (_, { requestId, finalUpdate, activeMatchOrdinal, matches }) => {
     if (search && requestId === searchId && finalUpdate) send({ id, found: { current: activeMatchOrdinal, total: matches } });
@@ -162,6 +162,7 @@ function createTab(win: BrowserWindow, id: string, ses: Session, blocked: (url: 
   return {
     closePopups,
     get address() { return page.url; },
+    get query() { return search; },
     async suspend() {
       // Drop the still and detach the area watcher before replacing this native view.
       update({ shown: false, loading: false, icon: undefined, title: "" });
@@ -198,6 +199,8 @@ function createTab(win: BrowserWindow, id: string, ses: Session, blocked: (url: 
             fullscreen = flag;
             view.setBounds(bounds);
             view.setVisible(true);
+            // A replacement view has no layout for findInPage until its first show.
+            if (searchId === undefined && !page.loading) find();
           } catch { view.setVisible(false); }
           return;
         }
@@ -266,6 +269,7 @@ export function webTabs(primary: () => BrowserWindow, connectedPort: () => numbe
       for (const [id, tab] of previous) {
         if (tabs.get(id) !== tab || win.isDestroyed()) continue;
         const next = add(win, id, target);
+        if (tab.query) await next.run("find", tab.query);
         if (tab.address) await next.run("navigate", tab.address);
         else await next.run("create", undefined);
       }
@@ -278,7 +282,6 @@ export function webTabs(primary: () => BrowserWindow, connectedPort: () => numbe
       return true;
     }
     if (typeof id !== "string" || !/^web-(?:page-)?\d+$/.test(id)) throw new Error("Invalid web tab.");
-    if (clearing && action !== "close") await clearing.catch(() => {});
     if (action === "create" && !tabs.has(id)) {
       // The page can close its own new tab before the shell shows it.
       if (id.startsWith("web-page-")) return;
@@ -295,6 +298,12 @@ export function webTabs(primary: () => BrowserWindow, connectedPort: () => numbe
       return;
     }
     const tab = tabs.get(id);
+    // New shell tabs may mount and unmount during a clear. Register their blank views
+    // immediately, but never load a page until removal settles or replay an old shell's request.
+    if (clearing && action === "navigate") {
+      await clearing.catch(() => {});
+      if (tabs.get(id) !== tab) return;
+    }
     if (action !== "close") return tab?.run(action, value);
     tabs.delete(id);
     tab?.close();
