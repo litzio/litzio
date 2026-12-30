@@ -2,7 +2,16 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import type { Session } from "electron";
 import { daemonPort } from "../../editor/server/daemon-state.ts";
-import { protectWebSession } from "../src/web-session.ts";
+import { protectWebSession, webWindowKind } from "../src/web-session.ts";
+
+test("only a window with its own size or shape becomes a popup", () => {
+  assert.equal(webWindowKind({ disposition: "foreground-tab", features: "" }), "tab");
+  assert.equal(webWindowKind({ disposition: "foreground-tab", features: "noopener" }), "tab");
+  assert.equal(webWindowKind({ disposition: "background-tab", features: "" }), "background");
+  assert.equal(webWindowKind({ disposition: "new-window", features: "width=400,height=500" }), "popup");
+  // Shift+click also asks Chromium for a window, but the page gave it no shape.
+  assert.equal(webWindowKind({ disposition: "new-window", features: "" }), "tab");
+});
 
 test("web requests use the user's three daemon ports and follow the live connection regardless of host", () => {
   let current = 49001;

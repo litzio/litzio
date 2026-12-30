@@ -20,7 +20,7 @@ import { isHtmlPreviewFile } from "../shared/html-preview.ts";
 import { isEditorFile, PLAIN_TEXT_EXTENSIONS } from "../shared/text-files.ts";
 import type { OpenFileDelivery } from "../shared/open-file.ts";
 import { HtmlViewer, type HtmlViewerHandle } from "./shell/HtmlViewer.tsx";
-import { WebViewer, WebIcon, webTitle } from "./shell/WebViewer.tsx";
+import { useWebWindows, WebViewer, WebIcon, webTitle } from "./shell/WebViewer.tsx";
 import { DropdownMenuItem } from "@/components/ui/dropdown-menu.tsx";
 import { fileActionMatchDepth, matchesFileAction } from "../shared/plugin-file-actions.ts";
 import { ViewWorkspace } from "./views/ViewWorkspace.tsx";
@@ -295,6 +295,19 @@ function EditorApp() {
     setViewTabs(previous => [...previous, { id, client: getHostClient(), root: "", web: { initial } }]);
     placeTab(id);
   } : undefined;
+  useWebWindows(web || undefined, (id, opener, background) => {
+    const group = navigation.groups.find(group => group.tabs.includes(opener));
+    setViewTabs(previous => [...previous, { id, client: getHostClient(), root: "", web: { initial: "", opener } }]);
+    placeTab(id, group?.id, { before: group?.tabs[group.tabs.indexOf(opener) + 1], background, preserveFocus: background });
+  }, id => {
+    if (id === activeId) {
+      const opener = viewTabs.find(tab => tab.id === id)?.web?.opener;
+      if (opener) navigate({ type: "select", id: opener });
+      focusAfterClose.current = true;
+    }
+    setViewTabs(previous => previous.filter(tab => tab.id !== id));
+    navigate({ type: "close", id });
+  });
   const latestViewTabs = useRef(viewTabs);
   const admittedScreenOpens = useRef(new Set<string>());
   const openingScreenFocus = useRef(new Map<string, Element | null>());

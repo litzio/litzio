@@ -124,11 +124,14 @@ test("packaged HTML preview keeps script execution outside the Desktop bridge", 
 });
 
 // Reuse the packaged preview window. Only a real native child exercises the separate session,
-// same-site navigation without Origin, and removal on tab close.
+// same-site navigation without Origin, adopted windows, page search and removal on tab close.
 async function verifyWebTab(app: ElectronApplication, page: Page) {
-  const server = createServer((_request, response) => {
+  const server = createServer((request, response) => {
     response.writeHead(200, { "Content-Type": "text/html" });
-    response.end(`<title>Fixture</title><a href="${origin}/api/document">Host</a>`);
+    response.end(request.url === "/next" ? "<title>Next</title>" : `<title>Fixture</title><a href="${origin}/api/document">Host</a>
+      <style>button { position: fixed; top: 4px; width: 80px }</style>
+      <button style="left: 200px" onclick="for (const name of ['a', 'b']) window.open('/', name, 'width=400,height=300')">Popup</button>
+      <button style="left: 300px" onclick="window.open('/next')">Tab</button>`);
   });
   await listenForFetch(server);
   try {
@@ -178,6 +181,34 @@ async function verifyWebTab(app: ElectronApplication, page: Page) {
     await expect.poll(visible).toBe(true);
     await clickPage(90);
     await expect(page.getByRole("menu")).toBeHidden();
+    // The opener receives a new tab's page, and gets the selection back when that page closes itself.
+    await clickPage(310);
+    await expect(page.getByRole("tab", { name: "Next", exact: true })).toHaveAttribute("aria-selected", "true");
+    assert.equal(await count(), before + 2);
+    await win.evaluate(window => {
+      const view = window.contentView.children.at(-1) as Electron.WebContentsView;
+      void view.webContents.executeJavaScript("window.close()").catch(() => {});
+    });
+    await expect(tab).toHaveAttribute("aria-selected", "true");
+    await expect.poll(count).toBe(before + 1);
+    await expect.poll(visible).toBe(true);
+    // One press opens one popup, with the site first in its title and the same isolation.
+    await clickPage(210);
+    const popups = () => win.evaluate(window => window.getChildWindows().map((child: Electron.BrowserWindow) => child.getTitle()));
+    await expect.poll(popups).toEqual([`127.0.0.1:${address.port} — Fixture`]);
+    assert.deepEqual(await win.evaluate(window => window.getChildWindows()[0]!.webContents.executeJavaScript(
+      "[typeof window.litzioDesktop, typeof window.require, typeof window.process, Boolean(window.opener)]")),
+    ["undefined", "undefined", "undefined", true]);
+    await win.evaluate(window => {
+      const view = window.contentView.children.at(-1) as Electron.WebContentsView;
+      view.webContents.sendInputEvent({ type: "keyDown", keyCode: "f", modifiers: ["control"] });
+    });
+    const find = page.getByRole("textbox", { name: "Find in page" });
+    await expect(find).toBeFocused();
+    await find.fill("Host");
+    await expect(page.getByTestId("document-find-count")).toHaveText("1 / 1");
+    await find.press("Escape");
+    await expect(find).toBeHidden();
     await clickPage(14);
     await expect(page.locator(".web-area [role=alert]")).toHaveText("This address cannot be opened.");
     // Playwright locators wait for a navigation that Electron cancels. Locate the close button first.
@@ -191,6 +222,7 @@ async function verifyWebTab(app: ElectronApplication, page: Page) {
     assert.equal(await count(), before + 1);
     await page.mouse.click(close.x + close.width / 2, close.y + close.height / 2);
     await expect.poll(count).toBe(before);
+    await expect.poll(popups).toEqual([]);
   } finally {
     server.closeAllConnections();
     await new Promise<void>(resolve => server.close(() => resolve()));

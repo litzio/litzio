@@ -13,10 +13,17 @@ export type WebPage = {
 };
 
 export type WebAction = "create" | "close" | "navigate" | "back" | "forward" | "reload" | "stop" | "external"
-  | "focus" | "show" | "hide" | "capture";
-export type WebEvent = { id: string } & ({ page: WebPage } | { focused: true } | { shortcut: KeyboardEventInit });
+  | "focus" | "show" | "hide" | "capture" | "find";
+/** `step` continues the same search in that direction. Empty text ends it. */
+export type WebSearch = { text: string; matchCase: boolean; step?: 1 | -1 };
+export type WebEvent = { id: string } & ({ page: WebPage } | { focused: true } | { shortcut: KeyboardEventInit }
+  /** No counts while a new page loads. `current` starts at 1. */
+  | { found: { current: number; total: number } | null }
+  /** Main already holds this new tab's page. */
+  | { opener: string; background: boolean }
+  | { closed: true });
 export type WebBridge = {
-  run(id: string, action: WebAction, value?: string | (ScreenBounds & { fullscreen: boolean })): Promise<void>;
+  run(id: string, action: WebAction, value?: string | (ScreenBounds & { fullscreen: boolean }) | WebSearch): Promise<void>;
   subscribe(listener: (event: WebEvent) => void): () => void;
 };
 
@@ -79,13 +86,16 @@ export function webNavigation(key: KeyboardEventInit) {
 }
 
 /** Only these keystrokes can leave a third-party page. The shell resolves its own availability. */
-export function forwardsWebKey(key: KeyboardEventInit, fullscreen: boolean) {
+export function forwardsWebKey(key: KeyboardEventInit, fullscreen: boolean, finding = false) {
   if (key.isComposing || key.metaKey) return false;
   if (webNavigation(key)) return true;
   if (key.altKey) return false;
-  if (!key.ctrlKey) return key.key === "F11" && !key.shiftKey;
+  if (!key.ctrlKey) return key.key === "F11" && !key.shiftKey || finding && key.key === "F3";
   if (key.key === "Tab") return fullscreen;
   const name = key.key?.toLowerCase();
   return key.shiftKey ? name === "y" || name === "f7" || name === "t"
-    : name === "/" || name === "s" || name === "w";
+    : name === "/" || name === "s" || name === "w" || name === "f";
 }
+
+/** A modifier alone usually starts an app shortcut, so it is not a press on the page. */
+export const countsAsPress = (key: string) => !["Control", "Shift", "Alt", "Meta"].includes(key);

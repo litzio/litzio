@@ -627,9 +627,22 @@ Web tabs share the dedicated `persist:web-tabs` session so persistent login cook
 restart. This partition has no app protocol handler. Pages have sandbox, context isolation and
 web security enabled, with no preload, Node or Desktop bridge. Permission checks and requests
 are denied. Certificate failures cannot be bypassed. Only HTTP(S) navigation and redirects are
-allowed. Only the first new-window request within 5 seconds of a mouse or keyboard press in the
-visible page can open an allowed HTTP(S) URL in the default browser. Other requests are discarded.
-For downloads, the user chooses a destination in the operating system's Save dialog.
+allowed. For downloads, the user chooses a destination in the operating system's Save dialog.
+
+Only the first new-window request within 5 seconds of a mouse or keyboard press in the visible page
+is accepted, for an allowed HTTP(S) URL or an empty window that its opener fills in. Presses in
+cross-origin frames count. Modifier keys alone and keys the shell takes do not. Other requests are
+discarded. Main hands the `WebContents` that Chromium created to a `WebContentsView` (tab) or
+`BrowserWindow` (popup), so `window.opener` and `postMessage` work and `noopener` still severs them.
+It sets the preferences above again, as adoption otherwise resets them. A tab or popup that only
+starts a download closes once the Save dialog is answered.
+
+A popup uses the same session, limits and rules, including for windows it opens itself, and belongs
+to the web tab it came from. Main takes only its size and position from the page and keeps both
+inside the screen, also when the page moves or resizes it. The title comes from the committed page's
+URL, or the origin that filled an empty window, and is `about:blank` when there is neither. The page
+controls only the text after it.
+A long host keeps its end. A `beforeunload` handler cannot keep a popup open.
 
 Before sending a request, the partition cancels it by **port** for this user's stable, beta
 and development daemon ports and the currently connected daemon. This includes subresources,

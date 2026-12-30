@@ -1,7 +1,8 @@
-import { WebContentsView, nativeImage, session, shell, type BrowserWindow, type Session } from "electron";
-import { forwardsWebKey, webUrl, type WebEvent, type WebPage } from "../../editor/shared/web-tab.ts";
+import { WebContentsView, nativeImage, session, shell, type BrowserWindow, type Session, type WebContents } from "electron";
+import { forwardsWebKey, webUrl, type WebEvent, type WebPage, type WebSearch } from "../../editor/shared/web-tab.ts";
 import { captureBounds } from "./screen-capture.ts";
 import { protectWebSession } from "./web-session.ts";
+import { closeAfterDownload, guardWebPage, openWebPopup, pageTitle, webPreferences, type OpenWebWindow } from "./web-windows.ts";
 
 // Only send a small decoded icon to the Editor. Its own session must never fetch the site's resources.
 async function siteIcon(ses: Session, url: URL, signal: AbortSignal) {
@@ -18,11 +19,9 @@ async function siteIcon(ses: Session, url: URL, signal: AbortSignal) {
   if (!image.isEmpty()) return image.resize({ width: 32, height: 32 }).toDataURL();
 }
 
-function createTab(win: BrowserWindow, id: string, ses: Session, blocked: (url: URL) => boolean) {
-  const view = new WebContentsView({ webPreferences: {
-    session: ses, sandbox: true, contextIsolation: true, webSecurity: true, nodeIntegration: false,
-    backgroundThrottling: false, disableDialogs: true, navigateOnDragDrop: false, focusOnNavigation: false,
-  } });
+function createTab(win: BrowserWindow, id: string, ses: Session, blocked: (url: URL) => boolean,
+  openTab: (contents: WebContents, background: boolean) => void, opened?: WebContents) {
+  const view = new WebContentsView({ webPreferences: webPreferences(ses), ...(opened && { webContents: opened }) });
   view.setVisible(false);
   win.contentView.addChildView(view);
   const contents = view.webContents;
@@ -30,6 +29,10 @@ function createTab(win: BrowserWindow, id: string, ses: Session, blocked: (url: 
   let fullscreen = false;
   let disposed = false;
   let icon: AbortController | undefined;
+  let siteImage: { origin: string; image: string | undefined } | undefined;
+  let search: Omit<WebSearch, "step"> | undefined;
+  let searchId: number | undefined;
+  const popups = new Set<BrowserWindow>();
   let page: WebPage = { url: "", title: "", loading: false, shown: false, back: false, forward: false };
   const send = (event: WebEvent) => {
     if (!disposed && !win.isDestroyed() && !win.webContents.isDestroyed()) win.webContents.send("desktop:web-event", event);
@@ -43,44 +46,31 @@ function createTab(win: BrowserWindow, id: string, ses: Session, blocked: (url: 
     const url = webUrl(address);
     if (url && !blocked(url)) void shell.openExternal(url.href).catch(() => {});
   };
-  // A page can request multiple windows from one press, or without any input.
-  let openUntil = 0;
-  const allowOneWindow = () => { openUntil = performance.now() + 5_000; };
-  contents.on("input-event", (_, input) => {
-    if (input.type !== "mouseDown") return;
-    allowOneWindow();
-    // A shell menu can open without the native page losing focus.
-    send({ id, focused: true });
-  });
-  contents.setWindowOpenHandler(({ url }) => {
-    const allowed = performance.now() < openUntil;
-    openUntil = 0;
-    if (allowed && view.getVisible()) external(url);
-    return { action: "deny" };
-  });
-  const guard = (event: { url: string; preventDefault(): void }) => {
-    if (!webUrl(event.url)) event.preventDefault();
+  // A popup belongs to the tab, including one opened from another popup.
+  const open: OpenWebWindow = (kind, options) => {
+    if (kind !== "popup") return openTab(options.webContents, kind === "background");
+    const popup = openWebPopup(win, options, blocked, open);
+    popups.add(popup);
+    popup.once("closed", () => popups.delete(popup));
   };
-  contents.on("will-frame-navigate", guard);
-  contents.on("will-redirect", guard);
+  const closePopups = () => { for (const popup of popups) popup.destroy(); };
+  const press = guardWebPage(contents, blocked, () => view.getVisible(), open);
+  // A shell menu can open without the native page losing focus.
+  contents.on("before-mouse-event", (_, mouse) => { if (mouse.type === "mouseDown") send({ id, focused: true }); });
   contents.on("focus", () => send({ id, focused: true }));
   contents.on("before-input-event", (event, input) => {
     if (input.type !== "keyDown") return;
     const shortcut = { key: input.key, code: input.code, ctrlKey: input.control, metaKey: input.meta,
       shiftKey: input.shift, altKey: input.alt, repeat: input.isAutoRepeat, isComposing: input.isComposing };
-    if (!forwardsWebKey(shortcut, fullscreen)) {
-      if (!input.isAutoRepeat) allowOneWindow();
-      return;
-    }
+    if (!forwardsWebKey(shortcut, fullscreen, !!search)) return press(input);
     event.preventDefault();
-    if (shortcut.key.toLowerCase() !== "s") win.webContents.focus();
+    if (shortcut.key.toLowerCase() !== "s" && shortcut.key !== "F3") win.webContents.focus();
     send({ id, shortcut });
   });
-  // Electron doesn't repeat the favicon event when the icon is unchanged.
+  // Electron doesn't repeat the favicon event when the icon is unchanged, even after a failed load.
   // Recheck the committed origin as a redirect may have crossed sites.
   const retainedIcon = (target: URL) => {
-    if (target.origin === webUrl(page.url)?.origin) return page.icon;
-    icon?.abort();
+    if (target.origin === siteImage?.origin) return siteImage.image;
   };
   contents.on("did-start-navigation", event => {
     if (!event.isMainFrame || event.isSameDocument) return;
@@ -88,10 +78,20 @@ function createTab(win: BrowserWindow, id: string, ses: Session, blocked: (url: 
     if (!target) return;
     update({ url: target.href, loading: true, shown: page.shown && !page.error, title: "", icon: retainedIcon(target), error: undefined });
   });
+  const find = (step?: WebSearch["step"]) => {
+    if (search && page.shown) searchId = contents.findInPage(search.text, { matchCase: search.matchCase, findNext: !step, forward: step !== -1 });
+  };
+  contents.on("found-in-page", (_, { requestId, finalUpdate, activeMatchOrdinal, matches }) => {
+    if (search && requestId === searchId && finalUpdate) send({ id, found: { current: activeMatchOrdinal, total: matches } });
+  });
   contents.on("did-navigate", (_, address) => {
-    openUntil = 0;
+    // Chromium reports an empty result for the old request while the previous page goes away.
+    searchId = undefined;
+    send({ id, found: null });
     const url = webUrl(address);
-    if (url && !page.error) update({ url: url.href, shown: true, icon: retainedIcon(url) });
+    // The opener can write into a window it opened without an address.
+    if (!url) update({ url: "", title: "", icon: undefined, shown: true, loading: false, error: undefined });
+    else if (!page.error) update({ url: url.href, shown: true, icon: retainedIcon(url) });
   });
   contents.on("did-navigate-in-page", (_, address, main) => {
     const url = webUrl(address);
@@ -103,29 +103,48 @@ function createTab(win: BrowserWindow, id: string, ses: Session, blocked: (url: 
     const error = url && blocked(url) ? "blocked" : code === -201 ? "expired"
       : code <= -200 && code > -300 ? "certificate" : "connection";
     view.setVisible(false);
-    update({ error, shown: false, loading: false, url: url?.href ?? page.url, title: "", icon: undefined });
+    update({ error, shown: false, loading: false, url: url?.href ?? page.url, title: "", icon: url && retainedIcon(url) });
   });
-  const tabTitle = (title: string) => (webUrl(title)?.href ?? title).slice(0, 256);
   contents.on("did-stop-loading", () => {
-    if (!disposed && !page.error) update({ loading: false, url: webUrl(contents.getURL())?.href ?? "", title: tabTitle(contents.getTitle()) });
+    if (disposed || page.error) return;
+    update({ loading: false, url: webUrl(contents.getURL())?.href ?? "", title: pageTitle(contents) });
+    if (searchId === undefined) find();
   });
   contents.on("page-title-updated", (_, title) => {
-    if (!page.error) update({ title: tabTitle(title) });
+    if (!page.error) update({ title: pageTitle(contents, title) });
   });
   contents.on("page-favicon-updated", (_, links) => {
+    if (page.error) return;
     const url = webUrl(links[0]);
+    const origin = webUrl(page.url)?.origin;
     icon?.abort();
-    if (!url || page.error || blocked(url)) return update({ icon: undefined });
+    if (!url || !origin || blocked(url)) {
+      siteImage = undefined;
+      return update({ icon: undefined });
+    }
     icon = new AbortController();
     const { signal } = icon;
-    void siteIcon(ses, url, signal).then(value => {
-      if (!signal.aborted && !page.error) update({ icon: value });
+    void siteIcon(ses, url, signal).then(image => {
+      if (signal.aborted) return;
+      siteImage = { origin, image };
+      const current = webUrl(page.url);
+      update({ icon: current && retainedIcon(current) });
     }).catch(() => {});
   });
   contents.on("render-process-gone", () => {
     if (disposed) return;
     view.setVisible(false);
     update({ loading: false, shown: false, error: "connection" });
+  });
+  const dispose = () => {
+    disposed = true;
+    icon?.abort();
+    closePopups();
+  };
+  // A page can close a window that a script opened.
+  contents.once("destroyed", () => {
+    send({ id, closed: true });
+    dispose();
   });
 
   const navigate = (value: unknown) => {
@@ -140,14 +159,17 @@ function createTab(win: BrowserWindow, id: string, ses: Session, blocked: (url: 
     void contents.loadURL(url.href).catch(() => { /* did-fail-load owns the localized error. */ });
   };
   return {
+    closePopups,
     close() {
-      disposed = true;
-      icon?.abort();
+      dispose();
+      if (contents.isDestroyed()) return;
       if (!win.isDestroyed()) win.contentView.removeChildView(view);
-      if (!contents.isDestroyed()) contents.close();
+      contents.close();
     },
     async run(action: unknown, value: unknown) {
+      if (disposed) return;
       switch (action) {
+        case "create": update({}); return;
         case "navigate": return navigate(value);
         case "back": if (history.canGoBack()) history.goBack(); return;
         case "forward": if (history.canGoForward()) history.goForward(); return;
@@ -166,6 +188,15 @@ function createTab(win: BrowserWindow, id: string, ses: Session, blocked: (url: 
             view.setBounds(bounds);
             view.setVisible(true);
           } catch { view.setVisible(false); }
+          return;
+        }
+        case "find": {
+          const { text, matchCase, step } = (value ?? {}) as WebSearch;
+          if (typeof text !== "string" || typeof matchCase !== "boolean" || ![undefined, 1, -1].includes(step)) throw new Error("Invalid web search.");
+          search = text ? { text, matchCase } : undefined;
+          searchId = undefined;
+          if (search) find(step);
+          else contents.stopFindInPage("clearSelection");
           return;
         }
         case "capture": {
@@ -187,25 +218,38 @@ export function webTabs(primary: () => BrowserWindow, connectedPort: () => numbe
   const tabs = new Map<string, ReturnType<typeof createTab>>();
   let partition: { session: Session; blocked: (url: URL) => boolean } | undefined;
   let owner: BrowserWindow | undefined;
+  let sequence = 0;
   const clear = () => {
     for (const tab of tabs.values()) tab.close();
     tabs.clear();
   };
+  const add = (win: BrowserWindow, id: string, { session, blocked }: NonNullable<typeof partition>, opened?: WebContents) => {
+    tabs.set(id, createTab(win, id, session, blocked, (contents, background) => {
+      const next = `web-page-${++sequence}`;
+      add(win, next, { session, blocked }, contents);
+      win.webContents.send("desktop:web-event", { id: next, opener: id, background } satisfies WebEvent);
+    }, opened));
+  };
   return (id: unknown, action: unknown, value: unknown) => {
-    if (typeof id !== "string" || !/^web-\d+$/.test(id)) throw new Error("Invalid web tab.");
-    if (action === "create") {
+    if (typeof id !== "string" || !/^web-(?:page-)?\d+$/.test(id)) throw new Error("Invalid web tab.");
+    if (action === "create" && !tabs.has(id)) {
+      // The page can close its own new tab before the shell shows it.
+      if (id.startsWith("web-page-")) return;
       const win = primary();
       if (!partition) {
         const ses = session.fromPartition("persist:web-tabs");
         partition = { session: ses, blocked: protectWebSession(ses, connectedPort) };
+        ses.on("will-download", (_event, item, contents) => closeAfterDownload(item, contents));
       }
       if (owner !== win) {
         owner = win;
         win.webContents.on("did-navigate", clear);
         win.webContents.on("render-process-gone", clear);
         win.once("closed", clear);
+        // Closing to the tray only hides the main window. Windows leaves its owned windows visible.
+        win.on("hide", () => { for (const tab of tabs.values()) tab.closePopups(); });
       }
-      if (!tabs.has(id)) tabs.set(id, createTab(win, id, partition.session, partition.blocked));
+      add(win, id, partition);
       return;
     }
     const tab = tabs.get(id);

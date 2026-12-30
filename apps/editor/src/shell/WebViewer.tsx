@@ -1,4 +1,4 @@
-import { useId, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { ArrowLeft, ArrowRight, Globe, LoaderCircle, Monitor, RotateCw, X } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button.tsx";
@@ -8,6 +8,7 @@ import { webAddress, webNavigation, withoutCredentials, type WebBridge, type Web
 import { FieldError, InPlaceStatus } from "../ui/primitives.tsx";
 import type { ViewTab } from "../views/view-page.ts";
 import { modalOpen } from "./useShellShortcuts.ts";
+import { WebFindBar } from "./WebFindBar.tsx";
 import { watchWebArea } from "./web-area.ts";
 import "./web-viewer.css";
 
@@ -19,6 +20,16 @@ export function WebIcon({ page }: { page?: WebPage }) {
 
 export function webTitle(page?: WebPage) {
   return page?.title || (page?.url && URL.parse(page.url)?.host);
+}
+
+/** Pages open and close tabs in main. Listen here even when the opener's viewer is already gone. */
+export function useWebWindows(web: WebBridge | undefined, open: (id: string, opener: string, background: boolean) => void, close: (id: string) => void) {
+  const latest = useRef({ open, close });
+  latest.current = { open, close };
+  useEffect(() => web?.subscribe(event => {
+    if ("opener" in event) latest.current.open(event.id, event.opener, event.background);
+    else if ("closed" in event) latest.current.close(event.id);
+  }), [web]);
 }
 
 export function WebViewer({ id, web, tab, active, visible, onChange, onFocus }: {
@@ -38,6 +49,7 @@ export function WebViewer({ id, web, tab, active, visible, onChange, onFocus }: 
   const site = URL.parse(url)?.host ?? "";
   const ready = !!page?.shown && !page.error && !unavailable;
   const returning = useRef(false);
+  const opening = useRef(!!tab.opener);
   const run = (action: Parameters<WebBridge["run"]>[1], value?: string) => {
     void web.run(id, action, value).catch(() => setUnavailable(true));
   };
@@ -56,7 +68,7 @@ export function WebViewer({ id, web, tab, active, visible, onChange, onFocus }: 
           canvas.current?.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, pointerType: "mouse" }));
           canvas.current?.click();
         }
-      } else {
+      } else if ("shortcut" in event) {
         const key = event.shortcut;
         // Dialog finalFocus can return to this DOM proxy after a web-originated command.
         if (key.key === "/" || key.key === "F7") {
@@ -69,11 +81,17 @@ export function WebViewer({ id, web, tab, active, visible, onChange, onFocus }: 
     });
     run("create");
     if (initial) run("navigate", initial);
-    else input.current?.focus();
+    else if (!tab.opener) input.current?.focus();
+    else if (visible) canvas.current?.focus();
     return () => { unsubscribe(); void web.run(id, "close").catch(() => {}); };
   }, [id, web, initial]);
   useLayoutEffect(() => {
-    if (visible && ready) return watchWebArea(web, id, canvas.current!);
+    if (!visible || !ready) return;
+    const stop = watchWebArea(web, id, canvas.current!);
+    // A new tab takes focus once its page is shown, unless the user has moved it meanwhile.
+    if (opening.current && document.activeElement === canvas.current) run("focus");
+    opening.current = false;
+    return stop;
   }, [web, id, visible, ready]);
   useLayoutEffect(() => {
     if (!active) return;
@@ -118,6 +136,7 @@ export function WebViewer({ id, web, tab, active, visible, onChange, onFocus }: 
         ? "Local paths cannot be opened or searched in a web tab." : "This address cannot be opened.")}</FieldError>}
       {control("external", t("Open in browser"), Monitor, !url || page?.error === "blocked")}
     </div>
+    <WebFindBar web={web} id={id} active={active} available={ready} onClose={() => canvas.current?.focus()} />
     <div className="web-area">
       <canvas ref={canvas} id={`snapshot-${id}`} width={0} height={0} tabIndex={ready ? 0 : -1}
         aria-label={t("Web page")} onFocus={() => { if (!returning.current && !canvas.current?.dataset.capture) run("focus"); }} />

@@ -1578,6 +1578,7 @@ inside a Read or Edit document tab or a plugin screen's document view (`ui.Docum
 scrollbar, and does not move the document. Ctrl/Cmd+F in the bar selects its text; a non-empty
 single-line selection in the document becomes the search text. In Source, text-mode tabs and
 everywhere outside those areas Ctrl/Cmd+F keeps the browser's own Find (Desktop has none).
+[Web tabs](#web-tabs-3032) have their own find row.
 
 [prosemirror-search](https://github.com/ProseMirror/prosemirror-search) finds literal text in each
 document text block: paragraphs, headings, list items, table cells, captions, table notes, quotes,
@@ -2481,13 +2482,29 @@ stripped. Navigation preserves a nonblank address draft. Leaving a blank field o
 restores the current address. Enter during composition does nothing.
 
 The tab shows the page title or host, site icon or globe, and a spinner while loading. Reloading
-keeps an unchanged page title and site icon once loading finishes. The toolbar
+keeps an unchanged page title and site icon once loading finishes, also after a failed load. The toolbar
 provides back/forward (Alt+Left/Right), reload (Ctrl+R or F5) or stop, address (Ctrl+L), and open in
 the default browser. A connection failure, refused address or certificate error appears in the page
 area. Tab moves from the toolbar into the page. The page handles Shift+Tab. Ctrl+L returns
 focus to the address field. Shell shortcuts
 retain priority, including full screen, the command center, Assistant, close and Save. Save does
 nothing in a web tab. Page editing and ordinary typing stay with the site.
+
+Ctrl+F opens **Find in page** / **페이지에서 찾기**, even when the page uses that key. This row sits
+under the address and shortens the page, because a bar over the page would replace it with a still
+image. It has the field, count, buttons and keys of [Find in document](#find-in-document-1982),
+without Replace. Ctrl+F in an open row selects its text. F3 also works while the page has focus.
+Following a link keeps the row and searches the new page once it has loaded. Each tab keeps its own
+search. Esc or Close clears the highlights and returns focus to the page. The row does not open
+on a blank or failed page.
+
+A page can open a window within 5 seconds of a press in it, one per press. A link or `window.open`
+without a size opens a web tab directly to the right and selects it. Middle-click and Ctrl+click
+open it there in the background. When a page closes the selected tab it was opened in, the tab that
+opened it is selected again. A window that the page gives a size or shape, such as a sign-in, opens
+as a popup over the main window. Its title starts with the current site's host, followed by the page
+title or a load failure. Popups close with their tab, and when the main window closes, hides to
+the tray or reloads. There is no limit on the number of web tabs.
 
 Web tabs participate in tab ordering, split groups and full screen. They stay in the main window,
 keep their page while hidden and are excluded from session restoration and reopen closed tab.
@@ -2500,13 +2517,14 @@ has room beside the page. See [Desktop isolation](desktop-distribution-v1.md#web
 
 | Desktop | Light | Dark |
 | --- | --- | --- |
-| 1440 × 900 | [Document](assets/web-tabs-3032/before.png) · [Web](assets/web-tabs-3032/normal.png) · [Split](assets/web-tabs-3032/split.png) | [Web](assets/web-tabs-3032/normal-dark.png) · [Split](assets/web-tabs-3032/split-dark.png) |
-| 1920 × 1080 | [Web](assets/web-tabs-3032/normal-1920.png) · [Split](assets/web-tabs-3032/split-1920.png) | [Web](assets/web-tabs-3032/normal-1920-dark.png) · [Split](assets/web-tabs-3032/split-1920-dark.png) |
-| 640 × 900 | [Web](assets/web-tabs-3032/narrow.png) | [Web](assets/web-tabs-3032/narrow-dark.png) |
+| 1440 × 900 | [Document](assets/web-tabs-3032/before.png) · [Web](assets/web-tabs-3032/normal.png) · [Split](assets/web-tabs-3032/split.png) · [Find](assets/web-tabs-3032/find.png) · [Find in split](assets/web-tabs-3032/find-split.png) | [Web](assets/web-tabs-3032/normal-dark.png) · [Split](assets/web-tabs-3032/split-dark.png) · [Find](assets/web-tabs-3032/find-dark.png) · [Find in split](assets/web-tabs-3032/find-split-dark.png) |
+| 1920 × 1080 | [Web](assets/web-tabs-3032/normal-1920.png) · [Split](assets/web-tabs-3032/split-1920.png) · [Find](assets/web-tabs-3032/find-1920.png) | [Web](assets/web-tabs-3032/normal-1920-dark.png) · [Split](assets/web-tabs-3032/split-1920-dark.png) |
+| 640 × 900 | [Web](assets/web-tabs-3032/narrow.png) · [Find](assets/web-tabs-3032/find-narrow.png) | [Web](assets/web-tabs-3032/narrow-dark.png) · [Find](assets/web-tabs-3032/find-narrow-dark.png) |
 
 [Tab menu](assets/web-tabs-3032/menu.png) · [Command center](assets/web-tabs-3032/center.png) ·
 [Alert](assets/web-tabs-3032/error.png) · [Connection failure](assets/web-tabs-3032/failed.png) ·
-[Blank tab](assets/web-tabs-3032/blank.png)
+[Blank tab](assets/web-tabs-3032/blank.png) · [No matches](assets/web-tabs-3032/find-none.png) ·
+[Sign-in popup](assets/web-tabs-3032/popup.png)
 
 ## Read-only HTML tabs (#2115)
 

@@ -137,6 +137,10 @@ const allowance: Record<string, number> = {
   // 창을 열린 폴더와 무관하게 Host의 열기 요청 수신자로 등록하는 주기 조회. 외부 Host와의 동기화라 렌더 중에 할 수 없다.
   "shell/open-requests.ts": 1,
   "shell/panel-width.ts": 1,
+  // main 프로세스가 알리는 찾기 결과와 창의 Ctrl+F·F3 입력을 구독한다(#3032).
+  "shell/WebFindBar.tsx": 2,
+  // 페이지가 열고 닫은 탭을 main 프로세스에서 듣는다. 연 탭의 화면이 사라진 뒤에도 들어야 한다(#3032).
+  "shell/WebViewer.tsx": 1,
   "shell/useAssistantConversation.ts": 6,
   "shell/useAssistantConversationList.ts": 5,
   "shell/useAssistantProviderOptions.ts": 1,

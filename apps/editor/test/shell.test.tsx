@@ -30,7 +30,7 @@ import { readCollapsedFolderSections, readOpenTabs, visibleRecentFolders, writeC
 import { DocumentPanel } from "../src/shell/DocumentPanel.tsx";
 import { DocumentSettings } from "../src/shell/DocumentSettings.tsx";
 import { documentLocation, splitDocumentPath, unquotePath } from "../src/shell/document-path.ts";
-import { webAddress, webUrl, forwardsWebKey } from "../shared/web-tab.ts";
+import { countsAsPress, webAddress, webUrl, forwardsWebKey } from "../shared/web-tab.ts";
 import { overlaps } from "../src/shell/web-area.ts";
 
 import { connectionMessage, recoveryState } from "../src/shell/DaemonRecoveryDialog.tsx";
@@ -94,8 +94,12 @@ test("only a shared painted area covers a web tab, including fractional layout e
 });
 
 test("web focus keeps page editing keys and IME; tab switching follows shell full screen", () => {
-  for (const key of ["c", "v", "z", "y", "p", "f", "a"]) assert.equal(forwardsWebKey({ ctrlKey: true, key }, false), false);
-  assert.ok(forwardsWebKey({ ctrlKey: true, key: "/" }, false));
+  for (const key of ["c", "v", "z", "y", "p", "g", "a"]) assert.equal(forwardsWebKey({ ctrlKey: true, key }, false), false);
+  for (const key of ["/", "f"]) assert.ok(forwardsWebKey({ ctrlKey: true, key }, false));
+  // F3 belongs to the page until the shell has a search to continue.
+  for (const finding of [true, false]) assert.equal(forwardsWebKey({ shiftKey: true, key: "F3" }, false, finding), finding);
+  for (const key of ["Control", "Shift", "Alt", "Meta"]) assert.equal(countsAsPress(key), false);
+  for (const key of ["Enter", " ", "s"]) assert.ok(countsAsPress(key));
   assert.equal(forwardsWebKey({ shiftKey: true, key: "Tab" }, false), false);
   assert.equal(forwardsWebKey({ ctrlKey: true, key: "l", isComposing: true }, false), false);
   for (const full of [true, false]) assert.equal(forwardsWebKey({ ctrlKey: true, key: "Tab" }, full), full);
