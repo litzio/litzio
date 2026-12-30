@@ -7,6 +7,7 @@ import { Status } from "../components/ui/status.tsx";
 import { Tooltip, TooltipContent, TooltipTrigger } from "../components/ui/tooltip.tsx";
 import type { HostClient } from "../host-client.ts";
 import { i18n } from "../i18n.ts";
+import { formatDateTime } from "../format-time.ts";
 import { kindIcons, WorkflowMap } from "./WorkflowMap.tsx";
 import { displayStepName, readWorkflowOperationNames, stepKindLabel, stepName, type WorkflowOperationName } from "./workflow-editor-model.ts";
 import { readWorkflows, type WorkflowChange } from "./workflow-requests.ts";
@@ -35,11 +36,6 @@ function StepMarker({ state }: { state: WorkflowRunState }) {
   </span>;
 }
 
-export function formatWorkflowTime(start: Date) {
-  const today = start.toDateString() === new Date().toDateString();
-  return new Intl.DateTimeFormat(i18n.language, { dateStyle: today ? undefined : "medium", timeStyle: "short" }).format(start);
-}
-
 function formatDuration(start: number, end: number) {
   const seconds = Math.max(0, Math.floor((end - start) / 1000));
   return new Intl.NumberFormat(i18n.language, {
@@ -50,7 +46,7 @@ function formatDuration(start: number, end: number) {
 function WorkflowTime({ value, endedAt }: { value: string; endedAt?: string }) {
   const start = new Date(value);
   const duration = endedAt && formatDuration(start.getTime(), Date.parse(endedAt));
-  return <><time className="type-helper workflow-time" dateTime={value}>{formatWorkflowTime(start)}</time>{duration && <span>{duration}</span>}</>;
+  return <><time className="type-helper workflow-time" dateTime={value}>{formatDateTime(start)}</time>{duration && <span>{duration}</span>}</>;
 }
 
 function Elapsed({ since, queued }: { since: string; queued: boolean }) {
@@ -324,7 +320,7 @@ export function LastStepResult({ step, openOutput }: { step: WorkflowStepRecord;
       <div className="workflow-meta">
         <RunStatus state={step.state} />
         {step.endedAt && <time className="type-helper" dateTime={step.endedAt}>
-          {i18n.t("Ended at {{time}}", { time: formatWorkflowTime(new Date(step.endedAt)) })}
+          {i18n.t("Ended at {{time}}", { time: formatDateTime(new Date(step.endedAt)) })}
         </time>}
       </div>
       {step.title && <div className="type-item-name">{step.title}</div>}
