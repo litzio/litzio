@@ -104,7 +104,6 @@ export function PluginSources({ registry, plugins, applyProgress, change, busy, 
   const [officialCatalog, setOfficialCatalog] = useState<{ entries?: Entry[]; problem?: string }>({});
   const [publishing, setPublishing] = useState(false);
   const [publishFailure, setPublishFailure] = useState<string>();
-  const [cleanupWarning, setCleanupWarning] = useState(0);
   const [attempt, setAttempt] = useState<{ id: string; requestId: string; sourceId: string }>();
   const [failures, setFailures] = useState<Record<string, string>>({});
   const field = useId(), picker = useId(), filterId = useId();
@@ -223,8 +222,6 @@ export function PluginSources({ registry, plugins, applyProgress, change, busy, 
     setPublishConfirm(undefined);
     setPublishing(true);
     setPublishFailure(undefined);
-    setCleanupWarning(0);
-    let remainingBundles = 0;
     try {
       for (const item of items) {
         const key = sourceId + ":" + item.id;
@@ -232,8 +229,7 @@ export function PluginSources({ registry, plugins, applyProgress, change, busy, 
         setAttempt({ id: item.id, requestId, sourceId });
         setFailures(previous => ({ ...previous, [key]: "" }));
         try {
-          const result = await change("publish", { installed: item.id, to: sourceId, confirmEnv: item.env }, requestId);
-          remainingBundles += result.unreferencedBundles ?? 0;
+          await change("publish", { installed: item.id, to: sourceId, confirmEnv: item.env }, requestId);
         } catch (error) {
           if (entries.has(item.id)) setFailures(previous => ({ ...previous, [key]: writeError(error) }));
           else setPublishFailure(item.name + " · " + writeError(error));
@@ -243,7 +239,6 @@ export function PluginSources({ registry, plugins, applyProgress, change, busy, 
     } finally {
       // One refresh per batch so the same origins are not read again for every published plugin.
       reload();
-      setCleanupWarning(remainingBundles);
       setAttempt(undefined);
       setPublishing(false);
     }
@@ -271,10 +266,8 @@ export function PluginSources({ registry, plugins, applyProgress, change, busy, 
     if (!mirrorTarget || locked || !selectedMirrorIds.length) return;
     setSaving(true);
     setProblem("");
-    setCleanupWarning(0);
     try {
-      const result = await change("mirror", { to: mirrorTarget.source.sourceId, ids: selectedMirrorIds });
-      setCleanupWarning(result.unreferencedBundles ?? 0);
+      await change("mirror", { to: mirrorTarget.source.sourceId, ids: selectedMirrorIds });
       setMirrorTarget(undefined);
     } catch (error) { setProblem(writeError(error)); }
     finally { reload(); setSaving(false); }
@@ -284,10 +277,8 @@ export function PluginSources({ registry, plugins, applyProgress, change, busy, 
     const { entry, sourceId } = unpublishTarget;
     setSaving(true);
     setProblem("");
-    setCleanupWarning(0);
     try {
-      const result = await change("unpublish", { id: entry.id, source: sourceId, sha256: entry.sha256 });
-      setCleanupWarning(result.unreferencedBundles ?? 0);
+      await change("unpublish", { id: entry.id, source: sourceId, sha256: entry.sha256 });
       setCatalog(previous => previous.entries ? { entries: previous.entries.filter(item => item.id !== entry.id) } : previous);
       setUnpublishTarget(undefined);
       reload();
@@ -300,8 +291,6 @@ export function PluginSources({ registry, plugins, applyProgress, change, busy, 
     ...(active && error ? [{ id: `plugin-sources:${error}`, severity: "error" as const, message: error,
       actionLabel: i18n.t("Retry"), reveal: () => void refresh() }] : []),
     ...(active && publishFailure ? [{ id: "plugin-publish-error", severity: "error" as const, message: publishFailure }] : []),
-    ...(active && cleanupWarning ? [{ id: "plugin-bundle-cleanup", severity: "warning" as const,
-      message: i18n.t("The list was updated. Bundle files still in the folder: {{count}}.", { count: cleanupWarning }) }] : []),
   ]);
   const trustHint = i18n.t("This plugin runs with the Host OS permissions. Updates will not ask for trust again.");
   const receiveHint = confirm?.installed && <>

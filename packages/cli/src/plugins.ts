@@ -111,6 +111,12 @@ const pluginActions: Record<string, ActionParser> = {
     if (ids.length === 1 && ids[0] === "--all") return { action: "mirror", to, ids: "all" };
     return ids.some(id => id.startsWith("--")) ? undefined : { action: "mirror", to, ids };
   },
+  "cleanup-bundles": tokens => {
+    const files = tokens.slice(2, -2), source = tokens.at(-1);
+    if (tokens.at(-2) === "--from" && source && !source.startsWith("--") && files.length && files.every(file => file && !file.startsWith("--"))) {
+      return { action: "cleanup-bundles", source, files };
+    }
+  },
   unpublish: ([, action, id, from, source, ...rest]) =>
     id && !id.startsWith("--") && from === "--from" && source && !source.startsWith("--") && !rest.length
       ? { action, id, source } : undefined,
@@ -145,7 +151,8 @@ const pluginActions: Record<string, ActionParser> = {
   },
   "check-updates": ([, action, id, ...rest]) => rest.length === 0 ? { action, ...(id ? { id } : {}) } : undefined,
   "storage-show": idRequest,
-  "storage-clear": idRequest,
+  "storage-clear": tokens => tokens.length === 4 && tokens[3] === "--if-unregistered"
+    ? { action: "storage-clear", unregisteredId: tokens[2] } : idRequest(tokens),
   "secret-status": idRequest,
   "secret-delete": ([, action, id, name, ...rest]) => rest.length === 0 && name !== undefined ? { action, id, name } : undefined,
   settings: tokens => {

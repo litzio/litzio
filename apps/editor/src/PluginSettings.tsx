@@ -8,6 +8,7 @@ import { CopyButton } from "./components/CopyButton.tsx";
 import { PluginHeading } from "./PluginHeading.tsx";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "./components/ui/dropdown-menu.tsx";
 import { PluginApplySteps as ApplySteps } from "./PluginApplySteps.tsx";
+import { PluginCleanup, type CleanupNotice } from "./PluginCleanup.tsx";
 import { PluginSources } from "./PluginSources.tsx";
 import { compatibilityHint, pluginSourceError, sourceError, usePluginSources, useSidebarCatalogs, type Entry, type Source } from "./plugin-source-registry.ts";
 import { hostConnection } from "./host-client.ts";
@@ -71,7 +72,11 @@ export function PluginSettings({ desktop, navigation, focus, detail, sources, sh
   const [removed, setRemoved] = useState<string>();
   const { destination } = navigation;
   const active = shown || !!destination || !!sources || pending || !!batch;
-  const { plugins, loaded, error, change, applyProgress, listRead } = usePlugins(active, true);
+  const [notices, setNotices] = useState<CleanupNotice[]>([]);
+  const watchingRemoval = notices.some(notice => notice.kind !== "bundles");
+  const { plugins, loaded, error, change, applyProgress, listRead } = usePlugins(active || watchingRemoval, active);
+  const currentNotices = notices.filter(notice => notice.kind === "bundles" || !plugins.some(plugin => plugin.id === notice.plugin));
+  if (currentNotices.length !== notices.length) setNotices(currentNotices);
   const [addingFromGitHub, setAddingFromGitHub] = useState(false);
   const [listProblem, setListProblem] = useState("");
   const [openingFolder, setOpeningFolder] = useState(false);
@@ -288,7 +293,13 @@ export function PluginSettings({ desktop, navigation, focus, detail, sources, sh
         setFresh(id);
       } else {
         setRemoved(id);
-        await change("unregister", { id });
+        const { retainedStorageFile, retainedDataDirectory } = await change("unregister", { id });
+        const name = item.name;
+        if (retainedStorageFile || retainedDataDirectory) setNotices(previous => [
+          ...previous.filter(notice => notice.kind === "bundles" || notice.plugin !== id),
+          ...(retainedStorageFile ? [{ kind: "storage" as const, plugin: id, name, path: retainedStorageFile }] : []),
+          ...(retainedDataDirectory ? [{ kind: "data" as const, plugin: id, name, path: retainedDataDirectory }] : []),
+        ]);
         setFresh(undefined);
       }
     } catch (error) {
@@ -380,7 +391,16 @@ export function PluginSettings({ desktop, navigation, focus, detail, sources, sh
           <PluginSources registry={registry} plugins={plugins} applyProgress={applyProgress} busy={busy} active={sourcesVisible}
             change={async (...args) => {
               setBusy(true);
-              try { return await change(...args); } finally { setBusy(false); reload(); }
+              try {
+                const result = await change(...args);
+                const source = registry.sources?.find(item => item.sourceId === (args[1].to ?? args[1].source));
+                if (source && result.unreferencedBundles) {
+                  const notice: CleanupNotice = { kind: "bundles", source, count: result.unreferencedBundles,
+                    files: result.unreferencedFiles, key: newPluginObservationId() };
+                  setNotices(previous => [...previous, notice]);
+                }
+                return result;
+              } finally { setBusy(false); reload(); }
             }} />
         </PanelScroll>
       </ScreenLayout>
@@ -455,7 +475,9 @@ export function PluginSettings({ desktop, navigation, focus, detail, sources, sh
             <h2 className="type-item-name">{i18n.t(confirm.offer ? plugin ? "Trust and get from this source?" : "Trust and install {{name}}?" : "Remove {{name}}?", { name: current.name })}</h2>
             {confirm.offer && plugin && <p>{i18n.t("This replaces {{name}} on this PC with the copy from this source. Settings and data are kept, and future updates come from this source.", { name: current.name })}</p>}
             <p>{i18n.t(confirm.offer ? "Plugins can read and write files or run other programs on this PC. Install only from sources you trust. Updates will not ask again."
-              : "This deletes the plugin’s settings, saved secrets and data folder. Your documents are kept.")}</p>
+              : plugin?.source?.kind === "local"
+                ? "This deletes settings, secrets, saved values and the data folder. Your documents and the original plugin folder are kept."
+                : "This deletes settings, secrets, saved values and the data folder. Your documents are kept.")}</p>
             <div className="settings-actions">
               <Button variant={confirm.offer ? "default" : "destructive"} size="sm" disabled={busy} onClick={() => void submit(confirm)}>
                 {i18n.t(confirm.offer ? plugin ? "Get from this source" : "Trust and install" : "Remove")}</Button>
@@ -490,6 +512,9 @@ export function PluginSettings({ desktop, navigation, focus, detail, sources, sh
     </div>
   </PanelScroll>;
   return <>
+    {currentNotices.map(notice =>
+      <PluginCleanup key={notice.kind === "bundles" ? notice.key : notice.path} notice={notice} change={change}
+        resolve={() => setNotices(previous => previous.filter(item => item !== notice))} />)}
     {dialogs}
     <Dialog open={!!trust} onOpenChange={open => { if (!open && !busy) setTrust(undefined); }}><DialogContent className="plugin-settings-dialog"><DialogHeader><DialogTitle>{i18n.t("Trust and enable {{name}}?", { name: trust?.name ?? trust?.id ?? "" })}</DialogTitle><DialogDescription>{i18n.t("This plugin runs with the Host OS permissions. Updates will not ask for trust again.")}</DialogDescription></DialogHeader><div className="settings-actions"><Button disabled={busy} onClick={() => { if (trust) void runRow(trust, "enable", true); }}>{i18n.t("Trust and enable")}</Button><Button disabled={busy} variant="outline" onClick={() => setTrust(undefined)}>{i18n.t("Cancel")}</Button></div></DialogContent></Dialog>
     {browser}

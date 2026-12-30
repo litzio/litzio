@@ -80,7 +80,16 @@ export function usePlugins(active = true, observeApply = false) {
       else window.dispatchEvent(new Event("plugins-changed"));
       if (value.receipt?.outcome === "failure" && action !== "check-updates") throw new PluginSourceError(value.code, value.error, value.reason);
       if ((action === "install" || action === "unregister") && (value.receipt?.outcome !== "success" || !Array.isArray(value.plugins))) throw new PluginSourceError();
-      return value as { unreferencedBundles?: number };
+      if (action === "unregister" && [value.retainedStorageFile, value.retainedDataDirectory].some(path =>
+        path !== undefined && (typeof path !== "string" || !path))) throw new PluginSourceError();
+      if (["publish", "unpublish", "mirror"].includes(action) && value.unreferencedFiles !== undefined &&
+          (!Array.isArray(value.unreferencedFiles) || value.unreferencedFiles.length !== value.unreferencedBundles ||
+          !value.unreferencedFiles.every((name: unknown) => typeof name === "string" && name))) throw new PluginSourceError();
+      if (action === "storage-clear" && (value.receipt?.outcome !== "success" || value.id !== args.unregisteredId)) throw new PluginSourceError();
+      if (action === "cleanup-bundles" && (value.receipt?.outcome !== "success" || !Array.isArray(value.unreferencedFiles) ||
+          value.unreferencedBundles !== value.unreferencedFiles.length ||
+          !value.unreferencedFiles.every((name: unknown) => Array.isArray(args.files) && args.files.includes(name)))) throw new PluginSourceError();
+      return value as { unreferencedBundles?: number; unreferencedFiles?: string[]; retainedDataDirectory?: string; retainedStorageFile?: string };
     } finally {
       if (writingSettings) --settingsWrites.current;
     }

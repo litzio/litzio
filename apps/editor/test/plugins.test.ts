@@ -1259,7 +1259,7 @@ test("Node notifications and badges follow the committed plugin activation", asy
   assert.deepEqual(await read(), []);
 });
 
-test("plugin data survives updates and Host restart, and unregister deletes only its folder", async () => {
+test("plugin data survives updates and Host restart, and unregister clears its folder and storage", async () => {
   const root = mkdtempSync(path.join(os.tmpdir(), "litzio-plugin-storage-"));
   const storageDirectory = path.join(root, "plugin-storage"), state = path.join(root, "state.json");
   const dataDirectory = path.join(root, "plugin-data");
@@ -1312,19 +1312,82 @@ test("plugin data survives updates and Host restart, and unregister deletes only
     await host.start();
     assert.deepEqual((await screen("get", "view")).result, saved);
     assert.equal((await fileOperation(id, "readFile")).result, "first model");
+    const pending = screen("set", "pending", "last write");
     const removed = await host.invoke("unregister", { id }) as any;
+    assert.equal((await pending).receipt.outcome, "success");
     assert.equal(removed.receipt.outcome, "success");
     assert.equal(removed.retainedDataDirectory, undefined);
-    assert.deepEqual((await show(id)).storage.view, saved);
+    assert.equal(removed.retainedStorageFile, undefined);
+    assert.deepEqual(Object.keys((await show(id)).storage), []);
     assert.equal(existsSync(expectedData(id)), false);
     assert.equal((await fileOperation(otherId, "readFile")).result, "other model");
     await host.invoke("install", { directory });
-    assert.deepEqual((await screen("get", "view")).result, saved);
+    assert.equal((await screen("get", "view")).result, undefined);
     assert.equal(existsSync(path.join(expectedData(id), "model.bin")), false);
   } finally {
     await host.close();
     rmSync(root, { recursive: true, force: true });
   }
+});
+
+test("storage cleanup retries require a verified absence and cannot clear a new installation", async t => {
+  const root = mkdtempSync(path.join(os.tmpdir(), "litzio-cleanup-"));
+  const id = "fixture.storage", state = path.join(root, "plugins.json"), directory = lifecycleFixture(root, id);
+  const storageDirectory = path.join(root, "storage"), dataDirectory = path.join(root, "data");
+  const file = path.join(storageDirectory, createHash("sha256").update(id).digest("hex") + ".json");
+  const open = () => new PluginHost(state, { storageDirectory, dataDirectory, warn: () => {} });
+  let host = open();
+  t.after(async () => { await host.close(); removeTestDirectory(root); });
+  const read = async () => ((await host.invoke("storage-show", { id })) as any).storage.view;
+  const retry = () => host.invoke("storage-clear", { unregisteredId: id }) as Promise<any>;
+  const write = async (value: string) => {
+    assert.equal((await host.invoke("screen-storage", { plugin: id, method: "set", key: "view", value }) as any).receipt.outcome, "success");
+  };
+  const removeLocked = async () => {
+    const unlink = fs.unlinkSync;
+    const lock = t.mock.method(fs, "unlinkSync", (name: fs.PathLike) => {
+      if (name === file) throw Object.assign(new Error("locked"), { code: "EBUSY" });
+      unlink(name);
+    });
+    try {
+      const result = await host.invoke("unregister", { id }) as any;
+      assert.equal(result.receipt.outcome, "success");
+      assert.deepEqual(result.plugins, []);
+      assert.equal(result.retainedStorageFile, file);
+      assert.equal((await retry()).code, "storage_io");
+    } finally { lock.mock.restore(); }
+  };
+  await host.invoke("install", { directory });
+  await write("first");
+  await removeLocked();
+  assert.equal(await read(), "first");
+  assert.equal((await retry()).receipt.outcome, "success");
+  assert.equal(existsSync(file), false);
+
+  await host.invoke("install", { directory });
+  await write("second");
+  await removeLocked();
+  await host.close();
+  fs.renameSync(state, state + ".backup");
+  host = open();
+  await host.start();
+  assert.equal((await retry()).code, "registration_unavailable");
+  writeFileSync(state, "{");
+  assert.equal((await retry()).code, "registration_unavailable");
+  fs.unlinkSync(state);
+  const entry = path.join(directory, "host.js"), code = readFileSync(entry, "utf8");
+  writeFileSync(entry, code.replace("return {operations:", 'throw new Error("failed");return {operations:'));
+  assert.equal((await host.invoke("install", { directory }) as any).receipt.outcome, "failure");
+  assert.equal(await read(), "second");
+  writeFileSync(entry, code);
+  const install = host.invoke("install", { directory }) as Promise<any>;
+  const stale = retry();
+  assert.equal((await install).receipt.outcome, "success");
+  assert.equal((await stale).code, "plugin_already_registered");
+  assert.equal(await read(), "second");
+  await write("new");
+  assert.equal((await retry()).code, "plugin_already_registered");
+  assert.equal(await read(), "new");
 });
 
 test("unregister succeeds and reports the remaining data path when cleanup is blocked", async t => {
@@ -3828,6 +3891,7 @@ test("web sources follow file redirects and apply verified bundles through the H
   const mirror = async (to: string, ids: string[] | "all") => await officialHost!.invoke("mirror", { to, ids }) as any;
   assert.equal((await mirror("https://example.invalid/team", "all")).code, "source_read_only");
   assert.equal((await mirror(officialShow.sourceId, "all")).code, "source_official");
+  assert.equal((await officialHost!.invoke("cleanup-bundles", { source: officialShow.sourceId, files: [first.file] }) as any).code, "source_official");
   const listed = JSON.parse(readFileSync(path.join(source, "plugins.json"), "utf8"));
   listed.plugins[0] = { ...listed.plugins[0], name: "Official name", targetPlatform: "other-arch", icon: "File" };
   writeFileSync(path.join(source, "plugins.json"), JSON.stringify(listed));
@@ -3868,6 +3932,7 @@ test("web sources follow file redirects and apply verified bundles through the H
   assert.equal(mirrored.receipt.outcome, "success", JSON.stringify(mirrored));
   assert.deepEqual(mirrored.importedIds, [id]);
   assert.equal(mirrored.unreferencedBundles, 0);
+  assert.deepEqual(mirrored.unreferencedFiles, []);
   assert.deepEqual(JSON.parse(readFileSync(importedAbout, "utf8")), details.about);
   const mirrorIndex = path.join(mirrorTarget, "plugins.extensions.json");
   const indexed = () => JSON.parse(readFileSync(mirrorIndex, "utf8")).plugins;
@@ -4187,10 +4252,45 @@ test("folder sources publish and apply immutable bundles while retaining the run
   assert.equal((await unpublish({ id, source: sourceId, sha256: first.entry.sha256 })).code, "source_changed");
   assert.equal((await unpublish({ id: "fixture.absent", source })).code, "plugin_not_listed");
   assert.equal((await unpublish({ id, source: "https://example.invalid/plugins/" })).code, "source_read_only");
-  const removed = await unpublish({ id, source: sourceId, sha256: current.sha256 });
+  const retry = (files: string[], locator = sourceId) => publisher.invoke("cleanup-bundles", { source: locator, files }) as Promise<any>;
+  const publishedIndex = readFileSync(index);
+  const locked = [current.file, aboutName(current.sha256)];
+  const unlink = fs.promises.unlink;
+  const lock = t.mock.method(fs.promises, "unlink", async (file: fs.PathLike) => {
+    if (locked.some(name => file === path.join(saved.source.path, name))) throw Object.assign(new Error("locked"), { code: "EBUSY" });
+    return unlink(file);
+  });
+  syncBuiltinESMExports();
+  let removed;
+  try {
+    removed = await unpublish({ id, source: sourceId, sha256: current.sha256 });
+    assert.equal(removed.unreferencedBundles, 2);
+    assert.deepEqual(removed.unreferencedFiles.sort(), [...locked].sort());
+    assert.equal((await retry(locked)).unreferencedBundles, 2);
+  } finally { lock.mock.restore(); syncBuiltinESMExports(); }
+  for (const name of ["bad", "../" + current.file, "folder\\" + current.file, current.file + ".bak"]) {
+    assert.equal((await retry([...locked, name])).code, "invalid_bundle_file");
+  }
+  assert.equal((await retry(locked, "https://example.invalid/plugins/")).code, "source_read_only");
+  const unpublishedIndex = readFileSync(index);
+  fs.unlinkSync(index);
+  assert.equal((await retry(locked)).code, "catalog_missing");
+  writeFileSync(index, "{");
+  assert.equal((await retry(locked)).code, "invalid_catalog");
+  for (const name of locked) assert.ok(existsSync(path.join(source, name)));
+  writeFileSync(index, publishedIndex);
+  assert.deepEqual((await retry(locked)).unreferencedFiles, []);
+  for (const name of locked) assert.ok(existsSync(path.join(source, name)));
+  writeFileSync(index, unpublishedIndex);
+  assert.deepEqual((await retry([path.basename(nested)])).unreferencedFiles, [path.basename(nested)]);
+  assert.equal(readFileSync(nestedBundle, "utf8"), "fixture");
+  const upload = staleBundle(id, "e");
+  writeFileSync(upload, "upload");
+  assert.deepEqual((await retry(locked)).unreferencedFiles, []);
+  assert.equal((await retry(locked)).unreferencedBundles, 0);
+  assert.equal(readFileSync(upload, "utf8"), "upload");
   assert.equal(removed.receipt.outcome, "success", JSON.stringify(removed));
   assert.equal(removed.entry.id, id);
-  assert.equal(removed.unreferencedBundles, 0);
   assert.deepEqual((await show(sourceId)).plugins.map((entry: { id: string }) => entry.id), [otherId]);
   assert.deepEqual((await show(sourceId)).plugins[0].extensions, [".test.bin", ".shared", ".csv"]);
   assert.equal(existsSync(path.join(source, current.file)), false);

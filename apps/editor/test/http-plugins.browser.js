@@ -216,7 +216,9 @@ async (page, { expect, pluginFixture, screenshots, openFolderPicker, openDocumen
   await expect(emptyAddress).toBeVisible();
   await captureSource("empty-catalog");
   await addSource(sourceFixture.source);
-  const teamSourcePath = cli("sources", "list").sources.find(source => source.name === "Team plugins").path;
+  const listedSources = cli("sources", "list").sources;
+  const teamSourcePath = listedSources.find(source => source.name === "Team plugins").path;
+  const officialId = listedSources.find(source => source.official).sourceId;
   await expect(panel.getByLabel("Source address", { exact: true })).toHaveJSProperty("title", teamSourcePath);
   await expect(panel.getByText(teamSourcePath, { exact: true })).toBeVisible();
   await expect(emptyAddress).toBeHidden();
@@ -301,7 +303,8 @@ async (page, { expect, pluginFixture, screenshots, openFolderPicker, openDocumen
   await openSources();
   const sourceSelect = panel.getByLabel("Source address", { exact: true });
   await sourceSelect.selectOption({ label: "Team plugins" });
-  cli("check-updates", catalogId);
+  // The sidebar badge accounts for all installed plugins, including the capture fixture.
+  cli("check-updates");
   await expect(sidebar.getByText("Up to date", { exact: true })).toBeVisible();
   const removeButton = panel.getByRole("button", { name: "Remove…", exact: true });
   await removeButton.click();
@@ -327,9 +330,86 @@ async (page, { expect, pluginFixture, screenshots, openFolderPicker, openDocumen
   await expect(sidebar.getByText("Up to date", { exact: true })).toHaveCount(0);
   await expect(installedCatalog.getByRole("button", { name: "Open", exact: true })).toBeVisible();
   await captureSource("removed");
-  cli("unregister", catalogId);
+  const captureCleanup = async (state, theme, width = 1440) => {
+    if (!screenshots) return;
+    await page.mouse.move(0, 0);
+    await page.setViewportSize({ width, height: width === 1920 ? 1080 : 900 });
+    await page.evaluate(theme => {
+      document.documentElement.dataset.theme = theme;
+      // Display synthetic addresses in place of the machine-specific fixture paths.
+      document.querySelectorAll(".plugin-source-address").forEach((node, index) => {
+        node.textContent = index ? "\\\\team\\shared\\plugins" : "공식 배포처 · https://example.invalid/plugins/";
+      });
+    }, theme);
+    await page.screenshot({ path: "tmp/plugin-cleanup-3007/" + state + "-" + width + "-" + theme + ".png", animations: "disabled" });
+  };
+  const askRemoval = async () => {
+    await installedCatalog.getByRole("button", { name: /^(More|더 보기)$/ }).click();
+    await page.getByRole("menuitem", { name: /^(Remove…|제거…)$/ }).click();
+    const dialog = page.locator(".plugin-confirm");
+    await expect(dialog.getByRole("button", { name: /^(Cancel|취소)$/ })).toBeFocused();
+    await expect(dialog).toContainText(/saved values|저장된 값/);
+    return dialog;
+  };
+  const startExample = route => route.fulfill({ json: { start: true, samples: { ko: "D:\\Example\\설계 노트.md" } } });
+  const officialExample = route => route.request().postDataJSON()?.action === "source-show" && route.request().postDataJSON().source === officialId
+    ? route.fulfill({ json: { plugins: [{ id: "example.checklist", name: "문서 검토", description: "검토 항목과 결정 사항을 모아 봅니다.", compatible: true }], receipt: { outcome: "success" } } })
+    : route.fallback();
+  if (screenshots) {
+    await page.route("**/api/document", startExample);
+    await page.route("**/api/plugins", officialExample);
+    await page.evaluate(() => localStorage.setItem("litzio.recentFolders.v2", JSON.stringify(["D:\\Example\\검토 자료", "D:\\Example\\주간 회의"])));
+    await setCaptureLanguage("ko");
+    await pickCatalog();
+  }
+  const catalogRemoval = await askRemoval();
+  await expect(catalogRemoval).not.toContainText(/original plugin folder|원본 폴더/);
+  await captureCleanup("catalog", "dark");
+  const storagePath = "D:\\Example\\plugin-storage\\" + "a4fc0217".repeat(8) + ".json";
+  const dataPath = "D:\\Example\\plugin-data\\" + "a4fc0217".repeat(8);
+  const retryDeletion = page.getByRole("button", { name: /^(Retry deletion|다시 지우기)$/ });
+  let storageRequest;
+  const withRetainedPaths = async route => {
+    const body = route.request().postDataJSON();
+    if (body?.action === "storage-clear") {
+      storageRequest = body;
+      return route.fulfill({ json: { code: "storage_io", receipt: { outcome: "failure" } } });
+    }
+    if (body?.action !== "unregister") return route.fallback();
+    const response = await route.fetch();
+    await route.fulfill({ response, json: { ...await response.json(), retainedStorageFile: storagePath, retainedDataDirectory: dataPath } });
+  };
+  await page.route("**/api/plugins", withRetainedPaths);
+  await catalogRemoval.getByRole("button", { name: /^(Remove|제거)$/ }).click();
+  await expect(page.getByText(storagePath, { exact: true })).toBeVisible();
+  await expect(page.getByText(dataPath, { exact: true })).toBeVisible();
+  await expect(page.locator("#notification-list").getByText(/Reinstalling this plugin will reuse them|다시 설치하면 이 값을/)).toBeVisible();
+  await expect(page.locator(".plugin-cleanup-path").getByRole("button", { name: /^(Copy path|경로 복사)$/ })).toHaveCount(2);
+  await expect(retryDeletion).toHaveCount(1);
+  await captureCleanup("retained", "dark");
+  await retryDeletion.click();
+  await expect(page.locator("#notification-list").getByText(/Could not confirm deletion|삭제를 확인하지 못했습니다/)).toBeVisible();
+  expect(storageRequest).toEqual({ action: "storage-clear", unregisteredId: catalogId });
+  await expect(retryDeletion).toBeVisible();
+  await page.unroute("**/api/plugins", withRetainedPaths);
   if (screenshots) cli("unregister", "fixture.catalog-notes");
   cli("install", sourceFixture.directory);
+  await page.evaluate(() => window.dispatchEvent(new Event("plugins-changed")));
+  await expect(retryDeletion).toHaveCount(0);
+  await expect(page.getByText(storagePath, { exact: true })).toHaveCount(0);
+  await pickCatalog();
+  const localRemoval = await askRemoval();
+  await expect(localRemoval).toContainText(/original plugin folder|원본 폴더/);
+  await captureCleanup("local", "light");
+  await captureCleanup("local", "dark");
+  await page.keyboard.press("Escape");
+  await expect(localRemoval).toBeHidden();
+  if (screenshots) {
+    await page.unroute("**/api/document", startExample);
+    await page.unroute("**/api/plugins", officialExample);
+    await page.evaluate(() => localStorage.removeItem("litzio.recentFolders.v2"));
+    await setCaptureLanguage("en");
+  }
   await openSources();
   await panel.getByRole("button", { name: "Add source…", exact: true }).click();
   await page.getByLabel("Folder path or web address").fill(sourceFixture.newSource);
@@ -384,11 +464,55 @@ async (page, { expect, pluginFixture, screenshots, openFolderPicker, openDocumen
     await captureUnpublish("confirm", "1440-dark");
     await page.evaluate(() => { document.documentElement.dataset.theme = "light"; });
   }
-  await unpublishDialog.getByRole("button", { name: "Unpublish", exact: true }).click();
+  if (screenshots) {
+    await unpublishDialog.getByRole("button", { name: "Cancel", exact: true }).click();
+    await page.route("**/api/plugins", officialExample);
+    await setCaptureLanguage("ko");
+    await openSources();
+    await row().getByRole("button", { name: "Catalog screen fixture 더 보기" }).click();
+    await menu("배포 제거…").click();
+  }
+  // The Host tests exercise deletion failures. Here vary the remainder across responses.
+  const retries = [];
+  let failedFiles, removalSource;
+  const cleanupResponse = async route => {
+    const body = route.request().postDataJSON();
+    if (body?.action !== "unpublish" && body?.action !== "cleanup-bundles") return route.fallback();
+    const response = await route.fetch();
+    const result = await response.json();
+    if (body.action === "unpublish") {
+      removalSource = body.source;
+      failedFiles = [result.entry.file, result.entry.file.replace(".litzio-plugin.tgz", ".about.json")];
+    } else retries.push(body);
+    const unreferencedFiles = failedFiles.slice(retries.length);
+    await route.fulfill({ response, json: { ...result, unreferencedFiles, unreferencedBundles: unreferencedFiles.length } });
+  };
+  await page.route("**/api/plugins", cleanupResponse);
+  await page.getByRole("dialog").getByRole("button", { name: /^(Unpublish|배포 제거)$/ }).click();
   await expect(unpublishDialog).toBeHidden();
-  await expect(panel.getByText("This source has no plugins")).toBeVisible();
+  await expect(panel.getByText(/This source has no plugins|이 배포처에 플러그인이 없습니다/)).toBeVisible();
   await expect(row()).toHaveCount(0);
   await expect(unpublish).toBeHidden();
+  await expect(retryDeletion).toBeVisible();
+  for (const file of failedFiles) await expect(page.getByText(file, { exact: true })).toBeVisible();
+  await captureCleanup("bundles", "light");
+  await captureCleanup("bundles", "dark");
+  await captureCleanup("bundles", "dark", 1920);
+  await captureCleanup("bundles", "dark", 640);
+  await retryDeletion.click();
+  await expect(page.getByText(failedFiles[0], { exact: true })).toHaveCount(0);
+  await expect(page.getByText(failedFiles[1], { exact: true })).toBeVisible();
+  await retryDeletion.click();
+  await expect(retryDeletion).toHaveCount(0);
+  await expect(page.getByText(failedFiles[1], { exact: true })).toHaveCount(0);
+  expect(retries).toEqual([failedFiles, failedFiles.slice(1)].map(files => ({ action: "cleanup-bundles", source: removalSource, files })));
+  await page.unroute("**/api/plugins", cleanupResponse);
+  if (screenshots) {
+    await page.unroute("**/api/plugins", officialExample);
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await setCaptureLanguage("en");
+    await openSources();
+  }
   cli("unregister", catalogId);
   cli("install", sourceFixture.directory);
   await page.evaluate(() => window.dispatchEvent(new Event("plugins-changed")));
@@ -450,7 +574,6 @@ async (page, { expect, pluginFixture, screenshots, openFolderPicker, openDocumen
   cli("publish", notes.directory, "--to", sourceFixture.official);
   cli("publish", layout.directory, "--to", sourceFixture.official);
   cli("publish", layout.directory, "--to", sourceFixture.newSource, "--platform", "unsupported-cpu");
-  const officialId = cli("sources", "list").sources.find(source => source.official).sourceId;
   cli("install", notes.id, "--source", officialId);
   await page.evaluate(() => window.dispatchEvent(new Event("plugins-changed")));
   await sourceSelect.selectOption({ label: "New team source" });
@@ -571,7 +694,7 @@ async (page, { expect, pluginFixture, screenshots, openFolderPicker, openDocumen
       await captureWeb("list", "light");
     }
     await webRow.getByRole("button", { name: /^(Install Catalog screen fixture|Catalog screen fixture 설치)$/ }).click();
-    await page.getByRole("dialog").getByRole("button", { name: /^(Trust and install|신뢰하고 설치)$/ }).click();
+    await page.getByRole("dialog").getByRole("button", { name: /^(Trust and install|믿고 설치)$/ }).click();
     if (screenshots) {
       await expect(webRow.locator(".plugin-apply-metric")).toHaveText(/\d.*\/.*\d/);
       await captureWeb("installing", "light");
@@ -759,7 +882,6 @@ async (page, { expect, pluginFixture, screenshots, openFolderPicker, openDocumen
     await pickDrive();
     await page.getByText(width === 640 ? "상세 정보" : "Details", { exact: true }).click();
     await page.screenshot({ path: `tmp/plugin-list-1379/detail-${width}.png`, mask: [page.locator(".activity-bar-status")] });
-    if (width === 640) await page.getByRole("button", { name: "목록으로" }).click();
     await page.getByRole("switch", { name: width === 640 ? "Drive fixture 활성화" : "Enable Drive fixture", exact: true }).click();
     await page.screenshot({ path: `tmp/plugin-list-1379/confirmation-${width}.png`, mask: [page.locator(".activity-bar-status")] });
   }
@@ -910,11 +1032,12 @@ async (page, { expect, pluginFixture, screenshots, openFolderPicker, openDocumen
       await page.reload();
       await page.getByRole("button", { name: "플러그인", exact: true }).click();
       await expect(driveRow.getByRole("status").filter({ hasText: "새 버전" })).toBeVisible();
+      await pickDrive();
       await page.locator("#panel-plugins").screenshot({ path: `tmp/plugin-local-update-1750/after-${width}-${theme}.png` });
     }
     await page.evaluate(() => { localStorage.setItem("litzio.uiLanguage", "en"); localStorage.setItem("litzio.theme", "light"); });
     await page.setViewportSize({ width: 1440, height: 900 });
-    await page.reload(); await openManager();
+    await page.reload(); await pickDrive();
   }
   const updated = page.waitForResponse(response => response.url().endsWith("/api/plugins") && response.request().postDataJSON()?.action === "update");
   await driveDetail.getByRole("button", { name: "Update", exact: true }).click();
@@ -960,7 +1083,7 @@ async (page, { expect, pluginFixture, screenshots, openFolderPicker, openDocumen
     }
     await page.evaluate(() => { localStorage.setItem("litzio.uiLanguage", "en"); localStorage.setItem("litzio.theme", "light"); });
     await page.reload();
-    await openManager();
+    await pickDrive();
   } else {
     await verifyPluginAlignment(false, "light");
   }
@@ -1161,12 +1284,12 @@ async (page, { expect, pluginFixture, screenshots, openFolderPicker, openDocumen
   await observer.getByTestId('activity-bar').getByRole('button', { name: 'Drive fixture', exact: true }).click();
   await expect(observer.getByText('Updated runtime fixture', { exact: true })).toBeVisible();
   await page.bringToFront();
-  pluginFixture.cli(["plugins", "unregister", "fixture.drive"]);
   const stored = pluginFixture.cli(["plugins", "storage-show", "fixture.drive"]);
   expect(stored.id).toBe("fixture.drive");
   expect(stored.storage).toEqual({ view: "Saved on close" });
-  expect(pluginFixture.cli(["plugins", "storage-clear", "fixture.drive"]).receipt.outcome).toBe("success");
+  pluginFixture.cli(["plugins", "unregister", "fixture.drive"]);
   expect(pluginFixture.cli(["plugins", "storage-show", "fixture.drive"]).storage).toEqual({});
+  expect(pluginFixture.cli(["plugins", "storage-clear", "fixture.drive"]).receipt.outcome).toBe("success");
   await expect(observer.getByText('Updated runtime fixture', { exact: true })).not.toBeVisible();
   await returnToObserver();
   await expect(observer.getByTestId('activity-bar').getByRole('button', { name: 'Drive fixture', exact: true })).toHaveCount(0);

@@ -14,7 +14,7 @@ import { readTimeseriesPresets } from "@litzio/plugin-sdk/node";
 import { readPluginIcon } from "./plugin-icon.ts";
 import { artifactDigestAsync } from "./artifact-digest.mjs";
 import { canonicalRecordedPath, copyPluginFiles, includeSourceFile, InstalledArtifacts } from "./installed-artifacts.ts";
-import { CatalogError, assertWritableSource, bundleRequirements, catalogDirectory, catalogError, catalogWritable, isWebSource, mirrorBundles, normalizeSourceAddress, pluginId, publishBundle, readCatalog, readExtensions, readSourceAbout, sha256, sourceName, stageBundle, unpublishBundle, type CatalogEntry } from "./plugin-catalog.ts";
+import { CatalogError, assertWritableSource, bundleRequirements, catalogDirectory, catalogError, catalogWritable, cleanupBundles, isWebSource, mirrorBundles, normalizeSourceAddress, pluginId, publishBundle, readCatalog, readExtensions, readSourceAbout, sha256, sourceName, stageBundle, unpublishBundle, type CatalogEntry } from "./plugin-catalog.ts";
 import { IntroError, pluginExtensions, pluginUsage, readPluginIntro } from "./plugin-about.ts";
 import { compatibility, PluginSources } from "./plugin-sources.ts";
 import { readPluginRegistrations, type GitHubRegistration, type InstalledPlugin, type PluginRegistration } from "./plugin-registrations.ts";
@@ -41,7 +41,7 @@ import { PluginStorageStore } from "./plugin-storage.ts";
 import { createPluginScreenSignals } from "./plugin-screen-signals.ts";
 import type { ScreenSignalPoll } from "../../shared/screen-signals.ts";
 
-type StorageInput = { id?: string; plugin?: string; method?: unknown; key?: unknown; value?: unknown };
+type StorageInput = { id?: string; unregisteredId?: string; plugin?: string; method?: unknown; key?: unknown; value?: unknown };
 const publishOptions = {
   to: z.string().min(1),
   sourceName: sourceName.optional(),
@@ -53,6 +53,7 @@ const publishInput = z.union([
 ]);
 const catalogInstallInput = z.strictObject({ id: pluginId, source: z.string().min(1), sha256: sha256.optional(), replace: z.boolean().optional() });
 const sourceLocatorInput = z.strictObject({ source: z.string().min(1) });
+const cleanupInput = sourceLocatorInput.extend({ files: z.array(z.string()).min(1) });
 const unpublishInput = sourceLocatorInput.extend({ id: pluginId, sha256: sha256.optional() });
 const aboutInput = z.strictObject({ id: pluginId, source: z.string().min(1).optional(), sha256: sha256.optional() })
   .refine(input => !input.sha256 || !!input.source, "A bundle hash requires a plugin source.");
@@ -1427,16 +1428,21 @@ export class PluginHost {
     if (this.closed) return Promise.reject(new Error("Plugin Host is closing"));
     if (action === "screen-invoke") return this.invokeOperation(args.operation!, args.input, undefined, args.plugin);
     if (action === "invoke") return this.invokeOperation(args.operation!, args.input);
-    if (action === "screen-storage" || action === "storage-show" || action === "storage-clear") return this.invokeStorage(action, args);
+    // Do not send an unconditional id for a retry: older Hosts must fail closed.
+    const retryStorage = action === "storage-clear" && Object.hasOwn(args, "unregisteredId")
+      ? z.strictObject({ unregisteredId: pluginId }).parse(args) : undefined;
+    if (action === "storage-clear" && !retryStorage) z.strictObject({ id: z.unknown().optional() }).parse(args);
+    if (action === "screen-storage" || action === "storage-show" || action === "storage-clear" && !retryStorage) return this.invokeStorage(action, args);
     const publishing = action === "publish" ? publishInput.parse(args) : undefined;
     const about = action === "about" ? aboutInput.parse(args) : undefined;
     const mirroring = action === "mirror" ? mirrorInput.parse(args) : undefined;
+    const cleaning = action === "cleanup-bundles" ? cleanupInput.parse(args) : undefined;
     const unpublishing = action === "unpublish" ? unpublishInput.parse(args) : undefined;
     const catalogInstall = action === "install" && args.id !== undefined && args.source !== undefined ? catalogInstallInput.parse(args) : undefined;
     const creatingSource = action === "source-create" ? sourceCreateInput.parse(args) : undefined;
     const sourceLocator = ["source-add", "source-remove", "source-show", "source-writable", "source-publications"].includes(action) ? sourceLocatorInput.parse(args).source : creatingSource?.source;
     if (action === "source-list") z.strictObject({}).parse(args);
-    else if (!about && !publishing && !mirroring && !unpublishing && !catalogInstall && !sourceLocator) pluginManagementSchema.parse({ action, ...args });
+    else if (!retryStorage && !cleaning && !about && !publishing && !mirroring && !unpublishing && !catalogInstall && !sourceLocator) pluginManagementSchema.parse({ action, ...args });
     if (action === "list") return this.list().then(plugins => ({ plugins, pluginSdkVersion: SDK_VERSION }));
     const github = this.github.forOperation();
     if (action === "source-plugins") return github.find(args.source!).then(found => ({ ...found,
@@ -1565,14 +1571,28 @@ export class PluginHost {
           return { ...await mirrorBundles(origin.directory, target.directory, mirroring.ids), receipt: receipt("success") };
         } catch (error) { return catalogFailure(error); }
       }
-      if (unpublishing) {
+      if (retryStorage) {
+        // Run in the management queue so installation cannot race the guard and clear.
+        const id = retryStorage.unregisteredId;
+        let records;
+        try { records = readPluginRegistrations(this.file); }
+        catch { /* A failed read, like a missing registry, cannot authorize cleanup. */ }
+        if (!records) return { code: "registration_unavailable", error: "Could not verify plugin registrations.", receipt: receipt("failure") };
+        if (this.installed.has(id) || Object.hasOwn(records, id)) {
+          return { code: "plugin_already_registered", error: "The plugin is installed again.", receipt: receipt("failure") };
+        }
+        return this.invokeStorage("storage-clear", { id });
+      }
+      const removal = unpublishing ?? cleaning;
+      if (removal) {
         try {
-          assertWritableSource(unpublishing.source);
-          const target = await this.sources.open(unpublishing.source, true);
+          assertWritableSource(removal.source);
+          const target = await this.sources.open(removal.source, true);
           if (target.official) throw new CatalogError("source_official", "Plugins cannot be unpublished from the official source.");
           assertWritableSource(target.directory);
           if (creationScope) await catalogDirectory(target.directory, creationScope);
-          const result = await unpublishBundle(target.directory, unpublishing.id, unpublishing.sha256);
+          const result = "files" in removal ? await cleanupBundles(target.directory, removal.files)
+            : await unpublishBundle(target.directory, removal.id, removal.sha256);
           return { ...result, receipt: receipt("success") };
         } catch (error) { return catalogFailure(error); }
       }
@@ -1683,8 +1703,16 @@ export class PluginHost {
           this.errors.delete(id);
           this.reportedDigests.delete(id);
           this.removeCopy(r);
+          // No process or screen can submit new writes. Clear behind already accepted writes.
+          let retainedStorageFile: string | undefined;
+          try { await this.storage.run(id, "clear"); }
+          catch {
+            retainedStorageFile = this.storage.filePath(id);
+            this.warn(`Plugin storage cleanup failed for ${id}; values may remain at ${JSON.stringify(retainedStorageFile)}`);
+          }
           const retainedDataDirectory = await this.removeDataDirectory(id);
-          return { id, plugins: await this.list(), receipt: receipt("success"), ...(retainedDataDirectory ? { retainedDataDirectory } : {}) };
+          return { id, plugins: await this.list(), receipt: receipt("success"),
+            ...(retainedStorageFile ? { retainedStorageFile } : {}), ...(retainedDataDirectory ? { retainedDataDirectory } : {}) };
         } else if (action === "secret-status") {
           return { id, secrets: await this.secretStatus(id, (await this.installedArtifact(id, r)).manifest), receipt: { requestId: randomUUID(), operation: "plugins.secret-status", version: 1, scope: "host", outcome: "success" } };
         } else if (action === "secret-delete") {
