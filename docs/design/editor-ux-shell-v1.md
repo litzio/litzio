@@ -2550,8 +2550,10 @@ The confirmation stays open with an error if removal cannot be confirmed.
 Menus and popovers outside the page leave it live. Focusing or pressing the page dismisses
 them and keeps focus on the page. While a shell overlay covers the page, the shell displays a still image in memory, or the page
 background if capture fails. The page keeps running. Pressing the still dismisses transient surfaces
-without clicking through. Automatic alerts fold into the bell and keep their entries. During panel
-motion and tab or divider drags, the shell owns the drop and resize area. The full-screen bell
+without clicking through. Automatic alerts fold into the bell and keep their entries. The live page
+resizes with docked panels as their edges are dragged. For a panel slide or a split divider preview,
+the shell gives the still image time to paint before hiding the page. Tab drags immediately give
+the shell the drop area. The full-screen bell
 has room beside the page. See [Desktop isolation](desktop-distribution-v1.md#web-tab-isolation-3032).
 
 | Desktop | Light | Dark |
