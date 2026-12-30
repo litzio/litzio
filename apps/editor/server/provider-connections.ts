@@ -13,6 +13,7 @@ import { CopilotFirstRun, firstRunTimedOut } from "./copilot-first-run.ts";
 import { COPILOT_EFFORTS, CopilotAcp, copilotOptions, type CopilotOllama } from "./copilot-acp.ts";
 import { AI_PROVIDERS, providerCli } from "./provider-engine.ts";
 import { PLUGIN_AUTHORING_REFERENCES, PLUGIN_AUTHORING_SKILL_FILE, PLUGIN_AUTHORING_SKILL_NAME } from "./plugins/authoring-skill.ts";
+import { pluginSkillInstructions } from "./plugins/assistant-skills.ts";
 import { repeatLog } from "./daemon-log.ts";
 
 // Distribution builds inline the Markdown; tsx/Vite read the same source files.
@@ -207,8 +208,6 @@ export class ProviderConnections {
   environment(): AssistantEnvironment {
     mkdirSync(this.cwd, { recursive: true });
     const instructions = path.join(this.cwd, "AGENTS.md");
-    // Product-owned instructions; user Codex home/configuration is never written.
-    writeFileSync(instructions, ASSISTANT_INSTRUCTIONS);
     const skillsDirectory = path.join(this.cwd, ".agents", "skills");
     for (const [name, content] of [["litzio-guide", LITZIO_GUIDE], ["litzio-workflows", LITZIO_WORKFLOWS]] as const) {
       const directory = path.join(skillsDirectory, name);
@@ -217,7 +216,10 @@ export class ProviderConnections {
     }
     const authoringDirectory = path.join(skillsDirectory, PLUGIN_AUTHORING_SKILL_NAME);
     prepareAuthoringSkill(authoringDirectory, this.pluginAuthoring);
-    return { cwd: this.cwd, instructions, skills: this.skillNames(skillsDirectory) };
+    const skills = this.skillNames(skillsDirectory);
+    // Product-owned instructions; user Codex home/configuration is never written.
+    writeFileSync(instructions, ASSISTANT_INSTRUCTIONS + pluginSkillInstructions(skillsDirectory, skills));
+    return { cwd: this.cwd, instructions, skills };
   }
   private skillNames(directory: string) {
     try { return readdirSync(directory, { withFileTypes: true }).filter(entry => entry.isDirectory() && existsSync(path.join(directory, entry.name, "SKILL.md"))).map(entry => entry.name); }

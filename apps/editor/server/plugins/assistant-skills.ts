@@ -18,6 +18,24 @@ function removeOwned(parent: string, name: string) {
   rmSync(target, { recursive: true, force: true });
 }
 
+const frontmatterPattern = /^(?:\uFEFF)?---\r?\n([\s\S]*?)\r?\n---(?:\r?\n|$)/;
+
+/**
+ * Instruction lines for the plugin skills installed now, empty without any. Codex lists skills without their
+ * descriptions, so the assistant learns the purpose here. An unreadable skill is left out.
+ */
+export function pluginSkillInstructions(skillsDirectory: string, names: string[]) {
+  const lines = [];
+  for (const name of names.filter(name => name.startsWith(prefix)).sort()) {
+    try {
+      const frontmatter = frontmatterPattern.exec(readFileSync(path.join(skillsDirectory, name, "SKILL.md"), "utf8"));
+      const description = frontmatter && parseDocument(frontmatter[1]).get("description");
+      if (typeof description === "string") lines.push(`- ${name}: ${description.replace(/\s+/g, " ").trim()}`);
+    } catch { /* One broken skill must not stop the assistant. */ }
+  }
+  return lines.length ? `\n## 설치된 플러그인 스킬\n요청이 아래 용도에 맞으면 먼저 비서 작업 폴더의 .agents/skills/<이름>/SKILL.md를 UTF-8로 읽고 따른다.\n${lines.join("\n")}\n` : "";
+}
+
 export class AssistantSkillValidationError extends Error {
   constructor(readonly file: string, readonly field: string, message: string) {
     super(`${file}: ${field}: ${message}`);
@@ -37,7 +55,7 @@ function skillEntry(directory: string, manifest: PluginManifest, skill: PluginMa
   let text: string;
   try { text = readFileSync(path.join(source, "SKILL.md"), "utf8"); }
   catch { return fail("SKILL.md", "Expected a readable UTF-8 SKILL.md file."); }
-  const frontmatter = /^(?:\uFEFF)?---\r?\n([\s\S]*?)\r?\n---(?:\r?\n|$)/.exec(text);
+  const frontmatter = frontmatterPattern.exec(text);
   if (!frontmatter) return fail("frontmatter", "Expected YAML between opening and closing --- lines at the start of SKILL.md.");
   const document = parseDocument(frontmatter[1]);
   if (document.errors.length) fail("frontmatter", `Invalid YAML (${document.errors.map(error => error.code).join(", ")}); expected a mapping with name and description strings.`);

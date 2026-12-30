@@ -1,4 +1,4 @@
-import { appendFileSync, existsSync, readFileSync } from "node:fs";
+import { appendFileSync, existsSync, readFileSync, readdirSync } from "node:fs";
 import { randomUUID } from "node:crypto";
 import { createRequire } from "node:module";
 import path from "node:path";
@@ -18,7 +18,8 @@ rpc.onRequest(async (method, params) => {
   const { sessionId, clientTurnId, prompt } = params ?? {};
   const message = prompt?.split("User message:\n")[1]?.split("\n")[0];
   record({ method, sessionId, message, model: params?.model, modelId: params?.modelId, effort: params?.reasoningEffort,
-    inference: params?.inference, capi: params?.github?.capi, allowed: params?.policy?.allowedModels, clientTurnId, mode: params?.mode, pid: process.pid, result: params?.result, task: params?.id });
+    inference: params?.inference, capi: params?.github?.capi, allowed: params?.policy?.allowedModels, clientTurnId, mode: params?.mode,
+    skills: params?.skills?.directories?.flatMap(directory => readdirSync(directory)), configDiscovery: params?.enableConfigDiscovery, pid: process.pid, result: params?.result, task: params?.id });
   function emit(type, data = {}) {
     const event = { id: randomUUID(), type, data, timestamp: new Date().toISOString(), parentId: null };
     if (["user.message", "assistant.message"].includes(type)) record({ sessionId, event });

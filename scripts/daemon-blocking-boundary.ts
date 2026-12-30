@@ -128,8 +128,11 @@ const exceptions: Record<string, string[]> = {
   "html-preview.ts": ['fs.readSync(descriptor, bytes, length, bytes.length - length, null)'],
   // 설치·변경 확인 시 대상 트리의 파일을 하나씩 전부 해시
   "plugins/artifact-digest.mjs": ['readFileSync(file)'],
-  // 플러그인 SKILL.md 전체 읽기
-  "plugins/assistant-skills.ts": ['readFileSync(path.join(source, "SKILL.md"), "utf8")'],
+  // 설치할 때와 비서 환경을 준비할 때 플러그인 SKILL.md 전체 읽기
+  "plugins/assistant-skills.ts": [
+    'readFileSync(path.join(skillsDirectory, name, "SKILL.md"), "utf8")',
+    'readFileSync(path.join(source, "SKILL.md"), "utf8")',
+  ],
   // 플러그인 처리 코드 검증과 JSON 로드에 원문 전체 사용
   "plugins/plugin-host.ts": [
     'readFileSync(artifact.entry, "utf8")',
