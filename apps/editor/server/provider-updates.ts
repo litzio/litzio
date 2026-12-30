@@ -2,6 +2,7 @@ import { spawn, execFile, type ChildProcessWithoutNullStreams } from "node:child
 import { StringDecoder } from "node:string_decoder";
 import { CLI_POLICY as POLICY, wingetInstall, type ProviderCli, type ProviderCliAction, type ProviderUpdate, type ProviderVersion } from "../shared/assistant.ts";
 import { stopAgentProcess } from "./codex-app-server.ts";
+import { fileIdentity } from "./copilot-first-run.ts";
 import { blockedByPolicy, findExecutable, installedCli, runCli, runError, vsCodeCopilotShim, type InstalledCli } from "./provider-executable.ts";
 
 /** Adjustable: a stalled CLI update, installation or sign-in is ended and reported as failed. */
@@ -48,11 +49,13 @@ function launcher(bin: string) {
   const shell = process.platform === "win32" && /\.(cmd|bat)$/i.test(bin);
   return { command: shell ? `"${bin}"` : bin, shell };
 }
-/** Older CLIs without the subcommand still print help; only a listed `update` command counts. */
-async function listsUpdate(bin: string): Promise<boolean> {
+/** Older CLIs without the subcommand still print help; only a listed `update` command counts. Undefined: no answer. */
+async function listsUpdate(bin: string): Promise<boolean | undefined> {
   const { output } = await runCli(bin, ["--help"]);
-  return output !== undefined && /^\s+update\s/m.test(output);
+  return output === undefined ? undefined : /^\s+update\s/m.test(output);
 }
+/** What the last check read of a usable CLI: its version and, once asked, whether it has an `update` command. */
+type KnownCli = { installed: Promise<InstalledCli>; file?: string; updatable?: Promise<boolean | undefined> };
 
 /**
  * A run the Host starts for an executable: its own update, its installation or the provider's sign-in. `deviceCode`
@@ -72,6 +75,7 @@ export type ProviderSignIn = (options: { deviceCode: boolean; signal: AbortSigna
 export class ProviderUpdates {
   private runs = new Map<ProviderCli, ProviderUpdate>();
   private releases = new Map<ProviderCli, { version: string; checkedAt: number }>();
+  private known = new Map<ProviderCli, KnownCli>();
   private children = new Map<ProviderCli, { child: ChildProcessWithoutNullStreams; timer: ReturnType<typeof setTimeout> }>();
   private signIns = new Map<ProviderCli, AbortController>();
   private closed = false;
@@ -92,7 +96,32 @@ export class ProviderUpdates {
     return installed;
   }
   /** Every candidate judged again, as part of the CLI's first run until it has been ready. */
-  private async installed(provider: ProviderCli, timeoutMs?: number) { return await this.options.firstRun?.(provider) ?? await installedCli(this.candidates(provider), { timeoutMs }); }
+  private installed(provider: ProviderCli, timeoutMs?: number) {
+    const known: KnownCli = { installed: (async () => await this.options.firstRun?.(provider) ?? await installedCli(this.candidates(provider), { timeoutMs }))() };
+    this.known.set(provider, known);
+    const drop = () => { if (this.known.get(provider) === known) this.known.delete(provider); };
+    // One that cannot be used is checked again the next time.
+    void known.installed.then(({ path, problem }) => { if (problem || !path) drop(); else known.file = fileIdentity(path); }, drop);
+    return known.installed;
+  }
+  /** A run, or a problem found elsewhere, may have changed the CLI: the next `version` reads it again. */
+  forget(provider: ProviderCli) { this.known.delete(provider); }
+  /**
+   * The installed version against its latest public release, for a screen that shows only that. The CLI runs only when
+   * nothing is known of it: the last check's findings stand until `forget`, a new check or a changed file; a check in
+   * progress is joined. The release keeps its own reuse time.
+   */
+  async version(provider: ProviderCli, timeoutMs?: number): Promise<{ path: string | null; version: string | null } & ProviderVersion> {
+    const known = this.known.get(provider);
+    let installed = await known?.installed.catch(() => undefined);
+    if (installed && !installed.problem) {
+      if (this.known.get(provider) === known && known!.file !== fileIdentity(installed.path!)) this.forget(provider);
+      // Replaced, or forgotten while it was read: it no longer says what is installed.
+      if (this.known.get(provider) !== known) installed = undefined;
+    }
+    const { path, version, problem } = installed ?? await (this.known.get(provider)?.installed ?? this.installed(provider, timeoutMs));
+    return { path, version, ...problem ? { versionStatus: "unknown", updateUnavailable: problem } as const : await this.release(provider, version) };
+  }
   /**
    * Where the CLI is and its version, every candidate judged again. Without a usable CLI there is no version to compare
    * and the reason is `updateUnavailable`; the Host may install a missing or broken one, never one refused by policy.
@@ -106,7 +135,7 @@ export class ProviderUpdates {
   async release(provider: ProviderCli, installed: string | null): Promise<ProviderVersion> {
     const bin = this.executable(provider);
     // The comparison serves the update command; without one, no release request is made.
-    if (!bin || !await listsUpdate(bin)) return { versionStatus: "unknown", updateUnavailable: "unsupported" };
+    if (!bin || !await this.updatable(provider, bin)) return { versionStatus: "unknown", updateUnavailable: "unsupported" };
     const release = await this.latest(provider);
     const current = semver(installed), latest = semver(release?.version);
     const newer = current && latest ? latest.findIndex((part, index) => part !== current[index]) : -1;
@@ -114,6 +143,11 @@ export class ProviderUpdates {
       versionStatus: !current || !latest ? "unknown" : newer >= 0 && latest[newer]! > current[newer]! ? "available" : "current",
       ...(release ? { latestVersion: release.version, latestCheckedAt: release.checkedAt } : {}),
     };
+  }
+  private updatable(provider: ProviderCli, bin: string) {
+    const known = this.known.get(provider);
+    if (!known) return listsUpdate(bin);
+    return known.updatable ??= listsUpdate(bin).then(listed => { if (listed === undefined) known.updatable = undefined; return listed; });
   }
   private async latest(provider: ProviderCli) {
     const cached = this.releases.get(provider);

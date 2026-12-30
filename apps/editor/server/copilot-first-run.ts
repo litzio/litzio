@@ -5,7 +5,7 @@ import { FIRST_RUN_SHOWN_MS, findExecutable, installedCli, type InstalledCli } f
 const FIRST_RUN_TIMEOUT_MS = 3 * 60_000;
 
 /** The file a person or an update may replace; its path alone when it cannot be read (an app execution alias). */
-function identity(file: string) {
+export function fileIdentity(file: string) {
   try { const { size, mtimeMs } = statSync(file); return `${file}|${size}|${mtimeMs}`; } catch { return file; }
 }
 
@@ -37,12 +37,12 @@ export class CopilotFirstRun {
   /** The CLI's first run, joined by everyone; undefined once this executable has been ready, or when there is none. */
   async version(): Promise<InstalledCli | undefined> {
     const file = findExecutable("copilot", this.candidates()) ?? this.candidates()[Symbol.iterator]().next().value;
-    if (!file || this.ready === identity(file)) return undefined;
+    if (!file || this.ready === fileIdentity(file)) return undefined;
     this.ready = undefined;
     return this.share(async () => {
       const run = this.current!;
       const result = await (run.version ??= installedCli(this.candidates(), { deadline: run.startedAt + this.timeoutMs, signal: this.closing.signal }));
-      if (!result.problem && this.current === run) this.checked = identity(result.path!);
+      if (!result.problem && this.current === run) this.checked = fileIdentity(result.path!);
       return result;
     });
   }

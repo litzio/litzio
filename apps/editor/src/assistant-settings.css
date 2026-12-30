@@ -18,6 +18,10 @@
 .agent-models article p { margin: var(--space-2) 0; }
 .agent-updated { margin-right: auto; }
 .agent-provider-open { gap: var(--space-2); padding-inline: 0; }
+/* The version starts where the provider's name does, after its opening mark. */
+.agent-provider-open > [aria-hidden] { width: var(--space-2); }
+.agent-providers .settings-description { margin-top: 0; padding-inline-start: var(--space-4); font-variant-numeric: tabular-nums; }
+.agent-provider-newer { color: var(--id-color-warning); }
 .agent-ollama-url { display: flex; flex-direction: column; gap: var(--space-1); width: var(--layout-settings-control-width); max-width: 100%; text-align: start; }
 .agent-cli-update-result { display: flex; flex-direction: column; gap: var(--space-2); padding-block: var(--space-2); }
 .agent-cli-update-output { margin: var(--space-2) 0 0; padding: var(--space-2); max-height: var(--layout-agent-cli-output-height); overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere;

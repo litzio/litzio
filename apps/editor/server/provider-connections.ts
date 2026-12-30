@@ -3,7 +3,7 @@ import { closeSync, mkdirSync, openSync, readSync, writeFileSync, readdirSync, e
 import path from "node:path";
 import { hostPaths, type HostRun } from "./host-paths.ts";
 import { assistantCliEnvironment, hostCli } from "./assistant-cli.ts";
-import { DEFAULT_OLLAMA_URL, type AssistantSettings, type AssistantDiagnostics, type AssistantAccountUsage, type AssistantEnvironment, type AiModels, type AiModel, type AiProvider, type AssistantSkills, type ProviderCli } from "../shared/assistant.ts";
+import { DEFAULT_OLLAMA_URL, type AssistantSettings, type AssistantCliVersion, type AssistantDiagnostics, type AssistantAccountUsage, type AssistantEnvironment, type AiModels, type AiModel, type AiProvider, type AssistantSkills, type ProviderCli } from "../shared/assistant.ts";
 import { CodexAppServer } from "./codex-app-server.ts";
 import { codexSignIn } from "./codex-login.ts";
 import { ProviderUpdates, type ProviderCliRequest, type ProviderSignIn } from "./provider-updates.ts";
@@ -316,6 +316,11 @@ export class ProviderConnections {
   async installation(provider: AiProvider = "codex"): Promise<AssistantDiagnostics> {
     this.environment();
     return { provider, checkedAt: Date.now(), connected: false, ...await this.updates.installation(providerCli(provider), this.sdkFor(provider)?.startMs) };
+  }
+  /** Only the CLI's version and its latest release, from what the Host already knows of them where it can. */
+  async version(provider: AiProvider): Promise<AssistantCliVersion> {
+    const version = await this.updates.version(providerCli(provider), this.sdkFor(provider)?.startMs);
+    return { provider, checkedAt: Date.now(), ...version };
   }
   /** The connection, account and server state on top of `installation`; the latest-release read stays out. */
   async connection(provider: AiProvider, installation: AssistantDiagnostics): Promise<AssistantDiagnostics> {
