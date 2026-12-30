@@ -154,6 +154,8 @@ const exceptions: Record<string, string[]> = {
     'readFileSync(new URL("./assistant/AGENTS.md", import.meta.url), "utf8")',
     'readFileSync(file)',
     'readFileSync(new URL("./assistant/litzio-guide/SKILL.md", import.meta.url), "utf8")',
+    // 동기 environment()에 쓸 내장 원문을 개발 모듈 초기화 때 한 번 준비한다. 배포본은 인라인, 개발 원문은 크기 제한이 없어 커지면 초기화가 지연된다.
+    'readFileSync(new URL("./assistant/litzio-timeseries/SKILL.md", import.meta.url), "utf8")',
     'readFileSync(new URL("./assistant/litzio-workflows/SKILL.md", import.meta.url), "utf8")',
   ],
   // 캐시가 없거나 만료된 Windows PATH 조회, 최대 5초 timeout 설정
