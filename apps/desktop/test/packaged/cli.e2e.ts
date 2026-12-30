@@ -77,6 +77,7 @@ test("packaged RunAsNode satisfies CLI engines and the shim runs version/check/h
       const environment = await environmentResponse.json();
       assert.equal(readFileSync(environment.instructions, "utf8"), readFileSync(new URL("../../../editor/server/assistant/AGENTS.md", import.meta.url), "utf8"));
       assert.equal(readFileSync(path.join(environment.cwd, ".agents/skills/litzio-guide/SKILL.md"), "utf8"), readFileSync(new URL("../../../editor/server/assistant/litzio-guide/SKILL.md", import.meta.url), "utf8"));
+      assert.equal(readFileSync(path.join(environment.cwd, ".agents/skills/litzio-timeseries/SKILL.md"), "utf8"), readFileSync(new URL("../../../editor/server/assistant/litzio-timeseries/SKILL.md", import.meta.url), "utf8"));
       const plugins = (await (await fetch(`http://127.0.0.1:${address.port}` + "/api/plugins")).json()).plugins;
       assert.ok(plugins.some((p: any) => p.id === "fixture.isolated"));
 

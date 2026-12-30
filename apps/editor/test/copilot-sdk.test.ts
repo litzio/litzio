@@ -379,8 +379,8 @@ test("SDK sessions list the assistant folder's skills on create and resume witho
   const host = f.open();
   await settled(await host.send("again", (await host.chat.resume(c.id, settings)).id));
   const [created, resumed] = [f.rows("session.create")[0], f.rows("session.resume")[0]];
-  assert.deepEqual(created.skills.sort(), ["litzio-guide", "litzio-plugin-fixture---review", "litzio-workflows"]);
-  assert.deepEqual(resumed.skills.sort(), ["litzio-guide", "litzio-workflows"]);
+  assert.deepEqual(created.skills.sort(), ["litzio-guide", "litzio-plugin-fixture---review", "litzio-timeseries", "litzio-workflows"]);
+  assert.deepEqual(resumed.skills.sort(), ["litzio-guide", "litzio-timeseries", "litzio-workflows"]);
   for (const row of [created, resumed]) assert.notEqual(row.configDiscovery, true, "personal skills stay out");
 });
 
@@ -405,7 +405,7 @@ test("Ollama binds inference on create and resume, switches effort and rejects a
   assert.equal(f.rows("session.permissions.handlePendingPermissionRequest")[0].result.kind, "approve-once");
   const row = f.rows("session.create")[0];
   assert.deepEqual(row.allowed, ["ollama/vision"]);
-  assert.deepEqual(row.skills.sort(), ["litzio-guide", "litzio-workflows"]);
+  assert.deepEqual(row.skills.sort(), ["litzio-guide", "litzio-timeseries", "litzio-workflows"]);
   assert.deepEqual(row.capi, { enabled: false });
   assert.deepEqual(row.inference, { reasoningEffort: "none",
     providers: [{ name: "ollama", type: "openai", baseUrl: local.ollamaUrl + "/v1", wireApi: "responses" }],

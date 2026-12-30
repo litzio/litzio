@@ -20,6 +20,7 @@ import { codexLimits, mergeCodexLimits, usageStands, type UsageRead } from "./ac
 // Distribution builds inline the Markdown; tsx/Vite read the same source files.
 declare const __LITZIO_ASSISTANT_INSTRUCTIONS__: string | undefined;
 declare const __LITZIO_ASSISTANT_GUIDE__: string | undefined;
+declare const __LITZIO_ASSISTANT_TIMESERIES__: string | undefined;
 declare const __LITZIO_ASSISTANT_WORKFLOWS__: string | undefined;
 
 export const ASSISTANT_INSTRUCTIONS = typeof __LITZIO_ASSISTANT_INSTRUCTIONS__ === "string"
@@ -223,7 +224,7 @@ export class ProviderConnections {
     mkdirSync(this.cwd, { recursive: true });
     const instructions = path.join(this.cwd, "AGENTS.md");
     const skillsDirectory = path.join(this.cwd, ".agents", "skills");
-    for (const [name, content] of [["litzio-guide", LITZIO_GUIDE], ["litzio-workflows", LITZIO_WORKFLOWS]] as const) {
+    for (const [name, content] of [["litzio-guide", LITZIO_GUIDE], ["litzio-timeseries", LITZIO_TIMESERIES], ["litzio-workflows", LITZIO_WORKFLOWS]] as const) {
       const directory = path.join(skillsDirectory, name);
       mkdirSync(directory, { recursive: true });
       writeFileSync(path.join(directory, "SKILL.md"), content);
@@ -454,6 +455,9 @@ function usageNumber(value: unknown): number | null {
 export const LITZIO_GUIDE = typeof __LITZIO_ASSISTANT_GUIDE__ === "string"
   ? __LITZIO_ASSISTANT_GUIDE__
   : readFileSync(new URL("./assistant/litzio-guide/SKILL.md", import.meta.url), "utf8");
+const LITZIO_TIMESERIES = typeof __LITZIO_ASSISTANT_TIMESERIES__ === "string"
+  ? __LITZIO_ASSISTANT_TIMESERIES__
+  : readFileSync(new URL("./assistant/litzio-timeseries/SKILL.md", import.meta.url), "utf8");
 const LITZIO_WORKFLOWS = typeof __LITZIO_ASSISTANT_WORKFLOWS__ === "string"
   ? __LITZIO_ASSISTANT_WORKFLOWS__
   : readFileSync(new URL("./assistant/litzio-workflows/SKILL.md", import.meta.url), "utf8");

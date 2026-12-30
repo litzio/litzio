@@ -907,11 +907,13 @@ test("one lazy process initializes once, preserves caller home and cwd, pages mo
   const connection = new ProviderConnections(cwd, { bin: process.execPath, args: [fakeServer, log, "account-fail"] });
   t.after(async () => { await connection.close(); removeTestDirectory(root); });
   assert.equal(existsSync(log), false);
-  const env = connection.environment(); assert.equal(env.cwd, cwd); assert.deepEqual(env.skills.sort(), ["litzio-guide", "litzio-workflows"]);
+  const env = connection.environment(); assert.equal(env.cwd, cwd); assert.deepEqual(env.skills.sort(), ["litzio-guide", "litzio-timeseries", "litzio-workflows"]);
   const guide = path.join(cwd, ".agents", "skills", "litzio-guide", "SKILL.md");
   assert.equal(ASSISTANT_INSTRUCTIONS, readFileSync(new URL("../server/assistant/AGENTS.md", import.meta.url), "utf8"));
   assert.equal(LITZIO_GUIDE, readFileSync(new URL("../server/assistant/litzio-guide/SKILL.md", import.meta.url), "utf8"));
   assert.equal(readFileSync(guide, "utf8"), LITZIO_GUIDE);
+  const timeseries = path.join(cwd, ".agents", "skills", "litzio-timeseries", "SKILL.md");
+  assert.equal(readFileSync(timeseries, "utf8"), readFileSync(new URL("../server/assistant/litzio-timeseries/SKILL.md", import.meta.url), "utf8"));
   const workflows = path.join(cwd, ".agents", "skills", "litzio-workflows", "SKILL.md");
   assert.equal(readFileSync(workflows, "utf8"), readFileSync(new URL("../server/assistant/litzio-workflows/SKILL.md", import.meta.url), "utf8"));
   writeFileSync(guide, "stale"); connection.environment();
@@ -922,6 +924,8 @@ test("one lazy process initializes once, preserves caller home and cwd, pages mo
   assert.doesNotMatch(generatedGuide, /docling|convert-pdf/i, "usage guide must not advertise removed conversion features");
   assert.doesNotMatch(instructions, /convert-pdf/i, "review guidance must not advertise removed conversion commands");
   assert.match(instructions, /앱·그림 안내.*litzio-guide.*SKILL\.md.*UTF-8/);
+  assert.doesNotMatch(generatedGuide, /## 시계열 뷰어|litzio timeseries/);
+  assert.match(instructions, /시계열 뷰어.*litzio-timeseries\/SKILL\.md.*UTF-8/);
   assert.match(instructions, /업무 흐름을 만들거나 고칠 때.*litzio-workflows\/SKILL\.md.*UTF-8/);
   assert.match(instructions, /플러그인을 만들거나 고치기 전에.*LITZIO_ASSISTANT_CWD.*litzio-authoring\/SKILL\.md.*UTF-8.*참조.*UTF-8/);
   assert.match(PLUGIN_AUTHORING_SKILL_FILE, /references\/.*SKILL\.md.*LITZIO_ASSISTANT_CWD/);
@@ -929,7 +933,7 @@ test("one lazy process initializes once, preserves caller home and cwd, pages mo
   const authoring = path.join(cwd, ".agents", "skills", "litzio-authoring", "SKILL.md");
   assert.equal(existsSync(authoring), false);
   connection.pluginAuthoring = true;
-  assert.deepEqual(connection.environment().skills.sort(), ["litzio-authoring", "litzio-guide", "litzio-workflows"]);
+  assert.deepEqual(connection.environment().skills.sort(), ["litzio-authoring", "litzio-guide", "litzio-timeseries", "litzio-workflows"]);
   assert.equal(readFileSync(authoring, "utf8"), PLUGIN_AUTHORING_SKILL_FILE);
   const folder = path.dirname(authoring);
   const files = new Map([["SKILL.md", PLUGIN_AUTHORING_SKILL_FILE]]);
@@ -966,7 +970,7 @@ test("one lazy process initializes once, preserves caller home and cwd, pages mo
   assert.equal(connection.skillSnapshot(), snapshot);
   assert.equal(existsSync(old), false);
   connection.pluginAuthoring = false;
-  assert.deepEqual(connection.environment().skills.sort(), ["litzio-guide", "litzio-workflows"]);
+  assert.deepEqual(connection.environment().skills.sort(), ["litzio-guide", "litzio-timeseries", "litzio-workflows"]);
   assert.equal(readFileSync(notes, "utf8"), "private");
   assert.match(generatedGuide, /답변의 파일 링크.*변경 행에서 되돌릴 수 있다/);
   assert.match(instructions, /uncertain.*쓰기를 재실행하지 않는다.*기존 requestId.*먼저 조회/);
