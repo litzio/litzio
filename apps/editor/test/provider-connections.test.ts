@@ -1,4 +1,5 @@
 import { removeTestDirectory, testDirectory } from "../../../test/helpers/test-directory.ts";
+import { createAssistantHost } from "../server/assistant-host.ts";
 import { PluginHost } from "../server/plugins/plugin-host.ts";
 import childProcess, { spawnSync, type ChildProcess } from "node:child_process";
 import { syncBuiltinESMExports } from "node:module";
@@ -1027,7 +1028,7 @@ test("one lazy process initializes once, preserves caller home and cwd, pages mo
   assert.throws(() => process.kill(lines[0].pid, 0));
   await assert.rejects(connection.client.request("model/list"), /closed/);
 });
-test("account usage shares the lazy connection, caches concurrent reads for 60s and refetches notifications without leaking provider fields", async t => {
+test("account usage shares the lazy connection, caches concurrent reads for 60s and reads again after account changes without leaking provider fields", async t => {
   const root = mkdtempSync(path.join(tmpdir(), "usage-connection-")), log = path.join(root, "rpc.jsonl");
   const connection = new ProviderConnections(path.join(root, "assistant"), { bin: process.execPath, args: [fakeServer, log] });
   t.after(async () => { await connection.close(); removeTestDirectory(root); });
@@ -1048,20 +1049,20 @@ test("account usage shares the lazy connection, caches concurrent reads for 60s 
   const business = { limitName: "Codex", primary: null, secondary: null, planType: "business",
     individualLimit: { limit: "500", used: "208.24", remainingPercent: 58, resetsAt: 1900000000 },
     credits: { hasCredits: true, unlimited: false, balance: null }, spendControlReached: false };
-  await connection.client.request("fixture/usage", { account: { type: "chatgpt", planType: "business" },
+  await connection.client.request("fixture/usage", { notification: "account/updated", account: { type: "chatgpt", planType: "business" },
     limits: { rateLimits: business, rateLimitsByLimitId: { codex: business } } });
   const businessUsage = (await connection.accountUsage()).rateLimits![0];
   assert.deepEqual(businessUsage, { name: "Codex", windows: [], planType: "business",
     individualLimit: { limit: 500, used: 208.24, remainingPercent: 58, resetsAt: 1900000000 },
     credits: { hasCredits: true, unlimited: false, balance: null }, spendControlReached: false });
-  await connection.client.request("fixture/usage", { account: { type: "chatgpt" }, limits: { rateLimits: {
+  await connection.client.request("fixture/usage", { notification: "account/updated", account: { type: "chatgpt" }, limits: { rateLimits: {
     ...business, primary: bucket("Codex", 28).primary,
     credits: { hasCredits: true, unlimited: false, balance: "125.50" },
   } } });
   const combined = (await connection.accountUsage()).rateLimits![0];
   assert.equal(combined.windows[0].usedPercent, 28, "period and individual quotas can coexist, including the single-bucket response");
   assert.equal(combined.credits?.balance, 125.5);
-  await connection.client.request("fixture/usage", { account: { type: "chatgpt" }, limits: { rateLimits: { futureField: true } } });
+  await connection.client.request("fixture/usage", { notification: "account/updated", account: { type: "chatgpt" }, limits: { rateLimits: { futureField: true } } });
   assert.deepEqual((await connection.accountUsage()).rateLimits, [{ name: "codex", windows: [] }]);
   await connection.client.request("fixture/usage", { notification: "account/updated", account: { type: "apiKey", email: "hidden", planType: "hidden" }, limits: {} });
   assert.deepEqual((await connection.accountUsage()).account, { type: "apiKey" });
@@ -1086,6 +1087,54 @@ test("account usage shares the lazy connection, caches concurrent reads for 60s 
   const lines = readFileSync(log, "utf8").trim().split("\n").map(line => JSON.parse(line));
   assert.equal(lines.filter(line => line.method === "initialize").length, 1);
   assert.equal(lines.some(line => ["model/list", "mcpServerStatus/list"].includes(line.method)), false, "hover reads only account and usage");
+});
+
+test("a screen that keeps showing usage makes the Host ask the provider only after a response, a passed reset or a notification it cannot use", async t => {
+  const root = mkdtempSync(path.join(tmpdir(), "usage-idle-")), log = path.join(root, "rpc.jsonl");
+  const connection = new ProviderConnections(path.join(root, "assistant"), { bin: process.execPath, args: [fakeServer, log] });
+  const host = createAssistantHost(undefined, path.join(root, "ai.json"), { agent: connection });
+  t.after(async () => { await host.close(); removeTestDirectory(root); });
+  let now = Date.now(); t.mock.method(Date, "now", () => now);
+  const count = () => existsSync(log) ? readFileSync(log, "utf8").trim().split("\n").map(line => JSON.parse(line)).filter(line => line.method === "account/rateLimits/read").length : 0;
+  const read = (cache?: string) => host.invoke("assistantDiagnostics", { provider: "codex", summary: "account-usage", cache });
+  const used = async () => (await read("current")).rateLimits.map((bucket: any) => bucket.windows.map((window: any) => window.usedPercent));
+  const notify = (method: string, params: unknown) => connection.client.emit("notification", method, params);
+
+  assert.equal((await read()).rateLimitsError, "Unavailable");
+  assert.equal(connection.client.started, false, "reading usage never starts the provider");
+  await connection.client.connect();
+  const reset = Math.floor(now / 1000) + 7200, window = (usedPercent: number, resetsAt = reset) => ({ usedPercent, windowDurationMins: 300, resetsAt });
+  const limits = (first: number, resetsAt?: number) => ({ rateLimits: { limitId: "codex", primary: window(first, resetsAt), secondary: window(41, reset + 86_400) },
+    rateLimitsByLimitId: { other: { limitId: "other", primary: window(99) }, codex: { limitId: "codex", primary: window(first, resetsAt), secondary: window(41, reset + 86_400) } } });
+  await connection.client.request("fixture/usage", { notification: "fixture/quiet", account: { type: "chatgpt" }, limits: limits(23) });
+
+  // Two screens open together, then both stay open without any work for an hour.
+  await Promise.all([read(), read()]);
+  for (let minute = 0; minute < 60; minute++) { now += 60_000; await Promise.all([read("current"), read("current")]); }
+  assert.equal(count(), 1);
+  assert.deepEqual(await used(), [[23, 41], [99]], "the ordinary bucket comes first");
+
+  // A notification brings its values; what it leaves out stays.
+  notify("account/rateLimits/updated", { rateLimits: { limitId: "codex", primary: window(30), secondary: null, planType: null } });
+  assert.deepEqual(await used(), [[30, 41], [99]]);
+  assert.equal(count(), 1);
+  notify("account/rateLimits/updated", { rateLimits: { limitId: "unseen", primary: window(5) } });
+  await Promise.all([read("current"), read("current")]);
+  assert.equal(count(), 2, "a bucket the last read did not have is read once for both screens");
+
+  await connection.client.request("fixture/usage", { notification: "fixture/quiet", account: { type: "chatgpt" }, limits: limits(35) });
+  notify("turn/completed", {});
+  assert.deepEqual((await used())[0], [35, 41]);
+  await used();
+  assert.equal(count(), 3, "a finished response is read once");
+
+  // The provider still reports the old reset just after it: that does not start a loop of reads.
+  now = reset * 1000; await used(); await used();
+  assert.equal(count(), 4);
+  now += 5_000; await used();
+  assert.equal(count(), 4);
+  now += 60_000; await read();
+  assert.equal(count(), 5, "a screen shown again reads a value older than a minute");
 });
 
 test("malformed output, process loss and request timeout reject without replay", async t => {

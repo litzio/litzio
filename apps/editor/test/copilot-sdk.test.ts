@@ -289,6 +289,23 @@ test("SDK shares only normalized Copilot quotas, separated by account and connec
   assert.equal(f.rows("connect").length, 2);
 });
 
+test("SDK quota is read again after a response or a passed reset, not while a screen only stays open", async t => {
+  const f = fixture(t), host = f.open(), sdk = host.connection.sdk!;
+  let now = Date.now(); t.mock.method(Date, "now", () => now);
+  const reads = () => f.rows("account.getQuota").length;
+  const reset = now + 7_200_000;
+  f.quota({ premium_interactions: { entitlementRequests: 100, remainingPercentage: 65, resetDate: new Date(reset).toISOString() } });
+  await sdk.authenticated();
+  await sdk.accountUsage();
+  now += 3_600_000; await Promise.all([sdk.accountUsage("current"), sdk.accountUsage("current")]);
+  assert.equal(reads(), 1);
+  now = reset; await sdk.accountUsage("current"); await sdk.accountUsage("current");
+  assert.equal(reads(), 2);
+  await settled(await host.send("first"));
+  await sdk.accountUsage("current"); await sdk.accountUsage("current");
+  assert.equal(reads(), 3);
+});
+
 test("SDK quota timeout does not block sending or diagnostics", async t => {
   const f = fixture(t, { controlMs: 300 }), host = f.open(), sdk = host.connection.sdk!;
   const first = await host.send("first");

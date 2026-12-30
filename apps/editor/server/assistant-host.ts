@@ -172,9 +172,13 @@ export function createAssistantHost(access: FileAccess = LOCAL_FILE_ACCESS, sett
       if (!args?.cache && (args?.summary === undefined || args.summary === "installation")) readReadiness.drop(selected);
       if (args?.summary === "installation" || args?.summary === "connection") return diagnosticsPart(selected, args.summary, args.cache);
       if (args?.summary !== "account-usage") return readDiagnostics.read(selected, args?.cache);
-      if (selected === "copilot" && connection.sdk) return connection.sdk.accountUsage();
+      // `cache=current`: a screen that keeps showing the usage. Only an event the Host saw makes it ask the provider again.
+      const read = args.cache === "current" ? "current" : undefined;
+      if (selected === "copilot" && connection.sdk) return connection.sdk.accountUsage(read);
       if (selected !== "codex") return { provider: selected, checkedAt: Date.now() };
-      const value = await connection.accountUsage();
+      // Usage is shown beside work; it never starts the provider by itself.
+      if (!connection.client.started) return { provider: selected, checkedAt: Date.now(), accountError: "Unavailable", rateLimitsError: "Unavailable" };
+      const value = await connection.accountUsage(read);
       return { ...value, accountError: value.accountError ? "Unavailable" : undefined, rateLimitsError: value.rateLimitsError ? "Unavailable" : undefined };
     },
     assistantEnvironment: () => providerConnection().environment(),

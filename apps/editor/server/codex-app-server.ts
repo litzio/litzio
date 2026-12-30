@@ -42,6 +42,8 @@ export class CodexAppServer extends EventEmitter {
   candidates(): Iterable<string> { return this.options.candidates?.() ?? (this.options.bin ? [this.options.bin] : executableCandidates("codex")); }
   get executable() { return findExecutable("codex", this.candidates()); }
   async version(): Promise<string | null> { return (await installedCli(this.candidates())).version; }
+  /** Running or starting. A request made while it is false launches the app-server. */
+  get started() { return !!this.ready; }
   connect(): Promise<void> {
     if (this.closed) return Promise.reject(new Error("Codex app-server is closed."));
     return this.ready ??= this.initialize().catch(async error => { try { await this.stop(); } finally { this.ready = undefined; } throw error; });
