@@ -24,6 +24,8 @@ function command(bin: string) {
   return { bin: shell ? `"${bin}"` : bin, shell };
 }
 export class CodexAppServer extends EventEmitter {
+  /** The running binary matters here, even if a newer CLI has since been installed. */
+  supportsWindowsProfiles = false;
   userInput?: (id: string | number, params: any, respond: (answers: unknown) => void) => void;
   approval?: (id: string | number, method: string, params: any, respond: (result: unknown) => void) => void;
   toolCall?: (params: any) => unknown;
@@ -60,6 +62,9 @@ export class CodexAppServer extends EventEmitter {
     if (!version) throw new Error("Codex CLI could not be executed on the Host.");
     const match = version?.match(/(\d+)\.(\d+)\.(\d+)/);
     if (!match || Number(match[1]) === 0 && Number(match[2]) < 141) throw new Error("Codex 0.141.0 or later is required.");
+    // 0.141 advertises permissions but cannot select a thread-local profile at turn/start.
+    this.supportsWindowsProfiles = process.platform === "win32" && version.startsWith("codex-cli ") &&
+      (Number(match[1]) > 0 || Number(match[2]) >= 180);
     state.stage = "spawn";
     if (this.closed) throw new Error("Codex app-server is closed.");
     const cmd = command(bin);

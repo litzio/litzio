@@ -251,13 +251,14 @@ async (page, { expect, pluginFixture, screenshots, openFolderPicker, brand }) =>
   await picker.getByRole("button", { name: "Edit path", exact: true }).click();
   await input.fill(pluginFixture.folder);
   const { promise: registrationAllowed, resolve: allowRegistration } = Promise.withResolvers();
+  const isRegistration = request => request.method() === "POST" && request.postDataJSON()?.action === "register";
   const delayRegistration = async route => {
-    if (route.request().method() === "POST" && route.request().postDataJSON()?.action === "register") await registrationAllowed;
+    if (isRegistration(route.request())) await registrationAllowed;
     await route.fallback();
   };
   await page.route("**/api/plugins", delayRegistration);
   try {
-    const rejected = page.waitForResponse(response => response.url().endsWith("/api/plugins") && response.request().method() === "POST");
+    const rejected = page.waitForResponse(response => response.url() === origin + "/api/plugins" && isRegistration(response.request()));
     try {
       await register.click();
       await expect(register).toHaveText("Adding…");

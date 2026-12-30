@@ -116,7 +116,7 @@
 
 | 권한 | Codex | Copilot·Ollama | 전용 Host 도구 |
 | --- | --- | --- | --- |
-| 읽기 전용 | `readOnly`, 네트워크 꺼짐, `on-request` 승인 | 그 턴의 폴더와 Host Roots 양쪽에 속한 문서 및 비서 전용 폴더의 읽기·검색 자동 허용. 쓰기는 승인 카드. 셸은 대화 단위 허용 가능 | 제한 폴더 안 조회. 생성·이미지 가져오기 거절 |
+| 읽기 전용 | 사용자 파일을 고치지 않는다. Windows에서는 비서 전용 임시 폴더에만 쓰기를 허용할 수 있다. 네트워크 제한 요청, `on-request` 승인 | 그 턴의 폴더와 Host Roots 양쪽에 속한 문서 및 비서 전용 폴더의 읽기·검색 자동 허용. 쓰기는 승인 카드. 셸은 대화 단위 허용 가능 | 제한 폴더 안 조회. 생성·이미지 가져오기 거절 |
 | 즐겨찾기 폴더만 | `workspaceWrite`, 그 턴의 폴더와 플러그인 제작 경로를 writableRoots로 전달, 네트워크 켜짐, OS 임시 폴더(`TMPDIR`·Windows `TEMP`) 쓰기 허용·`/tmp` 쓰기 예외 끔, `on-request` 승인 | 읽기 전용과 같은 범위의 파일 작업(비서 작업 폴더의 `.agents` 쓰기 제외)과 경로 없는 fetch 자동 허용. 셸은 대화 단위 허용 가능 | 그 턴의 폴더와 Host Roots 안에서 작업. 업무 흐름의 지정 Markdown 원본은 `read_document`로도 읽을 수 있음 |
 | 전체 접근 | `dangerFullAccess`, `never` 승인 | ACP에서 지원 시 `allow_all=on`, 도구·경로·네트워크 요청 자동 승인 | 열린 폴더 제한 없이 선택 Host의 파일 정책 적용 |
 
@@ -128,7 +128,10 @@ GitHub Copilot과 Ollama는 두 제한 권한에서 SDK와 ACP 모두 비서 작
 
 셸 승인 카드 · [1440px 밝음 전](assets/assistant-approvals-2994/before-1440-light-ko.png) · [후](assets/assistant-approvals-2994/after-1440-light-ko.png) · [어두움 전](assets/assistant-approvals-2994/before-1440-dark-ko.png) · [후](assets/assistant-approvals-2994/after-1440-dark-ko.png) · [1920px](assets/assistant-approvals-2994/after-1920-light-ko.png)
 
-Windows PowerShell은 OS 임시 폴더에 쓰지 못하면 ConstrainedLanguage로 시작해 Codex가 셸 출력을 UTF-8로 바꾸지 못하고 한국어가 깨진다. 그래서 즐겨찾기 폴더만은 OS 임시 폴더 쓰기를 허용한다. 읽기 전용은 쓰기를 열지 않으므로 이 제한이 남는다.
+Windows에서 PowerShell이 임시 폴더에 쓰지 못하면 ConstrainedLanguage로 시작해 Codex가 셸 출력을 UTF-8로 바꾸지 못하고 한국어가 깨질 수 있다. 읽기 전용에서는 Host가 비서 작업 폴더 아래 `read-only-tmp`를 만들어 재사용한다. Host는 이 폴더의 내용을 자동으로 지우지 않는다. Codex CLI 0.180.0 이상에서 이 폴더에만 쓰기를 허용하는 권한 프로필을 확인하고, 해당 스레드의 `TEMP`와 `TMP`를 이 폴더로 지정한다. 첫 턴이 접수된 뒤 읽기 전용과 다른 권한 사이를 오갈 때는 같은 대화를 다시 불러와 셸 환경을 바꾼다. 아직 접수된 턴이 없으면 다시 열지 않고 현재 스레드에 선택한 권한으로 전송한다. 즐겨찾기 폴더만은 OS 임시 폴더 쓰기를 허용한다.
+
+다른 OS나 이전 버전, 임시 폴더가 링크이거나 경로를 확인하지 못한 경우, 프로필을 확인하지 못했거나 Codex가 실행 전에 설정을 명시적으로 거절한 경우에는 `readOnly`를 쓴다. 읽기 전용에서는 두 방식 모두 네트워크를 허용하지 않도록 요청한다. Codex의 Windows `unelevated` 샌드박스는 환경 변수로 네트워크를 제한해 직접 여는 TCP 연결은 막지 못한다.
+
 ACP에서 Copilot·Ollama가 세션별 `allow_all`을 지원하면 전체 접근은 `allow_all=on`, 제한 모드는 `allow_all=off`다. 권한만 바꿔도 프로세스는 유지하며, 다음 전송부터 그 세션과 Host의 해당 턴에만 적용한다. 셸 금지 실행 플래그는 없다. Copilot에는 OS sandbox가 없고 상속한 사전 승인이 승인 요청을 생략할 수 있다.
 Codex 조직 정책이 전체 접근을 명시적으로 거부하면 실행 전 `turn/start` 거절에 한해 즐겨찾기 폴더만으로 한 번 낮춘다. 대화에서는 남은 폴더를 다시 확인해 위치 후보·쓰기 범위·Host 도구에 함께 적용한다. 제한 권한으로 첨부를 다시 검사하고 범위 밖이면 턴을 시작하지 않고 제출을 거절한다. 전송 실패·실행 오류는 재실행하지 않는다.
 전용 Host 도구의 거부를 공급자 승인으로 해제하는 별도 권한 상태는 없다.
