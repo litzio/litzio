@@ -604,7 +604,7 @@ export async function activate(context){
             },
           };
         },
-        editScreen: () => writeCatalogScreen("Catalog screen second"),
+        editScreen: (label = "Catalog screen second") => writeCatalogScreen(label),
         releaseActivation: () => writeFileSync(activationGate, ""),
         moveBundle(file: string, away: boolean) {
           if (!/^fixture\.catalog-screen--[a-f0-9]{64}\.litzio-plugin\.tgz$/.test(file)) throw new Error("Expected this fixture's catalog bundle");

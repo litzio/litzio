@@ -316,7 +316,8 @@ async (page, { expect, pluginFixture, screenshots, openFolderPicker, openDocumen
   await removeSource.getByRole("button", { name: "Remove", exact: true }).click();
   await expect(removeSource).toBeHidden();
   await expect(sourceSelect).toBeFocused();
-  await expect(row().getByText("Not in this source")).toBeVisible();
+  await expect(panel.getByText("This source has no plugins")).toBeVisible();
+  await expect(row()).toHaveCount(0);
   await removeButton.click();
   await removeSource.getByRole("button", { name: "Remove", exact: true }).click();
   await expect(panel.getByText("No plugin sources yet")).toBeVisible();
@@ -337,11 +338,42 @@ async (page, { expect, pluginFixture, screenshots, openFolderPicker, openDocumen
   await createSource.getByLabel("Source name").fill("New team source");
   await createSource.getByRole("button", { name: "Create", exact: true }).click();
   await expect(panel.getByLabel("Source address", { exact: true }).locator("option:checked")).toHaveText("New team source");
+  const publishPicker = panel.getByRole("button", { name: "Publish my plugins…", exact: true });
+  const publishDialog = page.getByRole("dialog", { name: "Publish my plugins", exact: true });
   const publishButton = row().getByRole("button", { name: "Publish Catalog screen fixture", exact: true });
-  await publishButton.click();
-  await expect(row().getByText("Published", { exact: true })).toBeVisible();
+  const expectOutsidePicker = async () => {
+    await publishPicker.click();
+    await expect(publishDialog).toBeVisible();
+    await expect(publishDialog.getByRole("checkbox", { name: /Catalog screen fixture/ })).toHaveCount(0);
+    await publishDialog.getByRole("button", { name: "Cancel" }).click();
+  };
+  const refreshSource = () => panel.getByRole("button", { name: "Refresh", exact: true }).click();
+  await expect(panel.getByText("This source has no plugins")).toBeVisible();
+  await expect(row()).toHaveCount(0);
+  await publishPicker.click();
+  const publishSelected = publishDialog.getByRole("button", { name: /Publish selected/ });
+  await expect(publishSelected).toBeDisabled();
+  await publishDialog.getByRole("checkbox", { name: "Select all plugins" }).check();
+  await expect(publishDialog.getByRole("checkbox", { name: /Catalog screen fixture/ })).toBeChecked();
+  await publishSelected.click();
+  await expect(row().getByText("In sync", { exact: true })).toBeVisible();
+  await expect(row().getByText("Source 1.0.0 · This PC 1.0.0", { exact: true })).toBeVisible();
   await expect(publishButton).toBeHidden();
-  const unpublish = row().getByRole("button", { name: "Unpublish Catalog screen fixture…", exact: true });
+  // A different bundle at the same version, with the publishing origin unchanged.
+  cli("publish", sourceFixture.directory, "--to", sourceFixture.newSource, "--min-sdk", "0.1.0");
+  await refreshSource();
+  await expect(row().getByText("Source is newer")).toBeVisible();
+  await expectOutsidePicker();
+  const receive = row().getByRole("button", { name: "Get Catalog screen fixture from this source", exact: true });
+  await receive.click();
+  const replaceDialog = page.getByRole("dialog", { name: "Trust and get from this source?", exact: true });
+  await expect(replaceDialog.getByText(/Settings and data are kept/)).toBeVisible();
+  await expect(replaceDialog.getByText(/original folder will be disconnected/)).toBeVisible();
+  await replaceDialog.getByRole("button", { name: "Get from this source", exact: true }).click();
+  await expect(row().getByText("Installed", { exact: true })).toBeVisible();
+  const moreFor = (name = "Catalog screen fixture") => row(name).getByRole("button", { name: "More actions for " + name, exact: true });
+  await moreFor().click();
+  const unpublish = menu("Unpublish…");
   await unpublish.click();
   const unpublishDialog = page.getByRole("dialog", { name: "Unpublish plugin?", exact: true });
   await expect(unpublishDialog.getByRole("button", { name: "Cancel", exact: true })).toBeFocused();
@@ -354,14 +386,35 @@ async (page, { expect, pluginFixture, screenshots, openFolderPicker, openDocumen
   }
   await unpublishDialog.getByRole("button", { name: "Unpublish", exact: true }).click();
   await expect(unpublishDialog).toBeHidden();
-  await expect(row().getByText("Not in this source", { exact: true })).toBeVisible();
+  await expect(panel.getByText("This source has no plugins")).toBeVisible();
+  await expect(row()).toHaveCount(0);
   await expect(unpublish).toBeHidden();
-  // A copy installed from its local folder can switch to the source that already lists it, even where it can also publish.
+  cli("unregister", catalogId);
+  cli("install", sourceFixture.directory);
+  await page.evaluate(() => window.dispatchEvent(new Event("plugins-changed")));
   await addSource(sourceFixture.source, false, true);
-  const receive = row().getByRole("button", { name: "Get Catalog screen fixture from this source", exact: true });
-  await expect(publishButton).toBeVisible();
-  expect(await receive.evaluate((button, other) => !!(button.compareDocumentPosition(other) & Node.DOCUMENT_POSITION_FOLLOWING),
-    await publishButton.elementHandle())).toBe(true);
+  const sync = row().getByRole("button", { name: "Sync Catalog screen fixture…", exact: true });
+  const syncDialog = page.getByRole("dialog", { name: /Which copy of Catalog screen fixture/ });
+  await expect(row().getByText("No publish record")).toBeVisible();
+  await expectOutsidePicker();
+  await expect(publishButton).toHaveCount(0);
+  await expect(receive).toHaveCount(0);
+  await sync.click();
+  await expect(syncDialog.getByRole("button", { name: "Cancel" })).toBeFocused();
+  await syncDialog.getByRole("radio", { name: /Publish my copy/ }).check();
+  await expect(syncDialog.getByText(/Others will get this version/)).toBeVisible();
+  await syncDialog.getByRole("button", { name: "Publish plugin", exact: true }).click();
+  await expect(row().getByText("In sync", { exact: true })).toBeVisible();
+  sourceFixture.editScreen("Catalog screen third");
+  await refreshSource();
+  await expect(row().getByText("This PC is newer")).toBeVisible();
+  await publishButton.click();
+  await expect(row().getByText("In sync", { exact: true })).toBeVisible();
+  sourceFixture.editScreen("Catalog screen fourth");
+  cli("publish", sourceFixture.directory, "--to", sourceFixture.source);
+  await refreshSource();
+  await expect(row().getByText("Both changed")).toBeVisible();
+  await expectOutsidePicker();
   await captureSource("receive");
   if (screenshots) {
     await page.mouse.move(0, 0);
@@ -372,7 +425,9 @@ async (page, { expect, pluginFixture, screenshots, openFolderPicker, openDocumen
     await setCaptureLanguage("ko");
     await openSources();
     await page.getByLabel("배포처 주소", { exact: true }).selectOption({ label: "Team plugins" });
-    const unpublishKorean = page.getByRole("button", { name: "Catalog screen fixture 배포 제거…", exact: true });
+    const moreKorean = row().getByRole("button", { name: "Catalog screen fixture 더 보기", exact: true });
+    await moreKorean.click();
+    const unpublishKorean = menu("배포 제거…");
     await expect(unpublishKorean).toBeVisible();
     await expect(unpublishKorean).toHaveText("배포 제거…");
     await page.evaluate(() => { document.documentElement.dataset.theme = "dark"; });
@@ -389,7 +444,7 @@ async (page, { expect, pluginFixture, screenshots, openFolderPicker, openDocumen
     await panel.getByLabel("Source address", { exact: true }).selectOption({ label: "Team plugins" });
   }
   // Import a real archive through the Host. Keep two other rows to show the
-  // comparison with a differing archive and the reason a missing row cannot publish.
+  // comparison with a differing archive and exclusion of a catalog-only installation.
   const [notes, layout] = sourceFixture.other;
   cli("publish", sourceFixture.directory, "--to", sourceFixture.official);
   cli("publish", notes.directory, "--to", sourceFixture.official);
@@ -399,6 +454,11 @@ async (page, { expect, pluginFixture, screenshots, openFolderPicker, openDocumen
   cli("install", notes.id, "--source", officialId);
   await page.evaluate(() => window.dispatchEvent(new Event("plugins-changed")));
   await sourceSelect.selectOption({ label: "New team source" });
+  // Only the local plugin is new here. Importing the official copy below requires a direction choice afterwards.
+  await publishPicker.click();
+  await expect(publishDialog.getByRole("checkbox", { name: /Catalog screen fixture/ })).toBeVisible();
+  await expect(publishDialog.getByRole("checkbox", { name: /Notes export/ })).toHaveCount(0);
+  await publishDialog.getByRole("button", { name: "Cancel" }).click();
   const importButton = panel.getByRole("button", { name: "Import from official source…", exact: true });
   await importButton.click();
   const importDialog = page.getByRole("dialog", { name: "Import from official source…", exact: true });
@@ -420,10 +480,16 @@ async (page, { expect, pluginFixture, screenshots, openFolderPicker, openDocumen
   }
   await importDialog.getByRole("button", { name: "Import", exact: true }).click();
   await expect(importDialog).toBeHidden();
-  await expect(row().getByText("Matches official source", { exact: true })).toBeVisible();
-  await expect(row(layout.name).getByText("New version in official source", { exact: true })).toBeVisible();
-  await expect(row(notes.name).getByText("Not in this source", { exact: true })).toBeVisible();
-  await expect(row(notes.name).getByText("Installed from another source.", { exact: true })).toBeVisible();
+  const statusHint = name => row(name).locator('[data-slot="tooltip-trigger"][aria-description]');
+  await expect(statusHint()).toHaveAccessibleDescription(/Matches official source/);
+  await expect(statusHint(layout.name)).toHaveAccessibleDescription(/New version in official source/);
+  await expect(row(notes.name)).toHaveCount(0);
+  await expect(row().getByText("No publish record")).toBeVisible();
+  await publishPicker.click();
+  await expect(publishDialog.getByText("No new or locally changed plugins to publish")).toBeVisible();
+  await expect(publishDialog.getByRole("checkbox")).toHaveCount(0);
+  await expect(publishSelected).toBeDisabled();
+  await publishDialog.getByRole("button", { name: "Cancel" }).click();
   if (screenshots) {
     for (const theme of ["light", "dark"]) {
       await page.evaluate(theme => { document.documentElement.dataset.theme = theme; }, theme);
@@ -436,8 +502,8 @@ async (page, { expect, pluginFixture, screenshots, openFolderPicker, openDocumen
     await openSources();
     await page.getByLabel("배포처 주소", { exact: true }).selectOption({ label: "New team source" });
     await page.evaluate(() => { document.documentElement.dataset.theme = "dark"; });
-    await expect(page.getByText("공식과 같음", { exact: true })).toBeVisible();
-    await expect(page.getByText("공식에 새 버전", { exact: true })).toBeVisible();
+    await expect(statusHint()).toHaveAccessibleDescription(/공식과 같음/);
+    await expect(statusHint(layout.name)).toHaveAccessibleDescription(/공식에 새 버전/);
     await page.locator("#tab-plugin-sources").evaluate(tab => tab.scrollIntoView({ block: "start" }));
     await captureMirror("list-640-dark-ko");
     await page.setViewportSize({ width: 1440, height: 900 });
@@ -445,18 +511,20 @@ async (page, { expect, pluginFixture, screenshots, openFolderPicker, openDocumen
     await openSources();
   }
   await sourceSelect.selectOption({ label: "New team source" });
-  await row(layout.name).getByRole("button", { name: "Import official version", exact: true }).click();
+  await moreFor(layout.name).click();
+  await menu("Import official version").click();
   await expect(importDialog.getByRole("checkbox", { name: /Layout preview/ })).toBeChecked();
   await importDialog.getByRole("button", { name: "Import", exact: true }).click();
-  await expect(row(layout.name).getByText("Matches official source", { exact: true })).toBeVisible();
+  await expect(statusHint(layout.name)).toHaveAccessibleDescription(/Matches official source/);
   cli("unregister", notes.id);
   await page.evaluate(() => window.dispatchEvent(new Event("plugins-changed")));
   await sourceSelect.selectOption({ label: "Team plugins" });
-  await receive.click();
-  const replaceDialog = page.getByRole("dialog", { name: "Trust and get from this source?", exact: true });
-  await expect(replaceDialog.getByText(/Settings and data are kept/)).toBeVisible();
+  await sync.click();
+  await expect(syncDialog.getByRole("radio", { name: /Get from this source/ })).toBeChecked();
+  await expect(syncDialog.getByText(/Settings and data are kept/)).toBeVisible();
+  await expect(syncDialog.getByText(/original folder will be disconnected/)).toBeVisible();
   await captureSource("receive-confirm");
-  await replaceDialog.getByRole("button", { name: "Get from this source", exact: true }).click();
+  await syncDialog.getByRole("button", { name: "Get from this source", exact: true }).click();
   await expect(row().getByText("Installed", { exact: true })).toBeVisible();
   await expect(publishButton).toBeHidden();
   await captureSource("received");

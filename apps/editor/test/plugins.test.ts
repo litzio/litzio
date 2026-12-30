@@ -4069,7 +4069,10 @@ test("folder sources publish and apply immutable bundles while retaining the run
   const envFile = path.join(directory, ".env.fixture");
   writeFileSync(envFile, "FIXTURE=synthetic");
   reportAsCloudEntries(t, ".env.fixture");
-  const env = (await status()).publications[id].env;
+  const beforePublish = (await status()).publications[id];
+  assert.equal(beforePublish.sha256, undefined);
+  assert.equal(beforePublish.originChanged, undefined);
+  const env = beforePublish.env;
   assert.deepEqual(env, [".env.fixture"]);
   assert.equal((await publishRegistered()).code, "publish_env_changed");
   assert.equal((await show(sourceId)).plugins[0].sha256, first.entry.sha256);
@@ -4086,6 +4089,9 @@ test("folder sources publish and apply immutable bundles while retaining the run
   const published = (await status()).publications[id];
   assert.equal(published.sha256, second.entry.sha256);
   assert.equal(published.originChanged, false);
+  writeScreen("LOCAL_CHANGE");
+  assert.equal((await status()).publications[id].originChanged, true);
+  writeScreen("SCREEN_SECOND");
   assert.equal(second.sourceName, "Team plugins");
   assert.equal(second.sourceNameChanged, false);
   assert.equal((await show(sourceId)).name, "Team plugins");
@@ -4121,6 +4127,18 @@ test("folder sources publish and apply immutable bundles while retaining the run
   assert.equal((await apply("update")).receipt.outcome, "failure");
   assert.equal((await readInstalled()).status?.message, "second");
 
+  const both = (await status()).publications[id];
+  assert.equal(both.sha256, second.entry.sha256);
+  assert.equal(both.originChanged, true);
+  writeHost("second");
+  const remote = (await status()).publications[id];
+  assert.equal(remote.sha256, second.entry.sha256);
+  assert.notEqual(remote.sha256, candidate.entry.sha256);
+  assert.equal(remote.originChanged, false);
+  assert.equal(remote.sourceChanged, true);
+  assert.equal(both.sourceChanged, true);
+  assert.equal(published.sourceChanged, false);
+  writeHost("failing", true);
   const bundle = path.join(source, candidate.entry.file);
   fs.renameSync(bundle, bundle + ".backup");
   assert.equal((await apply("check-updates")).updates[0].code, "bundle_missing");
@@ -4455,6 +4473,11 @@ test("GitHub publication accepts committed native binaries and guides missing bu
   const installed = await publisher.invoke("publish", { installed: "fixture.github-native", to }) as any;
   assert.equal(installed.receipt.outcome, "success");
   assert.equal(installed.entry.sha256, inferred.entry.sha256, "the newer branch head must never substitute for the applied commit");
+  await publisher.invoke("source-add", { source: to });
+  const publication = async () => (await publisher.invoke("source-publications", { source: to }) as any).publications["fixture.github-native"];
+  assert.equal((await publication()).originChanged, false);
+  github.failures.set(/commits\//, { status: 503 });
+  assert.deepEqual(await publication(), { available: false });
 });
 
 test("a stalled source read returns within the Host deadline while the OS call is still pending", async t => {
