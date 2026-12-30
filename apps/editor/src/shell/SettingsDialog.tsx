@@ -194,7 +194,8 @@ function CliSettings({ desktop }: { desktop: DesktopBridge }) {
 
 type SettingsDialogProps = {
   onAssistantSaved(): void;
-  assistantProviderRevision: number;
+  /** The recheck on close is for conversation views, not the settings still mounted during the exit. */
+  assistantProviderRevision: number | undefined;
   /** Assistant settings open on this provider's diagnostics. */
   assistantProvider?: AiProvider;
   theme: ThemePreference;

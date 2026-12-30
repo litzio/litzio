@@ -86,7 +86,10 @@ async (page, { modelMenu, expect, screenshots, brand, closeSettingsDialog }) => 
       await page.evaluate(() => { document.documentElement.dataset.theme = 'light'; document.documentElement.style.colorScheme = 'light'; });
     };
     const reopen = async () => {
+      // The closing settings screen must not start another provider check during its exit transition.
+      const beforeClose = reads;
       await closeSettingsDialog(page);
+      expect(reads).toBe(beforeClose);
       await page.getByRole('button', { name: '설정', exact: true }).click();
       await page.getByRole('navigation', { name: '설정 분류' }).getByRole('button', { name: '비서', exact: true }).click();
     };

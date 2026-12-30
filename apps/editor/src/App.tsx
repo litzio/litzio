@@ -3097,7 +3097,7 @@ function EditorApp() {
           if (settingsCategory === "assistant") assistant.recheckProviders();
         }}
         finalFocus={() => shellReturnFocus(settingsReturnFocus.current)}
-        onAssistantSaved={assistant.settingsSaved} assistantProviderRevision={assistant.providerRevision} assistantProvider={assistantSettingsProvider}
+        onAssistantSaved={assistant.settingsSaved} assistantProviderRevision={settingsOpen ? assistant.providerRevision : undefined} assistantProvider={assistantSettingsProvider}
         theme={theme} themeProblem={themeProblem} onThemeChange={changeTheme}
         category={settingsCategory}
         highlightUpdate={highlightUpdate}
