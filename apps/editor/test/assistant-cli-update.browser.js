@@ -158,6 +158,12 @@ async (page, { expect, screenshots, brand, closeSettingsDialog }) => {
   }
   await page.getByTestId('settings-dialog').getByRole('button', { name: '진단', exact: true }).first().click();
   await expect(page.getByRole('heading', { name: 'Codex 진단', exact: true })).toBeVisible();
+  // Opened notifications hang over the title line; fold them to reach its action, as a person would.
+  const rerun = async () => {
+    const notifications = page.getByTestId('settings-dialog').getByRole('button', { name: '알림', exact: true });
+    if (await notifications.count() && await notifications.getAttribute('aria-expanded') === 'true') await notifications.click();
+    await page.getByRole('button', { name: '다시 진단', exact: true }).click();
+  };
   const status = page.getByTestId('assistant-cli-version-status'), button = page.getByTestId('assistant-cli-update');
   const capture = async name => { if (screenshots) { await page.mouse.move(0, 999); await page.getByTestId('settings-dialog').screenshot({ path: `tmp/1904/${name}.png` }); } };
   await expect(status).toHaveText('업데이트 있음');
@@ -199,7 +205,7 @@ async (page, { expect, screenshots, brand, closeSettingsDialog }) => {
   await capture('succeeded-1440-light-ko');
 
   version = { version: 'codex-cli 0.172.0', versionStatus: 'available', latestVersion: '0.173.0', latestCheckedAt: 1793590000000 };
-  await page.getByRole('button', { name: '다시 진단', exact: true }).click();
+  await rerun();
   await expect(button).toBeEnabled();
   await button.click();
   // The Host must accept the run before it reports the failure, or the start resets it to running.
@@ -214,12 +220,12 @@ async (page, { expect, screenshots, brand, closeSettingsDialog }) => {
 
   // A failed release check is "couldn't check"; a CLI without its own update command cannot be updated here.
   version = { version: 'codex-cli 0.171.0', versionStatus: 'unknown' };
-  await page.getByRole('button', { name: '다시 진단', exact: true }).click();
+  await rerun();
   await expect(status).toHaveText('확인하지 못함');
   await expect(button).toBeEnabled();
   await capture('unknown-1440-light-ko');
   version = { ...version, updateUnavailable: 'unsupported' };
-  await page.getByRole('button', { name: '다시 진단', exact: true }).click();
+  await rerun();
   await expect(button).toBeDisabled();
   await button.locator('..').hover();
   await expect(page.locator('[data-slot=tooltip-content][data-open]')).toContainText('이 CLI 버전에는 업데이트 명령이 없습니다.');
@@ -227,7 +233,7 @@ async (page, { expect, screenshots, brand, closeSettingsDialog }) => {
 
   // #2415 Copilot: missing → [Install] → [Sign in] → waiting for approval → connected (then [Update] as above).
   const setup = async name => { if (screenshots) { await page.mouse.move(0, 999); await page.getByTestId('settings-dialog').screenshot({ path: `tmp/2415/${name}.png` }); } };
-  await page.getByRole('button', { name: '← 비서', exact: true }).click();
+  await page.getByRole('button', { name: '돌아가기: 비서', exact: true }).click();
   // #2724: Copilot is not the default, so it is not checked until opened; then its list row offers the same first step.
   await page.getByRole('button', { name: '다른 AI 연결', exact: true }).click();
   await expect(page.getByTestId('assistant-cli-install')).toHaveCount(0);
@@ -315,17 +321,15 @@ async (page, { expect, screenshots, brand, closeSettingsDialog }) => {
   const signedOut = copilot;
   if (screenshots) {
     const settingsDialog = page.getByTestId('settings-dialog');
-    const notifications = settingsDialog.getByRole('button', { name: '알림', exact: true });
-    if (await notifications.getAttribute('aria-expanded') === 'true') await notifications.click();
     copilot = { ...copilot, connected: true, account: undefined, error: undefined };
-    await page.getByRole('button', { name: '다시 진단', exact: true }).click();
+    await rerun();
     await expect(settingsDialog.getByText('연결됨', { exact: true })).toBeVisible();
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.mouse.move(0, 899);
     await settingsDialog.screenshot({ path: 'tmp/2971/before-limits-1440-light-ko.png' });
   }
   copilot = { ...copilot, connected: true, account: undefined, error: undefined, copilotAccountUsage: true };
-  await page.getByRole('button', { name: '다시 진단', exact: true }).click();
+  await rerun();
   await expect(login).toHaveCount(0);
   await expect(page.getByTestId('settings-dialog')).toContainText('37.5% 사용');
   if (screenshots) {
@@ -339,7 +343,7 @@ async (page, { expect, screenshots, brand, closeSettingsDialog }) => {
     await page.evaluate(() => { document.documentElement.dataset.theme = 'light'; document.documentElement.style.colorScheme = 'light'; });
   }
   copilot = { ...signedOut, terminalLogin: undefined };
-  await page.getByRole('button', { name: '다시 진단', exact: true }).click();
+  await rerun();
   await expect(page.getByTestId('settings-dialog')).toContainText('copilot login');
   await login.click();
   await expect(code).toContainText('ABCD-1234');
@@ -372,20 +376,21 @@ async (page, { expect, screenshots, brand, closeSettingsDialog }) => {
   version = { version: null, versionStatus: 'unknown', updateUnavailable: 'missing', installable: true };
   update = { provider: 'codex', status: 'idle', output: '' };
   await page.evaluate(() => { window.opened = []; });
-  await page.getByRole('button', { name: '← 비서', exact: true }).click();
+  await page.getByRole('button', { name: '돌아가기: 비서', exact: true }).click();
   await dialog.getByRole('button', { name: '진단', exact: true }).first().click();
   await expect(page.getByRole('heading', { name: 'Codex 진단', exact: true })).toBeVisible();
-  await page.getByRole('button', { name: '다시 진단', exact: true }).click();
+  await rerun();
   await expect(install).toHaveText('설치');
   await expect(page.getByTestId('assistant-cli-update')).toHaveCount(0);
   await page.mouse.move(0, 999);
   await install.hover();
   await expect(page.locator('[data-slot=tooltip-content][data-open]')).toContainText('winget install --id OpenAI.Codex --exact --source winget');
   // Capture only: the earlier Codex update result is still listed here; the picture shows the missing CLI alone.
+  if (screenshots) await dialog.getByRole('button', { name: '알림', exact: true }).click();
   if (screenshots) await page.locator('li', { has: notice('업데이트하지 못했습니다(종료 코드 1).') }).getByRole('button', { name: '알림 닫기', exact: true }).click();
   await codexShot('diagnostics-missing');
   // The provider list offers the same first step on the Codex row.
-  await page.getByRole('button', { name: '← 비서', exact: true }).click();
+  await page.getByRole('button', { name: '돌아가기: 비서', exact: true }).click();
   await expect(install).toHaveText('설치');
   // The list shows the Copilot result and the failed Codex update above again; once read, the Codex steps start from an empty notification list.
   const bell = dialog.getByRole('button', { name: '알림', exact: true });
@@ -444,10 +449,10 @@ async (page, { expect, screenshots, brand, closeSettingsDialog }) => {
   await codexShot('diagnostics-terminal', everyWidth);
   // A Host that cannot open a console offers the command to copy.
   codex = { ...codex, terminalLogin: undefined };
-  await page.getByRole('button', { name: '다시 진단', exact: true }).click();
+  await rerun();
   await expect(dialog.locator('code', { hasText: /^codex login$/ })).toBeVisible();
   codex = signedIn;
-  await page.getByRole('button', { name: '다시 진단', exact: true }).click();
+  await rerun();
   await expect(login).toHaveCount(0);
   await expect(page.getByTestId('assistant-cli-update')).toHaveText('업데이트');
   expect(codexStarts).toEqual(['update', 'update', 'install', 'install', 'login', 'device', 'terminal']);
@@ -675,14 +680,14 @@ async (page, { expect, screenshots, brand, closeSettingsDialog }) => {
   await dialog.getByRole('button', { name: '진단', exact: true }).nth(1).click();
   await expect(dialog.getByText('응답 지연', { exact: true }).first()).toBeVisible();
   hold();
-  await dialog.getByRole('button', { name: '← 비서' }).click();
+  await dialog.getByRole('button', { name: '돌아가기: 비서' }).click();
   await dialog.getByRole('button', { name: '진단', exact: true }).nth(1).click();
   await expect(dialog.getByText(preparing, { exact: true })).toHaveCount(1);
   await firstRunShot('diagnostics-first-run', dialog);
   copilotRun = { provider: 'copilot', status: 'idle', output: '' };
   release();
   await expect(dialog.getByText('응답 지연', { exact: true }).first()).toBeVisible();
-  await dialog.getByRole('button', { name: '← 비서' }).click();
+  await dialog.getByRole('button', { name: '돌아가기: 비서' }).click();
   await expect(again).toBeVisible();
   answer(loggedOut);
   await again.click();

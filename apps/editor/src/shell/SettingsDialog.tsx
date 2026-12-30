@@ -3,6 +3,7 @@ import { Row, Section, SectionCard } from "../components/ui/row.tsx";
 import { Status } from "../components/ui/status.tsx";
 import { brand } from "../../../../brand.ts";
 import { ResetSettings } from "./ResetSettings.tsx";
+import { SettingsCategoryHeader, settingsCategoryTitleId } from "./SettingsCategoryHeader.tsx";
 import { TimeseriesCacheSettings } from "./TimeseriesCacheSettings.tsx";
 import { AssistantSettings } from "../AssistantSettings.tsx";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog.tsx";
@@ -290,13 +291,10 @@ function SettingsBody({ categoryControl, onAssistantSaved, assistantProviderRevi
           </Button>)}
         </nav>
       </PanelScroll>
-      <PanelScroll key={category} viewport={<section className="settings-content" tabIndex={0} aria-labelledby={`settings-category-${category}`} />}>
+      <PanelScroll key={category} viewport={<section className="settings-content" tabIndex={0} aria-labelledby={settingsCategoryTitleId(category)} />}>
         <div className="settings-content-inner">
-          <header className="settings-category-header">
-            <div className="settings-category-title">
-              <h2 id={`settings-category-${category}`}>{categories.find(item => item.id === category)?.label}</h2>
-            </div>
-          </header>
+          {/* The assistant category draws its own: its diagnostics are one step in. */}
+          {category === "assistant" ? null : <SettingsCategoryHeader category={category} title={categories.find(item => item.id === category)?.label} />}
           {category === "highlights" ? <HighlightSetSettings /> : null}
           {category === "assistant" ? <AssistantSettings onSaved={onAssistantSaved} providerReadRevision={assistantProviderRevision} provider={assistantProvider} /> : null}
           {category === "appearance" ? <SectionCard>

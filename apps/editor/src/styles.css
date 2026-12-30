@@ -1325,8 +1325,9 @@ body:has(.ui-portal [role="menu"]) :is(.app-titlebar, .top-bar) {
 .settings-content:focus-visible { outline: var(--border-width) solid var(--id-color-border-focus); outline-offset: calc(-1 * var(--border-width)); }
 .settings-content-inner { max-width: var(--layout-settings-content-width); margin-inline: auto; }
 .settings-category-header { margin-bottom: var(--space-6); }
-.settings-category-title { display: flex; align-items: center; }
-.settings-category-header h2 { margin: 0 0 var(--space-1); line-height: var(--line-height-start-title); }
+.settings-category-title { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); padding-bottom: var(--space-1); }
+.settings-category-header h2 { margin: 0; line-height: var(--line-height-start-title); }
+.settings-category-actions { margin-inline-start: auto; }
 .settings-category-header p { margin: 0; color: var(--id-color-text-muted); }
 .settings-section {
   display: grid;

@@ -195,6 +195,7 @@
 .plugin-actions { min-height: var(--size-control); }
 .plugin-pane .plugin-apply-stages { flex-shrink: 1; }
 .plugin-pane details { color: var(--id-color-text-muted); }
+.plugin-pane details > .shared-row:last-child { border-bottom: 0; }
 .plugin-pane summary { cursor: pointer; }
 .notification-center .plugin-cleanup-file { word-break: break-all; user-select: text; }
 .plugin-cleanup-path { display: flex; align-items: center; gap: var(--space-2); margin-bottom: var(--space-2); }

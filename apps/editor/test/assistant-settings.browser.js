@@ -153,14 +153,18 @@ async (page, { closeSettingsDialog, expect, openPath, assistantFixture, screensh
   await expect(page.getByRole('button', { name: 'Codex models', exact: true })).toBeFocused();
   await page.getByTestId('settings-dialog').getByRole('button', { name: 'Diagnostics', exact: true }).first().click();
   await expect(page.getByText('example@example.invalid · plus')).toBeVisible();
-  await expect(page.getByText('docs · Connected · OAuth', { exact: true })).toBeVisible();
-  const mcpDetails = page.getByText('docs · Connected · OAuth', {exact:true}).locator('..').locator('details');
-  await expect(mcpDetails.locator('code')).not.toBeVisible();
-  await mcpDetails.locator('summary').click();
-  await expect(mcpDetails.locator('code')).toHaveText('connected · oAuth');
-  await mcpDetails.locator('summary').click();
+  // #3016: groups by nature, one line per MCP server, and no command, field or state value on the screen.
+  const diagnostics = page.locator('.settings-content');
+  await expect(diagnostics.getByRole('heading', { level: 2 })).toHaveText(['Codex diagnostics', 'Installation and connection', 'Account and usage', 'MCP servers']);
+  const mcpServer = diagnostics.getByRole('region', { name: 'MCP servers', exact: true }).locator('dl');
+  await expect(mcpServer).toHaveCount(1);
+  await expect(mcpServer.locator('dt')).toHaveText('docs');
+  await expect(mcpServer.locator('dd')).toHaveText('Connected');
+  await mcpServer.getByText('Connected', { exact: true }).hover();
+  await expect(page.locator('[data-slot=tooltip-content][data-open]')).toHaveText('Authentication: OAuth');
+  await expect(diagnostics).not.toContainText(/app-server|account\/|mcpServerStatus|oAuth|codex-cli/);
   if (screenshots) await page.screenshot({ path: 'tmp/880-evidence/diagnostics-1440-light-en.png' });
-  await page.getByRole('button', { name: '← Assistant', exact: true }).click();
+  await page.getByRole('button', { name: 'Back to Assistant', exact: true }).click();
   await expect(page.getByRole('combobox', { name: 'AI default language', exact: true })).toHaveValue('en');
   // Delayed storage is the regression input: ordinary edits stay usable and queue.
   let releaseWrite;
@@ -223,10 +227,10 @@ async (page, { closeSettingsDialog, expect, openPath, assistantFixture, screensh
   await expect(page.getByRole('button', { name: 'Codex 모델', exact: true })).toBeFocused();
   await page.getByTestId('settings-dialog').getByRole('button', { name: '진단', exact: true }).first().click();
   await expect(page.getByRole('heading', { name: 'Codex 진단', exact: true })).toBeVisible();
-  await expect(page.getByText('docs · 연결됨 · OAuth', { exact: true })).toBeVisible();
+  await expect(page.getByRole('region', { name: 'MCP 서버', exact: true }).locator('dl')).toHaveText('docs연결됨');
   expect(await page.locator('.settings-content').evaluate(element => element.scrollWidth <= element.clientWidth)).toBe(true);
   if (screenshots) await page.screenshot({ path: 'tmp/880-evidence/diagnostics-640-dark-ko.png' });
-  await page.getByRole('button', { name: '← 비서', exact: true }).click();
+  await page.getByRole('button', { name: '돌아가기: 비서', exact: true }).click();
   const defaultProvider = page.getByLabel('기본 AI 공급자', { exact: true });
   // A provider that cannot list models opens its diagnostics instead of becoming the default.
   copilotMissing = true;
@@ -235,7 +239,7 @@ async (page, { closeSettingsDialog, expect, openPath, assistantFixture, screensh
   await expect(page.getByTestId('assistant-cli-install')).toBeVisible();
   await expect(page.getByRole('alert')).toHaveCount(0);
   expect(settings.provider).toBe('codex');
-  await page.getByRole('button', { name: '← 비서', exact: true }).click();
+  await page.getByRole('button', { name: '돌아가기: 비서', exact: true }).click();
   await expect(defaultProvider.locator('option').first()).toHaveText('미지정');
   await expect(defaultProvider.locator('option')).toHaveText(['미지정', 'GitHub Copilot', 'Codex', 'Ollama']);
   await defaultProvider.selectOption('');

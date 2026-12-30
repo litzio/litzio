@@ -7,6 +7,7 @@ import { Tooltip, TooltipTrigger, TooltipContent } from "./components/ui/tooltip
 import { CopyButton } from "./components/CopyButton.tsx";
 import { openExternalLink } from "./link-opening.ts";
 import { i18n } from "./i18n.ts";
+import { formatDateTime } from "./format-time.ts";
 import { ASSISTANT, CLI_POLICY, providerCli, wingetInstall, type AiProvider, type ProviderCli, type ProviderCliAction, type AssistantCliVersion, type AssistantDiagnostics, type ProviderUpdate } from "../shared/assistant.ts";
 
 type Request = <T>(route: string, method?: string, body?: unknown) => Promise<T>;
@@ -29,7 +30,7 @@ export function CliVersionStatus({ diagnostics }: { diagnostics?: AssistantDiagn
   // Without a CLI that answers its version there is nothing to compare; its line offers the install or the reason instead.
   if (!diagnostics?.versionStatus || diagnostics.updateUnavailable && diagnostics.updateUnavailable !== "unsupported") return null;
   const status = diagnostics.versionStatus;
-  const checked = diagnostics.latestCheckedAt ? new Date(diagnostics.latestCheckedAt).toLocaleString() : "";
+  const checked = diagnostics.latestCheckedAt ? formatDateTime(new Date(diagnostics.latestCheckedAt)) : "";
   return <Tooltip><TooltipTrigger render={<span tabIndex={0} data-testid="assistant-cli-version-status" />}>
     <Status variant="plain" tone={status === "current" ? "ok" : status === "available" ? "warning" : "neutral"}
       label={i18n.t(status === "current" ? "Up to date" : status === "available" ? "Newer version available" : "Couldn't check")} />
@@ -52,7 +53,7 @@ export function cliVersionLine(version: AssistantCliVersion | undefined, updatin
   return <span className={newer && !updating ? "agent-provider-newer" : undefined}>{runtime ? "Copilot CLI " : ""}{text}</span>;
 }
 /** The CLIs print their name around the number. */
-const versionNumber = (value?: string | null) => value?.match(/\d+\.\d+\.\d+(?:-[\w.]*\w)?/)?.[0];
+export const versionNumber = (value?: string | null) => value?.match(/\d+\.\d+\.\d+(?:-[\w.]*\w)?/)?.[0];
 
 /**
  * Follows the executable's one run on the target Host (its update, installation or the provider's sign-in) and starts
