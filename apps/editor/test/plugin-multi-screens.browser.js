@@ -33,10 +33,33 @@ async (page, { closeSettingsDialog, clickAndWaitForPageClose, expect, pluginFixt
 
   await bar.getByRole("button", { name: "회로", exact: true }).click();
   await expect(bar.getByRole("button", { name: "파형", exact: true })).toHaveCount(0);
-  await page.keyboard.press("Control+/");
-  await page.getByRole("combobox").fill(">fixture.circuit");
-  await expect(page.getByRole("option", { name: /fixture\.circuit: 파형/ })).toBeVisible();
-  await page.keyboard.press("Escape");
+  if (screenshots) {
+    await page.keyboard.press("Control+/");
+    await page.getByRole("combobox").fill(">fixture.circuit");
+    await expect(page.getByRole("option")).toHaveCount(2);
+    for (const theme of ["light", "dark"]) {
+      await page.evaluate(theme => document.documentElement.dataset.theme = theme, theme);
+      await page.screenshot({ path: `tmp/plugin-screen-commands-1440-${theme}.png` });
+    }
+    await page.evaluate(() => document.documentElement.dataset.theme = "light");
+    await page.keyboard.press("Escape");
+  }
+  const screenCommands = { ko: ["회로: 열기", "회로: 파형 열기"], en: ["회로: Open", "회로: Open 파형"] };
+  // The last language is the one the rest of the scenario uses.
+  for (const language of screenshots ? ["en", "ko"] : ["ko", "en"]) {
+    await bar.locator("[data-open-settings]").click();
+    await page.getByTestId("ui-language").selectOption(language);
+    await closeSettingsDialog(page);
+    await expect(page.locator("html")).toHaveAttribute("lang", language);
+    const [main, waveform] = screenCommands[language];
+    await page.keyboard.press("Control+/");
+    for (const [query, names] of [["회로", [main, waveform]], ["파형", [waveform]], ["fixture.circuit", [main, waveform]]]) {
+      await page.getByRole("combobox").fill(">" + query);
+      await expect(page.getByRole("option")).toHaveCount(names.length);
+      for (const name of names) await expect(page.getByRole("option", { name, exact: true })).toBeVisible();
+    }
+    await page.keyboard.press("Escape");
+  }
   if (screenshots) {
     await expect(openWaveform).toBeVisible();
     await page.mouse.move(0, 0);
@@ -67,7 +90,7 @@ async (page, { closeSettingsDialog, clickAndWaitForPageClose, expect, pluginFixt
   await tab("회로").click();
   await page.keyboard.press("Control+/");
   await page.getByRole("combobox").fill(">fixture.circuit");
-  await page.getByRole("option", { name: /fixture\.circuit: 파형/ }).click();
+  await page.getByRole("option", { name: screenCommands[screenshots ? "ko" : "en"][1], exact: true }).click();
   await expect(page.getByRole("tabpanel", { name: "파형" })).toHaveAttribute("data-active", "true");
   await expect(run).toBeVisible();
 

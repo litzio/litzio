@@ -496,7 +496,8 @@ export const en = {
   "stopped": "stopped",
   "uncertain": "uncertain",
 
-  "Open view": "Open view",
+  "{{plugin}}: Open": "{{plugin}}: Open",
+  "{{plugin}}: Open {{title}}": "{{plugin}}: Open {{title}}",
   "Results": "Results",
   "No matching rows.": "No matching rows.",
   "Opened folder": "Opened folder",
@@ -2643,7 +2644,8 @@ export const ko: Record<keyof typeof en, string> = {
   "stopped": "중단됨",
   "uncertain": "불확실",
 
-  "Open view": "뷰 열기",
+  "{{plugin}}: Open": "{{plugin}}: 열기",
+  "{{plugin}}: Open {{title}}": "{{plugin}}: {{title}} 열기",
   "Results": "결과",
   "No matching rows.": "일치하는 데이터가 없습니다.",
   "Opened folder": "열린 폴더",

@@ -403,7 +403,7 @@ async (page, { expect, screenshots, pluginFixture, openPath, waitForExplorerLayo
   await expect(documentTab).toBeFocused();
   await page.keyboard.press("Control+/");
   await page.getByRole("combobox").fill(">fixture.official");
-  await expect(page.getByRole("option", { name: /fixture\.official/ })).toHaveCount(0);
+  await expect(page.getByRole("option")).toHaveCount(0);
   await page.keyboard.press("Escape");
   // Wait for Command Center to return focus before search.clear() sends Delete.
   await expect(documentTab).toBeFocused();
