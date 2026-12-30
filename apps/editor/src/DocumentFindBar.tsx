@@ -3,7 +3,7 @@ import { createPortal } from "react-dom";
 import { useTranslation } from "react-i18next";
 import type { Editor } from "@tiptap/core";
 import { useEditorState } from "@tiptap/react";
-import { CaseSensitive, ChevronDown, ChevronUp, Replace, X } from "lucide-react";
+import { Replace } from "lucide-react";
 import { Button } from "@/components/ui/button.tsx";
 import { Input } from "@/components/ui/input.tsx";
 import { Status } from "@/components/ui/status.tsx";
@@ -14,7 +14,8 @@ import { editorDocumentJSON } from "./editor-schema.tsx";
 import { replaceFoundText } from "./document-replace.ts";
 import type { TiptapJSON } from "./tiptap-document.ts";
 import { isInputHeld } from "./read-only-boundary.ts";
-import { FIND_NEXT_SHORTCUT, FIND_PREVIOUS_SHORTCUT, FIND_SHORTCUT, REPLACE_SHORTCUT } from "./shortcuts.ts";
+import { FIND_SHORTCUT, REPLACE_SHORTCUT } from "./shortcuts.ts";
+import { FindControls } from "./ui/FindControls.tsx";
 
 export type DocumentFindHandle = { open(): void };
 
@@ -232,8 +233,6 @@ export const DocumentFindBar = forwardRef<DocumentFindHandle, {
   }, [frame, open]);
 
   if (!open || !frame || !place) return null;
-  const none = text !== "" && count.total === 0;
-  const position = count.total ? `${count.current + 1 || "–"} / ${count.total}` : text ? "0" : "";
   return createPortal(
     <div ref={bar} className="document-find" role="search" aria-label={i18n.t("Find in document")} style={place} data-testid="document-find"
       onKeyDown={event => {
@@ -245,36 +244,11 @@ export const DocumentFindBar = forwardRef<DocumentFindHandle, {
           onClick={() => { cancelReplacement(); setReplaceOpen(!replaceOpen); }}>
           <Replace aria-hidden="true" />
         </Button> : null}
-        <Input ref={input} className="document-find-input h-[var(--size-control-compact)]" value={text} aria-label={i18n.t("Find in document")} placeholder={i18n.t("Find")}
-          aria-invalid={none || undefined} readOnly={!!checking} spellCheck={false} data-testid="document-find-input"
-          onChange={event => { setText(event.target.value); search(event.target.value, caseSensitive, true); }}
-          onKeyDown={event => {
-            if (event.key !== "Enter" || event.nativeEvent.isComposing) return;
-            event.preventDefault();
-            move(event.shiftKey ? -1 : 1);
-          }} />
-        <span className="document-find-count type-helper" aria-live="polite" data-none={none || undefined} data-testid="document-find-count">
-          {position}{none ? <span className="sr-only"> {i18n.t("No results")}</span> : null}
-        </span>
-        <Button type="button" variant="ghost" size="icon-sm" aria-pressed={caseSensitive} disabled={!!checking} data-testid="document-find-case"
-          aria-label={i18n.t("Match case")} title={i18n.t("Match case")}
-          onClick={() => { setCaseSensitive(!caseSensitive); search(text, !caseSensitive); }}>
-          <CaseSensitive aria-hidden="true" />
-        </Button>
-        <Button type="button" variant="ghost" size="icon-sm" disabled={!!checking || !count.total} data-testid="document-find-previous"
-          aria-label={i18n.t("Previous match")} title={`${i18n.t("Previous match")} (Shift+Enter, ${FIND_PREVIOUS_SHORTCUT.label})`}
-          onClick={() => move(-1)}>
-          <ChevronUp aria-hidden="true" />
-        </Button>
-        <Button type="button" variant="ghost" size="icon-sm" disabled={!!checking || !count.total} data-testid="document-find-next"
-          aria-label={i18n.t("Next match")} title={`${i18n.t("Next match")} (Enter, ${FIND_NEXT_SHORTCUT.label})`}
-          onClick={() => move(1)}>
-          <ChevronDown aria-hidden="true" />
-        </Button>
-        <Button type="button" variant="ghost" size="icon-sm" data-testid="document-find-close"
-          aria-label={i18n.t("Close")} title={`${i18n.t("Close")} (Esc)`} onClick={close}>
-          <X aria-hidden="true" />
-        </Button>
+        <FindControls input={input} label={i18n.t("Find in document")} text={text} found={{ current: count.current + 1, total: count.total }}
+          caseSensitive={caseSensitive} disabled={!!checking}
+          onText={value => { setText(value); search(value, caseSensitive, true); }}
+          onCaseSensitive={value => { setCaseSensitive(value); search(text, value); }}
+          onMove={move} onClose={close} />
       </div>
       {canReplace && replaceOpen ? <>
         <div className="document-find-row document-replace-row">

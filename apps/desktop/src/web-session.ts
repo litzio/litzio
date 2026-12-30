@@ -1,6 +1,14 @@
 import type { Session } from "electron";
 import { daemonPort } from "../../editor/server/daemon-state.ts";
 
+export type WebWindowKind = "tab" | "background" | "popup";
+
+/** Chromium reports a sized or chromeless window.open as a new window. Shift+click has no features. */
+export function webWindowKind({ disposition, features }: { disposition: string; features: string }): WebWindowKind {
+  if (disposition === "new-window" && features) return "popup";
+  return disposition === "background-tab" ? "background" : "tab";
+}
+
 export function protectWebSession(session: Session, connectedPort: () => number | undefined) {
   const ports = new Set([daemonPort("stable"), daemonPort("beta"), daemonPort("development")]);
   const blocked = (url: URL) => {
