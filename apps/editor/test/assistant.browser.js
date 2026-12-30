@@ -784,6 +784,8 @@ async (page, { modelMenu, closeSettingsDialog, expect, openPath, openDocument, r
   await expect(panel.getByText('Context is nearly full. Start a new conversation soon.', { exact: true })).toBeVisible();
   // #3025: the line itself shows what the provider gives, without hovering.
   const usageLine = panel.getByRole('group', { name: 'Usage', exact: true });
+  // A window that is shown again reads at once; otherwise a changed value arrives with the next 5s poll.
+  const showWindowAgain = () => page.evaluate(() => { document.dispatchEvent(new Event('visibilitychange')); });
   await expect(usageLine).toHaveText('Usage5 hours 28%Weekly 12%Context 81%');
   await expect(usageLine.locator('[data-tone=warning]')).toHaveText('Context 81%');
   const usageHeight = (await usageLine.boundingBox()).height;
@@ -805,6 +807,7 @@ async (page, { modelMenu, closeSettingsDialog, expect, openPath, openDocument, r
   summaryLimits = [{ name: 'Codex', windows: [], planType: 'business',
     individualLimit: { limit: 500, used: 208.24, remainingPercent: 58, resetsAt: 1795478400 },
     credits: { hasCredits: true, unlimited: false, balance: null }, spendControlReached: true }];
+  await showWindowAgain();
   await panel.getByRole('group', { name: 'Usage', exact: true }).hover();
   await expect(contextTooltip).toContainText('Individual limit · 208 / 500 · 42% used');
   await expect(contextTooltip).toContainText('58% remaining');
@@ -816,6 +819,7 @@ async (page, { modelMenu, closeSettingsDialog, expect, openPath, openDocument, r
   await page.mouse.move(0, 0); await expect(page.locator('[data-slot=tooltip-content]')).toHaveCount(0);
   summaryLimits = undefined; summaryAccount = { ...summaryAccount, planType: 'plus' };
   summaryFail = true;
+  await showWindowAgain();
   await message.focus();
   const contextRing = panel.getByRole('group', { name: 'Usage', exact: true });
   for (let tab = 0; tab < 12 && !await contextRing.evaluate(element => element === document.activeElement); tab++) await page.keyboard.press('Tab');
@@ -826,6 +830,7 @@ async (page, { modelMenu, closeSettingsDialog, expect, openPath, openDocument, r
   await panel.getByRole('group', { name: 'Usage', exact: true }).blur();
   await expect(page.locator('[data-slot=tooltip-content]')).toHaveCount(0);
   summaryFail = false; summaryAccount = { type: 'apiKey' };
+  await showWindowAgain();
   await panel.getByRole('group', { name: 'Usage', exact: true }).hover();
   await expect(contextTooltip).toContainText('API key login');
   // Without limits their place stays empty and the line keeps its height.
@@ -834,6 +839,7 @@ async (page, { modelMenu, closeSettingsDialog, expect, openPath, openDocument, r
   await expect(contextTooltip).not.toContainText('Usage and limits');
   await page.mouse.move(0, 0); await expect(page.locator('[data-slot=tooltip-content]')).toHaveCount(0);
   summaryAccount = null;
+  await showWindowAgain();
   await panel.getByRole('group', { name: 'Usage', exact: true }).hover();
   await expect(contextTooltip).toContainText('Codex login is required on the Host.');
   await expect(contextTooltip).not.toContainText('Usage and limits');
