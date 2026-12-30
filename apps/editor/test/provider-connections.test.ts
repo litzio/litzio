@@ -922,7 +922,7 @@ test("one lazy process initializes once, preserves caller home and cwd, pages mo
   const instructions = readFileSync(env.instructions, "utf8"), generatedGuide = readFileSync(guide, "utf8");
   assert.doesNotMatch(generatedGuide, /docling|convert-pdf/i, "usage guide must not advertise removed conversion features");
   assert.doesNotMatch(instructions, /convert-pdf/i, "review guidance must not advertise removed conversion commands");
-  assert.match(instructions, /앱·그림 안내.*litzio-guide.*SKILL\.md.*UTF-8/);
+  assert.match(instructions, /리치오의 화면·설정·기능 사용법이나 공급자\(Codex·GitHub Copilot·Ollama\)의 설치·로그인을 묻거나 문서에 그림을 넣을 때는 웹 검색이나 추측보다 먼저 \.agents\/skills\/litzio-guide\/SKILL\.md를 UTF-8로 읽는다/);
   assert.match(instructions, /업무 흐름을 만들거나 고칠 때.*litzio-workflows\/SKILL\.md.*UTF-8/);
   assert.match(instructions, /플러그인을 만들거나 고치기 전에.*LITZIO_ASSISTANT_CWD.*litzio-authoring\/SKILL\.md.*UTF-8.*참조.*UTF-8/);
   assert.match(PLUGIN_AUTHORING_SKILL_FILE, /references\/.*SKILL\.md.*LITZIO_ASSISTANT_CWD/);
