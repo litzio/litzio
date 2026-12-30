@@ -8,7 +8,7 @@ import { useDocumentReading, type ReadingCallbacks } from "./document-reading.ts
 import { NumberingNotice, editorNumberingReport, changeEditorNumbering } from "./numbering-properties.tsx";
 import { documentScrollContainer, PointerSelection, pointerSelectionInsideViewport } from "./document-scroll.ts";
 import type { OverlayAnchor } from "./ui/use-overlay-bounds.ts";
-import { bindLinkCursor, fragmentTarget, handleFileLinkKeyDown, handleLinkActivation, handleLinkClick, handleLinkMouseDown, unresolvedLink } from "./link-opening.ts";
+import { bindLinkCursor, fragmentTarget, handleLinkActivation, handleLinkClick, handleLinkKeyDown, handleLinkMouseDown, unresolvedLink } from "./link-opening.ts";
 import type { EditorView } from "@tiptap/pm/view";
 import { ReadingPreview } from "./ReadingPreview.tsx";
 import { DocumentFind } from "./document-find.ts";
@@ -420,11 +420,11 @@ export const DocumentEditor = forwardRef<DocumentEditorHandle, DocumentEditorPro
         }
       },
       editorProps: {
-        handleClick: (view, pos, event) => !comparison && handleLinkClick(view, pos, event, href => followFragment(view, href), followFileRef.current),
+        handleClick: (view, pos, event) => handleLinkClick(view, pos, event, comparison ? undefined : href => followFragment(view, href), comparison ? undefined : followFileRef.current),
         handleDOMEvents: {
           mousedown: handleLinkMouseDown,
-          keydown: (view, event) => !comparison && handleFileLinkKeyDown(view, event, followFileRef.current),
-          click: (view, event) => !comparison && handleLinkActivation(view, event, href => followFragment(view, href), followFileRef.current),
+          keydown: (view, event) => handleLinkKeyDown(view, event, comparison ? undefined : followFileRef.current),
+          click: (view, event) => handleLinkActivation(view, event, comparison ? undefined : href => followFragment(view, href), comparison ? undefined : followFileRef.current),
         },
         handleKeyDown: (_view, event) => linkKey.current(event) || slashKeys.current(event),
         // Read synchronously right before the engine measures scrollThreshold and scrollMargin.

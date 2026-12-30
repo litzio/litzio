@@ -1364,6 +1364,9 @@ Historical listed-search verification, measurements and result-limit decisions: 
 
 An ordinary click in Edit keeps editing. Ctrl/Cmd+single click on an ordinary
 link mark opens an absolute http(s) URL with `window.open(url, "_blank", "noopener")` in Edit view.
+In Read, comparisons and the plugin DocumentView, an ordinary single click, or Enter on a focused
+link, opens it the same way (#3042). The editor's own page stays, so unsaved changes raise no question.
+Modified and middle clicks, and other schemes such as `mailto:`, keep the browser's handling there.
 The cursor is a pointer when the current click would open a link (Ctrl/Cmd in Edit, ordinary click in Read) and a text cursor otherwise.
 The web Host opens a new tab; Desktop's existing `setWindowOpenHandler` sends it to the
 system browser. Composition, selection drags, multi-clicks and read-only endnotes do not open links.

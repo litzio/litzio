@@ -969,7 +969,7 @@ test("one lazy process initializes once, preserves caller home and cwd, pages mo
   connection.pluginAuthoring = false;
   assert.deepEqual(connection.environment().skills.sort(), ["litzio-guide", "litzio-workflows"]);
   assert.equal(readFileSync(notes, "utf8"), "private");
-  assert.match(generatedGuide, /답변의 파일 링크.*변경 행에서 되돌릴 수 있다/);
+  assert.match(generatedGuide, /답변의 파일 링크.*비서 대화에서 해당 답변 바로 아래의 바뀐 파일 목록.*\[변경 보기\].*\[되돌리기\]/);
   assert.match(instructions, /uncertain.*쓰기를 재실행하지 않는다.*기존 requestId.*먼저 조회/);
   assert.match(instructions, /상태 미발견은 쓰기가 없었다는 증거가 아니다/);
   assert.match(instructions, /accepted:true.*저장.*렌더 확인·답변 수신을 뜻하지 않는다/);

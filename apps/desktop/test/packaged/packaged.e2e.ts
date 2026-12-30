@@ -214,11 +214,17 @@ async function verifyWebTab(app: ElectronApplication, page: Page) {
     // Playwright locators wait for a navigation that Electron cancels. Locate the close button first.
     const close = await page.locator('[data-tab-id^="web-"] .document-tab-close').boundingBox();
     assert.ok(close);
-    // A Read link starts a main-frame navigation before the shell vetoes it.
+    // Main refuses a navigation the Editor leaves to the page and hands its address to the system browser.
+    await app.evaluate(({ shell }) => {
+      const opened: string[] = [];
+      Object.assign(globalThis, { litzioOpenedLinks: opened });
+      shell.openExternal = async url => { opened.push(url); };
+    });
     await win.evaluate(window => new Promise<void>(resolve => {
       window.webContents.once("will-navigate", () => resolve());
       void window.webContents.executeJavaScript("location.assign('https://example.invalid/')");
     }));
+    assert.deepEqual(await app.evaluate(() => (globalThis as { litzioOpenedLinks?: string[] }).litzioOpenedLinks), ["https://example.invalid/"]);
     assert.equal(await count(), before + 1);
     await page.mouse.click(close.x + close.width / 2, close.y + close.height / 2);
     await expect.poll(count).toBe(before);

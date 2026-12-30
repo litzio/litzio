@@ -37,11 +37,15 @@ test("image link previews accept Figure Host formats only on relative paths", ()
   }
 });
 
-test("link click feedback distinguishes editor gestures from native Read navigation", () => {
+test("link click feedback distinguishes editor gestures from native handling in Read", () => {
   const plain = { ctrlKey: false, metaKey: false, altKey: false, shiftKey: false };
   const command = { ...plain, metaKey: true };
   assert.equal(linkClickAction("https://example.org", true, command, false), "external");
-  assert.equal(linkClickAction("https://example.org", false, plain, false), "native");
+  assert.equal(linkClickAction("https://example.org", false, plain, false), "external");
+  for (const key of ["ctrlKey", "metaKey", "altKey", "shiftKey"]) {
+    assert.equal(linkClickAction("https://example.org", false, { ...plain, [key]: true }, false), "native", key);
+  }
+  assert.equal(linkClickAction("mailto:a@example.org", false, plain, false), "native");
   assert.equal(linkClickAction("mailto:a@example.org", true, command, false), undefined);
   assert.equal(linkClickAction("./note.md", true, command, false), undefined);
   assert.equal(linkClickAction("./note.md", true, command, true), "file");
