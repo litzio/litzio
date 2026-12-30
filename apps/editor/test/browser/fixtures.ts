@@ -428,7 +428,7 @@ export const SCRATCH_DIRS: Record<string, { files: ScratchFile[]; scenarios: str
     { name: "chapter/standalone.md", create: () => nativeSource("# Standalone\n\n[report](../Test%20report.html) and [note](../Nearby%20note.md)\n") },
     { name: "Test report.html", create: () => "<h1>Linked report</h1>" },
     { name: "Nearby note.md", create: () => nativeSource("# Nearby note\n\nRelative file link target.\n") },
-    { name: "relative.md", create: () => nativeSource("# File links\n\nSee [nearby note](./Nearby%20note.md#unused) and [missing note](missing.md).\n") },
+    { name: "relative.md", create: () => nativeSource("# File links\n\nSee [nearby note](./Nearby%20note.md#unused) and [missing note](missing.md)[^links].\n\n[^links]: [Endnote file](./Nearby%20note.md) and [endnote section](#file-links).\n") },
   ], scenarios: ["link-authoring"] },
   "reference-preview": { files: [fixture("reference-preview.md"), { name: "refs.bib", create: bibliography }, document("diagram.svg")], scenarios: ["reference-preview"] },
   "image-link-preview": { files: [

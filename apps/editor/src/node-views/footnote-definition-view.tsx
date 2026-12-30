@@ -52,6 +52,8 @@ export function FootnoteDefinitionView({ node, editor, getPos, selected }: React
           if (event.detail === 3) handleTextblockMouseDown(event, { editor, node, getPos });
           return;
         }
+        // Read leaves a pressed link to the engine, whose click handling opens it as in the body.
+        if (!editable && (event.target as HTMLElement).closest("a[href]")) return;
         const pos = getPos();
         if (typeof pos !== "number") return;
         event.preventDefault();
@@ -68,9 +70,9 @@ export function FootnoteDefinitionView({ node, editor, getPos, selected }: React
       </div> : null}
       <NodeViewContent<"p"> as="p" className="footnote-definition-body"
         onClickCapture={event => {
-          // Selecting a read-only endnote on mousedown can enable native anchor activation.
-          // The editor's link handler owns navigation for editable definitions.
-          if ((event.ctrlKey || event.metaKey) && event.target instanceof Element && event.target.closest("a[href]")) {
+          // In Edit, selecting a read-only endnote on mousedown enables native anchor activation.
+          // The editor's link handler owns navigation there and in Read.
+          if (editable && event.target instanceof Element && event.target.closest("a[href]")) {
             event.preventDefault();
           }
         }}

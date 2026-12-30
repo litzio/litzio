@@ -423,12 +423,17 @@ export const DocumentEditor = forwardRef<DocumentEditorHandle, DocumentEditorPro
         handleClick: (view, pos, event) => handleLinkClick(view, pos, event, comparison ? undefined : href => followFragment(view, href), comparison ? undefined : followFileRef.current),
         handleDOMEvents: {
           mousedown: handleLinkMouseDown,
-          keydown: (view, event) => handleLinkKeyDown(view, event, comparison ? undefined : followFileRef.current),
+          keydown: (view, event) => handleLinkKeyDown(view, event, comparison ? undefined : href => followFragment(view, href), comparison ? undefined : followFileRef.current),
           click: (view, event) => handleLinkActivation(view, event, comparison ? undefined : href => followFragment(view, href), comparison ? undefined : followFileRef.current),
         },
         handleKeyDown: (_view, event) => linkKey.current(event) || slashKeys.current(event),
         // Read synchronously right before the engine measures scrollThreshold and scrollMargin.
-        handleScrollToSelection: view => { pointerScroll.current = pointerSelectionInsideViewport(view); return false; },
+        handleScrollToSelection: view => {
+          pointerScroll.current = pointerSelectionInsideViewport(view);
+          // A press on a link in a Read endnote selects the whole endnote. Revealing all of it would move the link off the pointer.
+          const { selection } = view.state;
+          return pointerScroll.current && !view.editable && selection instanceof NodeSelection && selection.node.type.name === "footnoteDefinition";
+        },
         scrollThreshold: caretRoom(host, 0, pointerScroll),
         scrollMargin: caretRoom(host, 5, pointerScroll),
         attributes: {

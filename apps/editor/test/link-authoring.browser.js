@@ -108,6 +108,19 @@ async (page, { closeSettingsDialog, openPath, openFolderPicker, screenshots, exp
     await note.press('Enter');
     await expect(target).toHaveAttribute('aria-selected', 'true');
     await linkSourceTab.click();
+    // Links inside an endnote follow the same Read gestures as the body's (#3045).
+    const endnoteFile = editor.getByRole('link', {name:'Endnote file', exact:true});
+    const endnoteSection = editor.getByRole('link', {name:'endnote section', exact:true});
+    await endnoteFile.hover();
+    await expect(endnoteFile).toHaveCSS('cursor', 'pointer');
+    for (const activate of [link => link.click(), link => link.press('Enter')]) {
+      await activate(endnoteSection);
+      await expect(editor.getByTestId('link-target-outline')).toBeVisible();
+      await expect(editor.getByTestId('link-target-outline')).toHaveCount(0);
+      await activate(endnoteFile);
+      await expect(target).toHaveAttribute('aria-selected', 'true');
+      await linkSourceTab.click();
+    }
     await editor.getByRole('link', {name:'missing note'}).click();
     const notification = page.locator('.notification-auto');
     await expect(notification.getByText('The linked file is missing or unavailable: missing.md', {exact:true})).toBeVisible();
@@ -298,7 +311,8 @@ async (page, { closeSettingsDialog, openPath, openFolderPicker, screenshots, exp
   await assertOpens(4);
   if (await editor.locator('.ProseMirror').evaluate(el => JSON.stringify(el.editor.getJSON())) !== sourceBeforeOpen) throw Error('Open applied the URL draft');
   // The web surface really opens an isolated tab. Intercept the destination to avoid a network dependency.
-  await page.context().route('https://example.com/preview', route => route.fulfill({contentType:'text/html',body:'External link preview'}));
+  const servePreview = route => route.fulfill({contentType:'text/html',body:'External link preview'});
+  await page.context().route('https://example.com/preview', servePreview);
   await page.evaluate(() => { window.realLinkOpen = true; });
   const tabPromise = page.context().waitForEvent('page');
   await page.getByTestId('link-open').click();
@@ -306,20 +320,25 @@ async (page, { closeSettingsDialog, openPath, openFolderPicker, screenshots, exp
   await tab.waitForLoadState();
   if (tab.url() !== 'https://example.com/preview' || !await tab.evaluate(() => window.opener === null)) throw Error('External tab was not isolated');
   await tab.close();
+  await page.context().unroute('https://example.com/preview', servePreview);
   await page.evaluate(() => { window.realLinkOpen = false; });
   await page.getByTestId('link-url').press('Escape');
   const countBeforeNote = (await opens()).length;
   const note = editor.getByTestId('footnote-definition');
-  await page.evaluate(() => {
-    document.addEventListener('click', event => { window.noteClickPrevented = event.defaultPrevented; }, {once:true});
-  });
-  await note.locator('a').click({modifiers:['Control']});
-  await assertOpens(countBeforeNote);
+  for (const modifiers of [[], ['Control']]) {
+    await editor.locator('p.paragraph', {hasText:'A plain paragraph'}).click({position:{x:4,y:4}});
+    await page.evaluate(() => {
+      window.noteClickPrevented = undefined;
+      document.addEventListener('click', event => { window.noteClickPrevented = event.defaultPrevented; }, {once:true});
+    });
+    await note.locator('a').click({modifiers});
+    await assertOpens(countBeforeNote);
+    expect(await page.evaluate(() => window.noteClickPrevented), `The read-only endnote cancels native link activation (${modifiers})`).toBe(true);
+  }
   const pagesAfterNote = page.context().pages();
   if (pagesAfterNote.length !== pagesBeforeOpening) {
     throw Error(`An ignored click opened an unwanted tab: ${JSON.stringify({ before: pagesBeforeOpening, pages: pagesAfterNote.map(tab => tab.url()), scriptOpens: await opens() })}`);
   }
-  expect(await page.evaluate(() => window.noteClickPrevented), 'The read-only endnote cancels native link activation').toBe(true);
   result.externalOpening = true;
 
   // Endnote edit sessions can end on outside focus too; the nested reference form must
@@ -459,17 +478,21 @@ async (page, { closeSettingsDialog, openPath, openFolderPicker, screenshots, exp
   await page.getByTestId('view-read').click();
   const readUrl = page.url();
   const readPages = page.context().pages().length;
-  // Read opens an external link in one new tab and keeps the editor's own tab, also with unsaved changes (#3042).
-  await page.context().route('https://openai.com/**', route => route.fulfill({contentType:'text/html',body:'External link'}));
-  const readLink = editor.locator('a[href="https://openai.com/research"]');
+  // Read opens an external link in one new tab and keeps the editor's own tab, also with unsaved changes (#3042)
+  // and inside an endnote (#3045).
+  const bodyUrl = 'https://openai.com/research', noteUrl = 'https://note.example/';
+  const serveExternal = route => route.fulfill({contentType:'text/html',body:'External link'});
+  for (const url of [bodyUrl, noteUrl]) await page.context().route(url, serveExternal);
+  const readLink = editor.locator(`a[href="${bodyUrl}"]`);
+  const readNoteLink = note.locator(`a[href="${noteUrl}"]`);
   const unloadPrompts = [];
   page.on('dialog', dialog => { unloadPrompts.push(dialog.type()); void dialog.dismiss(); });
-  const opensOnce = async (activate, name) => {
+  const opensOnce = async (activate, name, url = bodyUrl) => {
     const opened = page.context().waitForEvent('page');
     await activate();
     const tab = await opened;
     await tab.waitForLoadState();
-    expect(tab.url(), name).toBe('https://openai.com/research');
+    expect(tab.url(), name).toBe(url);
     // A second tab from the same gesture would exist by the time the editor answers another frame.
     await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
     expect(page.context().pages().length, name).toBe(readPages + 1);
@@ -479,28 +502,42 @@ async (page, { closeSettingsDialog, openPath, openFolderPicker, screenshots, exp
   };
   await opensOnce(() => readLink.click(), 'Read click');
   await opensOnce(() => readLink.press('Enter'), 'Read Enter');
+  await opensOnce(() => readNoteLink.click(), 'Read endnote click', noteUrl);
+  await opensOnce(() => readNoteLink.press('Enter'), 'Read endnote Enter', noteUrl);
   await page.getByTestId('view-visual').click();
-  await editor.locator('p.paragraph', {hasText:'A plain paragraph'}).click({position:{x:4,y:4}});
-  await page.keyboard.type('Unsaved. ');
+  // The comparison shows blocks near a change: the body link and the endnote each need one.
+  for (const text of ['A plain paragraph', 'See the attachment']) {
+    await editor.locator('p.paragraph', {hasText:text}).click({position:{x:4,y:4}});
+    await page.keyboard.type('Unsaved. ');
+  }
   await page.getByTestId('view-read').click();
   await opensOnce(() => readLink.click(), 'Unsaved Read click');
   await opensOnce(() => readLink.press('Enter'), 'Unsaved Read Enter');
+  await opensOnce(() => readNoteLink.click(), 'Unsaved Read endnote click', noteUrl);
   await page.getByRole('button', {name:'File actions', exact:true}).click();
   await page.getByRole('menuitem', {name:'Changes before saving', exact:true}).click();
   const comparison = page.getByTestId('save-comparison');
   const comparedLink = comparison.getByRole('link', {name:'OPENAI', exact:true}).first();
   await opensOnce(() => comparedLink.click(), 'Comparison click');
   await opensOnce(() => comparedLink.press('Enter'), 'Comparison Enter');
+  // At the edge of the comparison's viewport, the press must not scroll the endnote away from the pointer.
+  const comparedNoteLink = comparison.getByRole('link', {name:'External note', exact:true}).first();
+  await opensOnce(() => comparedNoteLink.click(), 'Comparison endnote click', noteUrl);
+  await opensOnce(() => comparedNoteLink.press('Enter'), 'Comparison endnote Enter', noteUrl);
+  for (const url of [bodyUrl, noteUrl]) await page.context().unroute(url, serveExternal);
   await page.keyboard.press('Escape');
   await comparison.waitFor({state:'detached'});
   await page.getByTestId('view-visual').click();
-  await editor.locator('.ProseMirror').press('ControlOrMeta+z');
+  for (let edits = 2; edits > 0; edits--) await editor.locator('.ProseMirror').press('ControlOrMeta+z');
   await expect(editor).not.toContainText('Unsaved. ');
   await page.getByTestId('view-read').click();
-  await editor.locator('a[href="#Appendix-Notes"]').click();
-  await expect(editor.getByTestId('link-target-outline')).toBeVisible();
-  expect(page.url()).toBe(readUrl);
-  await expect(editor.getByTestId('link-target-outline')).toHaveCount(0);
+  const sectionLink = editor.locator('a[href="#Appendix-Notes"]');
+  for (const activate of [() => sectionLink.click(), () => sectionLink.press('Enter')]) {
+    await activate();
+    await expect(editor.getByTestId('link-target-outline')).toBeVisible();
+    expect(page.url()).toBe(readUrl);
+    await expect(editor.getByTestId('link-target-outline')).toHaveCount(0);
+  }
   await editor.locator('a[href="#missing"]').click({modifiers:['Control']});
   expect(page.url()).toBe(readUrl);
   expect(page.context().pages().length).toBe(readPages);

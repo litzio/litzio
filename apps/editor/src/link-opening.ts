@@ -113,6 +113,9 @@ export function linkClickAction(href: string, editable: boolean, keys: LinkModif
   return externalLinkUrl(href) ? "external" : undefined;
 }
 
+/** Edit opens no link inside an endnote that is not being edited. Read treats endnotes like the body. */
+const canOpenLinkAt = (view: EditorView, pos: number) => !view.editable || canEditEndnoteAt(view.state, pos);
+
 /** Keep cursor feedback on the view DOM, outside ProseMirror's document content. */
 export function bindLinkCursor(view: EditorView, hasFileHandler: boolean) {
   const { dom } = view;
@@ -123,7 +126,7 @@ export function bindLinkCursor(view: EditorView, hasFileHandler: boolean) {
     const target = event instanceof MouseEvent ? event.target : dom.querySelector("a[href]:hover");
     const link = linkMarkAt(view, target);
     dom.toggleAttribute("data-link-pointer", !!link && !view.composing &&
-      !!linkClickAction(link.href, view.editable, event, hasFileHandler) && canEditEndnoteAt(view.state, link.pos));
+      !!linkClickAction(link.href, view.editable, event, hasFileHandler) && canOpenLinkAt(view, link.pos));
   }
   const controller = new AbortController();
   const options = { capture: true, signal: controller.signal };
@@ -141,7 +144,7 @@ export function bindLinkCursor(view: EditorView, hasFileHandler: boolean) {
  * A comparison passes no follow handlers and opens only external links. */
 export function handleLinkClick(view: EditorView, pos: number, event: MouseEvent, followFragment?: (href: string) => void, followFile?: (href: string) => void): boolean {
   if (view.composing || event.button !== 0 || event.detail !== 1 ||
-      !canEditEndnoteAt(view.state, pos)) return false;
+      !canOpenLinkAt(view, pos)) return false;
   const href = linkMarkAt(view, event.target)?.href;
   if (href === undefined) return false;
   const action = linkClickAction(href, view.editable, event, !!followFile);
@@ -167,13 +170,14 @@ export function handleLinkActivation(view: EditorView, event: MouseEvent, follow
   return true;
 }
 
-/** Read cancels Enter for the document, so a focused file or external link opens here. */
-export function handleLinkKeyDown(view: EditorView, event: KeyboardEvent, followFile?: (href: string) => void): boolean {
+/** Read cancels Enter for the document, so a focused fragment, file or external link opens here. */
+export function handleLinkKeyDown(view: EditorView, event: KeyboardEvent, followFragment?: (href: string) => void, followFile?: (href: string) => void): boolean {
   if (view.editable || view.composing || event.isComposing || event.key !== "Enter" ||
       event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return false;
   const href = linkMarkAt(view, event.target)?.href;
   if (href === undefined) return false;
-  const follow = relativeFileLink(href) ? followFile : externalLinkUrl(href) ? openExternalLink : undefined;
+  const follow = href.startsWith("#") ? followFragment : relativeFileLink(href) ? followFile
+    : externalLinkUrl(href) ? openExternalLink : undefined;
   if (!follow) return false;
   event.preventDefault();
   if (!event.repeat) follow(href);
@@ -184,7 +188,8 @@ function linkMarkAt(view: EditorView, source: EventTarget | null) {
   const target = source instanceof Element ? source : null;
   const anchor = target?.closest("a[href]");
   if (!anchor || !view.dom.contains(anchor)) return undefined;
-  const boundary = target?.closest('[contenteditable="false"], [aria-readonly="true"]');
+  // An endnote is aria-readonly in Read as well, where its links open like the body's.
+  const boundary = target?.closest(view.editable ? '[contenteditable="false"], [aria-readonly="true"]' : '[contenteditable="false"]');
   if (boundary && boundary !== view.dom && view.dom.contains(boundary)) return undefined;
   // Only ordinary link marks, never anchors rendered by other NodeViews.
   const href = anchor.getAttribute("href")!;
