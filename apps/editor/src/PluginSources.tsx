@@ -202,14 +202,16 @@ export function PluginSources({ registry, plugins, applyProgress, change, busy, 
   }).sort((a, b) => a.entry.name.localeCompare(b.entry.name, i18n.language)) : undefined;
   const query = filter.trim().toLocaleLowerCase();
   const visible = rows?.filter(({ entry }) => [entry.name, entry.description].some(value => value?.toLocaleLowerCase().includes(query)));
-  const publishable = plugins.flatMap<PublishRow>(({ id, name, version, source }) => {
+  const publishRows = plugins.flatMap<PublishRow>(({ id, name, version, source }) => {
     const publication = publications?.[id];
     if (!writable || !catalog.entries || source?.kind === "catalog" || !publication?.available) return [];
     const entry = entries.get(id);
     const label = entry ? comparison(entry, publication) : "New to this source";
-    if (label === "In sync") return [];
+    if (label === "In sync" || label === "Source is newer" || label === "Could not check original") return [];
     return [{ id, name: name ?? id, version, label, env: publication.env ?? [] }];
   }).sort((a, b) => a.name.localeCompare(b.name, i18n.language));
+  // Conflicts and missing records require a direction chosen on the individual row.
+  const publishable = publishRows.filter(item => item.label === "New to this source" || item.label === "This PC is newer");
   const selectedItems = publishable.filter(item => selection?.includes(item.id));
   const pendingPublish = applyProgress.find(item => item.sourceId === sourceId && item.action === "publish" &&
     item.finishedAt === undefined && !entries.has(item.target));
@@ -378,7 +380,7 @@ export function PluginSources({ registry, plugins, applyProgress, change, busy, 
           const hints = [detail, entry.description, officialEntry && i18n.t(differs ? "New version in official source" : "Matches official source"),
             differs && writable && i18n.t("Importing again replaces this bundle with the official version."),
             action === "publish" && writable && i18n.t("This replaces the copy in the source. Others will get this version.")].filter(Boolean);
-          const item = publishable.find(item => item.id === id);
+          const item = publishRows.find(item => item.id === id);
           const primary = action === "match" && !item ? (checkingWrite ? undefined : "get")
             : action === "publish" && !item ? undefined : action;
           const tone = label === "Checking…" ? "progress" : label === "Installed" || label === "In sync" ? "ok"
@@ -465,7 +467,7 @@ export function PluginSources({ registry, plugins, applyProgress, change, busy, 
         </DialogHeader>
         {checking || !catalog.entries && !catalog.problem ? <Status variant="plain" tone="progress" label={i18n.t("Checking…")} />
           : !publications || catalog.problem ? <InPlaceStatus tone="error">{catalog.problem ?? i18n.t("Could not check original")}</InPlaceStatus>
-          : !publishable.length ? <EmptyState title={i18n.t("No plugins to publish")} />
+          : !publishable.length ? <EmptyState title={i18n.t("No new or locally changed plugins to publish")} />
           : <fieldset className="plugin-mirror-choices">
             <legend className="sr-only">{i18n.t("Publish my plugins")}</legend>
             <label className="plugin-mirror-choice">
