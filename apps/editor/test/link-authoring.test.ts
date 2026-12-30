@@ -48,6 +48,7 @@ test("link click feedback distinguishes editor gestures from native handling in 
   assert.equal(linkClickAction("mailto:a@example.org", false, plain, false), "native");
   assert.equal(linkClickAction("mailto:a@example.org", true, command, false), undefined);
   assert.equal(linkClickAction("./note.md", true, command, false), undefined);
+  assert.equal(linkClickAction("./note.md", false, plain, false), undefined);
   assert.equal(linkClickAction("./note.md", true, command, true), "file");
   assert.equal(linkClickAction("#heading", false, plain, false), "fragment");
   assert.equal(linkClickAction("#heading", true, { ...command, altKey: true }, false), undefined);

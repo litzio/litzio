@@ -331,7 +331,7 @@ async (page, { closeSettingsDialog, openPath, openFolderPicker, screenshots, exp
       window.noteClickPrevented = undefined;
       document.addEventListener('click', event => { window.noteClickPrevented = event.defaultPrevented; }, {once:true});
     });
-    await note.locator('a').click({modifiers});
+    await note.getByRole('link', {name:'External note'}).click({modifiers});
     await assertOpens(countBeforeNote);
     expect(await page.evaluate(() => window.noteClickPrevented), `The read-only endnote cancels native link activation (${modifiers})`).toBe(true);
   }
@@ -524,6 +524,12 @@ async (page, { closeSettingsDialog, openPath, openFolderPicker, screenshots, exp
   const comparedNoteLink = comparison.getByRole('link', {name:'External note', exact:true}).first();
   await opensOnce(() => comparedNoteLink.click(), 'Comparison endnote click', noteUrl);
   await opensOnce(() => comparedNoteLink.press('Enter'), 'Comparison endnote Enter', noteUrl);
+  // Without a file handler, the native click would prompt to leave the unsaved document (#3048).
+  const comparedFile = comparison.getByRole('link', {name:'Nearby file', exact:true}).first();
+  await comparedFile.click();
+  await expect(comparison).toBeVisible();
+  expect(page.url()).toBe(readUrl);
+  expect(unloadPrompts).toEqual([]);
   for (const url of [bodyUrl, noteUrl]) await page.context().unroute(url, serveExternal);
   await page.keyboard.press('Escape');
   await comparison.waitFor({state:'detached'});

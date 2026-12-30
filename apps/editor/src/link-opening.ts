@@ -104,7 +104,8 @@ const opensInRead = (href: string, keys: LinkModifiers) =>
 
 export function linkClickAction(href: string, editable: boolean, keys: LinkModifiers, hasFileHandler: boolean) {
   const fragment = href.startsWith("#");
-  const file = hasFileHandler && relativeFileLink(href);
+  const file = relativeFileLink(href);
+  if (file && !hasFileHandler) return undefined;
   // Read keeps the browser's own handling of modified clicks and of other destinations.
   if (!editable && href && !fragment && !file) return opensInRead(href, keys) ? "external" : "native";
   if (keys.altKey || keys.shiftKey || (editable && !keys.ctrlKey && !keys.metaKey)) return undefined;
@@ -162,11 +163,13 @@ export function handleLinkClick(view: EditorView, pos: number, event: MouseEvent
 export function handleLinkActivation(view: EditorView, event: MouseEvent, followFragment?: (href: string) => void, followFile?: (href: string) => void): boolean {
   const href = linkMarkAt(view, event.target)?.href;
   if (href === undefined) return false;
-  const follow = href.startsWith("#") ? followFragment : relativeFileLink(href) ? followFile
+  const file = relativeFileLink(href);
+  const follow = href.startsWith("#") ? followFragment : file ? followFile
     : !view.editable && opensInRead(href, event) ? openExternalLink : undefined;
-  if (!follow) return false;
+  // Without a file handler, a relative link must still never replace the editor page.
+  if (!file && !follow) return false;
   event.preventDefault();
-  if (!view.editable && event.detail === 0) follow(href);
+  if (!view.editable && event.detail === 0) follow?.(href);
   return true;
 }
 
