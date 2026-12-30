@@ -103,6 +103,9 @@ async (page, { expect, openPath, assistantFixture, screenshots, brand }) => {
     }).toBeLessThan(2);
   };
   await expect(rail.getByRole('button')).toHaveCount(outlineTurns.length);
+  // #3028: no seam between the transcript and the tab around it.
+  expect(await review.locator('.assistant-reading').evaluate(el => getComputedStyle(el).backgroundColor))
+    .toBe(await page.evaluate(() => { const probe = document.body.appendChild(document.createElement('i')); probe.style.color = 'var(--id-color-canvas)'; const color = getComputedStyle(probe).color; probe.remove(); return color; }));
   await expect(rail.locator('[tabindex="0"]')).toHaveCount(1);
   if (screenshots) {
     for (const [width, height, theme] of [[1440, 900, 'light'], [1440, 900, 'dark'], [1920, 1080, 'light'], [640, 900, 'dark']]) {

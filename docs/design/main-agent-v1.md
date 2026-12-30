@@ -423,9 +423,9 @@ GitHub Copilot과 Ollama의 SDK 세션에는 새로 만들 때와 이어 열 때
 
 비서는 창·탭·설정 조회, 탭·폴더 조작, 표시 설정 변경·되돌리기를 제공하지 않는다. 사용자가 직접 조작한다. 대화 관찰·질문·문서 변경 보기와 되돌리기는 유지한다.
 
-사용자 메시지는 오른쪽 말풍선, 비서 답변은 왼쪽 본문으로 표시하고 턴 끝에서 답을 복사한다. 중간 설명은 복사하지 않는다.
+사용자 메시지는 오른쪽 말풍선, 비서 답변은 왼쪽 본문으로 표시하고 턴 끝에서 답을 복사한다. 중간 설명은 복사하지 않는다. 클립보드 실패 시 수동 복사 안내를 실행한 단추에 붙인다.
 
-**답과 중간 설명.** Host는 공급자가 글마다 알려 준 단계(`commentary`·`partial_answer`·`final_answer`)를 항목의 `phase`로 전하고, 모르는 값은 비운다. `commentary`는 중간 설명, 나머지 두 값은 답이다. 값이 없으면 뒤에 작업이 이어지지 않은 글이 답이고, 이어진 글은 중간 설명이다. 작업 중에 값 없이 오는 마지막 글은 답 자리에 면 없이 보이다가, 턴이 끝나면 답이 되고 작업이 이어지면 중간 설명이 된다. 끝난 턴에 답이 없으면 마지막 글을 답으로 보인다. 판단은 화면의 `assistant-transcript.ts` 한 곳에서 한다. 클립보드 실패 시 수동 복사 안내를 실행한 단추에 붙인다.
+**답과 중간 설명.** Host는 공급자가 글마다 알려 준 단계(`commentary`·`partial_answer`·`final_answer`)를 항목의 `phase`로 전하고, 모르는 값은 비운다. `commentary`는 중간 설명, 나머지 두 값은 답이다. 값이 없으면 뒤에 작업이 이어지지 않은 글이 답이고, 이어진 글은 중간 설명이다. 작업 중에 값 없이 오는 마지막 글은 답 자리에 면 없이 보이다가, 턴이 끝나면 답이 되고 작업이 이어지면 중간 설명이 된다. 끝난 턴에 답이 없으면 마지막 글을 답으로 보인다. 질문이나 권한 확인을 기다리는 동안에는 가장 최근의 중간 설명을 접힌 줄 위에 계속 보인다. 판단은 화면의 `assistant-transcript.ts` 한 곳에서 한다.
 
 **답한 모델.** 끝난 답변의 복사 단추 옆에 그 답변을 만든 모델의 이름을 작고 흐린 글씨로 보인다. 누를 수 없고 응답 중에는 보이지 않는다. 좁으면 줄임표로 줄이며 hover에서 전체 이름을, 화면 낭독기에서 ‘답한 모델: GPT-6 Luna’처럼 읽는다. Host가 답변마다 값(턴의 `model`)을 붙이고, 화면은 지금 고른 모델로 지난 답변의 이름을 만들지 않는다. 이름은 모델 목록의 표시 이름이고 목록에 없으면 식별자다. ‘Auto’는 답한 모델이 아니므로 보이지 않는다.
 
@@ -445,7 +445,7 @@ Copilot Auto의 두 답변 [어두움](assets/assistant-composer-3025/answers-14
 새 대화의 빈 상태 제목은 ‘어떤 작업을 맡길까요?’다.
 
 Codex 스킬 목록에 후보가 보이면 방향키로 이동하고 Enter로 선택한다. 스킬 조회 실패 시 목록을 숨기고 방향키는 입력창의 기본 동작으로 두며, 슬래시 질의가 남아 있는 동안 Enter로 전송하지 않는다. Shift+Enter는 개행하고 한글 등 IME 조합 중 키는 입력기가 처리한다. 일부 스킬을 불러오지 못하면 입력창에 이유를 붙이고 불러온 후보는 계속 선택할 수 있다.
-글이 있는 사용자 메시지 아래에는 hover·keyboard focus 때 ‘메시지 복사’와 ‘다시 사용’ 아이콘이 보인다. ‘다시 사용’은 그 메시지의 글만 입력창에 넣는다. 입력창이 비어 있으면 채우고, 내용이 있으면 끝에 줄을 바꿔 덧붙인 뒤 입력창에 focus한다. 첨부는 다시 붙이지 않으며 보낸 메시지를 고치거나 대화를 되감지 않는다.
+글이 있는 사용자 메시지의 왼쪽 아래에는 hover·keyboard focus 때 ‘메시지 복사’와 ‘다시 사용’ 아이콘이 보인다. ‘다시 사용’은 그 메시지의 글만 입력창에 넣는다. 입력창이 비어 있으면 채우고, 내용이 있으면 끝에 줄을 바꿔 덧붙인 뒤 입력창에 focus한다. 첨부는 다시 붙이지 않으며 보낸 메시지를 고치거나 대화를 되감지 않는다.
 
 저장본 밝음 [전](assets/assistant-composer-1811/before-saved-1440-light-ko.png) / [후](assets/assistant-composer-1811/after-saved-1440-light-ko.png), 어두움 [전](assets/assistant-composer-1811/before-saved-1440-dark-ko.png) / [후](assets/assistant-composer-1811/after-saved-1440-dark-ko.png) · 보낸 메시지 hover 밝음 [전](assets/assistant-composer-1811/before-message-1440-light-ko.png) / [후](assets/assistant-composer-1811/after-message-1440-light-ko.png), 어두움 [전](assets/assistant-composer-1811/before-message-1440-dark-ko.png) / [후](assets/assistant-composer-1811/after-message-1440-dark-ko.png)
 

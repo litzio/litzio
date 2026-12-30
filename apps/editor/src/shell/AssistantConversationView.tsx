@@ -28,7 +28,7 @@ import { isScreenPath } from "../views/screen-path.ts";
 import type { FolderPlace } from "../../shared/document-protocol.ts";
 import { PROVIDER_CHOICES, pathName, providerDescription, providerLabel } from "./AssistantHistory.tsx";
 import { AssistantComposer, ReferenceChips, hasSkillToken, useComposerDraft } from "./AssistantComposer.tsx";
-import { answerCards, answerText, responseRows, workCounts } from "./assistant-transcript.ts";
+import { answerCards, answerText, commentaryRow, responseRows, workCounts } from "./assistant-transcript.ts";
 import { TranscriptOutline } from "./TranscriptOutline.tsx";
 import { useTranscriptScroll } from "./useTranscriptScroll.ts";
 import { errorText, useAssistantConversation, type AssistantLocalSubmission } from "./useAssistantConversation.ts";
@@ -492,6 +492,7 @@ export function AssistantConversationView({ view, history }: { view: AssistantCo
         const last = parts.at(-1), lastRow = last && !("user" in last) ? last.rows.at(-1) : undefined;
         // The current step takes the status text's place, so the status itself is then only read aloud.
         const live = running && !waiting && lastRow?.kind === "work" ? lastRow : undefined;
+        const asked = running && (waiting || turn.items.some(item => item.question && isQuestionInProgress(item.question))) ? commentaryRow(parts) : undefined;
         const changed = running ? [] : [...new Set(turn.items.flatMap(item => item.fileChanges ?? []))];
         return <section key={`${conversation.id}:${turn.id}`} className="assistant-turn" data-status={turn.status}>
           {parts.map(part => "user" in part ? <div key={part.user.id} data-outline-message={part.user.text.trim().split(/[\r\n\u2028\u2029]/, 1)[0]}>
@@ -501,7 +502,7 @@ export function AssistantConversationView({ view, history }: { view: AssistantCo
               const text = (item: AssistantConversationItem, streaming: boolean) => <AssistantAnswer key={item.id} source={item.text} streaming={streaming} portalContainer={panel.current} onLayout={followLayout} onOpen={path => void onOpen(path, client)} />;
               if (row.kind === "question") return isQuestionInProgress(row.item.question!) ? null : <AssistantQuestion key={row.item.id} question={row.item.question!} />;
               if (row.kind === "answer") return <div key={row.item.id} className="assistant-sheet" data-provisional={row.provisional}>{text(row.item, running)}</div>;
-              return <AssistantWork key={row.id} items={row.items} live={row === live} running={running} last={turn.items.at(-1)} onDisclosure={holdDisclosure} text={text} />;
+              return <AssistantWork key={row.id} items={row.items} live={row === live} asked={row === asked} running={running} last={turn.items.at(-1)} onDisclosure={holdDisclosure} text={text} />;
             })}
           </div>)}
           {changed.length || copied.trim() ? <div className="assistant-turn-foot">
@@ -623,21 +624,21 @@ const TICKS = 24;
 
 /**
  * Consecutive work as one line that opens into its steps and commentary in order. While `live`, the latest commentary
- * and the current step replace each other in place. The person's choice to open it outlives the turn.
+ * and the current step replace each other in place; while `asked`, the commentary stays above the summary. The person's choice to open it outlives the turn.
  */
-function AssistantWork({ items, live, running, last, onDisclosure, text }: {
-  items: AssistantConversationItem[]; live: boolean; running: boolean; last?: AssistantConversationItem; onDisclosure(): void;
+function AssistantWork({ items, live, asked, running, last, onDisclosure, text }: {
+  items: AssistantConversationItem[]; live: boolean; asked: boolean; running: boolean; last?: AssistantConversationItem; onDisclosure(): void;
   text(item: AssistantConversationItem, streaming: boolean): ReactNode;
 }) {
   const [expanded, setExpanded] = useState(false);
   const isActive = (step: AssistantConversationItem) => running && (isRunningStatus(step.status) || !step.status && step === last);
-  const said = live ? items.findLast(item => item.kind === "assistant") : undefined;
+  const said = live || asked ? items.findLast(item => item.kind === "assistant") : undefined;
   const steps = items.filter(item => item.kind !== "assistant");
   const newest = items.at(-1)!;
   // Parallel calls can finish out of order: name the one still running.
   const current = live && newest.kind !== "assistant" ? items.findLast(item => item.kind === "tool" && isRunningStatus(item.status)) ?? newest : undefined;
   return <div className="assistant-work">
-    {live ? <div className="assistant-say" key={said?.id ?? ""}>{said ? text(said, said === newest) : <span aria-hidden="true">{i18n.t("Thinking…")}</span>}</div> : null}
+    {live || asked ? <div className="assistant-say" key={said?.id ?? ""}>{said ? text(said, said === newest) : <span aria-hidden="true">{i18n.t("Thinking…")}</span>}</div> : null}
     {steps.length || !live ? <details className="assistant-step-group type-helper" open={expanded} onToggle={event => setExpanded(event.currentTarget.open)}>
       <summary onClick={onDisclosure}>
         <span className="assistant-ticks" aria-hidden="true">{steps.filter(step => step.kind === "tool").slice(-TICKS).map(step => <i key={step.id}
@@ -659,7 +660,7 @@ function AssistantWorkStep({ item, active, running, onDisclosure }: { item: Assi
   const Icon = item.kind === "reasoning" ? Brain : shell ? Terminal : edit ? FilePen : item.kind === "plan" ? ListChecks : Wrench;
   const status = active ? "inProgress" : !running && ["inProgress", "pending"].includes(item.status ?? "") ? "interrupted" : item.status ?? "completed";
   const progress = isRunningStatus(status);
-  const label = item.kind === "reasoning" ? i18n.t(active ? "Thinking…" : "Thinking") : shell ? "Shell" : item.kind === "plan" ? i18n.t("Steps") : i18n.t("Tool");
+  const label = item.kind === "reasoning" ? i18n.t(active ? "Thinking…" : "Thinking") : shell ? i18n.t("Command") : edit ? i18n.t("Edit") : item.kind === "plan" ? i18n.t("Steps") : i18n.t("Tool");
   return <details className="assistant-steps type-helper" data-kind={item.kind} data-status={status} data-edit={edit || undefined}>
     <summary onClick={onDisclosure}><Icon aria-hidden="true" /><span className="type-helper" title={item.text}><span>{label}</span> {item.text.replace(/\s+/g, " ")}</span>
       {["completed", "success"].includes(status) ? null : <Status variant="plain" tone={progress ? "progress" : failed ? "error" : "neutral"} hideIndicator={!progress && !failed} label={activityStatus(status)} />}</summary>

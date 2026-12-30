@@ -897,7 +897,7 @@ async (page, { modelMenu, closeSettingsDialog, expect, openPath, openDocument, r
   await expect(groupHeader.locator('.assistant-ticks > i').last()).toHaveAttribute('data-state', 'active');
   await expect(group).toHaveAttribute('open', '');
   const shellRow = panel.locator('.assistant-steps').last();
-  await expect(shellRow.locator('summary')).toContainText("Shell rg -n 'timeline'");
+  await expect(shellRow.locator('summary')).toContainText("Command rg -n 'timeline'");
   await expect(shellRow).toHaveAttribute('data-status', 'inProgress');
   await expect(shellRow.locator('.screen-status')).toHaveText('In progress');
   await expect(shellRow.locator('.screen-status svg')).toBeVisible();
@@ -1050,7 +1050,7 @@ async (page, { modelMenu, closeSettingsDialog, expect, openPath, openDocument, r
   await expect(panel.getByRole('button', { name: 'Stop response' })).toBeEnabled();
   // #2337: an answer that finishes below a reader scrolled up stays unread until the reader reaches the bottom.
   selected.turns[0].status = 'completed';
-  const unseenTurn = { id: 'turn-unseen', status: 'inProgress', items: [{ id: 'unseen-answer', kind: 'assistant', text: 'An ending the reader has not reached.' }] };
+  const unseenTurn = { id: 'turn-unseen', status: 'inProgress', items: [{ id: 'unseen-answer', kind: 'assistant', text: 'An earlier paragraph.\n\n'.repeat(12) + 'An ending the reader has not reached.' }] };
   selected.turns.push(unseenTurn);
   await expect(panel.getByText('An ending the reader has not reached.', { exact: true })).toBeVisible();
   const readerBox = await transcript.boundingBox();
@@ -1193,6 +1193,11 @@ async (page, { modelMenu, closeSettingsDialog, expect, openPath, openDocument, r
   const sentText = await sentMessage.locator('.assistant-user > span').first().textContent();
   const reuse = sentMessage.getByRole('button', { name: 'Reuse message', exact: true });
   await message.fill('');
+  // The hidden actions stand beside the bubble: they add no height and never lie over the text.
+  expect(await sentMessage.evaluate(el => {
+    const bubble = el.querySelector('.assistant-user').getBoundingClientRect(), actions = el.querySelector('.assistant-user-actions').getBoundingClientRect();
+    return [el.getBoundingClientRect().height === bubble.height, actions.right <= bubble.left, actions.left >= el.getBoundingClientRect().left];
+  })).toEqual([true, true, true]);
   await sentMessage.hover(); await reuse.click();
   await expect(message).toHaveValue(sentText);
   await expect(message).toBeFocused();

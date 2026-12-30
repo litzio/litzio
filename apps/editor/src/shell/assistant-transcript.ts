@@ -102,6 +102,13 @@ export function responseRows(items: AssistantConversationItem[], cards: ReturnTy
   return parts.map(part => "user" in part ? part : { id: part.id, rows: part.rows });
 }
 
+/** The work whose latest commentary is the turn's latest text. It stays readable while a question waits for an answer. */
+export function commentaryRow(parts: ReturnType<typeof responseRows>) {
+  const row = parts.flatMap(part => "user" in part ? [] : part.rows)
+    .findLast(row => row.kind === "answer" || row.kind === "work" && row.items.some(item => item.kind === "assistant"));
+  return row?.kind === "work" ? row : undefined;
+}
+
 /** The text "Copy answer" copies: settled answers only. */
 export function answerText(parts: ReturnType<typeof responseRows>) {
   return parts.flatMap(part => "user" in part ? [] : part.rows.flatMap(row => row.kind === "answer" && !row.provisional ? [row.item.text] : [])).join("\n\n");

@@ -13,7 +13,7 @@ import { getHostClient, type HostClient } from "../src/host-client.ts";
 import { buttonStatusOf, conversationState, conversationsWorking, mostUrgent, mostUrgentStatus, switchableConversations, windowButtonStatus } from "../src/shell/useAssistantConversationList.ts";
 import { assistantNotifications } from "../src/shell/assistant-notifications.ts";
 import { currentOutlineTick, outlineRanges } from "../src/shell/TranscriptOutline.tsx";
-import { answerCards, answerText, responseRows, workCounts } from "../src/shell/assistant-transcript.ts";
+import { answerCards, answerText, commentaryRow, responseRows, workCounts } from "../src/shell/assistant-transcript.ts";
 import type { AssistantConversationItem, AssistantConversationListEntry, AssistantQuestionRecord } from "../shared/assistant.ts";
 import { rosterChoices } from "../src/shell/AssistantRoster.tsx";
 import { screenPopoverReason } from "../src/views/screen-popover-reason.ts";
@@ -295,6 +295,23 @@ test("a turn tells its answer from commentary by phase, then by position, and ne
     ["blank text is not shown", [tool("1"), { ...say("a"), text: " " }], true, ["1(1)"], ""],
   ];
   for (const [name, items, running, rows, copied] of cases) assert.deepEqual(shape(items, running), { copied, rows }, name);
+});
+
+test("the commentary a waiting question follows stays findable, wherever the question sits (#3028)", () => {
+  const tool: AssistantConversationItem = { id: "1", kind: "tool", text: "1", status: "inProgress" };
+  const say = (id: string, phase?: AssistantConversationItem["phase"]): AssistantConversationItem => ({ id, kind: "assistant", text: id, ...(phase ? { phase } : {}) });
+  const ask = (delivery: "async" | "blocking", approval?: true): AssistantConversationItem => ({ id: "ask", kind: "question", text: "", question: { turnId: "t", requestId: "ask", delivery, status: "pending", questions: [], ...(approval ? { approval } : {}) } });
+  const why = say("why", "commentary");
+  const cases: [string, AssistantConversationItem[], string | undefined][] = [
+    ["blocking question", [tool, why, ask("blocking")], "1"],
+    ["permission during a command", [why, tool, ask("blocking", true)], "1"],
+    ["permission outside the transcript", [why, tool], "1"],
+    ["work goes on after an async question", [why, ask("async"), tool], "why"],
+    ["the latest text is an answer", [why, tool, say("a", "final_answer"), ask("async")], undefined],
+    ["text without a phase already stands in the answer's place", [tool, say("a"), ask("blocking")], undefined],
+    ["no text", [tool, ask("blocking")], undefined],
+  ];
+  for (const [name, items, id] of cases) assert.equal(commentaryRow(responseRows(items, answerCards([{ id: "t", status: "", items }]), true))?.id, id, name);
 });
 
 test("a folded work line counts changed files, or edits while the files are unknown (#3028)", () => {

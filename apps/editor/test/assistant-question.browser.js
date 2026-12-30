@@ -175,12 +175,20 @@ async (page, { expect, brand, screenshots, openPath, assistantFixture, activeDoc
   expect(await expired.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
   await page.setViewportSize({ width: 1440, height: 1000 });
   conversation.turns = [{ id: 'travel-turn', status: 'inProgress', items: [] }];
+  // #3028: the commentary that leads to a permission request stays above the folded work while the request waits.
+  conversation.turns[0].items.push({ id: 'why', kind: 'assistant', phase: 'commentary', text: '비교하려면 폴더 밖의 원본이 필요합니다.' },
+    { id: 'outside', kind: 'tool', text: 'Get-Content outside.txt', status: 'inProgress', work: { kind: 'execute' } });
   conversation.turns[0].items.push({ id: 'permission-card', kind: 'question', text: '', question: {
     requestId: 'permission-card', turnId: 'travel-turn', delivery: 'blocking', status: 'pending', approval: true,
     questions: [{ id: 'decision', header: 'Permission request', question: '열린 폴더 밖의 문서를 읽도록 허용할까요?\nC:\\Documents\\outside.txt', isOther: false, isSecret: false,
       options: ['Allow once', 'Allow for this session', 'Reject'].map(label => ({ label, description: '' })) }] } });
   refreshInput();
   await expect(pending).toContainText('열린 폴더 밖의 문서');
+  await expect(panel.locator('.assistant-say')).toHaveText('비교하려면 폴더 밖의 원본이 필요합니다.');
+  await expect(panel.locator('.assistant-say')).toHaveCSS('font-size', '14px');
+  await expect(panel.locator('.assistant-work-label')).toHaveText('Ran 1 command');
+  await expect(panel.locator('.assistant-progress')).toHaveText('Needs your attention');
+  await expect(panel.locator('.assistant-progress')).not.toHaveClass(/sr-only/);
   for (const theme of screenshots ? ['light', 'dark'] : ['light']) {
     await page.evaluate(({ prefix, theme }) => { localStorage.setItem(prefix + '.theme', theme); localStorage.setItem(prefix + '.uiLanguage', 'ko'); }, { prefix: brand.storagePrefix, theme });
     await page.reload();

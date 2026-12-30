@@ -289,14 +289,16 @@ GitHub에서 추가하거나 업데이트를 적용하는 동안 해당 작업 �
 | 3 | 작업 줄, 단계, 답한 모델 | `type-helper` 크기와 `text-subtle` |
 
 - **작업 중:** 가장 최근의 설명과 지금 하는 단계만 보이고, 새 것이 오면 같은 자리에서 바뀐다. 진행은 색으로만 보이며 깜빡이지 않는다. 화면 낭독기에는 이 내용을 읽어 주지 않고 기존 상태 문구만 알린다.
+- **답을 기다리는 동안:** 질문이나 권한 확인에 답할 수 있게 최근 설명은 그대로 보이고 작업 줄은 요약을 보인다.
 - **작업 줄:** 이어진 단계와 중간 설명을 native details/summary 한 줄로 접는다. 눈금은 도구 호출 하나에 하나이며 최근 24개까지 보인다. 파일 수정은 길고 진하게, 진행은 포인트 색, 실패·거절은 위험 색이다. 눈금은 장식이므로 화면 낭독기에서 숨기고, 명령·도구·수정한 파일 수와 실패·거절을 옆의 글자로 쓴다.
-- **펼친 작업:** 설명과 단계를 일어난 순서로 잇는다. 끝난 단계에는 상태를 쓰지 않고 실패·거절·중단·진행만 plain Status로 표시한다.
-- **답:** 제목은 20/16/14px·600 세 단계다. 인라인 코드만 옅은 바탕을 쓴다. 바뀐 파일과 [변경 보기]·[되돌리기], 복사와 답한 모델은 답 아래에 둔다. 넓은 탭에서는 답의 면이 본문 열 폭의 둥근 면이고, 패널에서는 패널 폭을 채운다.
+- **펼친 작업:** 설명과 단계를 일어난 순서로 잇는다. 단계 이름은 요약과 같은 말인 ‘명령’·‘편집’·‘도구’를 쓴다. 끝난 단계에는 상태를 쓰지 않고 실패·거절·중단·진행만 plain Status로 표시한다.
+- **답:** 제목은 20/16/14px·600 세 단계다. 인라인 코드만 옅은 바탕을 쓴다. 바뀐 파일과 [변경 보기]·[되돌리기], 복사와 답한 모델은 답 아래에 둔다. 넓은 탭에서는 답의 면이 본문 열 폭의 둥근 면이고, 패널에서는 패널 폭을 채운다. 대화 탭의 바탕은 머리·입력창과 같은 `canvas`다.
+- **내 메시지:** 복사·다시 사용 단추는 말풍선 왼쪽 아래에 있어 숨어 있을 때 높이를 차지하지 않는다.
 - **바뀌는 순간:** 답의 면은 짧게 옅어지며 나타나고, 움직임 줄이기에서는 바로 나타난다. 글의 크기와 위치는 작업 중과 같아서 턴이 끝나도 읽던 줄이 움직이지 않는다.
 
 어느 글이 답인지는 [비서 계약](main-agent-v1.md#대화와-표시)이 정한다. 바탕·면·말풍선·간격은 `assistant.css`의 `.assistant-reading--conversation` 묶음 한 곳과 `--id-color-assistant-*` 역할 토큰이 소유한다.
 
-한국어 1440px · 끝난 대화 [어두움](assets/assistant-transcript-3028/done-1440-dark.png)·[밝음](assets/assistant-transcript-3028/done-1440-light.png), [작업 중](assets/assistant-transcript-3028/working-1440-dark.png), [펼침](assets/assistant-transcript-3028/open-1440-dark.png), [실패](assets/assistant-transcript-3028/failed-1440-dark.png), [질문 카드](assets/assistant-transcript-3028/question-1440-dark.png) · 패널 [340px](assets/assistant-transcript-3028/done-340-dark.png) · 창 [640px](assets/assistant-transcript-3028/done-640-dark.png) · 대화 탭 [1920px](assets/assistant-transcript-3028/tab-1920-dark.png) · [영어](assets/assistant-transcript-3028/done-1440-dark-en.png)
+한국어 1440px · 끝난 대화 [어두움](assets/assistant-transcript-3028/done-1440-dark.png)·[밝음](assets/assistant-transcript-3028/done-1440-light.png), [작업 중](assets/assistant-transcript-3028/working-1440-dark.png), [펼침](assets/assistant-transcript-3028/open-1440-dark.png), [실패](assets/assistant-transcript-3028/failed-1440-dark.png), [답을 기다림](assets/assistant-transcript-3028/waiting-1440-dark.png), [질문 카드](assets/assistant-transcript-3028/question-1440-dark.png) · 패널 [340px](assets/assistant-transcript-3028/done-340-dark.png) · 창 [640px](assets/assistant-transcript-3028/done-640-dark.png) · 대화 탭 [1920px](assets/assistant-transcript-3028/tab-1920-dark.png) · [영어](assets/assistant-transcript-3028/done-1440-dark-en.png)
 
 ### 비서 패널 시각 확인 (#1686)
 

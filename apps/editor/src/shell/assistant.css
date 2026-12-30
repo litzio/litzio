@@ -23,6 +23,8 @@
   --assistant-foot-gap: 0px; /* Between the answer and its changed files, with the rule below it. */
   --assistant-foot-rule: transparent;
 }
+/* A tab has no edge between its context line, transcript and composer: they all lie on the tab's own background. */
+.assistant-tab .assistant-reading--conversation { --assistant-desk: var(--id-color-canvas); }
 .assistant-transcript { flex: 1; min-height: 0; overflow-y: auto; padding: var(--space-4); }
 /* Overlay only in the unused left padding. Empty space between the ticks and the edges still scrolls. */
 .assistant-outline {
@@ -39,12 +41,14 @@
 .assistant-jump { flex-shrink: 0; align-self: center; margin: var(--space-2); max-width: calc(100% - 2 * var(--space-4)); }
 .assistant-welcome { padding-block: var(--space-6); }
 .assistant-turn { margin-bottom: var(--assistant-turn-gap); }
-.assistant-user-message { margin-bottom: var(--space-3); }
-.assistant-user-message:has(> .assistant-user-actions) { margin-bottom: 0; }
-/* Sent-message actions appear on hover or keyboard focus, as in reference chat services. */
-.assistant-user-actions { display: flex; justify-content: flex-end; gap: var(--space-1); margin-block: var(--space-1) var(--space-2); opacity: 0; }
+.assistant-user-message { display: flex; flex-direction: row-reverse; align-items: flex-end; gap: var(--space-1); margin-bottom: var(--space-3); }
+/* A message that steers a turn follows an answer without the gap between turns. */
+.assistant-response:has(> .assistant-sheet:last-child) + [data-outline-message] { margin-top: var(--space-3); }
+/* Sent-message actions appear on hover or keyboard focus, as in reference chat services. They stand beside the bubble,
+   which leaves them room, so that they take no height while hidden. */
+.assistant-user-actions { display: flex; flex: none; gap: var(--space-1); opacity: 0; }
 .assistant-user-message:hover .assistant-user-actions, .assistant-user-actions:focus-within { opacity: 1; }
-.assistant-user { width: fit-content; max-width: 85%; margin: 0 0 0 auto; padding: var(--space-2) var(--space-3); background: var(--assistant-bubble); border-radius: var(--id-radius-md); white-space: pre-wrap; overflow-wrap: anywhere; }
+.assistant-user { width: fit-content; min-width: 0; max-width: 85%; margin: 0; padding: var(--space-2) var(--space-3); background: var(--assistant-bubble); border-radius: var(--id-radius-md); white-space: pre-wrap; overflow-wrap: anywhere; }
 .assistant-answer { white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.65; }
 /* An answer keeps its text in place when it settles: a provisional one has the sheet's box without its color. */
 .assistant-sheet, .assistant-turn-foot { margin-inline: calc(-1 * var(--assistant-sheet-bleed)); padding-inline: var(--assistant-sheet-bleed); }
