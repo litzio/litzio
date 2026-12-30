@@ -217,7 +217,11 @@ export function CitationForm({ entries, current, className, style, anchor, onApp
   const text = new Map((entries ?? []).map(entry => [entry.key, entry.text]));
   // As in the command center, search every entry before bounding the rendered list.
   const needle = draft.trim().toLowerCase();
-  const matches = (entries ?? []).filter(entry => `${entry.key} ${entry.text}`.toLowerCase().includes(needle));
+  const search = (query: string, text = (value: string) => value) =>
+    (entries ?? []).filter(entry => text(`${entry.key} ${entry.text}`.toLowerCase()).includes(query));
+  const exact = search(needle);
+  // A syllable still being composed matches its word by jamo, only when the text as typed found nothing.
+  const matches = exact.length ? exact : search(hangulJamo(needle), hangulJamo);
   const choices = matches.slice(0, 50);
   // The typed key joins the group; undefined means it was refused.
   const withDraft = (value = draft): string[] | undefined => {
@@ -287,7 +291,8 @@ export function CitationForm({ entries, current, className, style, anchor, onApp
           aria-invalid={error ? true : undefined}
           aria-describedby={error ? `${id}-error` : undefined}
           onFocus={() => setListOpen(true)}
-          onCompositionStart={() => { composing.current = true; }}
+          // Base UI withholds the value until a composition ends. Search the text shown while composing.
+          onCompositionStart={event => { event.preventBaseUIHandler(); composing.current = true; }}
           onCompositionEnd={() => { composing.current = false; }}
           onKeyDown={event => {
             // Leave IME keys to the native input, including engines that report only keyCode 229.

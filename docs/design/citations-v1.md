@@ -122,7 +122,8 @@ entry through an Editor-styled combobox/listbox. Candidates show the key and the
 bibliography text, including available author and title; long display text wraps rather than hiding
 the title behind a long author list. No additional bibliography parsing is done.
 Search matches key or display text case-insensitively, then renders up to 50 results with a narrowing
-notice when more match. The command center's Base UI combobox and list styles are reused locally.
+notice when more match. It follows the text shown in the input during an IME composition; when that
+text matches nothing, Hangul is compared by jamo, so `하` finds 한글 (#3056). The command center's Base UI combobox and list styles are reused locally.
 Up/Down highlights a candidate while focus stays in the input; Enter or a pointer selection adds it
 to the key group without applying the form. Without a highlighted candidate, Enter adds the typed
 key. Tab proceeds to Add. Escape first closes an open candidate list without changing the draft;

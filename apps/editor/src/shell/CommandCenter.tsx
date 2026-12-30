@@ -111,7 +111,14 @@ export function CommandCenter({ mode, items, returnFocus, onClose, openWeb, webD
           : "Search open tabs, documents in loaded folder lists, conversations and commands. Type > for commands only.")}</DialogDescription>
         <Combobox.Root<CommandCenterItem> key={searchMode} inline open={open} onOpenChange={close} autoHighlight
           items={visible} filteredItems={visible} value={null} inputValue={query}
-          onInputValueChange={query => setSearch({ mode: searchMode, open, query: openWeb && !assistantOnly ? withoutCredentials(query) : query })} itemToStringLabel={item => item.label}
+          onInputValueChange={(value, details) => {
+            // Rewriting the input's text would break the composition; its end reports the value once more.
+            const composing = "isComposing" in details.event && details.event.isComposing;
+            const next = openWeb && !assistantOnly && !composing ? withoutCredentials(value) : value;
+            // Accepting an unchanged query leaves Base UI a pending highlight reset that undoes the next arrow key.
+            if (next === query) return details.cancel();
+            setSearch({ mode: searchMode, open, query: next });
+          }} itemToStringLabel={item => item.label}
           isItemEqualToValue={(a, b) => a.id === b.id}
           onValueChange={choose}>
           <div className="command-center-search">
@@ -120,6 +127,8 @@ export function CommandCenter({ mode, items, returnFocus, onClose, openWeb, webD
               placeholder={i18n.t(assistantOnly ? "Search conversations" : openWeb
                 ? "Search open tabs, loaded documents and commands, or open a web address" : "Search open tabs, loaded documents and commands")}
               title={assistantOnly ? undefined : i18n.t("Type > for commands")}
+              // Base UI withholds the value until a composition ends. Search the text shown while composing.
+              onCompositionStart={event => event.preventBaseUIHandler()}
               onKeyDown={event => {
                 if (!assistantOnly || event.key !== "Enter" || event.nativeEvent.isComposing ||
                     event.currentTarget.hasAttribute("aria-activedescendant") || !visible.length) return;

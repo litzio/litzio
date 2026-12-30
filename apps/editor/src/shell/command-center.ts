@@ -32,7 +32,10 @@ export function filterCommandCenterItems(items: readonly CommandCenterItem[], qu
   };
   const matches = search(typed.map(word => word.toLocaleLowerCase()), normalize);
   // Hangul being composed or typed in English mode is tried only when the query as typed found nothing.
-  const jamo = typed.map(searchJamo).filter(word => word !== undefined);
-  if (matches.length || !typed.length || jamo.length !== typed.length) return matches;
-  return search(jamo, value => hangulJamo(normalize(value)));
+  // NFKC turns a lone compatibility jamo (ㅇ) into a conjoining one, unlike the jamo a syllable splits into. Keep those.
+  const keepJamo = (value: string) => value.replace(/[^\u3131-\u318E]+/g, part => part.normalize("NFKC"));
+  const words = keepJamo(commandsOnly ? trimmed.slice(1) : trimmed).split(/\s+/).filter(Boolean);
+  const jamo = words.map(searchJamo).filter(word => word !== undefined);
+  if (matches.length || !words.length || jamo.length !== words.length) return matches;
+  return search(jamo, value => hangulJamo(keepJamo(value).toLocaleLowerCase()));
 }
