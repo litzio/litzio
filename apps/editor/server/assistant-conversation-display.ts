@@ -1,3 +1,4 @@
+import { compactionOnly } from "../shared/assistant.ts";
 import { existsSync } from "node:fs";
 import type { AssistantConversation, AssistantConversationActivity, AssistantConversationItem, AssistantQuestionRecord } from "../shared/assistant.ts";
 
@@ -43,7 +44,7 @@ export function conversationActivity(conversation: AssistantConversation, answer
       ({ id, header, question, isOther, isSecret, options: options?.map(({ label, description }) => ({ label, description })) ?? null }));
     return { status: "waitingForUser", summary, userInput: { requestId, turnId, questions } };
   }
-  const newestFirst = [...conversation.turns].reverse();
+  const newestFirst = conversation.turns.filter(turn => !compactionOnly(turn)).reverse();
   for (const turn of newestFirst) {
     const question = [...turn.items].reverse().find(isUncertainQuestion)?.question;
     if (question) return { status: "waitingForUser", summary: activityLine(question.questions?.[0]?.question) };

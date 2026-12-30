@@ -13,7 +13,7 @@ import { CopilotFirstRun, firstRunTimedOut } from "./copilot-first-run.ts";
 import { COPILOT_EFFORTS, CopilotAcp, copilotOptions, type CopilotOllama } from "./copilot-acp.ts";
 import { AI_PROVIDERS, providerCli } from "./provider-engine.ts";
 import { PLUGIN_AUTHORING_REFERENCES, PLUGIN_AUTHORING_SKILL_FILE, PLUGIN_AUTHORING_SKILL_NAME } from "./plugins/authoring-skill.ts";
-import { pluginSkillInstructions } from "./plugins/assistant-skills.ts";
+import { pluginSkillInstructions, workspaceSkills } from "./plugins/assistant-skills.ts";
 import { repeatLog } from "./daemon-log.ts";
 import { codexLimits, mergeCodexLimits, usageStands, type UsageRead } from "./account-usage.ts";
 
@@ -258,8 +258,9 @@ export class ProviderConnections {
       return JSON.stringify(entries);
     } catch { return undefined; } // If the snapshot is uncertain, start a fresh session.
   }
-  async skills(): Promise<AssistantSkills> {
-    this.environment();
+  async skills(provider: AiProvider = "codex"): Promise<AssistantSkills> {
+    const { skills } = this.environment();
+    if (provider !== "codex") return workspaceSkills(this.cwd, skills);
     const result = await this.client.request("skills/list", { cwds: [this.cwd], forceReload: true });
     const entry = result.data.find((value: any) => value.cwd === this.cwd);
     if (!entry) throw new Error("Codex returned no skills for the assistant directory.");

@@ -153,9 +153,9 @@ export function createAssistantHost(access: FileAccess = LOCAL_FILE_ACCESS, sett
     }, request);
   const assistantOperations = {
     assistantSkills: async (args?: { provider?: AiProvider }) => {
-      if (providerCli(provider(args)) !== "codex") throw new Error("Skill selection is available only with Codex.");
+      const selected = provider(args);
       plugins?.begin();
-      const catalog = await providerConnection().skills();
+      const catalog = await providerConnection().skills(selected);
       return { ...catalog, skills: catalog.skills.map(skill => {
         const displayName = plugins?.host?.skillDisplayName(skill.path);
         return displayName ? { ...skill, displayName } : skill;
@@ -258,6 +258,7 @@ export function createAssistantHost(access: FileAccess = LOCAL_FILE_ACCESS, sett
         });
       }
       if (args.action === "answer") return history().answer(args.id, args.turnId, args.requestId, args.answers);
+      if (args.action === "compact" && typeof args.id === "string" && Object.keys(args).every(key => key === "action" || key === "id")) return history().compact(args.id, currentSettings);
       if (args.action === "interrupt") return history().interrupt(args.id);
       throw new Error("Unknown conversation action.");
   };

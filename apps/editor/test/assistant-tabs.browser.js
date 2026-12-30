@@ -22,6 +22,14 @@ async (page, { expect, openPath, assistantFixture, screenshots, brand }) => {
     turn.status = 'completed';
     turn.items.push({ id: `${turn.id}-answer`, kind: 'assistant', text: `${value.title}: 새 답변을 마쳤습니다.` });
   };
+  const skills = [
+    ['litzio-guide', '리치오의 문서 편집과 비서 기능 사용법을 안내합니다.'],
+    ['weekly-report', '회의 메모를 읽고 이번 주의 결과와 남은 일을 정리합니다.', '주간 보고서'],
+    ['table-check', '표의 단위와 수치를 확인합니다.', '표 검토'],
+    ['meeting-notes', '회의록에서 결정 사항과 할 일을 찾습니다.', '회의록'],
+    ['file-review', '문서의 표현과 맞춤법을 검토합니다.', '문서 검토'],
+  ].map(([name, description, displayName]) => ({ name, description, displayName, path: name + '/SKILL.md' }));
+  await page.route('**/api/assistant/skills*', route => route.fulfill({ json: { skills, errors: [] } }));
   const sends = [], actions = [];
   let heldSnapshot, listRead = 0;
   await page.route('**/api/assistant/settings*', route => route.fulfill({ json: settings }));
@@ -33,6 +41,8 @@ async (page, { expect, openPath, assistantFixture, screenshots, brand }) => {
       const body = request.postDataJSON();
       actions.push(body.action);
       const value = store.get(body.id);
+      if (body.action === 'compact') value.turns.push({ id: 'compact-' + actions.length, status: 'inProgress',
+        items: [{ id: 'marker', kind: 'compaction', status: 'inProgress', text: '' }] });
       if (body.action === 'send') {
         sends.push(body);
         value.turns.push({ id: `${body.id}-${value.turns.length + 1}`, status: 'inProgress', items: [{ id: body.submissionId, kind: 'user', submissionId: body.submissionId, text: body.message }] });
@@ -90,6 +100,72 @@ async (page, { expect, openPath, assistantFixture, screenshots, brand }) => {
   await row('검토 기록').getByRole('button', { name: /^검토 기록(,|$)/ }).click();
   await expect(panel).toContainText('16주차');
   await expect(outline(panel)).toHaveCount(0);
+  const shotSlash = name => page.screenshot({ path: 'docs/design/assets/assistant-skills-1047/' + name + '.png', animations: 'disabled' });
+  const box = panel.getByRole('textbox', { name: '비서에게 메시지' });
+  if (screenshots) await page.setViewportSize({ width: 1440, height: 900 });
+  const initial = await box.boundingBox();
+  await box.fill('/');
+  const options = panel.getByRole('listbox').getByRole('option');
+  await expect(options).toHaveCount(6);
+  await expect(options.first()).toContainText('/compact');
+  expect(await box.boundingBox()).toEqual(initial);
+  if (screenshots) {
+    for (const theme of ['light', 'dark']) {
+      await page.locator('html').evaluate((html, value) => { html.dataset.theme = value; }, theme);
+      await shotSlash('panel-' + theme);
+    }
+    await page.locator('html').evaluate(html => { delete html.dataset.theme; });
+  }
+  await page.setViewportSize({ width: 1440, height: 360 });
+  const popup = panel.locator('.assistant-slash');
+  await expect.poll(async () => (await popup.boundingBox()).y).toBeGreaterThanOrEqual(0);
+  await expect(panel.locator('.assistant-slash-description')).toBeInViewport();
+  await page.setViewportSize({ width: 1440, height: 900 });
+  skills[0].description += ' (report)';
+  await box.fill('');
+  await box.fill('/report');
+  await expect(options).toHaveCount(2);
+  await expect(options.first()).toContainText('/weekly-report');
+  skills[0].description = skills[0].description.replace(' (report)', '');
+  await box.fill('/보고');
+  await expect(options.first()).toContainText('/weekly-report');
+  await box.fill('초안 /정리');
+  await expect(options.first()).toContainText('/compact');
+  await box.fill('초안 /wjdfl');
+  await expect(options.first()).toContainText('/compact');
+  outlineTurns.at(-1).status = 'inProgress';
+  await expect(options.first()).toContainText('답변이 끝난 뒤 정리할 수 있습니다');
+  if (screenshots) await shotSlash('busy');
+  await box.press('Enter');
+  await expect(box).toHaveValue('초안 /wjdfl');
+  expect(actions).not.toContain('compact');
+  outlineTurns.at(-1).status = 'completed';
+  await expect(options.first()).toContainText('대화 정리');
+  await box.press('Enter');
+  await expect(box).toHaveValue('초안 ');
+  await expect(panel.getByText('대화를 정리하는 중…')).toBeVisible();
+  await expect(panel.getByRole('button', { name: '응답 중단', exact: true })).toBeEnabled();
+  await box.press('Enter');
+  expect(sends).toHaveLength(0);
+  if (screenshots) await shotSlash('running');
+  const marker = outlineTurns.at(-1);
+  marker.items[0].status = marker.status = 'completed';
+  await expect(panel.getByText('이전 대화를 정리함')).toHaveCount(1);
+  if (screenshots) await shotSlash('completed');
+  await box.fill('/compact');
+  await box.press('Escape');
+  await box.press('Enter');
+  await expect(panel.getByText('대화를 정리하는 중…')).toBeVisible();
+  const failed = outlineTurns.at(-1);
+  failed.status = 'failed';
+  failed.error = '시험용 실패';
+  await expect(panel.getByRole('alert')).toContainText('시험용 실패');
+  await panel.getByRole('button', { name: '다시 시도', exact: true }).click();
+  await expect(panel.getByText('대화를 정리하는 중…')).toBeVisible();
+  outlineTurns.splice(-3);
+  await expect(panel.locator('.assistant-compaction')).toHaveCount(0);
+  await box.fill('');
+  await page.setViewportSize({ width: 1920, height: 1080 });
   await panel.getByRole('button', { name: '비서 닫기', exact: true }).click();
   // Closing returns focus to the row on the next frame; a menu opened before that would close again.
   await expect(row('검토 기록').getByRole('button', { name: /^검토 기록(,|$)/ })).toBeFocused();
@@ -105,6 +181,15 @@ async (page, { expect, openPath, assistantFixture, screenshots, brand }) => {
     }).toBeLessThan(2);
   };
   await expect(rail.getByRole('button')).toHaveCount(outlineTurns.length);
+  if (screenshots) {
+    await message('review').fill('/');
+    await expect(review.getByRole('option')).toHaveCount(6);
+    await shotSlash('tab-wide');
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await shotSlash('tab');
+    await message('review').fill('');
+    await page.setViewportSize({ width: 1920, height: 1080 });
+  }
   // #3028: no seam between the transcript and the tab around it.
   expect(await review.locator('.assistant-reading').evaluate(el => getComputedStyle(el).backgroundColor))
     .toBe(await page.evaluate(() => { const probe = document.body.appendChild(document.createElement('i')); probe.style.color = 'var(--id-color-canvas)'; const color = getComputedStyle(probe).color; probe.remove(); return color; }));

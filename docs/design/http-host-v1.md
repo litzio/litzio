@@ -24,6 +24,8 @@ For the optional list entry field `activity`, including when it carries `userInp
 
 ## Assistant provider approvals (#1536)
 
+`assistant compact <id> --host <origin>` posts `{ action: "compact", id }` to `/api/assistant/conversations`. The returned conversation snapshot acknowledges the request. Follow the compaction item on that conversation for the outcome. Codex and Copilot SDK connections support this action after a response. A running turn or pending send prevents admission. No message is sent.
+
 The existing assistant conversations answer operation (HTTP and CLI) also responds
 to blocking Codex command/file approvals, MCP elicitation and Copilot permission
 requests. It returns the provider decision/option ID once, using the existing

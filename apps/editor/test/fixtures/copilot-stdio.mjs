@@ -17,12 +17,12 @@ process.stdin.on("end", () => process.exit());
 rpc.onRequest(async (method, params) => {
   const { sessionId, clientTurnId, prompt } = params ?? {};
   const message = prompt?.split("User message:\n")[1]?.split("\n")[0];
-  record({ method, sessionId, message, model: params?.model, modelId: params?.modelId, effort: params?.reasoningEffort,
+  record({ method, sessionId, message, attachments: params?.attachments, model: params?.model, modelId: params?.modelId, effort: params?.reasoningEffort,
     inference: params?.inference, capi: params?.github?.capi, allowed: params?.policy?.allowedModels, clientTurnId, mode: params?.mode,
     skills: params?.skills?.directories?.flatMap(directory => readdirSync(directory)), configDiscovery: params?.enableConfigDiscovery, pid: process.pid, result: params?.result, task: params?.id });
   function emit(type, data = {}) {
     const event = { id: randomUUID(), type, data, timestamp: new Date().toISOString(), parentId: null };
-    if (["user.message", "assistant.message"].includes(type)) record({ sessionId, event });
+    if (["user.message", "assistant.message", "session.compaction_complete"].includes(type)) record({ sessionId, event });
     void rpc.sendNotification("session.event", { sessionId, event });
   }
   const events = () => rows().filter(row => row.sessionId === sessionId && row.event).map(row => row.event);
@@ -62,6 +62,22 @@ rpc.onRequest(async (method, params) => {
     case "session.permissions.setMode": return { mode: "manual" };
     case "session.mode.set": return { modeApplied: true };
     case "session.model.switchTo": return { status: "unchanged", modelId: models.get(sessionId), modelState: { reasoningEffort: params.reasoningEffort ?? undefined } };
+    case "session.history.abortManualCompaction":
+      pending.get(sessionId)?.();
+      return { aborted: true };
+    case "session.history.compact": {
+      if (existsSync(log + ".unsupported")) throw new ResponseError(-32601, "Method not found");
+      emit("session.compaction_start");
+      if (existsSync(log + ".hold-compact")) {
+        await new Promise(resolve => pending.set(sessionId, resolve));
+        pending.delete(sessionId);
+        emit("session.compaction_complete", { success: false, outcomeReason: "cancelled" });
+        return { success: false, tokensRemoved: 0, messagesRemoved: 0 };
+      }
+      const result = { success: true, tokensRemoved: 30, messagesRemoved: 1, contextWindow: { tokenLimit: 100, currentTokens: 20, messagesLength: 1 } };
+      emit("session.compaction_complete", result);
+      return result;
+    }
     case "session.send": {
       const user = delivery => emit("user.message", { content: prompt, clientTurnId, delivery });
       if (message === "reject steer") throw new ResponseError(-32603, "delivery lost");

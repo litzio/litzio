@@ -131,6 +131,14 @@ const receive = line => {
       ...item.content.filter(part => part.type === "localImage" || part.type === "image"),
     ] } : item) })), nextCursor: offset + 1 < turns.length ? String(offset + 1) : null, backwardsCursor: null } }); return;
   }
+  if (method === "thread/compact/start") {
+    const { threadId } = params, item = { type: "contextCompaction", id: randomUUID() };
+    const turn = { id: randomUUID(), status: "inProgress", items: [item] };
+    threads[threadId].turns.push(turn);
+    notify("turn/started", { threadId, turn });
+    notify("item/started", { threadId, turnId: turn.id, item });
+    send({ id, result: {} }); return;
+  }
   if (method === "turn/start" || method === "turn/steer") {
     const thread = threads[params.threadId];
     const turn = method === "turn/start" ? { id: randomUUID(), status: "inProgress", items: [], itemsView: "full", error: null } : thread.turns.at(-1);
@@ -180,6 +188,11 @@ const receive = line => {
     const thread = threads[params.threadId], turn = thread.turns.at(-1);
     if (method === "fixture/finish" && typeof params.finalText === "string") for (const item of turn.items.filter(item => item.type === "agentMessage")) item.text = params.finalText;
     turn.status = method === "turn/interrupt" ? "interrupted" : "completed";
+    if (turn.items[0]?.type === "contextCompaction" && turn.status === "completed") {
+      notify("thread/tokenUsage/updated", { threadId: thread.id, turnId: turn.id, tokenUsage: { last: { totalTokens: 110 }, modelContextWindow: 1000 } });
+      notify("item/completed", { threadId: thread.id, turnId: turn.id, item: turn.items[0] });
+      notify("thread/compacted", { threadId: thread.id, turnId: turn.id });
+    }
     for (const item of turn.items.filter(item => item.type === "agentMessage")) notify("item/completed", { threadId: thread.id, turnId: turn.id, item });
     notify("turn/completed", { threadId: thread.id, turn }); persist(); send({ id, result: {} }); return;
   }

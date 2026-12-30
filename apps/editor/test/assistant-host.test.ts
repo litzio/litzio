@@ -41,17 +41,17 @@ test("Codex history restores a command started before a steer without sorting un
   assert.deepEqual(turnFrom({ items: [first, steer, command] }).items.map(item => item.id), ["first", "steer", "command"]);
 });
 
-test("Codex skill discovery proceeds during plugin activation; Copilot retains tool-only support", { timeout: 10_000 }, async () => {
+test("Codex skill discovery proceeds during plugin activation; providers use their own catalogs", { timeout: 10_000 }, async () => {
   const root = mkdtempSync(path.join(tmpdir(), "litzio-plugin-skill-catalog-"));
   const pendingActivation = new Promise<void>(() => {});
   let scheduled = false;
   const begin = () => { scheduled = true; return pendingActivation; };
-  const agent = { async skills() { assert.equal(scheduled, true); return { skills: [{ name: "internal", path: "/plugin/SKILL.md", description: "Review" }, { name: "user", path: "/user/SKILL.md", description: "User" }], errors: [] }; }, async close() {} } as unknown as ProviderConnections;
+  const agent = { async skills(provider: string) { assert.equal(scheduled, true); if (provider !== "codex") return { skills: [], errors: [] }; return { skills: [{ name: "internal", path: "/plugin/SKILL.md", description: "Review" }, { name: "user", path: "/user/SKILL.md", description: "User" }], errors: [] }; }, async close() {} } as unknown as ProviderConnections;
   const plugins = { begin, start: begin, host: { skillDisplayName: (file: string) => file === "/plugin/SKILL.md" ? "Fixture · documents" : undefined } } as import("../server/plugin-service.ts").PluginService;
   const host = createAssistantHost(null, path.join(root, "settings.json"), { agent, plugins });
   try {
     assert.deepEqual((await host.invoke("assistantSkills", { provider: "codex" })).skills, [{ name: "internal", path: "/plugin/SKILL.md", description: "Review", displayName: "Fixture · documents" }, { name: "user", path: "/user/SKILL.md", description: "User" }]);
-    await assert.rejects(host.invoke("assistantSkills", { provider: "copilot" }), /only with Codex/);
+    for (const provider of ["copilot", "ollama"]) assert.deepEqual((await host.invoke("assistantSkills", { provider })).skills, []);
   } finally { await host.close(); removeTestDirectory(root); }
 });
 
@@ -1206,6 +1206,17 @@ test("history rename, archive and unarchive keep order over HTTP and explicit-Ho
     const httpList = await listed();
     assert.equal(await runCliAsync(["assistant", "conversations", "--host", origin]), 0);
     assert.deepEqual(JSON.parse(output.pop()!), httpList);
+    assert.equal((await post({ action: "compact", id: running.id })).status, 400);
+    assert.equal(await runCliAsync(["assistant", "compact", older.id, "--host", origin]), 0);
+    assert.equal(JSON.parse(output.pop()!).turns.at(-1).status, "inProgress");
+    assert.equal((await post({ action: "compact", id: older.id })).status, 400);
+    assert.equal((await post({ action: "send", id: older.id, message: "blocked", ...send })).status, 400);
+    await agent.client.request("fixture/finish", { threadId: older.id });
+    const compacted = await host.invoke("assistantConversations", { id: older.id });
+    assert.deepEqual(compacted.turns.at(-1).items.map((item: any) => item.kind), ["compaction"]);
+    assert.equal(compacted.tokenUsage.used, 110);
+    assert.deepEqual((await listed())[1].activity, before[1].activity);
+    assert.equal((await post({ action: "resume", id: older.id })).body.turns.at(-1).items[0].kind, "compaction");
     assert.notEqual(await runCliAsync(["assistant", "conversations", "--host", origin, "--provider", "codex"]), 0);
     assert.equal(await runCliAsync(["assistant", "rename", older.id, "--title", "Report", "--host", origin]), 0);
     assert.equal(JSON.parse(output.pop()!).title, "Report");
