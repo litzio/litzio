@@ -9,7 +9,8 @@ async function stopWebServiceWorkers(ses: Session) {
   const running = () => Object.keys(ses.serviceWorkers.getAllRunning()).length > 0;
   if (!running()) return;
   // A blank target in this partition also works when there are no open tabs.
-  const { webContents } = new WebContentsView({ webPreferences: webPreferences(ses) });
+  const view = new WebContentsView({ webPreferences: webPreferences(ses) });
+  const { webContents } = view;
   let timer: ReturnType<typeof setTimeout> | undefined;
   const timeout = new Promise<never>((_, reject) => {
     timer = setTimeout(() => reject(new Error("Web tab service workers did not stop.")), 5_000);
@@ -25,7 +26,7 @@ async function stopWebServiceWorkers(ses: Session) {
     while (running()) await Promise.race([new Promise(resolve => setTimeout(resolve, 25)), timeout]);
   } finally {
     clearTimeout(timer);
-    webContents.close();
+    view.webContents.close();
   }
 }
 

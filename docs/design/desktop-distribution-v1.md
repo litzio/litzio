@@ -634,7 +634,7 @@ worker registrations and caches) and clears the HTTP authentication cache. Only 
 of all steps confirms removal. Surviving tabs get new views at their current addresses,
 including after a failure.
 Other partitions, including the Editor's own storage and recovery, are untouched.
-Without a service worker, a late response to a page's pending `keepalive` fetch can still restore a cookie after clearing.
+If a page's `keepalive` fetch or `sendBeacon` request is in flight during clearing and no service worker handles it, a late response can restore a cookie.
 
 This partition has no app protocol handler. Pages have sandbox, context isolation and
 web security enabled, with no preload, Node or Desktop bridge. Permission checks and requests
