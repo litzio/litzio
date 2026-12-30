@@ -625,11 +625,16 @@ addresses, titles or cookies.
 
 Web tabs share the dedicated `persist:web-tabs` session so persistent login cookies survive
 restart. Session cookies expire on exit. Clearing web tab sign-in data works even without an
-open tab. Main destroys the pages and popups, waits for their destruction, closes connections
-and clears the partition's browsing data (including cookies, local storage, IndexedDB, service
-workers and caches) and HTTP authentication cache. Only completion of all steps confirms
-removal. Surviving tabs get new views at their current addresses, including after a failure.
+open tab. Main waits for the pages and popups to be destroyed, then stops running service
+workers in this partition. It uses a temporary blank target in the same session and detaches
+the debugger after sending the stop command. If the command fails or the running list does
+not empty within five seconds, clearing fails before storage removal. Main then closes
+connections, clears browsing data (including cookies, local storage, IndexedDB, service
+worker registrations and caches) and clears the HTTP authentication cache. Only completion
+of all steps confirms removal. Surviving tabs get new views at their current addresses,
+including after a failure.
 Other partitions, including the Editor's own storage and recovery, are untouched.
+Without a service worker, a late response to a page's pending `keepalive` fetch can still restore a cookie after clearing.
 
 This partition has no app protocol handler. Pages have sandbox, context isolation and
 web security enabled, with no preload, Node or Desktop bridge. Permission checks and requests

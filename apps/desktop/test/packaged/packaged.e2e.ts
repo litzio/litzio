@@ -9,7 +9,7 @@ import { createRequire } from "node:module";
 //   pnpm --filter @litzio/desktop package && pnpm --filter @litzio/desktop test:packaged
 // Files live in the repository's ignored tmp/desktop-e2e; each test uses its own fixed profile there.
 import assert from "node:assert/strict";
-import { createServer } from "node:http";
+import { createServer, type ServerResponse } from "node:http";
 import { listenForFetch } from "../../../../test/helpers/fetch-server.ts";
 import { execFileSync, spawn } from "node:child_process";
 import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -126,7 +126,19 @@ test("packaged HTML preview keeps script execution outside the Desktop bridge", 
 // Reuse the packaged preview window. Only a real native child exercises the separate session,
 // same-site navigation without Origin, adopted windows, page search and removal on tab close.
 async function verifyWebTab(app: ElectronApplication, page: Page) {
+  let renewal: ServerResponse | undefined;
   const server = createServer((request, response) => {
+    if (request.url === "/worker.js") {
+      response.writeHead(200, { "Content-Type": "application/javascript" });
+      response.end("onactivate = e => e.waitUntil(clients.claim()); onfetch = e => e.respondWith(fetch(e.request))");
+      return;
+    }
+    if (request.url === "/renew" && request.headers.cookie?.includes("login=yes")) {
+      response.setHeader("Set-Cookie", "login=yes; Path=/");
+      response.setHeader("Connection", "close");
+      renewal = response;
+      return;
+    }
     response.writeHead(200, { "Content-Type": "text/html" });
     response.end(request.url === "/next" ? "<title>Next</title>" : `<title>Fixture</title><a href="${origin}/api/document">Host</a>
       <style>button { position: fixed; top: 4px; width: 80px }</style>
@@ -181,13 +193,25 @@ async function verifyWebTab(app: ElectronApplication, page: Page) {
     await expect.poll(visible).toBe(true);
     await clickPage(90);
     await expect(page.getByRole("menu")).toBeHidden();
-    // A still-running old page could write its credentials back after the clear.
+    // Hold a signed-in worker fetch until after the clear. A late response must not restore the cookie.
     const oldPage = await win.evaluate(async window => {
       const { webContents } = window.contentView.children.at(-1) as Electron.WebContentsView;
-      await webContents.executeJavaScript("localStorage.signIn = 'fixture'; document.cookie = 'login=yes; path=/'");
+      await webContents.executeJavaScript(`(async () => {
+        localStorage.signIn = 'fixture';
+        document.cookie = 'login=yes; path=/';
+        await navigator.serviceWorker.register('/worker.js');
+        await navigator.serviceWorker.ready;
+        if (!navigator.serviceWorker.controller) await new Promise(resolve => navigator.serviceWorker.oncontrollerchange = resolve);
+        void fetch('/renew').catch(() => {});
+      })()`);
       return webContents.id;
     });
+    await expect.poll(() => !!renewal).toBe(true);
+    assert.ok(renewal && !renewal.destroyed);
     await page.evaluate(() => window.litzioDesktop!.web!.clearData());
+    const socket = renewal.req.socket;
+    renewal.end("renewed");
+    await expect.poll(() => socket.destroyed).toBe(true);
     await expect(tab).toBeVisible();
     await expect.poll(visible).toBe(true);
     assert.deepEqual(await win.evaluate(async (window, oldPage) => {

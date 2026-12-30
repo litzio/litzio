@@ -4,6 +4,31 @@ import { captureBounds } from "./screen-capture.ts";
 import { protectWebSession } from "./web-session.ts";
 import { closeAfterDownload, guardWebPage, openWebPopup, pageTitle, webPreferences, type OpenWebWindow } from "./web-windows.ts";
 
+// A worker's outstanding fetch can renew a cookie even after its last page is gone.
+async function stopWebServiceWorkers(ses: Session) {
+  const running = () => Object.keys(ses.serviceWorkers.getAllRunning()).length > 0;
+  if (!running()) return;
+  // A blank target in this partition also works when there are no open tabs.
+  const { webContents } = new WebContentsView({ webPreferences: webPreferences(ses) });
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const timeout = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => reject(new Error("Web tab service workers did not stop.")), 5_000);
+  });
+  try {
+    webContents.debugger.attach();
+    try {
+      await Promise.race([webContents.debugger.sendCommand("ServiceWorker.enable"), timeout]);
+      await Promise.race([webContents.debugger.sendCommand("ServiceWorker.stopAllWorkers"), timeout]);
+    } finally {
+      webContents.debugger.detach();
+    }
+    while (running()) await Promise.race([new Promise(resolve => setTimeout(resolve, 25)), timeout]);
+  } finally {
+    clearTimeout(timer);
+    webContents.close();
+  }
+}
+
 // Only send a small decoded icon to the Editor. Its own session must never fetch the site's resources.
 async function siteIcon(ses: Session, url: URL, signal: AbortSignal) {
   const response = await ses.fetch(url.href, { signal, redirect: "error", credentials: "omit" });
@@ -261,6 +286,7 @@ export function webTabs(primary: () => BrowserWindow, connectedPort: () => numbe
     const previous = [...tabs];
     try {
       await Promise.all(previous.map(([, tab]) => tab.suspend()));
+      await stopWebServiceWorkers(target.session);
       await target.session.closeAllConnections();
       await target.session.clearData();
       await target.session.clearAuthCache();
