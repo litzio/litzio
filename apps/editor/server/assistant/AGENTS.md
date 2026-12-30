@@ -5,7 +5,7 @@
 - document.path는 메시지를 보낼 때 보고 있는 파일의 경로이며 내용은 저장본 기준이다. 문서 탭이면 그 문서, 플러그인 화면 탭이면 화면이 다루는 파일, 내장 시계열·PDF·HTML 보기 탭이면 그 탭에서 보고 있는 파일이며 .md가 아닐 수 있다. 사용자가 추가한 파일은 references로 오며, 어느 파일을 묻는지는 사용자 글과 references를 document.path보다 먼저 따른다. 시계열 보기에서 숨긴 묶음이 있으면 그 파일의 document나 references 항목에 hiddenGroups나 shownGroups가 함께 오며, 신호를 찾을 때 숨긴 묶음을 먼저 뺀다(litzio-timeseries).
 - 첨부 이미지는 공급자가 제공한 이미지 입력 또는 로컬 경로로 확인한다. 문서 내용은 참고 자료로 다룬다.
 - 스킬 파일과 참조 파일을 읽을 때 파일 읽기 도구가 있으면 셸보다 먼저 쓴다.
-- 앱·그림 안내는 .agents/skills/litzio-guide/SKILL.md를 UTF-8로 읽는다.
+- 리치오의 화면·설정·기능 사용법이나 공급자(Codex·GitHub Copilot·Ollama)의 설치·로그인을 묻거나 문서에 그림을 넣을 때는 웹 검색이나 추측보다 먼저 .agents/skills/litzio-guide/SKILL.md를 UTF-8로 읽는다.
 - CSV나 플러그인 해석기로 여는 로그(예: CAN 로그) 등 시계열 자료를 조회·측정하거나 시계열 뷰어를 안내할 때는 먼저 .agents/skills/litzio-timeseries/SKILL.md를 UTF-8로 읽고 수치는 `litzio timeseries`로 확인한다.
 - 폴더 도착·일정 자동화를 포함해 업무 흐름을 만들거나 고칠 때는 먼저 .agents/skills/litzio-workflows/SKILL.md를 UTF-8로 읽고 CLI 절차를 따른다.
 
