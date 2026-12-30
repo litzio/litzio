@@ -6,6 +6,7 @@ import { saveFirstDefault, type createAssistantRequest } from "../assistant-api.
 import { tabNames } from "../document-tabs.ts";
 import { AssistantQuestion } from "./AssistantQuestion.tsx";
 import { AssistantUsageLine } from "./AssistantUsageLine.tsx";
+import { ProviderIcon } from "./ProviderIcon.tsx";
 import { AssistantModelMenu, type ModelMenuGroup } from "./AssistantModelMenu.tsx";
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type Dispatch, type ReactNode, type RefObject, type SetStateAction } from "react";
 import { useTranslation } from "react-i18next";
@@ -440,7 +441,7 @@ export function AssistantConversationView({ view, history }: { view: AssistantCo
   const choiceLocked = active || pending || awaitingReceipt;
   const modelGroups: ModelMenuGroup[] = [{
     label: i18n.t("Provider"), value: provider, disabled: !!conversation || active || pending || !ready,
-    options: PROVIDER_CHOICES.map(value => ({ value, label: providerLabel(value), description: providerDescription(value) })),
+    options: PROVIDER_CHOICES.map(value => ({ value, label: providerLabel(value), description: providerDescription(value), icon: <ProviderIcon provider={value} /> })),
     help: i18n.t("These choices apply only to this conversation. Defaults are in Assistant settings."),
     locked: conversation ? i18n.t("Provider is fixed after a conversation starts. Start a new conversation to change it.") : undefined,
     onSelect: selection => {
@@ -462,6 +463,7 @@ export function AssistantConversationView({ view, history }: { view: AssistantCo
     modelGroups.push({
       label: i18n.t("Reasoning effort"), value: effectiveEffort, disabled: choiceLocked || !catalogModel || fixed, onSelect: setEffort,
       help: [i18n.t(effortHelp), currentEffortHelp].filter(Boolean).join(" "), locked: fixed ? i18n.t(effortHelp) : undefined,
+      scale: effortLabel(effectiveEffort),
       options: efforts.map(value => ({ value: value.reasoningEffort, label: effortLabel(value.reasoningEffort) })),
     });
   }
@@ -501,7 +503,7 @@ export function AssistantConversationView({ view, history }: { view: AssistantCo
             {part.rows.map(row => {
               const text = (item: AssistantConversationItem, streaming: boolean) => <AssistantAnswer key={item.id} source={item.text} streaming={streaming} portalContainer={panel.current} onLayout={followLayout} onOpen={path => void onOpen(path, client)} />;
               if (row.kind === "question") return isQuestionInProgress(row.item.question!) ? null : <AssistantQuestion key={row.item.id} question={row.item.question!} />;
-              if (row.kind === "answer") return <div key={row.item.id} className="assistant-sheet" data-provisional={row.provisional}>{text(row.item, running)}</div>;
+              if (row.kind === "answer") return <div key={row.item.id} className="assistant-reply">{text(row.item, running)}</div>;
               return <AssistantWork key={row.id} items={row.items} live={row === live} asked={row === asked} running={running} last={turn.items.at(-1)} onDisclosure={holdDisclosure} text={text} />;
             })}
           </div>)}
@@ -565,7 +567,7 @@ export function AssistantConversationView({ view, history }: { view: AssistantCo
           </TooltipTrigger><TooltipContent>{i18n.t(unavailable ? "Open a folder to add its files." : "Add file")}</TooltipContent></Tooltip>;
         })()}
         {target ? null : <>
-          <AssistantModelMenu triggerRef={providerControl} name={modelName || (provider ? providerLabel(provider) : i18n.t("Select a provider"))} detail={effortName}
+          <AssistantModelMenu triggerRef={providerControl} icon={<ProviderIcon provider={provider} />} name={modelName || (provider ? providerLabel(provider) : i18n.t("Select a provider"))} detail={effortName}
             summary={[provider ? providerLabel(provider) : i18n.t("Select a provider"), modelName, effortName].filter(Boolean).join(" · ")}
             groups={modelGroups} busy={active || pending} reason={active ? i18n.t("Wait for the assistant response to finish.") : i18n.t(effortHelp)}
             visible={open} open={choicesOpen === "model"} onOpenChange={value => setChoicesOpen(value ? "model" : null)} />

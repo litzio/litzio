@@ -166,12 +166,20 @@ test("every accent preset meets text, primary-action, focus and control contrast
     for (const bg of ["paper", "canvas", "surface", "surface-subtle", "surface-muted", "surface-hover", "surface-pressed"])
       for (const fg of ["text", "text-muted", "text-subtle"]) check(fg, bg, 4.5);
     for (const fg of ["info", "warning", "danger"]) check(fg, "surface-muted", 4.5);
-    // The Assistant transcript: messages and work on the desk (a tab's own canvas), the answer on the sheet.
-    for (const bg of ["assistant-desk", "canvas", "assistant-sheet"]) {
+    // The Assistant transcript lies on the panel's surface or the tab's canvas.
+    for (const bg of ["surface", "canvas"]) {
       for (const fg of ["text", "text-muted", "text-subtle", "danger", "warning", "accent"]) check(fg, bg, 4.5);
       for (const mark of ["border-control", "border-focus"]) check(mark, bg, 3);
     }
-    check("text", "assistant-bubble", 4.5);
+    // A message's bubble stands off both grounds, always toward the text color (#3061).
+    const tint = Number(/ (\d+)%/.exec(resolve("assistant-bubble"))![1]) / 100;
+    for (const bg of ["surface", "canvas"]) {
+      const ground = channels(resolve(bg)), face = ground.map((channel, i) => channel * (1 - tint) + text[i]! * tint);
+      check("text", `assistant-bubble on ${bg}`, 4.5, face);
+      const a = luminance(face), b = luminance(ground);
+      assert.ok((Math.max(a, b) + .05) / (Math.min(a, b) + .05) >= 1.2, `${preset}: assistant-bubble does not stand off ${bg}`);
+      assert.equal(a > b, luminance(text) > b, `${preset}: assistant-bubble on ${bg} leans away from the text`);
+    }
     if (preset.startsWith("dark-")) for (const bg of ["paper", "surface-subtle"]) check("border", bg, 3);
     for (const kind of ["document", "pdf", "word", "spreadsheet", "slides", "audio", "image", "code", "archive", "other"]) {
       for (const bg of ["surface-subtle", "surface-hover"]) check(`explorer-file-${kind}`, bg, 3);

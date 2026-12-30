@@ -336,6 +336,7 @@ async (page, { modelMenu, closeSettingsDialog, expect, openPath, openDocument, r
   await composer.close();
   await panel.getByRole('button', {name: 'New conversation', exact: true}).click();
   await expect(composer.button).toHaveAccessibleDescription(/^Codex · GPT Sol · /);
+  await expect(composer.button.locator('.provider-icon')).toHaveAttribute('data-provider', 'codex');
   await expect(composer.name).toHaveText('GPT Sol');
 
   await panel.getByRole('button', {name: 'Permission mode settings', exact: true}).click();
@@ -394,9 +395,20 @@ async (page, { modelMenu, closeSettingsDialog, expect, openPath, openDocument, r
   }
   await page.keyboard.press('Enter');
   await expect(composer.effort).toHaveText('medium');
+  // #3061: the title line names the focused step before it is chosen, and the pointed one.
+  const effortShown = composer.group('Reasoning effort').locator('.assistant-scale-value');
+  await expect(effortShown).toHaveText('medium');
   await page.keyboard.press('ArrowRight');
+  await expect(effortShown).toHaveText('high');
+  await expect(composer.effort).toHaveText('medium');
   await page.keyboard.press('Enter');
   await expect(composer.effort).toHaveText('high');
+  await composer.option('Reasoning effort', 'medium').hover();
+  await expect(effortShown).toHaveText('medium');
+  // Off the menu, the chosen name returns and the help closes; an open help would take the first Escape.
+  await page.mouse.move(0, 0);
+  await expect(effortShown).toHaveText('high');
+  await expect(page.locator('[data-slot=tooltip-content][data-open]')).toHaveCount(0);
   await expect(composer.menu).toBeVisible();
   await page.keyboard.press('Escape');
   await expect(composer.button).toBeFocused();

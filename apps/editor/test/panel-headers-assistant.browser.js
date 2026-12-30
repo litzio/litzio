@@ -136,25 +136,27 @@ async (page, { expect, openPath, assistantFixture, screenshots, brand }) => {
     await expect(panel.locator('.assistant-progress')).toHaveClass(/sr-only/);
     await header.focus(); await page.keyboard.press('Enter');
     await expect(panel.locator('.assistant-note')).toBeVisible();
-    // Text without a phase takes the answer's box at once, so settling only paints the sheet.
+    // Text without a phase takes the answer's place at once, so settling changes nothing under it.
     turn.items[3].status = 'completed';
     turn.items.push(say('answer', 'The totals match.\n\n' + 'Each month was compared.\n\n'.repeat(40)));
-    const sheet = panel.locator('.assistant-sheet');
-    await expect(sheet).toHaveAttribute('data-provisional', 'true');
-    await expect(sheet).toContainText('The totals match.');
+    const reply = panel.locator('.assistant-reply');
+    await expect(reply).toContainText('The totals match.');
     await expect(panel.locator('.assistant-say')).toHaveCount(0);
-    await expect(sheet).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
-    await expect(sheet.locator('p')).toHaveCount(41);
+    // #3061: the answer lies on the panel's one ground and starts where the work line starts.
+    await expect(reply).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
+    await expect(panel.locator('.assistant-reading')).toHaveCSS('background-color', await panel.evaluate(el => getComputedStyle(el).backgroundColor));
+    expect((await reply.boundingBox()).x).toBe((await panel.locator('.assistant-work').last().boundingBox()).x);
+    await expect(reply.locator('p')).toHaveCount(41);
     await expect(panel.getByRole('button', { name: 'Copy answer', exact: true })).toHaveCount(0);
     // Reading above the end: neither the scroll position nor the text under it moves when the turn ends.
     await transcript.hover(); await page.mouse.wheel(0, -300);
     await expect(panel.getByRole('button', { name: /Jump to bottom$/ })).toBeVisible();
-    const place = () => sheet.locator('p').nth(20).evaluate(el => { const box = el.getBoundingClientRect(); return [box.x, box.y, getComputedStyle(el).fontSize]; });
+    const place = () => reply.locator('p').nth(20).evaluate(el => { const box = el.getBoundingClientRect(); return [box.x, box.y, getComputedStyle(el).fontSize]; });
     let before = await place();
     await expect.poll(async () => { const now = await place(), same = String(now) === String(before); before = now; return same; }).toBe(true);
     turn.status = 'completed';
-    await expect(sheet).not.toHaveAttribute('data-provisional');
-    await expect(sheet).not.toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
+    await expect(panel.getByRole('button', { name: 'Copy answer', exact: true })).toBeVisible();
+    await expect(reply).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
     expect(await place()).toEqual(before);
     await expect(group, 'An opened group outlives the turn').toHaveAttribute('open', '');
     await expect(header).toContainText('Ran 2 commands · 1 failed');
@@ -165,10 +167,10 @@ async (page, { expect, openPath, assistantFixture, screenshots, brand }) => {
     expect(copied).not.toContain('First I compare the totals.');
     // A later step turns that text into commentary, and a stopped turn still shows its last text.
     turn.status = 'inProgress'; turn.items[4].text = 'Now I write the note.'; turn.items.push(step('write', 'inProgress'));
-    await expect(sheet).toHaveCount(0);
+    await expect(reply).toHaveCount(0);
     await expect(panel.locator('.assistant-say')).toHaveText('Now I write the note.');
     turn.status = 'interrupted';
-    await expect(sheet).toHaveText('Now I write the note.');
+    await expect(reply).toHaveText('Now I write the note.');
     await expect(panel.getByText('Stopped', { exact: true }).filter({ visible: true }).last()).toBeVisible();
     await expect(group).toHaveAttribute('open', '');
   }
