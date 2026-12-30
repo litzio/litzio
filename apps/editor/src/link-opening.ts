@@ -99,11 +99,14 @@ export function handleLinkMouseDown(view: EditorView, event: MouseEvent): boolea
 
 type LinkModifiers = Pick<MouseEvent, "ctrlKey" | "metaKey" | "altKey" | "shiftKey">;
 
+const opensInRead = (href: string, keys: LinkModifiers) =>
+  !keys.ctrlKey && !keys.metaKey && !keys.altKey && !keys.shiftKey && !!externalLinkUrl(href);
+
 export function linkClickAction(href: string, editable: boolean, keys: LinkModifiers, hasFileHandler: boolean) {
   const fragment = href.startsWith("#");
   const file = hasFileHandler && relativeFileLink(href);
-  // handleLinkActivation cancels native Read navigation only for these two destinations.
-  if (!editable && href && !fragment && !file) return "native";
+  // Read keeps the browser's own handling of modified clicks and of other destinations.
+  if (!editable && href && !fragment && !file) return opensInRead(href, keys) ? "external" : "native";
   if (keys.altKey || keys.shiftKey || (editable && !keys.ctrlKey && !keys.metaKey)) return undefined;
   if (fragment) return "fragment";
   if (file) return "file";
@@ -134,14 +137,15 @@ export function bindLinkCursor(view: EditorView, hasFileHandler: boolean) {
   return () => { controller.abort(); clear(); };
 }
 
-/** ProseMirror calls handleClick only after a single click, excluding selection drags. */
-export function handleLinkClick(view: EditorView, pos: number, event: MouseEvent, followFragment: (href: string) => void, followFile?: (href: string) => void): boolean {
+/** ProseMirror calls handleClick only after a single click, excluding selection drags.
+ * A comparison passes no follow handlers and opens only external links. */
+export function handleLinkClick(view: EditorView, pos: number, event: MouseEvent, followFragment?: (href: string) => void, followFile?: (href: string) => void): boolean {
   if (view.composing || event.button !== 0 || event.detail !== 1 ||
       !canEditEndnoteAt(view.state, pos)) return false;
   const href = linkMarkAt(view, event.target)?.href;
   if (href === undefined) return false;
   const action = linkClickAction(href, view.editable, event, !!followFile);
-  if (action === "fragment") followFragment(href);
+  if (action === "fragment" && followFragment) followFragment(href);
   else if (action === "file" && followFile) followFile(href);
   else if (action === "external") openExternalLink(href);
   else return false;
@@ -149,25 +153,30 @@ export function handleLinkClick(view: EditorView, pos: number, event: MouseEvent
   return true;
 }
 
-/** Read view anchors have native click defaults. Fragment and file navigation belong to the editor,
- * including keyboard activation (which has no ProseMirror mousedown/up pair). */
-export function handleLinkActivation(view: EditorView, event: MouseEvent, followFragment: (href: string) => void, followFile?: (href: string) => void): boolean {
+/** Read view anchors have native click defaults. Fragment, file and external links belong to the editor:
+ * leaving the page would replace the editor or ask about unsaved changes. This includes synthetic
+ * activation (which has no ProseMirror mousedown/up pair). */
+export function handleLinkActivation(view: EditorView, event: MouseEvent, followFragment?: (href: string) => void, followFile?: (href: string) => void): boolean {
   const href = linkMarkAt(view, event.target)?.href;
   if (href === undefined) return false;
-  const follow = href.startsWith("#") ? followFragment : relativeFileLink(href) ? followFile : undefined;
+  const follow = href.startsWith("#") ? followFragment : relativeFileLink(href) ? followFile
+    : !view.editable && opensInRead(href, event) ? openExternalLink : undefined;
   if (!follow) return false;
   event.preventDefault();
   if (!view.editable && event.detail === 0) follow(href);
   return true;
 }
 
-export function handleFileLinkKeyDown(view: EditorView, event: KeyboardEvent, followFile?: (href: string) => void): boolean {
-  if (!followFile || view.editable || view.composing || event.isComposing || event.key !== "Enter" ||
+/** Read cancels Enter for the document, so a focused file or external link opens here. */
+export function handleLinkKeyDown(view: EditorView, event: KeyboardEvent, followFile?: (href: string) => void): boolean {
+  if (view.editable || view.composing || event.isComposing || event.key !== "Enter" ||
       event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return false;
   const href = linkMarkAt(view, event.target)?.href;
-  if (href === undefined || !relativeFileLink(href)) return false;
+  if (href === undefined) return false;
+  const follow = relativeFileLink(href) ? followFile : externalLinkUrl(href) ? openExternalLink : undefined;
+  if (!follow) return false;
   event.preventDefault();
-  if (!event.repeat) followFile(href);
+  if (!event.repeat) follow(href);
   return true;
 }
 

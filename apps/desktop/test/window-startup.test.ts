@@ -43,7 +43,7 @@ async function start(options: { args?: string[]; loginWriteFails?: boolean; back
   const preferences: unknown[] = [];
   const logs: string[] = [], errors: unknown[][] = [], alerts: string[] = [];
   const shown: string[] = [];
-  const directories: string[] = [], opened: string[] = [];
+  const directories: string[] = [], opened: string[] = [], external: string[] = [];
   const daemonCalls: string[] = [], confirmations: any[] = [];
   const resetCalls: any[] = [];
   const helper = new EventEmitter();
@@ -168,7 +168,7 @@ async function start(options: { args?: string[]; loginWriteFails?: boolean; back
         },
         setPermissionCheckHandler(handler: typeof permissions.check) { permissions.check = handler; },
       } },
-      shell: { showItemInFolder: (file: string) => shown.push(file), openPath: async (directory: string) => { opened.push(directory); return options.openError ?? ""; } },
+      shell: { openExternal: async (url: string) => { external.push(url); }, showItemInFolder: (file: string) => shown.push(file), openPath: async (directory: string) => { opened.push(directory); return options.openError ?? ""; } },
     },
     "node:fs": {
       mkdirSync(directory: string) { if (options.logError && directory.endsWith("logs")) throw new Error("log directory denied"); directories.push(directory); },
@@ -282,7 +282,7 @@ async function start(options: { args?: string[]; loginWriteFails?: boolean; back
   const invoke = (channel: string, args: unknown[], trusted = true, source = window) => handlers.get(channel)!({
     sender: source.webContents, senderFrame: trusted ? source.webContents.mainFrame : {},
   }, ...args);
-  return { windows, finishConnection: () => finishConnection(), lockData, loginWrites, loginItems, applicationMenu, daemons, reportPendingWork, trays, menu, daemonCalls, resetCalls, helper, confirmations, app, mainProcess, directories, opened, shown, window, logs, errors, alerts, timers, appearance, timeout, preferences, invoke,
+  return { windows, finishConnection: () => finishConnection(), lockData, loginWrites, loginItems, applicationMenu, daemons, reportPendingWork, trays, menu, daemonCalls, resetCalls, helper, confirmations, app, mainProcess, directories, opened, external, shown, window, logs, errors, alerts, timers, appearance, timeout, preferences, invoke,
     permissions, emitUpdate, exits: () => exits, quits: () => quits };
 }
 
@@ -923,6 +923,26 @@ test("daemon controls require trusted bundled main frame, always confirm stop an
     h.app.emit("window-all-closed");
     await setImmediate();
     assert.equal(h.daemonCalls.at(-1), "close");
+  }
+});
+
+test("app windows refuse to leave the bundled UI and hand a clicked http(s) link to the system browser once", async () => {
+  const h = await start();
+  const popup = h.window.openPopup(`${DESKTOP_ENTRY}?detachedTab=de70e213-2bbe-4326-998a-af9d721b5b5f`)!;
+  for (const window of [h.window, popup.child]) {
+    const navigate = (event: string, url: string) => {
+      let refused = false;
+      window.webContents.emit(event, { preventDefault() { refused = true; } }, url);
+      return { refused, external: h.external.splice(0) };
+    };
+    for (const url of ["https://example.invalid/a?b=1#c", "http://example.invalid/"]) {
+      assert.deepEqual(navigate("will-navigate", url), { refused: true, external: [url] });
+      assert.deepEqual(navigate("will-redirect", url), { refused: true, external: [] });
+    }
+    for (const url of ["file:///C:/a.html", "mailto:a@example.invalid", "javascript:void 0", "litzio://other/", "not a URL"]) {
+      assert.deepEqual(navigate("will-navigate", url), { refused: true, external: [] }, url);
+    }
+    assert.deepEqual(navigate("will-navigate", DESKTOP_ENTRY), { refused: false, external: [] });
   }
 });
 
