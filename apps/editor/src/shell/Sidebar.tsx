@@ -195,7 +195,7 @@ export function Sidebar({
               <Plus aria-hidden="true" />{i18n.t("New document…")}</Button> : null}
             {recent.length > 0 && onOpenRecent ? (
               <section className="sidebar-recent" aria-labelledby="sidebar-recent-label">
-                <p className="sidebar-recent-label" id="sidebar-recent-label">{i18n.t("Recent")}</p>
+                <p className="sidebar-recent-label type-item-name" id="sidebar-recent-label">{i18n.t("Recent")}</p>
                 <ul>
                   {recent.map(folder => (
                     <li key={folder}>
