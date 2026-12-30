@@ -1386,6 +1386,11 @@ Only activation requests the [exact file](filesystem-host-boundary-v1.md#linked-
 Parent traversal (`..`) can reach outside favorites, including from a standalone or detached tab.
 An unavailable or refused file or a document without a saved path is reported in the notification center.
 
+In plugin DocumentView and LinkedDocumentView and in visual comparisons (#3048), relative
+file links in the body and endnotes keep the text cursor. A click, including Ctrl/Cmd+click,
+leaves the view in place without opening a file or prompting about unsaved changes.
+Middle clicks keep the browser's handling.
+
 The Link form's keyboard-accessible **Open / 열기** uses the current URL draft for http(s), a
 resolved fragment, or a relative file link in a document tab. Unsupported URLs disable Open with a tooltip. **Choose document target / 문서 안
 대상 고르기** expands a search input and the same candidate rows, names and search rules as slash
