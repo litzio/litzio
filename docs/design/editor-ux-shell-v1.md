@@ -1335,7 +1335,8 @@ remain. Only when the query finds nothing and every word is letters-only or cont
 retried by jamo with the same contains rule and grades: a letters-only word is read as Hangul typed on the
 2-beolsik layout with a Korean IME left in English mode (`wjwkd` → 저장; Shift gives double consonants
 and ㅒ/ㅖ; #1874), and a Hangul word is split into jamo so a syllable still being composed keeps its
-results (`저자` → 저장; #1887). Filtering always searches
+results (`ㅈ` or `저자` → 저장; #1887). Results follow the text shown in the input during an IME
+composition, without waiting for it to end, and keep the first result highlighted (#3056). Filtering always searches
 **all** candidates before presentation.
 The existing height-bounded, scrolling Combobox renders only the first 50 matches in that order.
 A persistent count status shows the full match count, including zero. Above 50 it shows the visible

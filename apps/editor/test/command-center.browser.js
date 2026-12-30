@@ -624,7 +624,42 @@ async (page, { openPath, waitForActivePath, activeDocument, waitForExplorerLayou
   await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
   check(await center().isVisible() && unexpectedSaves===0, 'IME Enter or Save shortcut executed behind the center');
   page.off('request', countSave);
-  await page.keyboard.press('Escape'); await center().waitFor({state:'detached'});
+  // Results follow the Hangul still being composed (CDP composition, not a real Korean IME).
+  const cdp = await page.context().newCDPSession(page);
+  const compose = text => cdp.send('Input.imeSetComposition', {text,selectionStart:text.length,selectionEnd:text.length});
+  try {
+    await input().fill('');
+    const blank = await center().getByRole('option').count();
+    await compose('ㅋ');
+    await expect(input()).toHaveValue('ㅋ');
+    await compose('');
+    await expect(input()).toHaveValue('');
+    await expect(center().getByRole('option')).toHaveCount(blank);
+    const settingsOption = center().getByRole('option', {name:'Settings',exact:true});
+    for (const [committed, steps] of [['', ['ㅅ','서','설']], ['설', ['ㅈ','저','정']]]) {
+      for (const text of steps) {
+        await compose(text);
+        await expect(input()).toHaveValue(committed + text);
+        await expect(center().locator('.command-center-empty')).toBeHidden();
+        await expect(center().getByRole('option').first()).toHaveAttribute('data-highlighted', '');
+      }
+      await expect(settingsOption).toHaveCount(1);
+      if (committed) {
+        await input().dispatchEvent('keydown', {key:'Enter',code:'Enter',keyCode:229,isComposing:true,bubbles:true});
+        await expect(center()).toBeVisible();
+      }
+      await cdp.send('Input.insertText', {text:steps.at(-1)});
+    }
+    await expect(input()).toHaveValue('설정');
+    // Ending the composition repeats the same query; the next arrow must still move from the first result.
+    await page.keyboard.press('ArrowDown');
+    await expect(center().getByRole('option').nth(1)).toHaveAccessibleName('Settings');
+    await expect(settingsOption).toHaveAttribute('data-highlighted', '');
+    await page.keyboard.press('Enter');
+    await page.getByTestId('settings-dialog').waitFor();
+    await page.keyboard.press('Escape');
+    await page.getByTestId('settings-dialog').waitFor({state:'detached'});
+  } finally { await cdp.detach(); }
   result.shortcutAndImeOwnership = true;
 
   // Settings keeps document and Command Center shortcuts behind the modal.

@@ -871,6 +871,11 @@ test("command center searches document paths and translated commands, with an ex
   assert.deepEqual(ids("저자"), ["save"]);
   assert.deepEqual(ids("> 경로 보"), ["copy"]);
   assert.deepEqual(ids("저"), ["save"]);
+  // A lone jamo is a compatibility letter, which NFKC would turn into a different (conjoining) one.
+  const web: CommandCenterItem[] = [{ id: "web", kind: "command", label: "웹 페이지 열기", icon: FileText, run() {} }];
+  for (const query of ["ㅇ", "우", "웨", "웹", "웹 ㅍ", "> ㅇ", "dnpq", "ｄｎｐｑ"]) {
+    assert.deepEqual(filterCommandCenterItems(web, query).map(item => item.id), ["web"], query);
+  }
   const ranked: CommandCenterItem[] = [
     { id: "path", kind: "file", label: "guide.md", detail: "C:/settings/guide.md", icon: FileText, run() {} },
     { id: "refresh", kind: "command", label: "Refresh folder", detail: "C:/settings", icon: FileText, run() {} },

@@ -115,7 +115,21 @@ async (page, { expect, openFolderPicker, openPath, waitForActivePath, reloadDocu
   await keyInput.dispatchEvent('compositionend', { data: '한' });
   await keyInput.dispatchEvent('keydown', { key: 'Enter', code: 'Enter', keyCode: 229 });
   assert(await form.getByTestId('citation-keys').count() === 0 && await form.isVisible(), 'Legacy IME Enter cannot add a highlighted candidate or submit');
-  await keyInput.fill('한글');
+  // Candidates follow the Hangul still being composed (CDP composition, not a real Korean IME).
+  await keyInput.fill('');
+  const cdp = await page.context().newCDPSession(page);
+  try {
+    for (const [committed, steps] of [['', ['ㅎ', '하', '한']], ['한', ['ㄱ', '그', '글']]]) {
+      for (const text of steps) {
+        await cdp.send('Input.imeSetComposition', { text, selectionStart: text.length, selectionEnd: text.length });
+        await expect(keyInput).toHaveValue(committed + text);
+        await expect(choices.getByRole('option')).toHaveCount(1);
+        await expect(choices.getByRole('option', { name: /unicode.*한글/ })).toBeVisible();
+      }
+      await cdp.send('Input.insertText', { text: steps.at(-1) });
+    }
+  } finally { await cdp.detach(); }
+  await expect(keyInput).toHaveValue('한글');
   assert(await choices.getByRole('option', { name: /unicode.*한글/ }).count() === 1, 'Committed Korean text filters candidates');
   for (const arrow of ['ArrowDown', 'ArrowUp']) {
     await keyInput.press('Escape');
