@@ -954,7 +954,7 @@ test("local artifact trust, activation, admission, drain, settings persistence a
   } finally { await host.close(); rmSync(root, { recursive: true, force: true }); }
 });
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { ProviderConnections } from "../server/provider-connections.ts";
+import { ASSISTANT_INSTRUCTIONS, ProviderConnections } from "../server/provider-connections.ts";
 import { AssistantConversations } from "../server/assistant-conversations.ts";
 import { RootAccess } from "../server/file-access.ts";
 test("Codex plugin tools share Host reads, enforce turn permission and restore metadata-only activity", async () => {
@@ -1955,7 +1955,9 @@ test("subprocess isolation, fresh artifact reload, trust failure recovery and cr
     assert.deepEqual(readFileSync(path.join(installedSkill, "SKILL.md")),
       Buffer.from(skillText("First procedure").replace("name: review", "name: litzio-plugin-fixture--reload---review")));
     assert.equal(readFileSync(path.join(installedSkill, "references", "evidence.md"), "utf8"), "Original evidence {{pluginDirectory}}");
-    assert.ok(connection.environment().skills.includes(path.basename(installedSkill)));
+    const { skills: names, instructions } = connection.environment();
+    assert.ok(names.includes(path.basename(installedSkill)));
+    assert.ok(readFileSync(instructions, "utf8").endsWith("\n- litzio-plugin-fixture--reload---review: Review a converted document\n"));
     const first = (await host.list())[0]!.status!.message;
     assert.notEqual(first.split(':')[1], String(process.pid));
     writeFileSync(path.join(directory, "host.js"), code("second"));
@@ -1994,6 +1996,7 @@ test("subprocess isolation, fresh artifact reload, trust failure recovery and cr
     await trust(); await host.invoke("reload", { id: "fixture.reload" });
     assert.match((await host.list())[0]!.status!.message, /^final:/);
     await host.invoke("disable", { id: "fixture.reload" }); assert.equal(existsSync(installedSkill), false);
+    assert.equal(readFileSync(connection.environment().instructions, "utf8"), ASSISTANT_INSTRUCTIONS);
     assert.equal((await host.list())[0]!.installedSkills, undefined);
     await host.invoke("enable", { id: "fixture.reload" }); assert.equal(existsSync(installedSkill), true);
     await host.invoke("unregister", { id: "fixture.reload" }); assert.equal(existsSync(installedSkill), false);

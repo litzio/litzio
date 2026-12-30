@@ -1,7 +1,7 @@
 # 비서: 현재 동작 계약
 
 - Status: Implemented
-- Last verified: 2026-12-29 — 모의 Copilot·Ollama SDK와 Copilot ACP로 파일 권한을, 모의 Copilot SDK와 격리 Host의 Copilot Auto로 셸 승인을 확인했다. 격리 Host의 Copilot Auto에서 업무 흐름의 스킬 읽기와 요약 저장, 제작 스킬 참조 파일의 전체 출력, 셸 승인 대기를 확인했다. Copilot CLI 1.0.129의 파일 이름 검색과 내용 검색이 모두 폴더 읽기로 요청되어 승인 카드 없이 끝나는지 확인했다.
+- Last verified: 2026-12-30 — 모의 Copilot·Ollama SDK와 Copilot ACP로 파일 권한을, 모의 Copilot SDK와 격리 Host의 Copilot Auto로 셸 승인을 확인했다. 격리 Host의 Copilot Auto에서 업무 흐름의 스킬 읽기와 요약 저장, 제작 스킬 참조 파일의 전체 출력, 셸 승인 대기를 확인했다. Copilot CLI 1.0.129의 파일 이름 검색과 내용 검색이 모두 폴더 읽기로 요청되어 승인 카드 없이 끝나는지 확인했다. 격리 Host의 Codex와 Copilot이 이름을 말하지 않은 요청에서 플러그인 스킬을 찾아 읽고, Copilot의 `skill` 도구가 두 제한 권한에서 승인 카드 없이 끝나는지 확인했다. Ollama는 새 세션의 스킬 목록만 확인했다.
 - Authority: [ADR-0021](../adr/0021-general-agent-assistant.md), [ADR-0014](../adr/0014-main-agent-app-server.md), [ADR-0017](../adr/0017-bundled-client-and-official-ai.md).
 
 - Scope: 대상 Host의 Codex·GitHub Copilot·Ollama 연결, 설정과 대화. 플러그인의 세부는 화면 코드·실행 계약을 따른다.
@@ -403,6 +403,10 @@ ACP 연결에서 기록을 다시 열면 사용자 텍스트가 턴을 시작한
 전체 접근 대화에서는 사용할 수 없는 위치 후보를 제외하고 전송한다. Host는 최근 전송에서 제외한 경로를 대화 메모리에만 두고 [대화록에 개수를 표시](assets/assistant-attachments-2662/skipped-1440-dark-ko.png)한다. 마우스를 올리거나 키보드로 초점을 두면 경로를 볼 수 있다. 제한 권한의 폴더와 업무 흐름이 명시한 `folders`는 사용할 수 없으면 전송을 거절한다.
 
 비서 지시문은 Host가 비서 작업 폴더에 쓰는 `AGENTS.md`이며, 공급자 CLI(Codex app-server·Copilot CLI)가 그 폴더의 지시 파일로 읽어 한 요청에 한 번 넣는다. Host는 메시지에 지시문을 붙이지 않는다. 메시지에는 사용자 글과 읽기 전용 맥락 JSON(권한·대화 ID·사용자 글·제출 ID·활성 문서 경로·조건에 따른 열린 폴더 경로·참조, 활성 문서와 참조의 [숨긴 묶음](#숨긴-묶음))만 붙이며, Copilot CLI 연결(GitHub Copilot·Ollama)은 질문 도구 안내 한 줄을 더한다. 맥락 JSON의 사용자 글은 공급자 기록에서 대화를 다시 열 때 보낸 글과 참조를 되찾는 데 쓴다. 앱 사용 안내(`.agents/skills/litzio-guide/SKILL.md`)와 플러그인 제작 안내(`.agents/skills/litzio-authoring/SKILL.md`, 플러그인 기능이 있는 Host만)는 같은 폴더의 스킬 파일이며 메시지에 붙이지 않고 필요할 때 읽는다.
+
+지시문 끝에는 설치되어 켜진 플러그인 스킬의 설치 이름, 용도(`description`)와 읽을 경로를 붙인다. Host는 비서 환경을 준비할 때마다 스킬 폴더의 `SKILL.md` 머리말에서 용도를 읽어 스킬마다 한 줄로 쓴다. 머리말이나 용도를 읽을 수 없는 스킬은 뺀다. 플러그인 스킬이 없으면 이 절을 쓰지 않는다. 플러그인을 켜거나 끈 결과는 그 뒤에 시작하는 새 대화에 반영된다.
+
+GitHub Copilot과 Ollama의 SDK 세션에는 새로 만들 때와 이어 열 때 비서 작업 폴더의 `.agents/skills`를 스킬 폴더로 지정한다. 사용자의 개인 스킬과 다른 설정까지 불러오는 설정 자동 탐색(`enableConfigDiscovery`)은 켜지 않는다.
 
 문서 작성·다듬기 지침은 열린 폴더의 양식을 우선한다. 내용에 따라 인라인·블록 수식, 알림, 체크리스트를 고르고 다시 언급할 표·그림은 캡션과 라벨을 붙여 참조하도록 안내한다. 작성을 마치면 본문에서 언급한 표·그림·식을 한 번 점검하고 상호 참조로 바꾼다. 다듬을 때는 내용을 유지한다.
 

@@ -234,7 +234,8 @@ export class CopilotSdk extends EventEmitter {
       if (this.client !== client) throw new Error("Copilot CLI disconnected.");
     }
 
-    const options = { ...selection, workingDirectory: this.cwd, permissions: { mode: "manual" as const,
+    // Only the assistant's own skills. enableConfigDiscovery would also load the user's personal ones.
+    const options = { ...selection, workingDirectory: this.cwd, skills: { directories: [path.join(this.cwd, ".agents", "skills")] }, permissions: { mode: "manual" as const,
       onRequest: ((request, invocation) => binding?.turn ? hooks.permission(request, invocation) : { kind: "user-not-available" }) satisfies PermissionHandler },
       interaction: { onUserInputRequest: ((request, invocation) => {
         if (!binding?.turn) throw new Error("Question expired.");

@@ -1,6 +1,6 @@
 import { test, type TestContext } from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import path from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
@@ -334,6 +334,21 @@ test("Ollama isolates models, steering and session failure from GitHub login and
   assert.ok(f.rows("session.send").filter(row => row.sessionId === a.id).every(row => row.mode === "immediate" && row.pid === f.rows("session.create")[0].pid));
 });
 
+test("SDK sessions list the assistant folder's skills on create and resume without config discovery", async t => {
+  const f = fixture(t), first = f.open();
+  const plugin = path.join(first.connection.cwd, ".agents", "skills", "litzio-plugin-fixture---review");
+  mkdirSync(plugin, { recursive: true });
+  writeFileSync(path.join(plugin, "SKILL.md"), "---\nname: review\ndescription: Review\n---\n");
+  const c = await first.send("first"); await settled(c); await first.close();
+  rmSync(plugin, { recursive: true });
+  const host = f.open();
+  await settled(await host.send("again", (await host.chat.resume(c.id, settings)).id));
+  const [created, resumed] = [f.rows("session.create")[0], f.rows("session.resume")[0]];
+  assert.deepEqual(created.skills.sort(), ["litzio-guide", "litzio-plugin-fixture---review", "litzio-workflows"]);
+  assert.deepEqual(resumed.skills.sort(), ["litzio-guide", "litzio-workflows"]);
+  for (const row of [created, resumed]) assert.notEqual(row.configDiscovery, true, "personal skills stay out");
+});
+
 function ollama(t: TestContext, connection: ProviderConnections) {
   const local = { ...settings, provider: "ollama" as const, model: "vision", reasoningEffort: "none", ollamaUrl: "http://localhost:1234" };
   connection.ollamaUrl = () => local.ollamaUrl;
@@ -355,6 +370,7 @@ test("Ollama binds inference on create and resume, switches effort and rejects a
   assert.equal(f.rows("session.permissions.handlePendingPermissionRequest")[0].result.kind, "approve-once");
   const row = f.rows("session.create")[0];
   assert.deepEqual(row.allowed, ["ollama/vision"]);
+  assert.deepEqual(row.skills.sort(), ["litzio-guide", "litzio-workflows"]);
   assert.deepEqual(row.capi, { enabled: false });
   assert.deepEqual(row.inference, { reasoningEffort: "none",
     providers: [{ name: "ollama", type: "openai", baseUrl: local.ollamaUrl + "/v1", wireApi: "responses" }],

@@ -855,6 +855,25 @@ test("stdio splits UTF-8 safely", () => {
   for (const byte of bytes) decoder.push(Buffer.from([byte]));
   assert.deepEqual(messages, [{ result: "한글" }, { result: 2 }]);
 });
+test("assistant instructions name each installed plugin skill on one line and survive a broken one", t => {
+  const connection = new ProviderConnections(testDirectory(t, "ai-plugin-skills-"));
+  const skills = path.join(connection.cwd, ".agents", "skills");
+  const add = (name: string, text: string) => {
+    mkdirSync(path.join(skills, name), { recursive: true });
+    writeFileSync(path.join(skills, name, "SKILL.md"), text);
+  };
+  add("litzio-plugin-b---folded", "---\r\nname: b\r\ndescription: |\r\n  Review\r\n\r\n  ## Heading\r\n---\r\n# Body\r\n");
+  add("litzio-plugin-a---plain", "---\nname: a\ndescription: Summarize a document\n---\n");
+  add("litzio-plugin-c---plain-text", "No frontmatter");
+  add("litzio-plugin-d---invalid", "---\n- [\n---\n");
+  mkdirSync(path.join(skills, "litzio-plugin-e---unreadable", "SKILL.md"), { recursive: true });
+  add("user-skill", "---\nname: user\ndescription: Mine\n---\n");
+  const text = readFileSync(connection.environment().instructions, "utf8");
+  assert.ok(text.startsWith(ASSISTANT_INSTRUCTIONS));
+  assert.deepEqual(text.slice(ASSISTANT_INSTRUCTIONS.length).split("\n").filter(line => line.startsWith("- ")),
+    ["- litzio-plugin-a---plain: Summarize a document", "- litzio-plugin-b---folded: Review ## Heading"]);
+  assert.match(text, /\.agents\/skills\/<이름>\/SKILL\.md/);
+});
 test("one lazy process initializes once, preserves caller home and cwd, pages models and reports partial diagnostics", async t => {
   const root = mkdtempSync(path.join(tmpdir(), "ai-connection-")), cwd = path.join(root, "assistant"), log = path.join(root, "rpc.jsonl");
   const connection = new ProviderConnections(cwd, { bin: process.execPath, args: [fakeServer, log, "account-fail"] });
