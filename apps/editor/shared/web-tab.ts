@@ -1,4 +1,5 @@
 import type { ScreenBounds } from "./desktop-bridge.ts";
+import { isEditorFile } from "./text-files.ts";
 
 export type WebPage = {
   url: string;
@@ -58,7 +59,7 @@ export function webAddress(input: string): Address {
     }
     // Short dotted filenames and version numbers are common document queries.
     if (/^(?:[a-z\d](?:[a-z\d-]*[a-z\d])?\.)+[a-z]{2,}$/i.test(name) &&
-        !/\.(?:md|txt|pdf|html?|csv|json|png|jpe?g|docx?|xlsx?|pptx?|zip|log|js|ts)$/i.test(name)) {
+        !isEditorFile(name) && !/\.(?:pdf|html?|csv|png|jpe?g|docx?|xlsx?|pptx?|zip|js|ts|hwpx?)$/i.test(name)) {
       return { kind: "url", url: candidate.href };
     }
   }
@@ -82,7 +83,7 @@ export function forwardsWebKey(key: KeyboardEventInit, fullscreen: boolean) {
   if (key.isComposing || key.metaKey) return false;
   if (webNavigation(key)) return true;
   if (key.altKey) return false;
-  if (!key.ctrlKey) return key.key === "F11" && !key.shiftKey || key.key === "Tab" && key.shiftKey;
+  if (!key.ctrlKey) return key.key === "F11" && !key.shiftKey;
   if (key.key === "Tab") return fullscreen;
   const name = key.key?.toLowerCase();
   return key.shiftKey ? name === "y" || name === "f7" || name === "t"

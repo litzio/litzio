@@ -2466,13 +2466,15 @@ Upstream viewer CSS is scoped to the PDF viewer to avoid changing the app shell.
 
 ## Web tabs (#3032)
 
-In the main Desktop window the general command center accepts an explicit web address as its
-first result. Enter opens it. **Open web page** / **웹 페이지 열기** opens a blank tab with focus in
+In the main Desktop window the general command center lists HTTP(S) URLs with a scheme first.
+An address without a scheme follows existing matches. When there are none, Enter opens it directly.
+**Open web page** / **웹 페이지 열기** opens a blank tab with focus in
 the address field. Existing document and command results keep their relative order. The center
 never offers a Google search. The browser Editor and detached windows have no web tabs.
 
 The address field and command center share address recognition. HTTP(S) URLs keep their scheme.
-Bare domain names default to HTTPS, localhost and IP addresses to HTTP. Only the address field
+Bare domain names default to HTTPS, localhost and IP addresses to HTTP. Names ending in a
+supported text file extension, .hwp or .hwpx are not bare domains. Only the address field
 submits other words, including ambiguous filenames and versions, to Google. Windows paths, file
 URLs and unsupported schemes stay in the field with a local explanation. URL credentials are
 stripped. Navigation updates the address unless the user has a draft. Escape restores the current
@@ -2481,7 +2483,8 @@ address and Enter during composition does nothing.
 The tab shows the page title or host, site icon or globe, and a spinner while loading. The toolbar
 provides back/forward (Alt+Left/Right), reload (Ctrl+R or F5) or stop, address (Ctrl+L), and open in
 the default browser. A connection failure, refused address or certificate error appears in the page
-area. Tab moves from the toolbar into the page and Shift+Tab returns to the toolbar. Shell shortcuts
+area. Tab moves from the toolbar into the page. The page handles Shift+Tab. Ctrl+L returns
+focus to the address field. Shell shortcuts
 retain priority, including full screen, the command center, Assistant, close and Save. Save does
 nothing in a web tab. Page editing and ordinary typing stay with the site.
 

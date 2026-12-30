@@ -49,10 +49,6 @@ export function WebViewer({ id, web, tab, active, visible, onChange, onFocus }: 
       else if ("focused" in event) latest.current.onFocus();
       else {
         const key = event.shortcut;
-        if (key.key === "Tab" && !key.ctrlKey) {
-          input.current?.parentElement?.querySelector<HTMLButtonElement>("button:last-child")?.focus();
-          return;
-        }
         // Dialog finalFocus can return to this DOM proxy after a web-originated command.
         if (key.key === "/" || key.key === "F7") {
           returning.current = true;

@@ -618,7 +618,8 @@ The native window enforces a minimum width of **640px** (minimum height 480px), 
 Main owns one `WebContentsView` per [web tab](editor-ux-shell-v1.md#web-tabs-3032) in the
 primary window. Only its trusted bundled main frame may use the web bridge. Main validates
 addresses and inward-rounded bounds at the window zoom. Closing a tab disposes its contents.
-Reload, renderer loss and window close dispose all child views. Hidden tabs retain their page.
+Committed main-frame navigation (including reload), renderer loss and window close dispose all
+child views. A cancelled navigation leaves them intact. Hidden tabs retain their page.
 Overlay images live only in memory and are discarded on resume. The app does not log page
 addresses, titles or cookies.
 
@@ -626,7 +627,9 @@ Web tabs share the dedicated `persist:web-tabs` session so persistent login cook
 restart. This partition has no app protocol handler. Pages have sandbox, context isolation and
 web security enabled, with no preload, Node or Desktop bridge. Permission checks and requests
 are denied. Certificate failures cannot be bypassed. Only HTTP(S) navigation and redirects are
-allowed. New windows go to the default browser for allowed HTTP(S) URLs only.
+allowed. Only the first new-window request within 500 ms of a mouse or keyboard press in the
+visible page can open an allowed HTTP(S) URL in the default browser. Other requests are discarded.
+For downloads, the user chooses a destination in the operating system's Save dialog.
 
 Before sending a request, the partition cancels it by **port** for this user's stable, beta
 and development daemon ports and the currently connected daemon. This includes subresources,

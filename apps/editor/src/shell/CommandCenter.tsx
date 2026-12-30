@@ -23,7 +23,6 @@ type Props = {
 // Search all candidates, then bound DOM work. Further matches require a narrower query.
 const MAX_VISIBLE_RESULTS = 50;
 const RESULT_GROUPS = [
-  { kind: "web", label: "Web page" },
   { kind: "tab", label: "Open tabs" },
   { kind: "document", label: "Documents" },
   { kind: "file", label: "File" },
@@ -60,8 +59,11 @@ export function CommandCenter({ mode, items, returnFocus, onClose, openWeb, webD
     const command: CommandCenterItem = { id: "open-web", kind: "command", label: i18n.t("Open web page"),
       keywords: ["브라우저", "주소", "인터넷", "web", "url", "browser"], icon: Globe,
       disabled: webDisabled, takesFocus: true, run: () => openWeb() };
-    if (address.kind === "url") matches.unshift({ ...command, kind: "web", detail: address.url, run: () => openWeb(address.url) });
-    else matches.push(...filterCommandCenterItems([command], query));
+    if (address.kind === "url") {
+      const web: CommandCenterItem = { ...command, kind: "web", detail: address.url, run: () => openWeb(address.url) };
+      if (/^https?:\/\//i.test(query.trim())) matches.unshift(web);
+      else matches.push(web);
+    } else matches.push(...filterCommandCenterItems([command], query));
     return matches;
   }, [items, query, mode, openWeb, webDisabled]);
   // The combobox tracks highlight by index. Keep the displayed conversation order during a search
@@ -71,7 +73,9 @@ export function CommandCenter({ mode, items, returnFocus, onClose, openWeb, webD
     const results = assistantOnly ? filtered : filtered.slice(0, MAX_VISIBLE_RESULTS);
     const previous = previousOrder.current;
     const ranks = new Map(previous?.mode === mode && previous?.query === query ? previous.ids.map((id, index) => [id, index]) : []);
-    return RESULT_GROUPS.map(group => {
+    const web = { kind: "web", label: "Web page" } as const;
+    const order = results[0]?.kind === "web" ? [web, ...RESULT_GROUPS] : [...RESULT_GROUPS, web];
+    return order.map(group => {
       const rows = results.filter(item => item.kind === group.kind);
       if (group.kind === "conversation") rows.sort((a, b) => (ranks.get(a.id) ?? ranks.size) - (ranks.get(b.id) ?? ranks.size));
       return { ...group, items: rows };

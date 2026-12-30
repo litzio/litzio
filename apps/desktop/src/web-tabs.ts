@@ -43,7 +43,17 @@ function createTab(win: BrowserWindow, id: string, ses: Session, blocked: (url: 
     const url = webUrl(address);
     if (url && !blocked(url)) void shell.openExternal(url.href).catch(() => {});
   };
-  contents.setWindowOpenHandler(({ url }) => { external(url); return { action: "deny" }; });
+  // A page can request multiple windows from one press, or without any input.
+  let openUntil = 0;
+  contents.on("input-event", (_, input) => {
+    if (input.type === "mouseDown") openUntil = performance.now() + 500;
+  });
+  contents.setWindowOpenHandler(({ url }) => {
+    const allowed = performance.now() < openUntil;
+    openUntil = 0;
+    if (allowed && view.getVisible()) external(url);
+    return { action: "deny" };
+  });
   const guard = (event: { url: string; preventDefault(): void }) => {
     if (!webUrl(event.url)) event.preventDefault();
   };
@@ -54,7 +64,10 @@ function createTab(win: BrowserWindow, id: string, ses: Session, blocked: (url: 
     if (input.type !== "keyDown") return;
     const shortcut = { key: input.key, code: input.code, ctrlKey: input.control, metaKey: input.meta,
       shiftKey: input.shift, altKey: input.alt, repeat: input.isAutoRepeat, isComposing: input.isComposing };
-    if (!forwardsWebKey(shortcut, fullscreen)) return;
+    if (!forwardsWebKey(shortcut, fullscreen)) {
+      if (!input.isAutoRepeat) openUntil = performance.now() + 500;
+      return;
+    }
     event.preventDefault();
     if (shortcut.key.toLowerCase() !== "s") win.webContents.focus();
     send({ id, shortcut });
@@ -67,6 +80,7 @@ function createTab(win: BrowserWindow, id: string, ses: Session, blocked: (url: 
     update({ url: target.href, loading: true, shown: page.shown && !page.error, title: "", icon: undefined, error: undefined });
   });
   contents.on("did-navigate", (_, address) => {
+    openUntil = 0;
     const url = webUrl(address);
     if (url && !page.error) update({ url: url.href, shown: true });
   });
@@ -177,9 +191,7 @@ export function webTabs(primary: () => BrowserWindow, connectedPort: () => numbe
       }
       if (owner !== win) {
         owner = win;
-        win.webContents.on("did-start-navigation", event => {
-          if (event.isMainFrame && !event.isSameDocument) clear();
-        });
+        win.webContents.on("did-navigate", clear);
         win.webContents.on("render-process-gone", clear);
         win.once("closed", clear);
       }

@@ -69,7 +69,7 @@ test("explicit web addresses, local paths and queries stay distinct", () => {
     ["localhost:443", "http://localhost:443/"],
     ["[::1]:8080", "http://[::1]:8080/"], ["https://localhost", "https://localhost/"],
   ] as const) assert.deepEqual(webAddress(value), { kind: "url", url });
-  for (const text of ["v1.2", "파일.md", "hello world", "자료.보기", "도면.pdf"]) {
+  for (const text of ["v1.2", "파일.md", "hello world", "자료.보기", "도면.pdf", "config.yaml", "회의록.hwp", "보고서.hwpx"]) {
     const target = webAddress(text);
     assert.equal(target.kind, "search");
     assert.ok("url" in target);
@@ -96,6 +96,7 @@ test("only a shared painted area covers a web tab, including fractional layout e
 test("web focus keeps page editing keys and IME; tab switching follows shell full screen", () => {
   for (const key of ["c", "v", "z", "y", "p", "f", "a"]) assert.equal(forwardsWebKey({ ctrlKey: true, key }, false), false);
   assert.ok(forwardsWebKey({ ctrlKey: true, key: "/" }, false));
+  assert.equal(forwardsWebKey({ shiftKey: true, key: "Tab" }, false), false);
   assert.equal(forwardsWebKey({ ctrlKey: true, key: "l", isComposing: true }, false), false);
   for (const full of [true, false]) assert.equal(forwardsWebKey({ ctrlKey: true, key: "Tab" }, full), full);
 });

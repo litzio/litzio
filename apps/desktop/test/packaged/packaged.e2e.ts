@@ -162,7 +162,16 @@ async function verifyWebTab(app: ElectronApplication, page: Page) {
       view.webContents.sendInputEvent({ type: "mouseUp", x: 14, y: 14, button: "left", clickCount: 1 });
     });
     await expect(page.locator(".web-area [role=alert]")).toHaveText("This address cannot be opened.");
-    await page.locator('[data-tab-id^="web-"] .document-tab-close').click();
+    // Playwright locators wait for a navigation that Electron cancels. Locate the close button first.
+    const close = await page.locator('[data-tab-id^="web-"] .document-tab-close').boundingBox();
+    assert.ok(close);
+    // A Read link starts a main-frame navigation before the shell vetoes it.
+    await win.evaluate(window => new Promise<void>(resolve => {
+      window.webContents.once("will-navigate", () => resolve());
+      void window.webContents.executeJavaScript("location.assign('https://example.invalid/')");
+    }));
+    assert.equal(await count(), before + 1);
+    await page.mouse.click(close.x + close.width / 2, close.y + close.height / 2);
     await expect.poll(count).toBe(before);
   } finally {
     server.closeAllConnections();
