@@ -108,7 +108,7 @@ export function PluginBrowser({ groups, current, viewing, request, official, que
               const next = new Set(collapsed);
               if (folded) next.delete(id); else next.add(id);
               setCollapsed(next);
-            }}>{folded ? <ChevronRight /> : <ChevronDown />}<span>{name}</span>
+            }}>{folded ? <ChevronRight /> : <ChevronDown />}<span className="type-item-name">{name}</span>
               {!loading && !problem && <span className="type-helper">{installed ? items.length : i18n.t("{{count}} available", { count: items.length })}</span>}
             </Button>
             {installed && !query && batch}
@@ -126,7 +126,7 @@ export function PluginBrowser({ groups, current, viewing, request, official, que
                   tabIndex={stop === item ? 0 : -1} onKeyDown={event => navigate(event, item)}
                   onClick={() => { move(key); open(item, false); }}>
                   <PluginScreenIcon client={client} screen={{ plugin: item.id, icon: plugin?.iconName ?? item.entry?.icon ?? "LayoutDashboard", iconDigest: plugin?.iconDigest }} />
-                  <span className="type-item-name">{item.name}</span>
+                  <span className="type-body">{item.name}</span>
                   <span className="type-helper">{item.description}</span>
                   <span className="plugin-tag">{status(item)}</span>
                 </Button>} />

@@ -160,12 +160,18 @@ async (page, { openPath, waitForActivePath, activeDocument, waitForExplorerLayou
     check((await guide.innerText()).includes('Line break') &&
       (await guide.innerText()).includes('Shift+Enter'), 'Line-break shortcut is missing from the guide');
     check((await guide.innerText()).includes('Ctrl+/') && (await guide.innerText()).includes('Ctrl+S'), 'General shortcut hints missing');
-    if (dismissal === 'Escape') for (const [label, hint] of [
-      ['Bullet list','Ctrl+Shift+8'], ['Numbered list','Ctrl+Shift+7'],
-      ['Code block','Ctrl+Alt+C'], ['Go to document end','Ctrl+End'],
-    ]) {
-      await guide.getByText(label,{exact:true}).scrollIntoViewIfNeeded();
-      check(await guide.getByText(hint,{exact:true}).isVisible(), `${label} shortcut is missing or unreachable`);
+    if (dismissal === 'Escape') {
+      const group = guide.locator('h3').first();
+      await expect(group).toHaveCSS('font-size','14px');
+      await expect(group).toHaveCSS('font-weight','600');
+      await expect(guide.locator('dt').first()).toHaveCSS('font-weight','400');
+      for (const [label, hint] of [
+        ['Bullet list','Ctrl+Shift+8'], ['Numbered list','Ctrl+Shift+7'],
+        ['Code block','Ctrl+Alt+C'], ['Go to document end','Ctrl+End'],
+      ]) {
+        await guide.getByText(label,{exact:true}).scrollIntoViewIfNeeded();
+        check(await guide.getByText(hint,{exact:true}).isVisible(), `${label} shortcut is missing or unreachable`);
+      }
     }
     if (screenshots) await page.screenshot({path:'tmp/command-center/shortcuts-471.png'});
     if (dismissal === 'Escape') await page.keyboard.press('Escape');

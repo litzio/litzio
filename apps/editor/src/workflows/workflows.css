@@ -12,7 +12,7 @@
 }
 .workflow-surface .settings-label { min-width: 0; overflow-wrap: anywhere; }
 .workflow-clip,
-.workflow-run-step:not([open]) > summary .type-item-name > span {
+.workflow-run-step:not([open]) .workflow-step-heading > .workflow-meta > span {
   min-width: 0;
   white-space: nowrap;
   overflow: hidden;
@@ -103,9 +103,9 @@
 .workflow-run-step > summary:focus-visible { box-shadow: var(--focus-ring); }
 .workflow-step-heading { flex: 1; min-width: 0; }
 .workflow-step-time { justify-content: flex-end; font-variant-numeric: tabular-nums; max-width: 40%; }
-.workflow-run-step > summary .type-item-name { flex-wrap: nowrap; }
-.workflow-run-step:not([open]) > summary .type-item-name { white-space: nowrap; }
-.workflow-run-step > summary > svg, .workflow-run-step .type-item-name svg, .workflow-marker svg {
+.workflow-step-heading > .workflow-meta { flex-wrap: nowrap; }
+.workflow-run-step:not([open]) .workflow-step-heading > .workflow-meta { white-space: nowrap; }
+.workflow-run-step > summary > svg, .workflow-step-heading > .workflow-meta svg, .workflow-marker svg {
   flex: none;
   width: var(--size-icon-slot);
   height: var(--size-icon-slot);

@@ -12,7 +12,7 @@
 .item-list-row { font-weight: var(--font-weight-normal); }
 .item-list-row:hover, .item-list-group-title:hover { background: var(--id-color-surface-hover); }
 .item-list-row[aria-current="true"] { position: relative; background: var(--id-color-surface-selected); }
-.item-list-row[aria-current="true"] .item-list-name { color: var(--id-color-text-selected); }
+.item-list-row[aria-current="true"] .item-list-name { color: var(--id-color-text-selected); font-weight: var(--font-weight-semibold); }
 .item-list-row[aria-current="true"]:hover { background: var(--id-color-surface-selected-hover); }
 .item-list-row[aria-current="true"]::before {
   content: "";

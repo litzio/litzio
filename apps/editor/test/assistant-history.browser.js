@@ -115,6 +115,8 @@ async (page, { expect, openPath, assistantFixture, screenshots, brand, activeDoc
   const older = rows.filter({ hasText: '문서 구조와 검토 계획 정리' }).getByRole('button', { name: /Codex/ });
   const newer = rows.filter({ hasText: '실험 결과 표와 다음 작업 확인' }).getByRole('button', { name: /GitHub Copilot/ });
   await expect(older).toBeEnabled();
+  await expect(history.getByRole('heading')).toHaveCSS('font-weight', '600');
+  await expect(older.locator('strong')).toHaveCSS('font-weight', '400');
   const search = history.getByRole('textbox', { name: '대화 기록 검색' });
   const workflowTooltip = page.getByText('업무 흐름 문서 검토 · 단계 summary · 실행 a134dbec-f556-44cb-90cf-ca531e9886aa', { exact: true });
   await search.focus();

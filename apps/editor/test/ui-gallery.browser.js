@@ -352,6 +352,11 @@ async (page, { expect, screenshots, withBlockHover }) => {
   const reviewTitle = itemList.getByRole('button',{name:/^검토 중/});
   const reviewRows = itemList.getByRole('list',{name:'검토 중',exact:true}).getByRole('button');
   await expect(reviewRows.first()).toHaveAccessibleName(/^설비 점검 절차서\s*검토 중\s*25쪽\s*변환 경고 1개\s*어제$/);
+  const itemName = reviewRows.first().locator('.item-list-name');
+  await expect(reviewTitle).toHaveCSS('font-size', '14px');
+  await expect(reviewTitle).toHaveCSS('font-weight', '600');
+  await expect(reviewTitle).toHaveCSS('color', await itemName.evaluate(node => getComputedStyle(node).color));
+  await expect(itemName).toHaveCSS('font-weight', '400');
   const lastDetails = await itemList.locator('.item-list-row').evaluateAll(rows => rows.map(row => [...row.querySelectorAll('.item-list-cell')].at(-1).getBoundingClientRect().left));
   expect(lastDetails.every(left => Math.abs(left - lastDetails[0]) < 1)).toBe(true);
   await itemList.locator('.item-list-row').first().focus();
@@ -361,6 +366,8 @@ async (page, { expect, screenshots, withBlockHover }) => {
   await expect(reviewRows.first()).toHaveAttribute('aria-current','true');
   await page.keyboard.press('ArrowDown');
   await expect(reviewRows.nth(1)).toBeFocused();
+  await expect(itemName).toHaveCSS('font-weight', '600');
+  await expect(reviewRows.nth(1).locator('.item-list-name')).toHaveCSS('font-weight', '400');
   await expect(reviewRows.first()).toHaveAttribute('aria-current','true');
   await page.keyboard.press('Enter');
   await expect(reviewRows.nth(1)).toHaveAttribute('aria-current','true');

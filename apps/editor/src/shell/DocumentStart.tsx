@@ -162,7 +162,7 @@ export function DocumentStart({ user: store = NO_USER, settingsDisabled, onUserS
                     <TooltipTrigger render={<Button variant="ghost" className="recent-document-open" disabled={busy} onClick={() => onOpenDocument(path)} />}>
                       <FileText aria-hidden="true" />
                       <span className="grid min-w-0 grid-cols-1 gap-1 text-left">
-                        <span className="type-item-name truncate">{name}</span>
+                        <span className="type-body truncate">{name}</span>
                         <span className="type-helper flex gap-2">
                           <span className="max-w-1/2 shrink-0 truncate">{folder}</span>
                           <span className="truncate">{directory}</span>

@@ -23,12 +23,12 @@
   font-weight: var(--font-weight-semibold);
   color: var(--id-color-text);
 }
-.type-section-title, .task-surface .screen-layout :where(h2):not(:where(.screen-document-view *, .shared-section > h2)) {
+.type-section-title, .document-start-label, .task-surface .screen-layout :where(h2):not(:where(.screen-document-view *, .shared-section > h2)) {
   font-size: var(--font-size-md);
   font-weight: var(--font-weight-semibold);
   color: var(--id-color-text);
 }
-.type-group-title, .folder-picker-label, .document-start-label {
+.type-group-title, .folder-picker-label {
   font-size: var(--font-size-xs);
   font-weight: var(--font-weight-semibold);
   color: var(--id-color-text-muted);
@@ -44,7 +44,7 @@
   font-weight: var(--font-weight-normal);
   color: var(--id-color-text-muted);
 }
-.type-body, .data-table td, .screen-toolbar :is(input, select), .notification-content, .screen-chart .recharts-tooltip-wrapper, .screen-chart .recharts-label-list, .folder-picker-target > span:first-child {
+.type-body, .document-start-folder, .data-table td, .screen-toolbar :is(input, select), .notification-content, .screen-chart .recharts-tooltip-wrapper, .screen-chart .recharts-label-list, .folder-picker-target > span:first-child {
   font-size: var(--font-size-sm);
   font-weight: var(--font-weight-normal);
   color: var(--id-color-text);
@@ -55,7 +55,7 @@
   color: var(--id-color-text-muted);
 }
 /* Color belongs to the control's interaction state. */
-.type-control, .command-center-result, .command-menu-item, .table-tools button, .table-action-bar, .document-settings .document-settings-summary, .document-start-folder, .folder-picker-place {
+.type-control, .command-center-result, .command-menu-item, .table-tools button, .table-action-bar, .document-settings .document-settings-summary, .folder-picker-place {
   font-size: var(--font-size-sm);
   font-weight: var(--font-weight-medium);
 }

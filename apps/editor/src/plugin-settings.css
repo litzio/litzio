@@ -161,9 +161,10 @@
 .plugin-pick > span { max-width: 100%; }
 .plugin-pick .plugin-tag { grid-area: 1 / 3; display: flex; }
 .plugin-pick .plugin-tag:empty { display: none; }
-.plugin-item[data-off="true"] :is(.type-item-name, .plugin-pick > svg, .plugin-icon) { color: var(--id-color-text-muted); }
+.plugin-item[data-off="true"] :is(.plugin-pick > .type-body, .plugin-pick > svg, .plugin-icon) { color: var(--id-color-text-muted); }
 .plugin-item[data-current="true"] .plugin-pick { background: var(--id-color-surface-selected); }
-.plugin-item[data-current="true"]:not([data-off="true"]) .type-item-name { color: var(--id-color-accent); }
+.plugin-item[data-current="true"] .plugin-pick > .type-body { font-weight: var(--font-weight-semibold); }
+.plugin-item[data-current="true"]:not([data-off="true"]) .plugin-pick > .type-body { color: var(--id-color-accent); }
 .plugin-pick:focus-visible { outline-offset: calc(-1 * var(--space-1)); }
 @container plugin-list (width < 12rem) {
   .plugin-group button, .plugin-item .plugin-pick { padding-inline: var(--space-1); column-gap: var(--space-1); }
