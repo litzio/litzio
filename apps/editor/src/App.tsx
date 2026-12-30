@@ -140,6 +140,7 @@ const noDesktopInfo = () => null;
 const noSubscription = () => () => {};
 
 type ClosedTab =
+  | { kind: "web"; url: string }
   | { kind: "file"; path: string; series?: boolean }
   | ({ kind: "screen" } & ScreenTarget)
   | { kind: "conversation"; entry: AssistantConversationInfo; draft?: string }
@@ -290,16 +291,20 @@ function EditorApp() {
   const htmlViewers = useRef(new Map<string, HtmlViewerHandle>());
   const [viewTabs, setViewTabs] = useState<ViewTab[]>([]);
   const web = !detached && desktop?.web;
-  const openWeb = web ? (initial = "") => {
+  function addWeb(initial: string, deferred = false) {
     const id = `web-${++nextId.current}`;
-    setViewTabs(previous => [...previous, { id, client: getHostClient(), root: "", web: { initial } }]);
-    placeTab(id);
+    setViewTabs(previous => [...previous, { id, client: getHostClient(), root: "", web: { initial, deferred } }]);
+    return id;
+  }
+  const openWeb = web ? (initial = "") => {
+    placeTab(addWeb(initial));
   } : undefined;
   useWebWindows(web || undefined, (id, opener, background) => {
     const group = navigation.groups.find(group => group.tabs.includes(opener));
     setViewTabs(previous => [...previous, { id, client: getHostClient(), root: "", web: { initial: "", opener } }]);
     placeTab(id, group?.id, { before: group?.tabs[group.tabs.indexOf(opener) + 1], background, preserveFocus: background });
   }, id => {
+    rememberTabs();
     if (id === activeId) {
       const opener = viewTabs.find(tab => tab.id === id)?.web?.opener;
       if (opener) navigate({ type: "select", id: opener });
@@ -562,11 +567,11 @@ function EditorApp() {
     ? screenFileTabTitle(tab.screen, screenFileNames.get(tab.fileTarget.path)!)
     : tab.label ?? tab.screen?.title ?? "";
   const taskTabs = [...viewTabs.map(tab => ({
-    id: tab.id, path: tab.web?.page?.url || (tab.fileTarget?.path ?? viewerPath(tab) ?? tab.root),
+    id: tab.id, path: tab.web?.page?.url || tab.web?.initial || (tab.fileTarget?.path ?? viewerPath(tab) ?? tab.root),
     icon: tab.web ? <WebIcon page={tab.web.page} /> : tab.screen ? <PluginIcon client={tab.client} plugin={tab.screen.plugin}
       digest={tab.screen.primary ? screens.find(screen => screen.plugin === tab.screen!.plugin)?.iconDigest : undefined}
       fallback={(() => { const Icon = viewScreenIcon(tab.screen.icon); return <Icon aria-hidden="true" />; })()} /> : undefined,
-    title: tab.web ? webTitle(tab.web.page) || i18n.t("New web tab") : screenTabTitle(tab),
+    title: tab.web ? webTitle(tab.web.page, tab.web.initial) || i18n.t("New web tab") : screenTabTitle(tab),
   })),
     ...openTasks.map(({ id, label, icon }) => ({ id, path: id, title: label, icon }))];
   const narrow = useSyncExternalStore(narrowWindow.subscribe, narrowWindow.get, narrowWindow.get);
@@ -591,7 +596,7 @@ function EditorApp() {
   const maxLeftWidth = splitWidth - SPLIT_GROUP_MIN_WIDTH;
   const leftWidth = Math.max(SPLIT_GROUP_MIN_WIDTH, Math.min(maxLeftWidth, splitRatio * splitWidth));
   const splitAvailable = useRef(false);
-  const tabMemory = useTabNavigationMemory(tabs, navigation, activeId,
+  const tabMemory = useTabNavigationMemory(tabs, viewTabs, navigation, activeId,
     [...preservedPaths.current, ...[...detachedTabs.current.values()].flatMap(item => item.moved && item.target.kind === "document" ? [item.target.path] : [])], detached);
   const { tabsRestored, rememberTabs, startupOverrides, markStartupOverride } = tabMemory;
   const sessions = useRef(new Map<string, EditorSession>());
@@ -1043,7 +1048,7 @@ function EditorApp() {
   });
   const [desktopUser] = useState(() => desktop && !detached ? createDesktopUser(desktop) : undefined);
   useHostTabRestore({
-    memory: tabMemory, desktop, addInitial, detached,
+    memory: tabMemory, desktop, addInitial, detached, restoreWeb: url => addWeb(url, true),
     refreshRecovery, reviewRecovery, setStart, setAllowedRoots, setTabs, navigate,
     setError, operationRef, setOperation,
     // The window and its documents come first; until the answer the user button shows a person.
@@ -1704,6 +1709,11 @@ function EditorApp() {
       return;
     }
     const readOnlyPath = viewerPath(tab);
+    if (tab.web) {
+      const url = tab.web.page?.url ?? tab.web.initial;
+      if (url) rememberClosedTab({ kind: "web", url });
+      rememberTabs();
+    }
     if (readOnlyPath) rememberClosedTab({ kind: "file", path: readOnlyPath, series: !!tab.series });
     if (tab.screen) rememberClosedTab({ kind: "screen", ...screenTarget(tab.screen, tab.fileTarget) });
     setViewTabs(previous => previous.filter(current => current.id !== tab.id));
@@ -1970,6 +1980,8 @@ function EditorApp() {
       } else if (tab.kind === "file") {
         const message = await openFile(tab.path, "", navigation.focused, getHostClient(), undefined, true);
         if (message) setError(message);
+      } else if (tab.kind === "web") {
+        openWeb?.(tab.url);
       } else if (tab.kind === "screen") {
         await reopenScreen(tab);
       } else if (tab.kind === "conversation") {
@@ -2845,7 +2857,7 @@ function EditorApp() {
         </div>
         <div className="top-bar-container">
           <TopBar onOpenCommandCenter={() => openCommandCenter()} documentPath={activeViewTab?.web
-            ? webTitle(activeViewTab.web.page) || i18n.t("New web tab") : activeViewPath ?? openedPath}
+            ? webTitle(activeViewTab.web.page, activeViewTab.web.initial) || i18n.t("New web tab") : activeViewPath ?? openedPath}
             fullscreen={fullscreen} fullscreenDisabled={!activeId || fileOperationPending}
             onFullscreen={() => { if (fullscreen) setTabFullscreen(false); else enterFullscreen(); }}
             onAssistant={assistantAvailable ? () => toggleAssistant() : undefined} assistantOpen={assistantOpen} assistantStatus={assistant.status}
@@ -3003,8 +3015,11 @@ function EditorApp() {
               data-group-index={groupIndex}
               onFocusCapture={event => focusViewTab(tab.id, event)} onPointerDownCapture={() => focusDocument(tab.id)}>
               {tab.web && web ? <WebViewer web={web} id={tab.id} tab={tab.web} visible={visible} active={activeId === tab.id}
-                onFocus={() => focusDocument(tab.id)} onChange={page => setViewTabs(previous => previous.map(current =>
-                  current.id === tab.id && current.web ? { ...current, web: { ...current.web, page } } : current))} />
+                onFocus={() => focusDocument(tab.id)} onChange={page => {
+                  if (page.url !== (tab.web!.page?.url ?? tab.web!.initial)) rememberTabs();
+                  setViewTabs(previous => previous.map(current =>
+                    current.id === tab.id && current.web ? { ...current, web: { ...current.web, page } } : current));
+                }} />
                 : tab.series ? <Suspense fallback={null}><SeriesViewer key={tab.series.generation} changeDefinition={() => void openSeries(tab.series!.path, tab.root, tab.client, undefined, undefined, "change")} client={tab.client} {...tab.series} /></Suspense> : tab.html ? <HtmlViewer client={tab.client} root={tab.root} path={tab.html} label={tab.label ?? ""}
                 ref={viewer => { if (viewer) htmlViewers.current.set(tab.id, viewer); else htmlViewers.current.delete(tab.id); }} /> : tab.pdf ? <Suspense fallback={null}><PdfViewer client={tab.client} root={tab.root} path={tab.pdf} active={visible}
                 words={activeHighlightSet(tab.pdf, highlightState)?.set.words} /></Suspense> : tab.screen ?

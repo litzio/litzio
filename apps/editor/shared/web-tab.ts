@@ -23,6 +23,7 @@ export type WebEvent = { id: string } & ({ page: WebPage } | { focused: true } |
   | { opener: string; background: boolean }
   | { closed: true });
 export type WebBridge = {
+  clearData(): Promise<void>;
   run(id: string, action: WebAction, value?: string | (ScreenBounds & { fullscreen: boolean }) | WebSearch): Promise<void>;
   subscribe(listener: (event: WebEvent) => void): () => void;
 };

@@ -2,6 +2,7 @@ import { PanelScroll } from "../components/ui/scrollbar.tsx";
 import { Row, Section, SectionCard } from "../components/ui/row.tsx";
 import { Status } from "../components/ui/status.tsx";
 import { brand } from "../../../../brand.ts";
+import { DangerConfirmation } from "@/components/ui/danger-confirmation.tsx";
 import { ResetSettings } from "./ResetSettings.tsx";
 import { SettingsCategoryHeader, settingsCategoryTitleId } from "./SettingsCategoryHeader.tsx";
 import { TimeseriesCacheSettings } from "./TimeseriesCacheSettings.tsx";
@@ -92,6 +93,31 @@ function UserFacts({ user, children }: { user: SignedInUser; children: ReactNode
     .filter(([, value]) => value);
   const rows = facts.map(([label, value]) => <Row kind="fact" key={label} label={label}><span>{value}</span></Row>);
   return rows.length ? <Section title={i18n.t("User")}>{rows}{children}</Section> : null;
+}
+
+function WebDataSettings({ web }: { web: NonNullable<DesktopBridge["web"]> }) {
+  const button = useRef<HTMLButtonElement>(null);
+  const [confirm, setConfirm] = useState(false);
+  const [pending, setPending] = useState(false);
+  const [failed, setFailed] = useState(false);
+  return <>
+    <Row label={<>{i18n.t("Web tab sign-in data")}<DetailsTip label={i18n.t("Web tab sign-in data details")}>
+      {i18n.t("Your sign-ins and site data stored on this PC by web tabs are separate from your default browser.")}
+    </DetailsTip></>}>
+      <Button ref={button} size="sm" variant="outline" onClick={() => { setFailed(false); setConfirm(true); }}>{i18n.t("Clear all…")}</Button>
+    </Row>
+    {confirm && <DangerConfirmation title={i18n.t("Clear web tab sign-in data?")}
+      description={<>{i18n.t("You'll be signed out of all sites in web tabs. Open web tabs will reload.")} {i18n.t("This cannot be undone.")}</>}
+      action={i18n.t("Clear")} pending={pending} returnFocus={button} onClose={() => setConfirm(false)}
+      error={failed ? i18n.t("Could not clear all web tab sign-in data.") : ""}
+      onConfirm={async () => {
+        setPending(true);
+        setFailed(false);
+        try { await web.clearData(); setConfirm(false); }
+        catch { setFailed(true); }
+        finally { setPending(false); }
+      }} />}
+  </>;
 }
 
 function WindowsStartup({ desktop }: { desktop: DesktopBridge }) {
@@ -365,6 +391,7 @@ function SettingsBody({ categoryControl, onAssistantSaved, assistantProviderRevi
                 void onClearRecovery?.().then(() => setClearConfirm(false)).catch(error => setRecoveryProblem(String(error))).finally(() => { setClearConfirm(false); setClearing(false); });
               }} />
             <TimeseriesCacheSettings label={<>{i18n.t("Time series cache")}<DetailsTip label={i18n.t("Time series cache details")}>{i18n.t("Converted time series files are kept here so they open faster. After clearing, the next open converts the file again.")}</DetailsTip></>} />
+            {desktop?.web && <WebDataSettings web={desktop.web} />}
             {desktop ? <ResetSettings desktop={desktop} /> : null}
           </SectionCard> : null}
           {category === "updates" && info && desktop ? (
