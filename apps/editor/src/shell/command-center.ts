@@ -8,6 +8,9 @@ export type CommandCenterItem = {
   label: string;
   keywords?: string[];
   detail?: string;
+  openTab?: boolean;
+  /** A disambiguating parent in the tab label belongs to the path grade. */
+  fileName?: string;
   shortcut?: string;
   ariaShortcut?: string;
   disabled?: boolean;
@@ -17,25 +20,76 @@ export type CommandCenterItem = {
 } & ({ kind: "tab" | "document" | "file" | "command" | "web"; icon: LucideIcon }
   | { kind: "conversation"; state: ConversationState | undefined });
 
-export function filterCommandCenterItems(items: readonly CommandCenterItem[], query: string): CommandCenterItem[] {
+const labels = {
+  document: "Documents", file: "File", conversation: "Conversations", command: "Commands", web: "Web page",
+  tab: "Open tabs", path: "Folder name matches", recent: "Recent commands",
+} as const;
+type Group = keyof typeof labels;
+type Options = { fullscreen?: boolean; assistantOnly?: boolean; recent?: string[]; address?: CommandCenterItem };
+
+export function commandCenterResults(items: readonly CommandCenterItem[], query: string, options: Options = {}) {
   const trimmed = query.trim();
   const commandsOnly = trimmed.startsWith(">");
-  const normalize = (value: string) => value.normalize("NFKC").toLocaleLowerCase();
-  const typed = (commandsOnly ? trimmed.slice(1) : trimmed).normalize("NFKC").split(/\s+/).filter(Boolean);
-  const candidates = commandsOnly ? items.filter(item => item.kind === "command") : items;
+  const input = commandsOnly ? trimmed.slice(1).trim() : trimmed;
+  const group = (kind: Group, rows: CommandCenterItem[]) => ({ kind, label: labels[kind], items: rows });
+  if (!input && !options.assistantOnly) {
+    const commands = items.filter(item => item.kind === "command");
+    const recent = (options.recent ?? []).flatMap(id => commands.filter(item => item.id === id && !item.disabled));
+    const rest = commands.filter(item => !recent.includes(item));
+    const groups = [
+      group("tab", options.fullscreen && !commandsOnly ? items.filter(item => item.openTab) : []),
+      group("recent", recent),
+      group("command", rest.sort((a, b) => Number(!!a.disabled) - Number(!!b.disabled))),
+    ].filter(g => g.items.length);
+    return { groups, total: groups.reduce((sum, g) => sum + g.items.length, 0) };
+  }
+
+  const candidates = items.filter(item => commandsOnly ? !options.assistantOnly && item.kind === "command"
+    : !options.assistantOnly || item.kind === "conversation");
   const search = (words: string[], text: (value: string) => string) => {
-    const containsAll = (value: string) => { const haystack = text(value); return words.every(word => haystack.includes(word)); };
-    const matches = candidates.filter(item => containsAll(item.kind === "conversation" ? item.label
-      : [item.label, item.detail, ...(item.keywords ?? [])].join(" ")));
-    // Stable sort preserves input order inside each match grade.
-    return matches.sort((a, b) => Number(containsAll(b.label)) - Number(containsAll(a.label)));
+    const phrase = words.join(" ");
+    const contains = (value: string) => words.every(word => value.includes(word));
+    const matches: { item: CommandCenterItem; grade: number; kind: Group }[] = [];
+    function matchGrade(item: CommandCenterItem) {
+      const name = text(item.fileName ?? item.label);
+      if (options.assistantOnly) return contains(name) ? 0 : -1;
+      if (name === phrase || (item.kind === "document" && name.replace(/\.md$/, "") === phrase)
+        || (item.kind === "command" && item.label.endsWith("…") && text(item.label.slice(0, -1)) === phrase)) return 0;
+      if (name.startsWith(phrase)) return 1;
+      if (contains(name)) return 2;
+      if (item.kind === "conversation") return -1;
+      const aliases = item.keywords ? name + " " + text(item.keywords.join(" ")) : name;
+      if (item.keywords && contains(aliases)) return 3;
+      return item.detail && contains(aliases + " " + text(item.detail)) ? 4 : -1;
+    }
+    for (const item of candidates) {
+      const grade = matchGrade(item);
+      if (grade < 0) continue;
+      const path = grade === 4 && (item.kind === "document" || item.kind === "file");
+      matches.push({ item, grade, kind: path ? "path" : item.kind });
+    }
+    return matches;
   };
-  const matches = search(typed.map(word => word.toLocaleLowerCase()), normalize);
-  // Hangul being composed or typed in English mode is tried only when the query as typed found nothing.
-  // NFKC turns a lone compatibility jamo (ㅇ) into a conjoining one, unlike the jamo a syllable splits into. Keep those.
-  const keepJamo = (value: string) => value.replace(/[^\u3131-\u318E]+/g, part => part.normalize("NFKC"));
-  const words = keepJamo(commandsOnly ? trimmed.slice(1) : trimmed).split(/\s+/).filter(Boolean);
-  const jamo = words.map(searchJamo).filter(word => word !== undefined);
-  if (matches.length || !words.length || jamo.length !== words.length) return matches;
-  return search(jamo, value => hangulJamo(keepJamo(value).toLocaleLowerCase()));
+  const typed = input.normalize("NFKC").toLocaleLowerCase().split(/\s+/).filter(Boolean);
+  let matches = search(typed, value => value.normalize("NFKC").toLocaleLowerCase());
+  // Retry only a complete miss. Keep compatibility jamo intact during width normalization.
+  if (!matches.length && input) {
+    const keepJamo = (value: string) => value.replace(/[^\u3131-\u318E]+/g, part => part.normalize("NFKC"));
+    const words = keepJamo(input).split(/\s+/).filter(Boolean);
+    const jamo = words.map(searchJamo).filter(word => word !== undefined);
+    if (jamo.length === words.length) matches = search(jamo, value => hangulJamo(keepJamo(value).toLocaleLowerCase()));
+  }
+  if (options.address) matches.push({ item: options.address, kind: "web", grade: /^https?:\/\//i.test(trimmed) ? -1 : 5 });
+  matches.sort((a, b) => a.grade - b.grade || Number(!!b.item.openTab) - Number(!!a.item.openTab));
+  const order: Group[] = ["document", "file", "conversation", "command", "web", "tab", "path"];
+  const ranked = order.map(kind => ({ kind, rows: matches.filter(match => match.kind === kind) }))
+    .filter(g => g.rows.length)
+    .sort((a, b) => Number(a.kind === "path") - Number(b.kind === "path") || a.rows[0]!.grade - b.rows[0]!.grade);
+  let remaining = options.assistantOnly ? matches.length : 50;
+  const groups = ranked.map(({ kind, rows }) => {
+    const visible = rows.slice(0, remaining);
+    remaining -= visible.length;
+    return group(kind, visible.map(row => row.item));
+  }).filter(g => g.items.length);
+  return { groups, total: matches.length };
 }

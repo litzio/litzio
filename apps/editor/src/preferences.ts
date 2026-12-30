@@ -165,6 +165,27 @@ export function writeDocumentWidth(width: DocumentWidth): boolean {
   }
 }
 
+const RECENT_COMMANDS_KEY = `${brand.storagePrefix}.recentCommands.v1`;
+const commandId = (id: unknown): id is string => typeof id === "string" && /^[\w.-]+(?::[\w.-]+)*$/.test(id);
+let commandStorageFailed = false;
+
+export function recentCommands(): string[] {
+  if (commandStorageFailed) return [];
+  try {
+    const ids: unknown = JSON.parse(globalThis.localStorage?.getItem(RECENT_COMMANDS_KEY) ?? "[]");
+    return Array.isArray(ids) ? [...new Set(ids.filter(commandId))].slice(0, 5) : [];
+  } catch { return []; }
+}
+
+export function rememberCommand(id: string): void {
+  if (!commandId(id)) return;
+  try {
+    const ids = [id, ...recentCommands().filter(previous => previous !== id)].slice(0, 5);
+    globalThis.localStorage?.setItem(RECENT_COMMANDS_KEY, JSON.stringify(ids));
+    commandStorageFailed = false;
+  } catch { commandStorageFailed = true; }
+}
+
 const RECENT_FOLDERS_KEY = `${brand.storagePrefix}.recentFolders.v2`;
 const RECENT_FOLDER_LIMIT = 5;
 
