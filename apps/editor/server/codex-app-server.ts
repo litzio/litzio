@@ -1,4 +1,4 @@
-import { spawn, type ChildProcessWithoutNullStreams } from "node:child_process";
+import { execFile, spawn, type ChildProcessWithoutNullStreams } from "node:child_process";
 import { EventEmitter } from "node:events";
 import { StringDecoder } from "node:string_decoder";
 import { executableCandidates, failureReason, findExecutable, installedCli, launchEnded } from "./provider-executable.ts";
@@ -43,6 +43,15 @@ export class CodexAppServer extends EventEmitter {
   /** The Codex CLIs this connection may run, in the Host's search order. */
   candidates(): Iterable<string> { return this.options.candidates?.() ?? (this.options.bin ? [this.options.bin] : executableCandidates("codex")); }
   get executable() { return findExecutable("codex", this.candidates()); }
+  // command/exec cannot see thread-local profiles. Probe the same native CLI without a shell or a new PATH lookup.
+  async probeWindowsSandbox(args: string[]) {
+    const child = this.child;
+    if (!child || !/[\\/]codex\.exe$/i.test(child.spawnfile)) return false;
+    return new Promise<boolean>(resolve => {
+      execFile(child.spawnfile, args, { cwd: this.cwd, env: this.options.env?.(), windowsHide: true, timeout: 5000 },
+        (error, stdout) => resolve(!error && this.child === child && stdout.trim() === "PROXY_OK")).stdin?.end();
+    });
+  }
   async version(): Promise<string | null> { return (await installedCli(this.candidates())).version; }
   connect(): Promise<void> {
     if (this.closed) return Promise.reject(new Error("Codex app-server is closed."));
