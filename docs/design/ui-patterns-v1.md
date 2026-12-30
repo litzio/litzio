@@ -70,10 +70,10 @@ UI 작업 전에 해당 패턴과 같은 패턴을 쓰는 다른 사용처를 �
 - **현재 기준:** [그림 속성 필드][figure-view]의 subtle fill·hover/focus border를 `PropertyForm`/`BlockProperties`의 표·절 label·수식/원문 metadata와 링크의 짧은 text field에 공유한다. label은 상시 표시하며 기존 32px field·28px action·6px radius와 token을 사용한다. 원문 textarea(인라인 LaTeX 포함), 제목·caption과 독립 모달의 핵심 입력은 기존 경계를 유지한다. 교차참조의 target은 text field가 아닌 select로 기존 경계·후보 동작을 유지한다. 인용은 전용 변경 없이 공용 스타일만 따른다(ADR-0008 동결).
 - **사용처:** U01–U14 문서 속성·inline·설정, U19 코드 언어·callout, U22–U23 앱 설정·파일 모달.
 
-비서 입력창은 같은 자리의 공통 `Button`(`icon-sm`) 하나를 유지한다(#1485). 대기 중에는 전송, 응답 중 빈 입력에는 중지, 글·첨부가 있으면 진행 중 작업에 추가한다. steer를 지원하지 않는 Copilot은 응답 중 항상 중지다. 전송은 기본 variant·ArrowUp, 중지는 outline·Square를 쓰며 접근 가능한 이름·Tooltip도 함께 바뀐다.
+비서 입력 상자는 마지막 줄의 오른쪽 끝에 공통 `Button`(`icon-sm`) 하나를 유지한다(#1485). 대기 중에는 전송, 응답 중 빈 입력에는 중지, 글·첨부가 있으면 진행 중 작업에 추가한다. steer를 지원하지 않는 Copilot은 응답 중 항상 중지다. 전송은 기본 variant·ArrowUp, 중지는 outline·Square를 쓰며 접근 가능한 이름·Tooltip도 함께 바뀐다.
 
-Copilot 선택도 Host SettingsSelect·모델 Dialog를 사용하며 Codex 전용
-skills·진단 항목은 숨긴다. 같은 SettingsSelect로 추론 강도·쓰기 범위를 표시하고 기존 비서 DropdownMenu에서 Agent/Plan을 고른다([비서 계약](main-agent-v1.md#권한-모드)).
+설정의 Copilot 선택도 Host SettingsSelect·모델 Dialog를 사용하며 Codex 전용
+skills·진단 항목은 숨긴다. 설정은 같은 SettingsSelect로 추론 강도·쓰기 범위를 표시하고 Agent/Plan은 입력 상자의 모델 메뉴에서 고른다([비서 계약](main-agent-v1.md#권한-모드)).
 
 공식 [AI 설정](main-agent-v1.md)은 Appearance/Recovery와 같은 Settings
 콘텐츠·control 폭과 공용 Input/select/Button을 사용한다. 프로바이더의 이름·상태는
@@ -150,7 +150,7 @@ Enter/Space·클릭 펼치기/접기를 제공하고 `aria-expanded`/`aria-contr
 
 비서 상태·접수·질문은 [대화와 표시](main-agent-v1.md#대화와-표시), 계정·컨텍스트·사용량은 [질문과 사용량](main-agent-v1.md#질문과-사용량)을 따른다. 공급자 연결 상태는 해당 값의 자리에서 표시하고, 설정 요청 실패는 알림 센터에 표시한다. 진단은 [설정의 묶음과 줄](#설정의-묶음과-줄)을 따르고 경로만 mono metadata 12/16이다. Host 주소 설명은 12/18, 정보의 서비스 사실 행은 이름에 type-body, 값에 type-value-name을 쓴다. Host footer는 Settings와 같은 16px 슬롯·padding·8px 간격이며 공통 Status 상태 점은 슬롯 중앙에 둔다. 읽기 전용 실행 계정 줄은 Tab focus·Tooltip 없이 보조기술 이름만 둔다.
 
-계정·한도는 Context 링의 hover/keyboard-focus Tooltip과 AI Settings에서 같은 부품으로 표시한다. 날짜는 당일이면 시각만, 그 외에는 숫자 월/일과 시각으로 표시하고 연도·초를 생략한다. 로그인 방법과 기간은 지역화한다. 한도 행은 max-w-md Tooltip 안에서 한 줄을 유지한다. 조회 실패는 Tooltip의 짧은 Unavailable이며 전송을 막거나 대화 오류로 보내지 않는다. 성공한 빈 응답은 No usage information으로 표시한다. 개별 잔여량·과금 경고도 같은 짧은 표현을 사용하며 과금 경고는 기존 대비 면 안의 bold text로 표시한다.
+계정·한도는 입력 상자 아래 사용량 줄의 hover/keyboard-focus Tooltip과 AI Settings에서 같은 부품으로 표시한다. 날짜는 당일이면 시각만, 그 외에는 숫자 월/일과 시각으로 표시하고 연도·초를 생략한다. 로그인 방법과 기간은 지역화한다. 한도 행은 max-w-md Tooltip 안에서 한 줄을 유지한다. 조회 실패는 Tooltip의 짧은 Unavailable이며 전송을 막거나 대화 오류로 보내지 않는다. 성공한 빈 응답은 No usage information으로 표시한다. 개별 잔여량·과금 경고도 같은 짧은 표현을 사용하며 과금 경고는 기존 대비 면 안의 bold text로 표시한다.
 
 비서 설정의 공급자 행은 공용 plain Status로 마지막 연결 상태를 표시하고, 마지막 확인 시각은 hover/keyboard-focus Tooltip에 둔다. 다시 열면 마지막 결과를 표시하면서 재확인한다. 확인 중 모델이 이미 있으면 계속 선택할 수 있으며, 새 목록에 선택한 모델이 없으면 다른 모델을 고르도록 안내한다. 기존 `assistant` 브라우저 시나리오가 진단을 보류한 채 모델 설정과 비서 입력을 조작할 수 있는지 검증한다.
 
@@ -207,9 +207,9 @@ ContextMenu 항목 실행 뒤 닫힐 때 focus가 메뉴 안이나 body에 남�
 - **현재 기준:** [DocumentActions](../../apps/editor/src/shell/DocumentActions.tsx)의 `읽기 | 편집 | 소스` / `Read | Edit | Source` 보기 segment(#849, 28px track, 탭별 일시 상태). 읽기는 기존 편집기의 입력·도구를 막고 초안을 유지하며, 일반 Markdown 텍스트 탭은 읽기/편집을 제공하고 다른 텍스트 종류에는 전환을 보이지 않는다([계약](editor-ux-shell-v1.md#read--edit--source-849)). [DocumentSettings](../../apps/editor/src/shell/DocumentSettings.tsx)의 문서 값, Settings의 기기 설정. 보기·탐색의 toggle/tablist와 문서 draft는 서로 다른 의미다.
 - **사용처:** U09–U10 인용·참조 값, U13–U14 문서 설정·번호, U19–U22 언어/종류·메뉴·보기/탐색·앱 설정.
 
-비서 패널(#931, #1047 PR A)은 U22 AI 설정과 같은 모델·강도 선택을 공유
-개별 outline Button에서 공통 DropdownMenu·DropdownMenuItem 목록을 바로 연다(#1110/#1124).
-현재 값은 기존 Check 아이콘과 aria-current로 표시하며 radio 상호작용을 추가하지 않는다.
+비서 패널(#931, #3025)은 U22 AI 설정과 같은 모델·강도 목록을 쓴다. 입력 상자의 ghost Button 하나가
+공급자·모델·강도·Copilot 모드를 묶은 DropdownMenu를 열고, 쓰기 범위는 옆의 ghost Button이 따로 연다.
+모델 메뉴의 묶음은 DropdownMenuRadioGroup이며 모델은 Check가 있는 세로 목록, 나머지는 보기 segment와 같은 한 줄이다.
 패널의 프로바이더·모델·강도·쓰기 범위·Copilot 모드는 해당 대화에만 적용한다.
 프로바이더는 대화 생성 뒤 잠그고 쓰기 범위는 다음 turn부터 적용한다. 실행 중 모델·강도는 잠근다.
 대화 언어 선택은 없으며 사용자 메시지 언어를 따른다. U22의 AI 기본 언어는
