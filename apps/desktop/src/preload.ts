@@ -1,6 +1,7 @@
 // The Desktop bridge in the sandboxed page: typed calls to the main process, nothing else.
 // No Node.js API or document content is exposed. OS folder actions are validated in main.
 import { contextBridge, ipcRenderer, webUtils } from "electron";
+import { webBridge } from "./web-preload.ts";
 import type { DesktopBridge, RestartCheck, UpdateState } from "../../editor/shared/desktop-bridge.ts";
 
 let restartCheck: (() => RestartCheck) | null = null;
@@ -19,6 +20,7 @@ ipcRenderer.on("desktop:restart-check", (_event, id: number) => {
 window.addEventListener("plugins-changed", () => ipcRenderer.send("desktop:plugins-changed"));
 
 const bridge: DesktopBridge = {
+  web: webBridge,
   capturePluginScreen: bounds => ipcRenderer.invoke("desktop:capture-plugin-screen", bounds),
   resetPlan: () => ipcRenderer.invoke("desktop:reset-plan"),
   resetApp: (removeFolders, revision) => ipcRenderer.invoke("desktop:reset-app", removeFolders, revision),

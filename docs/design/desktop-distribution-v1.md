@@ -610,8 +610,32 @@ The native window enforces a minimum width of **640px** (minimum height 480px), 
 - Windows EXE, NSIS installer/uninstaller, shortcuts and runtime window use the [Litzio wing/document icon](app-icon-v1.md). Its SVG source and generated ICO are tracked together; this does not replace previously published Beta assets.
 - The per-user one-click NSIS installer requires no separate Node.js/pnpm/browser installation. Uninstall keeps user data. The Host supplies the first valid existing `.md` or `.txt` command-line file (case-insensitive extensions), or start information with writable samples prepared under the [Native sample lifetime](#native-sample). Without an accepted argument it supplies no default document; the Editor may still restore tabs. Startup priority and session protection follow [Editing session and Save](editing-session-save-v1.md#tab-navigation-memory-383); if no tabs open, the Editor shows its [start](editor-ux-shell-v1.md#start-without-a-document-174). The sample opens only when chosen, through the same Open path as any file. A running instance ignores ordinary document arguments of another launch and handles its File Explorer requests for [folders](#open-a-folder-from-file-explorer-2789) and [plugin files](#open-a-plugin-file-from-file-explorer-2940).
 - Electron main owns window lifecycle, protocol, preferences and updater. The sandboxed, isolated renderer has no Node integration; its typed preload exposes the scoped Desktop calls described here. Host/Markdown/file writes never pass through this bridge.
-- IPC accepts the bundled app windows' main frames for their respective bridge methods. Window creation permits the detached tab route described above. Untrusted navigation is denied and http(s) links open in the system browser: a new-window request or a refused navigation hands its http(s) address over, while a refused redirect only stops. Static paths are confined to the production build, including symlinks. CSP permits own scripts, own/inline styles needed by the editor/KaTeX, and local/data/blob plus registered exact-origin images; no remote code or frames.
+- IPC accepts the bundled app windows' main frames for their respective bridge methods. Window creation permits the detached tab route described above. Untrusted navigation is denied and http(s) links open in the system browser: a new-window request or a refused navigation hands its http(s) address over, while a refused redirect only stops. Static paths are confined to the production build, including symlinks. CSP permits own scripts, own/inline styles needed by the editor/KaTeX, and local/data/blob plus registered exact-origin images. Frames are limited to the local HTML preview origin described above.
 - Electron grants `clipboard-sanitized-write` to the primary and detached windows' main frames at the bundled `litzio://app` origin. This includes trusted plugin screen code in either window's main frame. Clipboard read and all other web permission requests and checks are denied.
+
+## Web tab isolation (#3032)
+
+Main owns one `WebContentsView` per [web tab](editor-ux-shell-v1.md#web-tabs-3032) in the
+primary window. Only its trusted bundled main frame may use the web bridge. Main validates
+addresses and inward-rounded bounds at the window zoom. Closing a tab disposes its contents.
+Committed main-frame navigation (including reload), renderer loss and window close dispose all
+child views. A cancelled navigation leaves them intact. Hidden tabs retain their page.
+Overlay images live only in memory and are discarded on resume. The app does not log page
+addresses, titles or cookies.
+
+Web tabs share the dedicated `persist:web-tabs` session so persistent login cookies survive
+restart. This partition has no app protocol handler. Pages have sandbox, context isolation and
+web security enabled, with no preload, Node or Desktop bridge. Permission checks and requests
+are denied. Certificate failures cannot be bypassed. Only HTTP(S) navigation and redirects are
+allowed. Only the first new-window request within 5 seconds of a mouse or keyboard press in the
+visible page can open an allowed HTTP(S) URL in the default browser. Other requests are discarded.
+For downloads, the user chooses a destination in the operating system's Save dialog.
+
+Before sending a request, the partition cancels it by **port** for this user's stable, beta
+and development daemon ports and the currently connected daemon. This includes subresources,
+workers and WebSockets, regardless of hostname. External sites on these ports are also blocked.
+Other local development servers remain accessible. A Host started on a manually chosen port
+outside this set is **not protected** by this rule. The browser Editor's HTTP policy is independent.
 
 ## Integrated Windows title bar (#605)
 

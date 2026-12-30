@@ -109,6 +109,17 @@ export function NotificationCenter({ items, inSettings = false, settingsOpen = f
   const [presentation, setPresentation] = useState<"closed" | "automatic" | "manual">(() =>
     items.some(expandsAutomatically) ? "automatic" : "closed");
   const expanded = presentation !== "closed";
+  const news = usePluginNews(settingsOpen);
+  useLayoutEffect(() => {
+    if (inSettings || (presentation !== "automatic" && !news.active)) return;
+    const collapse = (event: PointerEvent) => {
+      if (!(event.target instanceof Element && event.target.matches(".web-area canvas[data-capture]"))) return;
+      setPresentation("closed");
+      news.setIds([]);
+    };
+    document.addEventListener("pointerdown", collapse, true);
+    return () => document.removeEventListener("pointerdown", collapse, true);
+  }, [inSettings, presentation, news.active, news.setIds]);
   const [manualMounted, setManualMounted] = useState(false);
   const [announcement, setAnnouncement] = useState<{ sequence: number; text: string }>();
   const previous = useRef<string[]>([]);
@@ -126,7 +137,6 @@ export function NotificationCenter({ items, inSettings = false, settingsOpen = f
   const visible = items.filter(item => !hidden.includes(item.id));
   // Retain only the presentation of removed rows until CSS transitions finish.
   // Live counts, announcements and actions continue to use visible/source items.
-  const news = usePluginNews(settingsOpen);
   const [presented, setPresented] = useState(visible);
   const reducedMotion = typeof window !== "undefined" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
   // Source updates are live immediately. Only removed rows may be retained, and

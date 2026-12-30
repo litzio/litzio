@@ -14,7 +14,7 @@ export type CommandCenterItem = {
   /** A command opening another surface owns its focus after the center has closed. */
   takesFocus?: boolean;
   run(): void;
-} & ({ kind: "tab" | "document" | "file" | "command"; icon: LucideIcon }
+} & ({ kind: "tab" | "document" | "file" | "command" | "web"; icon: LucideIcon }
   | { kind: "conversation"; state: ConversationState | undefined });
 
 export function filterCommandCenterItems(items: readonly CommandCenterItem[], query: string): CommandCenterItem[] {

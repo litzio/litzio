@@ -234,6 +234,8 @@ async function start(options: { args?: string[]; loginWriteFails?: boolean; back
     "./explorer-files.ts": { explorerSync: () => async () => {} },
     "./explorer.ts": { revealInExplorer },
     "./screen-capture.ts": { capturePluginScreen: (target: Window, bounds: unknown) => ({ target, bounds }) },
+    "./web-tabs.ts": { webTabs: (primary: () => Window, connectedPort: () => number | undefined) =>
+      (id: string, action: string) => ({ target: primary(), port: connectedPort(), id, action }) },
     "./first-document.ts": { firstDocument() {}, explorerArguments, isExplorerRequest },
     "./preferences.ts": { readPreferences: () => ({ channel: "beta", backgroundNoticeShown: options.backgroundNoticeShown ?? false }), writePreferences: (_file: string, value: unknown) => preferences.push(JSON.parse(JSON.stringify(value))) },
     "./installation-lifecycle.ts": { INSTALLATION_CLOSE_MESSAGE, installationPort() {}, async checkInstallation() { if (options.installationError) throw new Error(options.installationError); } },
@@ -775,6 +777,16 @@ test("only the primary window's own main frame can request a plugin screen captu
   assert.throws(() => h.invoke(channel, [bounds], true, popup.child), /Untrusted sender/);
   assert.throws(() => h.invoke(channel, [bounds], false), /Untrusted sender/);
   assert.deepEqual(await h.invoke(channel, [bounds]), { target: h.window, bounds });
+});
+
+test("web tab IPC requires the primary main frame and reads the current daemon port", async () => {
+  const h = await start();
+  const popup = h.window.openPopup(`${DESKTOP_ENTRY}?detachedTab=de70e213-2bbe-4326-998a-af9d721b5b5f`)!;
+  const args = ["web-1", "create"];
+  assert.throws(() => h.invoke("desktop:web", args, false), /Untrusted sender/);
+  assert.throws(() => h.invoke("desktop:web", args, true, popup.child), /Untrusted sender/);
+  h.daemons[0].record = { ...h.daemons[0].record, url: "http://127.0.0.1:23457" };
+  assert.deepEqual(h.invoke("desktop:web", args), { target: h.window, port: 23457, id: "web-1", action: "create" });
 });
 
 test("Explorer IPC accepts a document without favorites only from the primary main frame", async () => {

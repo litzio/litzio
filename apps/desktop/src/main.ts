@@ -19,6 +19,7 @@ import { getAppCacheDir } from "electron-updater/out/AppAdapter.js";
 import { load as loadYaml } from "js-yaml";
 import type { DaemonFailure, DesktopInfo, ExplorerRequest, RestartCheck } from "../../editor/shared/desktop-bridge.ts";
 import { DesktopDaemon } from "./daemon-client.ts";
+import { webTabs } from "./web-tabs.ts";
 import { DESKTOP_ENTRY, trustedDesktopUrl } from "../../editor/shared/desktop-origin.ts";
 import { bundledUiResponse } from "./bundled-ui.ts";
 import { daemonPort, daemonRpc, processStart, processStartAsync } from "../../editor/server/daemon-state.ts";
@@ -490,6 +491,7 @@ function registerIpc(): void {
     });
   };
   handle("desktop:capture-plugin-screen", bounds => capturePluginScreen(window!, bounds));
+  handle("desktop:web", webTabs(() => window!, () => daemon.record && Number(new URL(daemon.record.url).port || 80)));
   handle("desktop:startup", () => first);
   ipcMain.on("desktop:plugins-changed", event => {
     if (trusted(event) && daemonConnected) void refreshExplorer?.();

@@ -141,7 +141,11 @@ const COMMANDS: CommandSpec[] = [
   { name: "compare", readOnly: true, group: "Create and inspect", summary: "Compare native document block meaning (read-only)", usage: `${brand.cliCommand} compare <before> <after> --json`, details: ["Read-only native source snapshots; block paths are snapshot-local. Moves are removed + added. Returns source revision receipts; does not contact a live daemon."] },
   { name: "timeseries", readOnly: true, group: "Serve", summary: "Query CSV or plugin samples and manage Host presets and cache",
     usage: `${brand.cliCommand} timeseries <readers|definition|info|view|measure|cache-info|cache-clear|preset-save|preset-list|preset-delete> --input <json-file> --host <origin> --json`,
-    details: ["Use {path} for readers. Supply reader (full operation name) and required definition path for plugin queries. For definition use {path,reader,mode} with get, delete or save (include definition for save).", "Input: path, optional timeColumn and csv {headerRow,delimiter,axis?}. Use axis=row without timeColumn for row numbers. Info accepts preview=true. For view and measure supply signals, start and end. For view also supply width. View and measure wait for full conversion and report progress on stderr. Info returns the current state. Use {} for cache-info and either {path} or {all:true} for cache-clear.", "Presets accept csv and timeColumn as in info. Use {name,preset,overwrite?} for preset-save, {path,csv?,timeColumn?,name?} for preset-list or {} to list saved CSV settings without opening a file and {name} for preset-delete."] },
+    details: [
+      `Direct queries: ${brand.cliCommand} timeseries <info|measure|view|readers|definition> <file> [options] --host <origin> --json. Do not combine with --input.`,
+      "measure/view: --signal <name> (repeatable, use --signal=--name for leading dashes) --start <number> --end <number>. Add --width <pixels> for view.",
+      "info/measure/view: [--time-column <name>] [--header-row <row> --delimiter <,|tab|;>] or --reader <operation> [--definition <file>]. readers accepts --remembered-only. definition requires --reader <operation> and only gets the association.",
+      "JSON input: Use {path} for readers. Supply reader (full operation name) and required definition path for plugin queries. For definition use {path,reader,mode} with get, delete or save (include definition for save).", "Input: path, optional timeColumn and csv {headerRow,delimiter,axis?}. Use axis=row without timeColumn for row numbers. Info accepts preview=true. For view and measure supply signals, start and end. For view also supply width. View and measure wait for full conversion and report progress on stderr. Info returns the current state. Use {} for cache-info and either {path} or {all:true} for cache-clear.", "Presets accept csv and timeColumn as in info. Use {name,preset,overwrite?} for preset-save, {path,csv?,timeColumn?,name?} for preset-list or {} to list saved CSV settings without opening a file and {name} for preset-delete."] },
   { name: "local-write-statistics", readOnly: true, group: "Serve", summary: "Read a Host's fast Save verification counters",
     usage: `${brand.cliCommand} local-write-statistics --host <origin> --json`,
     details: ["Temporary verify-local-write counters for #1986. Returns sums and unique document counts without paths or document contents."] },
@@ -1390,6 +1394,88 @@ function summarize(document: Document): string {
   return lines.join("\n");
 }
 
+function timeseriesFileInput(action: string, tokens: string[]) {
+  const flags = new Set(["--host", "--input", "--json"]);
+  const args = [...tokens];
+  while (tokens.length) {
+    const key = tokens.shift()!;
+    if (!flags.delete(key) || (key !== "--json" && !tokens.shift())) throw new Error(commandHelp("timeseries"));
+  }
+  if (flags.size || !["readers", "definition", "info", "view", "measure", "cache-info", "cache-clear", "preset-save", "preset-list", "preset-delete"].includes(action)) throw new Error(commandHelp("timeseries"));
+  return { host: parseHostOrigin(flag(args, "--host")), input: JSON.parse(readFile(flag(args, "--input"))) };
+}
+
+function directTimeseriesQuery(action: string, [path, ...args]: string[]) {
+  const allowed = new Set(["--host", "--json"]);
+  if (!path.trim()) throw new Error("Specify a timeseries file.");
+  if (action === "readers") allowed.add("--remembered-only");
+  else if (action === "definition") allowed.add("--reader");
+  else if (["info", "measure", "view"].includes(action)) {
+    allowed.add("--reader").add("--definition").add("--time-column").add("--header-row").add("--delimiter");
+    if (action !== "info") allowed.add("--signal").add("--start").add("--end");
+    if (action === "view") allowed.add("--width");
+  } else throw new Error(commandHelp("timeseries"));
+
+  const options = new Map<string, string>();
+  const signals: string[] = [];
+  for (let i = 0; i < args.length; i++) {
+    const token = args[i];
+    const key = token.startsWith("--signal=") ? "--signal" : token;
+    if (key === "--input") throw new Error("Use either a timeseries file or --input, not both.");
+    if (!allowed.has(key)) throw new Error(`Unexpected option for ${action}: ${key}`);
+    if (options.has(key)) throw new Error(`Duplicate option: ${key}`);
+    if (key === "--json" || key === "--remembered-only") { options.set(key, "true"); continue; }
+    const value = key === token ? args[++i] : token.slice(key.length + 1);
+    if (!value || (!value.trim() && value !== "\t") || (key === token && value.startsWith("--"))) {
+      throw new Error(`Missing value for ${key}` + (key === "--signal" ? ". Use --signal=--name for leading dashes." : ""));
+    }
+    if (key === "--signal") {
+      if (signals.includes(value)) throw new Error(`Duplicate --signal: ${value}`);
+      signals.push(value);
+    } else options.set(key, value);
+  }
+  function required(key: string) {
+    const value = options.get(key);
+    if (!value) throw new Error(`Missing ${key} for ${action}`);
+    return value;
+  }
+  function numeric(key: string) {
+    const value = required(key);
+    if (!/^[+-]?(?:\d+\.?\d*|\.\d+)(?:e[+-]?\d+)?$/i.test(value) || !Number.isFinite(Number(value))) {
+      throw new Error(`Expected a finite decimal number for ${key}`);
+    }
+    return Number(value);
+  }
+  required("--json");
+  const host = parseHostOrigin(required("--host"));
+  const input: Record<string, unknown> = { path };
+  if (options.has("--remembered-only")) input.rememberedOnly = true;
+  if (action === "definition") input.mode = "get";
+  if (action === "definition" || options.has("--reader") || options.has("--definition")) {
+    input.reader = required("--reader");
+    if (options.has("--definition")) input.definition = options.get("--definition");
+    if (options.has("--time-column") || options.has("--header-row") || options.has("--delimiter")) {
+      throw new Error("Do not combine --reader with CSV options.");
+    }
+  }
+  if (options.has("--time-column")) input.timeColumn = required("--time-column");
+  if (options.has("--header-row") || options.has("--delimiter")) {
+    const headerRow = numeric("--header-row");
+    const delimiter = required("--delimiter");
+    if (!Number.isSafeInteger(headerRow) || headerRow < 1) throw new Error("Expected a positive integer for --header-row");
+    if (![",", ";", "\t", "tab"].includes(delimiter)) throw new Error("Use comma (,), semicolon (;) or tab for --delimiter");
+    input.csv = { headerRow, delimiter: delimiter === "tab" ? "\t" : delimiter };
+  }
+  if (action === "measure" || action === "view") {
+    if (!signals.length) throw new Error("Specify at least one --signal");
+    input.signals = signals;
+    input.start = numeric("--start");
+    input.end = numeric("--end");
+    if (action === "view") input.width = numeric("--width");
+  }
+  return { host, input };
+}
+
 function reportError(args: string[], error: unknown): number {
   if (args[0] === "check" && args.includes("--format") && args[args.indexOf("--format") + 1] === "json") {
     process.stdout.write(`${JSON.stringify({ ok: false, command: "check", validation: { valid: false },
@@ -1424,14 +1510,9 @@ export async function runCliAsync(args: string[]): Promise<number> {
   if (args[0] === "timeseries" && !isCommandHelpRequest(args.slice(1))) {
     try {
       const [, action, ...tokens] = args;
-      const flags = new Set(["--host", "--input", "--json"]);
-      while (tokens.length) {
-        const key = tokens.shift()!;
-        if (!flags.delete(key) || (key !== "--json" && !tokens.shift())) throw new Error(commandHelp("timeseries"));
-      }
-      if (flags.size || !["readers", "definition", "info", "view", "measure", "cache-info", "cache-clear", "preset-save", "preset-list", "preset-delete"].includes(action)) throw new Error(commandHelp("timeseries"));
-      const url = new URL("/api/timeseries", parseHostOrigin(flag(args, "--host")));
-      const input = JSON.parse(readFile(flag(args, "--input")));
+      const direct = tokens.length > 0 && !tokens[0].startsWith("--");
+      const { host, input } = direct ? directTimeseriesQuery(action, tokens) : timeseriesFileInput(action, tokens);
+      const url = new URL("/api/timeseries", host);
       // CLI queries always specify their inputs. Only interactive callers reuse an omitted definition.
       if (input?.reader && ["info", "view", "measure", "preset-list"].includes(action) && input.definition === undefined) {
         input.definition = null;
@@ -1441,6 +1522,10 @@ export async function runCliAsync(args: string[]): Promise<number> {
       for (;;) {
         const response = await requestHostJson(url, { ...input, action: next }, { method: "POST" });
         const result = await response.json();
+        if (direct && result?.code === "source" && result.receipt?.outcome === "refused") {
+          const paths = [input.path, input.definition].filter(Boolean).map(value => JSON.stringify(value));
+          result.error += ` 요청 경로: ${paths.join(", ")}. 메시지의 document.path 또는 references의 path에서 절대 경로를 확인하세요.`;
+        }
         const success = response.ok && result?.receipt?.outcome === "success";
         if (action !== "info" && action !== "view" && action !== "measure") {
           process.stdout.write(JSON.stringify(result) + "\n");

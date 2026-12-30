@@ -30,6 +30,9 @@ import { readCollapsedFolderSections, readOpenTabs, visibleRecentFolders, writeC
 import { DocumentPanel } from "../src/shell/DocumentPanel.tsx";
 import { DocumentSettings } from "../src/shell/DocumentSettings.tsx";
 import { documentLocation, splitDocumentPath, unquotePath } from "../src/shell/document-path.ts";
+import { webAddress, webUrl, forwardsWebKey } from "../shared/web-tab.ts";
+import { overlaps } from "../src/shell/web-area.ts";
+
 import { connectionMessage, recoveryState } from "../src/shell/DaemonRecoveryDialog.tsx";
 import { MessageArea, SaveErrorContent } from "../src/shell/MessageArea.tsx";
 import { droppedOutsideWindow } from "../src/shell/useEditorTabDrag.ts";
@@ -57,6 +60,46 @@ import { labelPropertyError } from "../src/label-rename.ts";
 import { labelError, targetLabelError } from "@litzio/core/label";
 import { fieldErrorText } from "../src/ui/primitives.tsx";
 import { en, ko } from "../src/locales.ts";
+
+test("explicit web addresses, local paths and queries stay distinct", () => {
+  for (const [value, url] of [
+    ["parts.example.com/data", "https://parts.example.com/data"],
+    ["https://id:password@example.org", "https://example.org/"],
+    ["localhost:3000", "http://localhost:3000/"], ["127.0.0.1", "http://127.0.0.1/"],
+    ["localhost:443", "http://localhost:443/"],
+    ["[::1]:8080", "http://[::1]:8080/"], ["https://localhost", "https://localhost/"],
+  ] as const) assert.deepEqual(webAddress(value), { kind: "url", url });
+  for (const text of ["v1.2", "파일.md", "hello world", "자료.보기", "도면.pdf", "config.yaml", "회의록.hwp", "보고서.hwpx"]) {
+    const target = webAddress(text);
+    assert.equal(target.kind, "search");
+    assert.ok("url" in target);
+    assert.equal(target.url, "https://www.google.com/search?" + new URLSearchParams({ q: text }));
+  }
+  for (const file of ["C:\\Folder\\File.md", "D:/work", "\\\\server\\doc", "file:///C:/work"]) {
+    assert.deepEqual(webAddress(file), { kind: "file" });
+  }
+  for (const value of ["javascript:alert(1)", "javascript:123", "mailto:a@example.org", "litzio://app/", "data:text/html,test"]) {
+    assert.deepEqual(webAddress(value), { kind: "invalid" });
+    assert.equal(webUrl(value), undefined);
+  }
+  for (const invalid of [null, 123, {}, "file:///test", "//example.org", "http://"]) assert.equal(webUrl(invalid), undefined);
+});
+
+test("only a shared painted area covers a web tab, including fractional layout edges", () => {
+  const area = { x: 5, y: 30, width: 100, height: 70 };
+  for (const other of [{ x: 105 }, { y: 100 }, { x: -95 }, { y: -40 }, { width: 0 }, { height: 0 }]) {
+    assert.equal(overlaps(area, { ...area, ...other }), false);
+  }
+  assert.ok(overlaps(area, { ...area, y: -39.75 }));
+});
+
+test("web focus keeps page editing keys and IME; tab switching follows shell full screen", () => {
+  for (const key of ["c", "v", "z", "y", "p", "f", "a"]) assert.equal(forwardsWebKey({ ctrlKey: true, key }, false), false);
+  assert.ok(forwardsWebKey({ ctrlKey: true, key: "/" }, false));
+  assert.equal(forwardsWebKey({ shiftKey: true, key: "Tab" }, false), false);
+  assert.equal(forwardsWebKey({ ctrlKey: true, key: "l", isComposing: true }, false), false);
+  for (const full of [true, false]) assert.equal(forwardsWebKey({ ctrlKey: true, key: "Tab" }, full), full);
+});
 
 test("plugin usage distinguishes file precedence and gives one connection hint before and after installation", async () => {
   const language = i18n.language;
