@@ -9,7 +9,7 @@ import { i18n } from "../i18n.ts";
 import { messageText, type UiMessage } from "../ui-message.ts";
 import { FieldError } from "../ui/primitives.tsx";
 import { WorkflowRefusal } from "./workflow-requests.ts";
-import { formatWorkflowTime } from "./WorkflowRuns.tsx";
+import { formatDateTime } from "../format-time.ts";
 
 type Trigger = WorkflowSummary["triggers"][number];
 const weekdays = [...WORKFLOW_WEEKDAYS.slice(1), WORKFLOW_WEEKDAYS[0]];
@@ -86,7 +86,7 @@ export function WorkflowDefinitionRow({ workflow, runDisabled, switchDisabled, o
         </TooltipContent>
       </Tooltip></>}
       {enabled && nextRunAt && <><span aria-hidden="true">·</span>
-        <time dateTime={nextRunAt}>{i18n.t("Next run {{time}}", { time: formatWorkflowTime(new Date(nextRunAt)) })}</time>
+        <time dateTime={nextRunAt}>{i18n.t("Next run {{time}}", { time: formatDateTime(new Date(nextRunAt)) })}</time>
       </>}
     </div>}>
       {first && <div className="workflow-actions type-helper">{i18n.t("Automatic start")}<Switch checked={enabled} disabled={switchDisabled || requested !== undefined}

@@ -505,7 +505,9 @@ export function PluginSettings({ desktop, navigation, focus, detail, sources, sh
           {sdk && <p>{i18n.t("Plugin SDK {{version}}", { version: sdk })}</p>}
           {plugin && <p>{i18n.t(plugin.trusted ? "Trusted plugin" : "Trust required")}</p>}
           <p>{i18n.t("Plugins run on this Host with its OS permissions. Enable only code you trust.")}</p>
-          <p className="settings-status">{plugin ? plugin.digest : current.entry?.sha256}</p>
+          {/* The installed files and the downloaded bundle have different hashes. */}
+          {plugin?.digest ? <Row kind="fact" label={i18n.t("Installed copy checksum (SHA-256)")}><code>{plugin.digest}</code></Row>
+            : !plugin && current.entry ? <Row kind="fact" label={i18n.t("Bundle checksum (SHA-256)")}><code>{current.entry.sha256}</code></Row> : null}
         </details>}
       </div>
     </div>

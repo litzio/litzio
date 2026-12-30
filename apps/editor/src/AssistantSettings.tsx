@@ -3,7 +3,7 @@ import { Row, Section, SectionCard } from "./components/ui/row.tsx";
 import { Status } from "./components/ui/status.tsx";
 import { Tooltip, TooltipTrigger, TooltipContent } from "./components/ui/tooltip.tsx";
 import { AssistantAccount, AssistantRateLimits, CopilotLimits, useAccountUsage } from "./AssistantAccountUsage.tsx";
-import { CLI_PROBLEMS, CliActionButton, CliDeviceCode, CliUpdateResult, CliVersionStatus, cliVersionLine, signInEnded, useCliUpdate, useFirstRunPreparing, useTerminalReturn } from "./AssistantCliUpdate.tsx";
+import { CLI_PROBLEMS, CliActionButton, CliDeviceCode, CliUpdateResult, CliVersionStatus, cliVersionLine, signInEnded, versionNumber, useCliUpdate, useFirstRunPreparing, useTerminalReturn } from "./AssistantCliUpdate.tsx";
 import { useHostClient } from "./host-context.tsx";
 import { saveFirstDefault } from "./assistant-api.ts";
 import { Fragment, useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from "react";
@@ -12,6 +12,8 @@ import { ASSISTANT, DEFAULT_OLLAMA_URL, PROVIDER_CLIS, checkedOllamaUrl, provide
 import { PROVIDER_CHOICES, providerDescription, providerLabel } from "./shell/AssistantHistory.tsx";
 import { latestAnswer, needsDetails, providerIssue, unavailableReason, type ProviderStatus } from "./shell/useAssistantProviderOptions.ts";
 import { AssistantProviderSetup, FIRST_RUN, setupStep } from "./shell/AssistantProviderSetup.tsx";
+import { SettingsCategoryHeader } from "./shell/SettingsCategoryHeader.tsx";
+import { formatDateTime } from "./format-time.ts";
 import "./assistant-settings.css";
 import { SettingsSelect } from "./components/ui/settings.tsx";
 import { FieldError, InPlaceStatus } from "./ui/primitives.tsx";
@@ -405,6 +407,17 @@ export function AssistantSettings({ onSaved, providerReadRevision, provider: tar
       ? diagnostics.path === null ? t("Copilot CLI is not installed. Ollama runs through the Copilot CLI.")
         : ollamaModelCount > 0 ? diagnostics.error : undefined
       : undefined;
+    const cliIssue: DiagnosticStatusProps | undefined = diagnostics?.version ? ollamaCliError ? { label: t("Unavailable"), tone: "error", reason: ollamaCliError } : undefined
+      : !installed ? undefined
+      : cliProblem === "broken" ? { label: t("Installation damaged"), tone: "warning", reason: ollamaCliError ?? CLI_PROBLEMS.broken }
+      : cliProblem === "policy" ? { label: t("Blocked by policy"), tone: "error", reason: ollamaCliError ?? CLI_PROBLEMS.policy }
+      : cliProblem === "slow" ? { label: t("Slow to respond"), tone: "warning", reason: ollamaCliError ?? CLI_PROBLEMS.slow }
+      : diagnostics?.path === null || cliProblem === "missing" ? { label: t("Not installed"), tone: "neutral", reason: ollamaCliError }
+      : { label: t("Unavailable"), tone: "error", reason: ollamaCliError };
+    const loginRequired = copilot && diagnostics?.account === null;
+    const progress = (label: string) => <Status variant="plain" tone="progress" label={label} />;
+    /** A failed read with its reason; without one, the value was never read because the connection failed. */
+    const unread = (reason?: string) => <DiagnosticStatus label={t(reason ? "Unavailable" : "Unable to check")} tone={reason ? "error" : "neutral"} reason={reason} />;
     const defaultModels = settings?.provider ? catalogs[settings.provider] : undefined;
     const model = defaultModels?.models.find(item => item.model === settings?.model);
     const hiddenEffort = settings?.provider === "ollama" && model?.supportedReasoningEfforts.length === 0;
@@ -431,7 +444,7 @@ export function AssistantSettings({ onSaved, providerReadRevision, provider: tar
       const reason = readiness ? providerIssue(readiness) || readiness.error : value?.error;
       return reason ? i18n.t(reason, { defaultValue: reason }) : "";
     };
-    const date = (value?: number) => value ? new Date(value).toLocaleString() : t("Not checked");
+    const date = (value?: number) => value ? formatDateTime(new Date(value)) : t("Not checked");
     const filteredModels = models?.models.filter(item => `${item.displayName} ${item.model}`.toLowerCase().includes(search.toLowerCase()));
     const row = (label: ReactNode, content: ReactNode) => <Row kind="fact" label={label}>{content}</Row>;
     const ollamaAddress = <Tooltip><TooltipTrigger render={<div tabIndex={0} />}>
@@ -471,29 +484,44 @@ export function AssistantSettings({ onSaved, providerReadRevision, provider: tar
     const chosenReady = !!chosen?.readiness && providerHealthy(chosen.readiness);
     const chosenStep = chosen?.readiness && !chosenReady ? setupStep(chosen) : undefined;
     const chosenReason = chosen?.readiness ? providerIssue(chosen.readiness) || chosen.readiness.error || "" : chosen?.error ?? "";
-    return <section className="agent-settings" aria-label={t("Assistant")}>
+    return <>
+      <SettingsCategoryHeader category="assistant" {...view === "diagnostics" ? {
+        title: t(ollama ? "Ollama diagnostics" : copilot ? "Copilot diagnostics" : "Codex diagnostics"),
+        back: { label: t("Assistant"), onBack: backToSettings },
+        details: diagnostics?.checkedAt ? `${t("Last checked")} ${date(diagnostics.checkedAt)}` : undefined,
+        actions: <Button variant="outline" title={ollama ? t("Start Ollama on the Host and pull a model, then run diagnostics again.") : copilot ? t("Sign in with Copilot CLI on the Host. Connection does not verify model access or quota.") : undefined} disabled={loading} onClick={() => void refresh()}>{t("Run diagnostics")}</Button>,
+      } : { title: t("Assistant") }} />
+      <section className="agent-settings" aria-label={t("Assistant")}>
       {view === "diagnostics" ? <>
-        <div><Button variant="ghost" onClick={backToSettings}>← {t("Assistant")}</Button></div>
-        <div className="agent-heading"><h3 className="settings-heading type-section-title">{t(ollama ? "Ollama diagnostics" : copilot ? "Copilot diagnostics" : "Codex diagnostics")}</h3><Button variant="outline" title={ollama ? t("Start Ollama on the Host and pull a model, then run diagnostics again.") : copilot ? t("Sign in with Copilot CLI on the Host. Connection does not verify model access or quota.") : undefined} disabled={loading} onClick={() => void refresh()}>{t("Run diagnostics")}</Button></div>
-        <p className="type-helper">{t("Last checked")}: {date(diagnostics?.checkedAt)}</p>
-        <div className="agent-diagnostics shared-section-card">
+        <Section title={t("Installation and connection")}>
           {ollama ? <>{ollamaAddress}
-            {row(t("Connection"), !linked ? installed ? accountPending : pendingLabel : ollamaModelCount > 0 ? i18n.t("Connected · Models: {{count}}", { count: ollamaModelCount }) : <DiagnosticStatus label={t(diagnostics?.timedOut ? "Slow to respond" : "Unavailable")} reason={diagnostics?.error ? unavailableReason(diagnostics) : undefined} tone={diagnostics?.timedOut ? "warning" : "error"} />)}
+            {row(t("Connection"), !linked ? progress(installed ? accountPending : pendingLabel) : ollamaModelCount > 0 ? <DiagnosticStatus label={i18n.t("Connected · Models: {{count}}", { count: ollamaModelCount })} tone="ok" />
+              : <DiagnosticStatus label={t(diagnostics?.timedOut ? "Slow to respond" : "Unavailable")} reason={diagnostics?.error ? unavailableReason(diagnostics) : undefined} tone={diagnostics?.timedOut ? "warning" : "error"} />)}
             {row(t("Runtime"), t("Runs through the Copilot CLI"))}</> : null}
-          {row(`${copilot || ollama ? "Copilot" : "Codex"} CLI`, <><DiagnosticStatus label={diagnostics?.version ?? (!installed ? cliPending : t(cliProblem === "broken" ? "Installation damaged" : cliProblem === "policy" ? "Blocked by policy" : cliProblem === "slow" ? "Slow to respond" : diagnostics?.path === null || cliProblem === "missing" ? "Not installed" : "Unavailable"))}
-            reason={ollamaCliError ?? (cliProblem && cliProblem !== "missing" && cliProblem !== "unsupported" ? t(CLI_PROBLEMS[cliProblem]) : undefined)} tone={cliProblem === "broken" || cliProblem === "slow" ? "warning" : "error"} />{complete ? <CliVersionStatus diagnostics={diagnostics} /> : null}
+          {row(`${copilot || ollama ? "Copilot" : "Codex"} CLI`, <>
+            {diagnostics?.version ? <span>{versionNumber(diagnostics.version) ?? diagnostics.version}</span> : !installed ? progress(cliPending) : null}
+            {cliIssue ? <DiagnosticStatus {...cliIssue} /> : null}
+            {complete ? <CliVersionStatus diagnostics={diagnostics} /> : null}
             {complete || diagnostics?.installable || cliUpdate.update?.status === "running" ? <CliActionButton terminal={terminal(providerCli(inspecting))} terminalOpened={terminalOpened === providerCli(inspecting)} provider={providerCli(inspecting)} diagnostics={diagnostics} run={cliUpdate.update} start={cliUpdate.start} cancel={cliUpdate.cancel} /> : null}</>)}
-          {row(t("Location"), installed ? <code>{diagnostics?.path ?? "—"}</code> : pendingLabel)}
+          {row(t("Location"), installed ? <code>{diagnostics?.path ?? "—"}</code> : progress(pendingLabel))}
           <CliDeviceCode run={cliUpdate.update} />
           <CliUpdateResult update={cliUpdate.update} problem={cliUpdate.problem} />
-          {diagnostics?.storePowerShellOnly ? row("PowerShell 7", <Tooltip><TooltipTrigger render={<span tabIndex={0} />}>{t("Possible shell issue · Install standard PowerShell 7")}</TooltipTrigger><TooltipContent>{t("Only Microsoft Store PowerShell 7 was found. Codex may fail in restricted modes (CreateProcessAsUserW failed: 5). Replace it with the standard PowerShell 7 installer and run diagnostics again.")}</TooltipContent></Tooltip>) : null}
-          {ollama ? null : row(copilot ? t("Connection") : "app-server", !linked ? accountPending : <DiagnosticStatus label={t(diagnostics?.connected ? "Connected" : copilot && diagnostics?.account === null ? "Login required" : diagnostics?.timedOut ? "Slow to respond" : "Unavailable")} tone={copilot && diagnostics?.account === null || diagnostics?.timedOut ? "warning" : "error"} reason={diagnostics?.error} />)}
-          {showQuota ? row(t("Usage and limits"), <><div className="grid gap-2 text-start"><CopilotLimits value={quota.value} failed={!diagnostics?.connected || quota.failed} /></div><code>account.getQuota</code></>) : null}
-          {inspecting === "codex" ? <>{row(t("Account"), !linked ? accountPending : <>{diagnostics?.accountError ?? <AssistantAccount value={diagnostics} />}<code>account/read</code></>)}
-          {row(t("Usage and limits"), !linked ? pendingLabel : <>{diagnostics?.rateLimitsError ?? <AssistantRateLimits value={diagnostics} />}<code>account/rateLimits/read</code></>)}
-          {row(t("MCP servers"), !linked ? pendingLabel : <>{diagnostics?.mcpError ?? (diagnostics?.mcp?.length ? diagnostics.mcp.map(server => <div key={server.name}><p>{server.name} · {t(server.status === "connected" ? "Connected" : server.status === "starting" ? "Checking…" : "Unavailable")} · {t(server.authStatus === "oAuth" ? "oAuth" : server.authStatus === "bearerToken" ? "Token authentication" : server.authStatus === "notLoggedIn" ? "Login required" : server.authStatus === "unsupported" ? "No authentication" : "Not checked")}</p><details><summary>{t("Details")}</summary><code>{server.status} · {server.authStatus}</code></details></div>) : t("No MCP servers reported."))}<code>mcpServerStatus/list</code></>)}</> : null}
-        </div>
-
+          {diagnostics?.storePowerShellOnly ? row("PowerShell 7", <DiagnosticStatus tone="warning" label={t("Possible shell issue · Install standard PowerShell 7")} reason="Only Microsoft Store PowerShell 7 was found. Codex may fail in restricted modes (CreateProcessAsUserW failed: 5). Replace it with the standard PowerShell 7 installer and run diagnostics again." />) : null}
+          {ollama ? null : row(t("Connection"), !linked ? progress(accountPending) : <DiagnosticStatus label={t(diagnostics?.connected ? "Connected" : loginRequired ? "Login required" : diagnostics?.timedOut ? "Slow to respond" : "Unavailable")}
+            tone={diagnostics?.connected && !diagnostics.error ? "ok" : loginRequired || diagnostics?.timedOut ? "warning" : "error"} reason={diagnostics?.error} />)}
+        </Section>
+        {inspecting === "codex" ? <Section title={t("Account and usage")}>
+          {row(t("Account"), !linked ? progress(accountPending) : diagnostics?.accountError ? unread(diagnostics.accountError)
+            : diagnostics?.account ? <span><AssistantAccount value={diagnostics} /></span> : diagnostics?.account === null ? <DiagnosticStatus label={t("Login required")} tone="warning" /> : unread())}
+          {row(t("Usage and limits"), !linked ? progress(pendingLabel) : diagnostics?.rateLimitsError ? unread(diagnostics.rateLimitsError) : diagnostics?.rateLimits ? <AssistantRateLimits value={diagnostics} /> : unread())}
+        </Section> : null}
+        {showQuota ? <Section title={t("Account and usage")}>
+          {row(t("Usage and limits"), !diagnostics?.connected || quota.failed || quota.value?.rateLimitsError ? unread() : quota.value ? <CopilotLimits {...quota} /> : progress(pendingLabel))}
+        </Section> : null}
+        {inspecting === "codex" ? <Section title={t("MCP servers")}>
+          {linked && diagnostics?.mcp?.length ? diagnostics.mcp.map(server => <Fragment key={server.name}>{row(server.name, <McpStatus server={server} />)}</Fragment>)
+            : <div className="type-value-name">{!linked ? progress(pendingLabel) : diagnostics?.mcpError ? unread(diagnostics.mcpError) : diagnostics?.mcp ? t("No MCP servers reported.") : unread()}</div>}
+        </Section> : null}
       </> : settings?.provider === "" ? <section ref={chooser} className="agent-first-setup" aria-labelledby={`${othersId}-question`}>
         <h3 id={`${othersId}-question`} className="type-section-title">{t("Which AI would you like to use?")}</h3>
         <SectionCard>{PROVIDER_CHOICES.map(provider => <Fragment key={provider}>
@@ -557,7 +585,8 @@ export function AssistantSettings({ onSaved, providerReadRevision, provider: tar
           {filteredModels?.length === 0 ? <p>{t("No matching models.")}</p> : null}</div>
         </div>
       </Dialog>
-    </section>;
+      </section>
+    </>;
 
 }
 
@@ -568,9 +597,23 @@ function withVersion(value?: AssistantDiagnostics, known?: AssistantCliVersion) 
   return { ...value, version, versionStatus, latestVersion, latestCheckedAt };
 }
 
-function DiagnosticStatus({ label, reason: message, tone = "error" }: { label: string; reason?: string; tone?: "error" | "warning" }) {
+type DiagnosticStatusProps = { label: string; tone: "ok" | "neutral" | "warning" | "error"; reason?: string };
+function DiagnosticStatus({ label, tone, reason: message }: DiagnosticStatusProps) {
   const reason = message && i18n.t(message, { defaultValue: message });
-  return reason ? <Tooltip><TooltipTrigger render={<span tabIndex={0} aria-description={reason} />}>
-    <Status variant="plain" tone={tone} label={label} />
-  </TooltipTrigger><TooltipContent>{reason}</TooltipContent></Tooltip> : label;
+  const status = <Status variant="plain" tone={tone} label={label} />;
+  return reason ? <Tooltip><TooltipTrigger render={<span tabIndex={0} aria-description={reason} />}>{status}</TooltipTrigger><TooltipContent>{reason}</TooltipContent></Tooltip> : status;
+}
+
+/** Codex's server states in words; one it adds later reads as not known here. */
+const MCP_STATES: Record<string, [MessageKey, DiagnosticStatusProps["tone"] | "progress"]> = {
+  connected: ["Connected", "ok"], starting: ["Starting…", "progress"], notStarted: ["Not started", "neutral"], authenticationRequired: ["Login required", "warning"],
+  failed: ["Could not connect", "error"], cancelled: ["Cancelled", "neutral"], disabled: ["Off", "neutral"],
+};
+const MCP_AUTHENTICATION: Record<string, MessageKey> = { oAuth: "oAuth", bearerToken: "Token authentication", notLoggedIn: "Login required", unsupported: "No authentication" };
+function McpStatus({ server }: { server: NonNullable<AssistantDiagnostics["mcp"]>[number] }) {
+  const waitsForLogin = server.authStatus === "notLoggedIn" && !["connected", "starting", "failed", "cancelled", "disabled"].includes(server.status);
+  const [label, tone] = waitsForLogin ? MCP_STATES.authenticationRequired : MCP_STATES[server.status] ?? ["Unable to check", "neutral"];
+  const method = MCP_AUTHENTICATION[server.authStatus];
+  if (tone === "progress") return <Status variant="plain" tone={tone} label={i18n.t(label)} />;
+  return <DiagnosticStatus label={i18n.t(label)} tone={tone} reason={method && method !== label ? i18n.t("Authentication: {{method}}", { method: i18n.t(method) }) : undefined} />;
 }

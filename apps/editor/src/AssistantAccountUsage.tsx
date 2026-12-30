@@ -37,12 +37,12 @@ export function AssistantRateLimits({ value }: { value?: AssistantAccountUsage }
   if (!value || value.rateLimitsError || !value.rateLimits) return <>{i18n.t("Unavailable")}</>;
   if (!value?.rateLimits?.length) return <>{i18n.t("No usage information")}</>;
   const number = (value: number | null, round = false) => value === null ? "—" : value.toLocaleString(i18n.resolvedLanguage, { maximumFractionDigits: round ? 0 : 20 });
-  return <>{value.rateLimits.map(bucket => {
+  return <div className="grid gap-2">{value.rateLimits.map(bucket => {
     const individual = bucket.individualLimit;
     const hasIndividual = individual && Object.values(individual).some(value => value !== null);
     const usedPercent = individual?.remainingPercent != null ? 100 - individual.remainingPercent
       : individual?.used != null && individual.limit != null && individual.limit > 0 ? individual.used / individual.limit * 100 : undefined;
-    return <div key={bucket.name}><strong>{[bucket.name, bucket.planType].filter(Boolean).join(" · ")}</strong>
+    return <div key={bucket.name}><p>{[bucket.name, bucket.planType].filter(Boolean).join(" · ")}</p>
     {bucket.windows.map((window, index) => <p className="whitespace-nowrap" key={index}>{windowDuration(window.windowDurationMins)} · {formatUsed(window.usedPercent)}
       {window.resetsAt ? ` · ${i18n.t("Resets {{time}}", { time: resetTime(window.resetsAt) })}` : ""}</p>)}
     {hasIndividual ? <>
@@ -55,7 +55,7 @@ export function AssistantRateLimits({ value }: { value?: AssistantAccountUsage }
       {bucket.credits.balance !== null ? ` · ${number(bucket.credits.balance)}` : ""}</p> : null}
     {bucket.spendControlReached ? <p><strong>{i18n.t("Spending limit reached.")}</strong></p> : null}
     {!bucket.windows.length && !hasIndividual && !bucket.credits && !bucket.spendControlReached ? <p>{i18n.t("No usage information")}</p> : null}
-  </div>; })}</>;
+  </div>; })}</div>;
 }
 
 export function useAccountUsage(provider?: "codex" | "copilot") {
@@ -87,10 +87,10 @@ export function CopilotLimits({ value, failed }: ReturnType<typeof useAccountUsa
   if (failed || value?.rateLimitsError) return <p>{i18n.t("Unable to check")}</p>;
   if (!value) return <p>{i18n.t("Loading…")}</p>;
   if (!value.copilotLimits?.length) return <p>{i18n.t("No usage information")}</p>;
-  return <>{value.copilotLimits.map(({ kind, remaining, resetsAt }) =>
+  return <div className="grid gap-2">{value.copilotLimits.map(({ kind, remaining, resetsAt }) =>
     <div key={kind}>
-      <strong>{i18n.t(kind === "chat" ? "Copilot chat" : "Premium requests")}</strong>
+      <p>{i18n.t(kind === "chat" ? "Copilot chat" : "Premium requests")}</p>
       <p>{remaining === "unlimited" ? i18n.t("Unlimited") : formatUsed((100 - remaining).toLocaleString(i18n.resolvedLanguage))}
         {resetsAt && resetsAt * 1000 > Date.now() ? ` · ${i18n.t("Resets {{time}}", { time: resetTime(resetsAt) })}` : ""}</p>
-    </div>)}</>;
+    </div>)}</div>;
 }

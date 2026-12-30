@@ -338,6 +338,14 @@ async (page, { closeSettingsDialog, screenshots = false, fullLayout = true, open
     await page.getByRole('button', {name:'About',exact:true}).click();
     await page.getByText('Running', {exact:true}).waitFor();
     check(await page.getByText('http://127.0.0.1:25887', {exact:true}).isVisible(), 'Daemon address missing');
+    // #3016: every fact is named in words; the fields of the Host answer stay off the screen.
+    const serviceDetails = page.getByTestId('settings-dialog').locator('details').filter({hasText:'Process ID (PID)'});
+    await serviceDetails.locator('summary').click();
+    await expect(serviceDetails.locator('dt')).toHaveText(['Protocol version','Process ID (PID)','Start time','Accessible folders','Direct access from other devices','Data folder','Executable']);
+    await expect(serviceDetails.locator('dd').nth(3)).toHaveText('Unrestricted');
+    await expect(serviceDetails.locator('dd').nth(4)).toHaveText('Not allowed');
+    expect(await serviceDetails.evaluate(element => element.scrollWidth <= element.clientWidth)).toBe(true);
+    await serviceDetails.locator('summary').click();
     const login = page.getByRole('combobox',{name:'Start automatically with Windows'});
     await expect(login).toHaveValue('off');
     for (const mode of ['tray','window','off']) {

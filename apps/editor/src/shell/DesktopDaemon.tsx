@@ -7,6 +7,7 @@ import { Row } from "@/components/ui/row.tsx";
 import { Status } from "@/components/ui/status.tsx";
 import { bindDesktopConnection, connectDesktop, desktopConnection, disconnectDesktop } from "../desktop-connection.ts";
 import { i18n } from "../i18n.ts";
+import { formatDateTime } from "../format-time.ts";
 import { hostConnection } from "../host-client.ts";
 
 /** What the service card can ask of the background service. */
@@ -133,10 +134,17 @@ export function DaemonStatus({ desktop, user, children }: { desktop: DesktopBrid
     <Row kind="fact" label={i18n.t("Address")}><span className="break-all">{info.url}</span></Row>
     {runAs ? <Row kind="fact" label={i18n.t("Run as")} description={i18n.t("This Host performs file operations and assistant execution with this account's permissions.")}>{person ? <span>{person}</span> : null}<span className={person ? "type-helper break-all" : "break-all"}>{runAs}</span></Row> : null}
     {children}
-    <details className="settings-section"><summary>{i18n.t("Details")}</summary>
-
-        {Object.entries({ protocolVersion: info.protocolVersion, pid: info.pid, startedAt: info.startedAt, access: info.roots.length ? info.roots.join(", ") : "unrestricted", nonLoopback: String(info.nonLoopback), daemonHome: info.daemonHome, executable: info.executable, ...(info.log ? { log: info.log } : {}) }).map(([name, value]) => <Row kind="fact" key={name} label={name}><code>{value}</code></Row>)}
-
+    <details className="settings-section settings-section--stacked"><summary>{i18n.t("Details")}</summary>
+      <div>
+        <Row kind="fact" label={i18n.t("Protocol version")}>{info.protocolVersion}</Row>
+        <Row kind="fact" label={i18n.t("Process ID (PID)")}>{info.pid}</Row>
+        <Row kind="fact" label={i18n.t("Start time")}><time dateTime={info.startedAt}>{formatDateTime(new Date(info.startedAt))}</time></Row>
+        <Row kind="fact" label={i18n.t("Accessible folders")}>{info.roots.length ? <code>{info.roots.join(", ")}</code> : i18n.t("Unrestricted")}</Row>
+        <Row kind="fact" label={i18n.t("Direct access from other devices")}>{i18n.t(info.nonLoopback ? "Allowed" : "Not allowed")}</Row>
+        <Row kind="fact" label={i18n.t("Data folder")}><code>{info.daemonHome}</code></Row>
+        <Row kind="fact" label={i18n.t("Executable")}><code>{info.executable}</code></Row>
+        {info.log ? <Row kind="fact" label={i18n.t("Log file")}><code>{info.log}</code></Row> : null}
+      </div>
     </details>
   </>;
 }

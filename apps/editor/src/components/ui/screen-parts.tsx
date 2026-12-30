@@ -15,8 +15,8 @@ export function Select({ label, hideLabel = false, ...props }: ScreenSelectProps
   return <label className="screen-select" htmlFor={id}><span className={hideLabel ? "sr-only" : "type-item-name"}>{label}</span><SelectControl id={id} {...props} /></label>;
 }
 
-/** Drawn by the frame at the header start; the name of the place to return to is its accessible name and tooltip. */
-function ScreenBack({ label, onBack, disabled = false }: ScreenLayoutBack) {
+/** Drawn at the start of a work tab's or a settings screen's header; the name of the place to return to is its accessible name and tooltip. */
+export function ScreenBack({ label, onBack, disabled = false }: ScreenLayoutBack) {
   const name = i18n.t("Back to {{name}}", { name: label });
   return <HintTooltip><TooltipTrigger render={<Button variant="ghost" size="icon-sm" className="screen-back text-muted-foreground" aria-label={name} disabled={disabled} onClick={() => onBack()} />}>
     <ArrowLeft aria-hidden="true" />

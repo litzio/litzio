@@ -134,7 +134,7 @@ async (page, { closeSettingsDialog, expect, screenshots, brand }) => {
   await rerun();
   await expect(connection.locator('dd')).toHaveText('연결됨 · 모델 2개');
   // The settings row shows the same reason in its status tooltip.
-  await dialog.getByRole('button', { name: '← 비서', exact: true }).click();
+  await dialog.getByRole('button', { name: '돌아가기: 비서', exact: true }).click();
   // #2724: a missing CLI is neutral, not unavailable.
   await expect(ollamaRow).toContainText('설치 안 됨');
   await ollamaRow.getByText('설치 안 됨', { exact: true }).hover();

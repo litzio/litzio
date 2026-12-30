@@ -1409,7 +1409,9 @@ async (page, { closeSettingsDialog, expect, openPath, openDocument, reloadDocume
   // The setup line opens settings on that provider's diagnostics.
   const assistantSettings = setupLine.getByRole('button', { name: '진단', exact: true });
   await assistantSettings.click();
-  await expect(settingsModal.getByRole('heading', { name: '비서', exact: true })).toBeVisible();
+  // One step in, the screen has its own title and the way back instead of its category's title (#3016).
+  await expect(settingsModal.getByRole('button', { name: '돌아가기: 비서', exact: true })).toBeVisible();
+  await expect(settingsModal.getByRole('heading', { name: '비서', exact: true })).toHaveCount(0);
   await expect(settingsModal.getByRole('heading', { name: 'Codex 진단', exact: true })).toBeVisible();
   await closeSettingsDialog(page);
   await expect(panel).toBeVisible();
