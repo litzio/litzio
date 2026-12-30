@@ -57,7 +57,7 @@ export function scrollDocumentFromShell(event: KeyboardEvent): void {
   if (!["PageUp", "PageDown", " ", "Home", "End"].includes(event.key)) return;
   const target = event.target;
   if (!(target instanceof Element) || target.closest('input, textarea, select, [contenteditable="true"], [role="dialog"], [role="menu"]')) return;
-  if (event.key === " " && target.closest('button, a, [role="button"], [role="tab"]')) return;
+  if (event.key === " " && target.closest('button, a, summary, [role="button"], [role="tab"]')) return;
   const viewport = documentScrollContainer();
   if (!viewport || viewport.contains(target)) return;
   // File/Outline lists keep their own native scrolling and keyboard navigation.

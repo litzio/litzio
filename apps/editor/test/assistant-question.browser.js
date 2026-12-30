@@ -86,7 +86,8 @@ async (page, { expect, brand, screenshots, openPath, assistantFixture, activeDoc
   const pending = panel.locator('[data-question-status="pending"]');
   await expect(pending).toBeVisible();
   expect(await pending.evaluate(el => !!el.closest('details'))).toBe(false);
-  await expect(panel.locator('details')).not.toHaveAttribute('open');
+  await expect(panel.locator('details')).not.toHaveCount(0);
+  await expect(panel.locator('details[open]')).toHaveCount(0);
   const weights = await pending.locator('.assistant-question-option').evaluateAll(labels => labels.flatMap(label => {
     const walker = document.createTreeWalker(label, NodeFilter.SHOW_TEXT), weights = [];
     while (walker.nextNode()) if (walker.currentNode.textContent.trim()) weights.push(getComputedStyle(walker.currentNode.parentElement).fontWeight);
@@ -112,8 +113,9 @@ async (page, { expect, brand, screenshots, openPath, assistantFixture, activeDoc
   await capture('answered');
   const items = conversation.turns[0].items;
   items.push({ id: 'continued', kind: 'tool', text: 'Checking local food markets.', work: { kind: 'execute' }, status: 'completed' });
-  const continued = panel.getByText('Checking local food markets.', { exact: false }).filter({ visible: true });
-  await expect(continued).toBeVisible();
+  // The running step shows on the folded line; its row keeps its place in the order afterwards.
+  await expect(panel.locator('.assistant-work-label').getByText('Checking local food markets.', { exact: true })).toBeVisible();
+  const continued = panel.locator('.assistant-steps').filter({ hasText: 'Checking local food markets.' });
   await capture('continued');
   const expectBefore = async (record, following) => {
     await expect.poll(async () => record.evaluate((el, next) =>
@@ -173,12 +175,20 @@ async (page, { expect, brand, screenshots, openPath, assistantFixture, activeDoc
   expect(await expired.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
   await page.setViewportSize({ width: 1440, height: 1000 });
   conversation.turns = [{ id: 'travel-turn', status: 'inProgress', items: [] }];
+  // #3028: the commentary that leads to a permission request stays above the folded work while the request waits.
+  conversation.turns[0].items.push({ id: 'why', kind: 'assistant', phase: 'commentary', text: '비교하려면 폴더 밖의 원본이 필요합니다.' },
+    { id: 'outside', kind: 'tool', text: 'Get-Content outside.txt', status: 'inProgress', work: { kind: 'execute' } });
   conversation.turns[0].items.push({ id: 'permission-card', kind: 'question', text: '', question: {
     requestId: 'permission-card', turnId: 'travel-turn', delivery: 'blocking', status: 'pending', approval: true,
     questions: [{ id: 'decision', header: 'Permission request', question: '열린 폴더 밖의 문서를 읽도록 허용할까요?\nC:\\Documents\\outside.txt', isOther: false, isSecret: false,
       options: ['Allow once', 'Allow for this session', 'Reject'].map(label => ({ label, description: '' })) }] } });
   refreshInput();
   await expect(pending).toContainText('열린 폴더 밖의 문서');
+  await expect(panel.locator('.assistant-say')).toHaveText('비교하려면 폴더 밖의 원본이 필요합니다.');
+  await expect(panel.locator('.assistant-say')).toHaveCSS('font-size', '14px');
+  await expect(panel.locator('.assistant-work-label')).toHaveText('Ran 1 command');
+  await expect(panel.locator('.assistant-progress')).toHaveText('Needs your attention');
+  await expect(panel.locator('.assistant-progress')).not.toHaveClass(/sr-only/);
   for (const theme of screenshots ? ['light', 'dark'] : ['light']) {
     await page.evaluate(({ prefix, theme }) => { localStorage.setItem(prefix + '.theme', theme); localStorage.setItem(prefix + '.uiLanguage', 'ko'); }, { prefix: brand.storagePrefix, theme });
     await page.reload();

@@ -1,7 +1,7 @@
 import type { PermissionRequest, SessionEvent } from "@microsoft/copilot-sdk";
 import type { RequestPermissionRequest, SessionNotification } from "@agentclientprotocol/sdk";
-import type { AssistantConversation } from "../shared/assistant.ts";
-import { answeringModel, itemFrom } from "./assistant-provider-items.ts";
+import type { AssistantConversation, AssistantMessagePhase } from "../shared/assistant.ts";
+import { answeringModel, itemFrom, messagePhase } from "./assistant-provider-items.ts";
 
 /** Use the same Host path checks and approval card on both transports. */
 export function approval(id: string, request: PermissionRequest): RequestPermissionRequest {
@@ -30,6 +30,7 @@ type ToolUpdate = (update: SessionNotification["update"]) => void;
 /** One projection per turn or history segment. Deltas are replaced by the matching final message. */
 export function transcript(conversation: AssistantConversation, tool: ToolUpdate) {
   const writes = new Map<string, Extract<PermissionRequest, { kind: "write" }>>();
+  const phases = new Map<string, AssistantMessagePhase>();
   return (event: SessionEvent) => {
     if (event.agentId) return;
     const turn = conversation.turns.at(-1);
@@ -47,17 +48,26 @@ export function transcript(conversation: AssistantConversation, tool: ToolUpdate
     }
     if (!turn) return;
     switch (event.type) {
+      case "assistant.message_start": {
+        // Deltas do not carry the phase.
+        const phase = messagePhase(event.data.phase);
+        if (phase) phases.set(event.data.messageId, phase);
+        break;
+      }
       case "assistant.message_delta": case "assistant.message":
       case "assistant.reasoning_delta": case "assistant.reasoning": {
         const data = event.data, id = "messageId" in data ? data.messageId : data.reasoningId;
         let item = turn.items.find(item => item.id === id);
         if (!item && !("deltaContent" in data ? data.deltaContent : data.content)) break;
         if (!item) {
-          item = { id, kind: "messageId" in data ? "assistant" : "reasoning", text: "" };
+          const phase = phases.get(id);
+          item = { id, kind: "messageId" in data ? "assistant" : "reasoning", text: "", ...(phase ? { phase } : {}) };
           turn.items.push(item);
         }
         item.text = "deltaContent" in data ? item.text + data.deltaContent : data.content;
         if (event.type === "assistant.message") {
+          const phase = messagePhase(event.data.phase);
+          if (phase) item.phase = phase;
           const ollama = conversation.provider === "ollama", model = answeringModel(event.data.model, ollama);
           if (model) turn.model = model;
           // An answer that does not name its model gets no earlier answer's name; Ollama keeps the model it was asked with.
