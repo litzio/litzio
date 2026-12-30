@@ -1,12 +1,13 @@
 import { useNotifications } from "./components/ui/notification-center.tsx";
 import { useEffect, useId, useRef, useState } from "react";
-import { Info, Plus } from "lucide-react";
+import { Ellipsis, Info, Plus } from "lucide-react";
 import { CopyButton } from "./components/CopyButton.tsx";
 import { Button } from "./components/ui/button.tsx";
 import { DangerConfirmation } from "./components/ui/danger-confirmation.tsx";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "./components/ui/dialog.tsx";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "./components/ui/dropdown-menu.tsx";
 import { Input } from "./components/ui/input.tsx";
-import { Row } from "./components/ui/row.tsx";
+import { Row, SectionCard } from "./components/ui/row.tsx";
 import { EmptyState } from "./components/ui/screen-parts.tsx";
 import { SelectControl } from "./components/ui/settings.tsx";
 import { Status } from "./components/ui/status.tsx";
@@ -14,14 +15,57 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "./components/ui/tooltip
 import { useHostClient } from "./host-context.tsx";
 import { i18n } from "./i18n.ts";
 import { FolderDialog } from "./shell/FolderDialog.tsx";
-import { newPluginObservationId, PluginSourceError, type usePlugins } from "./plugin-state.ts";
+import { newPluginObservationId, PluginSourceError, type Plugin, type usePlugins } from "./plugin-state.ts";
 import { PluginHeading } from "./PluginHeading.tsx";
 import { PluginApplySteps } from "./PluginApplySteps.tsx";
 import { FieldError, InPlaceStatus } from "./ui/primitives.tsx";
 import { pluginSourceError, sourceError, type Entry, type Source, usePluginCatalog, compatibilityHint, type usePluginSources } from "./plugin-source-registry.ts";
 
-type Publication = { available?: boolean; env?: string[]; sha256?: string; originChanged?: boolean };
-type PublishRow = { id: string; name: string; env: string[] };
+type Publication = { available?: boolean; env?: string[]; sha256?: string; sourceChanged?: boolean; originChanged?: boolean };
+type PublishRow = {
+  id: string; name: string; env: string[]; version?: string | null;
+  label: ReturnType<typeof comparison> | "New to this source";
+};
+
+function comparison(entry: Entry, publication?: Publication) {
+  if (!publication?.available) return "Could not check original";
+  if (!publication.sha256) return "No publish record";
+  // A legacy Host skipped the origin comparison on a bundle mismatch. Never infer a direction from that result.
+  const changed = publication.sha256 !== entry.sha256;
+  if (publication.originChanged === undefined || (publication.sourceChanged ?? false) !== changed) return "Could not check original";
+  if (changed) return publication.originChanged ? "Both changed" : "Source is newer";
+  return publication.originChanged ? "This PC is newer" : "In sync";
+}
+
+function sourceRow(entry: Entry, installed: Plugin | undefined, sourceId: string, publication: Publication | undefined, checking: boolean) {
+  if (!entry.compatible) return { label: "Unavailable on this PC", detail: compatibilityHint(entry) } as const;
+  if (!installed) return { label: "Not installed", action: "install" } as const;
+  if (installed.source?.kind === "catalog") {
+    if (installed.catalogSha256 === entry.sha256) return { label: "Installed" } as const;
+    return installed.source.sourceId === sourceId
+      ? { label: "Source update available", action: "update" } as const
+      : { label: "Installed from another source", action: "get" } as const;
+  }
+  if (checking) return { label: "Checking…" } as const;
+  const label = comparison(entry, publication);
+  const action = label === "In sync" ? undefined : label === "This PC is newer" ? "publish"
+    : label === "Both changed" || label === "No publish record" ? "match" : "get";
+  return { label, action } as const;
+}
+
+function SourceMenu({ name, disabled, onMirror, onUnpublish }: {
+  name: string; disabled: boolean; onMirror?: (trigger: HTMLButtonElement) => void; onUnpublish(trigger: HTMLButtonElement): void;
+}) {
+  const trigger = useRef<HTMLButtonElement>(null);
+  return <DropdownMenu>
+    <DropdownMenuTrigger render={<Button ref={trigger} size="icon-sm" variant="ghost" disabled={disabled}
+      aria-label={i18n.t("More actions for {{name}}", { name })} />}><Ellipsis /></DropdownMenuTrigger>
+    <DropdownMenuContent align="end">
+      {onMirror && <DropdownMenuItem onClick={() => onMirror(trigger.current!)}>{i18n.t("Import official version")}</DropdownMenuItem>}
+      <DropdownMenuItem onClick={() => onUnpublish(trigger.current!)}>{i18n.t("Unpublish…")}</DropdownMenuItem>
+    </DropdownMenuContent>
+  </DropdownMenu>;
+}
 
 export function PluginSources({ registry, plugins, applyProgress, change, busy, active }: {
   registry: ReturnType<typeof usePluginSources>;
@@ -39,7 +83,7 @@ export function PluginSources({ registry, plugins, applyProgress, change, busy, 
   const [revision, setRevision] = useState(0);
 
   const [sourceWriteCheck, setSourceWriteCheck] = useState<{ id: string; writable: boolean }>();
-  const [publicationState, setPublicationState] = useState<{ id: string; rows: Record<string, Publication> }>();
+  const [publicationState, setPublicationState] = useState<{ id: string; rows?: Record<string, Publication> }>();
   const [filter, setFilter] = useState("");
   const [adding, setAdding] = useState(false);
   const [address, setAddress] = useState("");
@@ -49,7 +93,8 @@ export function PluginSources({ registry, plugins, applyProgress, change, busy, 
   const [saving, setSaving] = useState(false);
   const [removing, setRemoving] = useState<Source>();
   const removedSource = useRef(false);
-  const [confirm, setConfirm] = useState<{ entry: Entry; replaceName?: string }>();
+  const [confirm, setConfirm] = useState<{ entry: Entry; installed?: Plugin; match?: PublishRow; publish?: boolean }>();
+  const [selection, setSelection] = useState<string[]>();
   const [publishConfirm, setPublishConfirm] = useState<PublishRow[]>();
   const [unpublishTarget, setUnpublishTarget] = useState<{ entry: Entry; sourceId: string; trigger: HTMLButtonElement }>();
   const [mirrorTarget, setMirrorTarget] = useState<{ source: Source }>();
@@ -58,6 +103,7 @@ export function PluginSources({ registry, plugins, applyProgress, change, busy, 
   const [mirrorIds, setMirrorIds] = useState<string[]>([]);
   const [officialCatalog, setOfficialCatalog] = useState<{ entries?: Entry[]; problem?: string }>({});
   const [publishing, setPublishing] = useState(false);
+  const [publishFailure, setPublishFailure] = useState<string>();
   const [cleanupWarning, setCleanupWarning] = useState(0);
   const [attempt, setAttempt] = useState<{ id: string; requestId: string; sourceId: string }>();
   const [failures, setFailures] = useState<Record<string, string>>({});
@@ -92,13 +138,14 @@ export function PluginSources({ registry, plugins, applyProgress, change, busy, 
       if (!controller.signal.aborted) setSourceWriteCheck({ id: sourceId, writable });
     }).catch(() => { if (!controller.signal.aborted) setSourceWriteCheck({ id: sourceId, writable: false }); });
     return () => controller.abort();
-  }, [active, sourceId, canCheckWrite, manage]);
+  }, [active, sourceId, canCheckWrite, manage, revision]);
   useEffect(() => {
     if (!active || !sourceId || !canCheckWrite) return;
     const controller = new AbortController();
+    setPublicationState(undefined);
     void manage<{ publications: Record<string, Publication> }>("source-publications", sourceId, controller.signal).then(({ publications }) => {
       if (!controller.signal.aborted) setPublicationState({ id: sourceId, rows: publications });
-    }).catch(() => { if (!controller.signal.aborted) setPublicationState(undefined); });
+    }).catch(() => { if (!controller.signal.aborted) setPublicationState({ id: sourceId }); });
     return () => controller.abort();
   }, [active, sourceId, canCheckWrite, revision, installRevision, manage]);
 
@@ -146,26 +193,26 @@ export function PluginSources({ registry, plugins, applyProgress, change, busy, 
       : writable ? "You can publish and unpublish plugins in this folder."
         : "You cannot publish or unpublish plugins in this folder.";
   const publications = publicationState?.id === sourceId ? publicationState?.rows : undefined;
-  const rows = catalog.entries && [...new Set([
-    ...catalog.entries.map(entry => entry.id), ...plugins.map(plugin => plugin.id),
-  ])].map(id => {
-    const entry = catalog.entries!.find(item => item.id === id);
-    const installed = plugins.find(plugin => plugin.id === id);
-    const publication = publications?.[id];
-    const name = entry?.name ?? installed?.name ?? id;
-    const sameSource = installed?.source?.kind === "catalog" && installed.source.sourceId === sourceId;
-    const same = !!entry && (installed?.source?.kind === "catalog"
-      ? installed.catalogSha256 === entry.sha256
-      : publication?.sha256 === entry.sha256 && !publication.originChanged);
-    const update = !!entry && sameSource && entry.compatible && !same;
-    const replace = !!entry && entry.compatible && !!installed && !sameSource && !same;
-    const canPublish = writable && publication?.available && !same;
-    return { id, entry, installed, publication, name, same, update, replace, canPublish };
-  }).sort((a, b) => a.name.localeCompare(b.name, i18n.language));
+  const checking = canCheckWrite && publicationState?.id !== sourceId;
+  const entries = new Map(catalog.entries?.map(entry => [entry.id, entry]));
+  const rows = sourceId ? catalog.entries?.map(entry => {
+    const installed = plugins.find(plugin => plugin.id === entry.id);
+    const publication = webSource ? { available: true } : publications?.[entry.id];
+    return { entry, installed, ...sourceRow(entry, installed, sourceId, publication, checking) };
+  }).sort((a, b) => a.entry.name.localeCompare(b.entry.name, i18n.language)) : undefined;
   const query = filter.trim().toLocaleLowerCase();
-  const visible = rows?.filter(({ name, entry, installed }) => [name, entry?.description ?? installed?.description]
-    .some(value => value?.toLocaleLowerCase().includes(query)));
-  const publishable = rows?.flatMap(({ id, name, publication, canPublish }) => canPublish ? [{ id, name, env: publication?.env ?? [] }] : []) ?? [];
+  const visible = rows?.filter(({ entry }) => [entry.name, entry.description].some(value => value?.toLocaleLowerCase().includes(query)));
+  const publishable = plugins.flatMap<PublishRow>(({ id, name, version, source }) => {
+    const publication = publications?.[id];
+    if (!writable || !catalog.entries || source?.kind === "catalog" || !publication?.available) return [];
+    const entry = entries.get(id);
+    const label = entry ? comparison(entry, publication) : "New to this source";
+    if (label === "In sync") return [];
+    return [{ id, name: name ?? id, version, label, env: publication.env ?? [] }];
+  }).sort((a, b) => a.name.localeCompare(b.name, i18n.language));
+  const selectedItems = publishable.filter(item => selection?.includes(item.id));
+  const pendingPublish = applyProgress.find(item => item.sourceId === sourceId && item.action === "publish" &&
+    item.finishedAt === undefined && !entries.has(item.target));
   const locked = busy || !!attempt || publishing || saving;
   const writeError = (error: unknown) => error instanceof PluginSourceError && error.code === "source_permission"
     ? i18n.t("Could not write to the folder. Ask the folder owner for permission.") : sourceError(error);
@@ -173,6 +220,7 @@ export function PluginSources({ registry, plugins, applyProgress, change, busy, 
     if (!sourceId || locked) return;
     setPublishConfirm(undefined);
     setPublishing(true);
+    setPublishFailure(undefined);
     setCleanupWarning(0);
     let remainingBundles = 0;
     try {
@@ -185,17 +233,22 @@ export function PluginSources({ registry, plugins, applyProgress, change, busy, 
           const result = await change("publish", { installed: item.id, to: sourceId, confirmEnv: item.env }, requestId);
           remainingBundles += result.unreferencedBundles ?? 0;
         } catch (error) {
-          setFailures(previous => ({ ...previous, [key]: writeError(error) }));
+          if (entries.has(item.id)) setFailures(previous => ({ ...previous, [key]: writeError(error) }));
+          else setPublishFailure(item.name + " · " + writeError(error));
           break;
-        } finally { reload(); }
+        }
       }
     } finally {
+      // One refresh per batch so the same origins are not read again for every published plugin.
+      reload();
       setCleanupWarning(remainingBundles);
       setAttempt(undefined);
       setPublishing(false);
     }
   };
   const startPublish = (items: PublishRow[], button: HTMLButtonElement) => {
+    setConfirm(undefined);
+    setSelection(undefined);
     publishButton.current = button;
     if (items.some(item => item.env.length)) setPublishConfirm(items);
     else void publish(items);
@@ -244,9 +297,16 @@ export function PluginSources({ registry, plugins, applyProgress, change, busy, 
   useNotifications([
     ...(active && error ? [{ id: `plugin-sources:${error}`, severity: "error" as const, message: error,
       actionLabel: i18n.t("Retry"), reveal: () => void refresh() }] : []),
+    ...(active && publishFailure ? [{ id: "plugin-publish-error", severity: "error" as const, message: publishFailure }] : []),
     ...(active && cleanupWarning ? [{ id: "plugin-bundle-cleanup", severity: "warning" as const,
       message: i18n.t("The list was updated. Bundle files still in the folder: {{count}}.", { count: cleanupWarning }) }] : []),
   ]);
+  const trustHint = i18n.t("This plugin runs with the Host OS permissions. Updates will not ask for trust again.");
+  const receiveHint = confirm?.installed && <>
+    {i18n.t("This replaces {{name}} on this PC. Settings and data are kept. Updates come from this source.", { name: confirm.installed.name ?? confirm.entry.name })}{" "}
+    {confirm.installed.source?.kind === "local" ? i18n.t("The original folder will be disconnected.")
+      : confirm.installed.source?.kind === "github" ? i18n.t("The GitHub repository will be disconnected.") : null}
+  </>;
   return <div className="plugin-sources">
     {!error && !sources ? <Status tone="progress" variant="plain" label={i18n.t("Loading")} /> : null}
     {sources?.length === 0 ? <EmptyState title={i18n.t("No plugin sources yet")}
@@ -261,7 +321,7 @@ export function PluginSources({ registry, plugins, applyProgress, change, busy, 
         </div>
         <div className="settings-actions">
           <Button ref={addButton} size="sm" variant="outline" disabled={locked} onClick={startAdd}>{i18n.t("Add source…")}</Button>
-          <Button size="sm" variant="outline" disabled={locked}
+          <Button ref={refreshButton} size="sm" variant="outline" disabled={locked}
             onClick={() => { setCatalog({}); reload(); }}>{i18n.t("Refresh")}</Button>
           {writable && officialId ? <Button size="sm" variant="outline" disabled={locked}
             onClick={event => openMirror(event.currentTarget)}>{i18n.t("Import from official source…")}</Button> : null}
@@ -287,90 +347,76 @@ export function PluginSources({ registry, plugins, applyProgress, change, busy, 
             <TooltipContent>{i18n.t(writeHint)}</TooltipContent>
           </Tooltip>
         </span>
+        {writable && <Button size="sm" variant="outline" disabled={locked} onClick={event => {
+          publishButton.current = event.currentTarget;
+          setSelection([]);
+        }}>{i18n.t("Publish my plugins…")}</Button>}
       </div>
       {catalog.problem ? <InPlaceStatus tone="error">{catalog.problem}</InPlaceStatus> : null}
       {!catalog.entries && !catalog.problem ? <Status tone="progress" variant="plain" label={i18n.t("Loading")} /> : null}
-      {rows?.length === 0 ? <EmptyState title={i18n.t("This source has no plugins")} /> : null}
-      {rows?.length ? <>
-        <div className="plugin-source-filter plugin-source-field">
-          <label className="type-helper" htmlFor={filterId}>{i18n.t("Filter plugins")}</label>
-          <Input ref={filterInput} id={filterId} value={filter} onChange={event => setFilter(event.target.value)} />
-        </div>
-        {visible?.length === 0 ? <EmptyState title={i18n.t("No plugins match the filter")} /> : null}
-        <div>
-          {visible?.map(({ id, entry, installed, publication, name, same, update, replace, canPublish }) => {
-            const local = attempt?.id === id && attempt.sourceId === sourceId ? attempt : undefined;
-            const progress = applyProgress.find(item => item.sourceId === sourceId && item.target === id &&
-              ["install", "update", "publish", "reload"].includes(item.action) && (!local || item.requestId === local.requestId));
-            const progressVisible = progress && (progress.error || progress.finishedAt === undefined);
-            const failure = failures[sourceId + ":" + id];
-            const versionValue = !update && installed ? installed.version : entry?.version;
-            const version = i18n.t(versionValue ? "Version {{version}}" : "No version", { version: versionValue ?? "" });
-            const description = entry?.description ?? installed?.description;
-            const canUnpublish = writable && entry && sourceId;
-            const label = update ? "Source update available" : same ? installed?.catalogSha256 ? "Installed" : "Published" : !entry ? "Not in this source"
-              : !entry.compatible ? "Unavailable on this PC"
-                : installed ? publication?.sha256 || installed.catalogSha256 ? "Differs from source" : "Unverified" : "Not installed";
-            const detail = entry && !entry.compatible ? compatibilityHint(entry) : publication?.available === false
-              ? i18n.t("The original plugin folder is unavailable.") : installed?.source?.kind === "catalog" && installed.source.sourceId !== sourceId
-                ? i18n.t("Installed from another source.") : undefined;
-            const comparisonHint = canCheckWrite && label === "Unverified" ? i18n.t("There is no publish record from this PC, so it is unclear whether the copies match. Publish to make them match.") : undefined;
-            const officialEntry = entry ? officialEntries.get(id) : undefined;
-            const matchesOfficial = officialEntry?.sha256 === entry?.sha256;
-            const mirrorHint = label === "Not in this source" && writable && officialId && installed?.source?.kind === "catalog" &&
-              installed.source.sourceId === officialId ? i18n.t("Use Import from official source to add this plugin here.") : undefined;
-            return <section key={id} aria-label={name}>
-              <Row label={<PluginHeading client={client} plugin={id} name={name} icon={entry?.icon} />} description={<>
-                <div>{version}</div>
-                {progressVisible
-                  ? <PluginApplySteps progress={progress} errorText={progress.error ? failure || pluginSourceError(progress.code, progress.reason) : undefined} catalog />
-                  : local ? <Status variant="plain" tone="progress" label={i18n.t(publishing ? "Publishing…" : "Applying…")} />
-                    : failure ? <div className="plugin-apply-error" role="alert">{failure}</div> : null}
-              </>}>
-                <div className={officialEntry ? "plugin-source-comparison" : undefined}>
-                  <span className="plugin-status">
-                    <Status variant="plain" tone={update || entry && !entry.compatible ? "warning" : same ? "ok" : "neutral"}
-                      label={i18n.t(label)} />
-                    {detail || description || comparisonHint || mirrorHint ? <Tooltip><TooltipTrigger render={<Button size="icon-sm" variant="ghost" aria-label={i18n.t("Plugin status details")} aria-description={[detail, mirrorHint, comparisonHint, description].filter(Boolean).join(" ")} />}><Info /></TooltipTrigger>
-                      <TooltipContent>{detail ? <div>{detail}</div> : null}{mirrorHint ? <div>{mirrorHint}</div> : null}{comparisonHint ? <div>{comparisonHint}</div> : null}{description ? <div>{description}</div> : null}</TooltipContent></Tooltip> : null}
-                  </span>
-                  {label === "Not in this source" && detail ? <div className="type-helper">{detail}</div> : null}
-                  {officialEntry ? <div className="plugin-status">
-                    <Status variant="plain" tone={matchesOfficial ? "ok" : "warning"}
-                      label={i18n.t(matchesOfficial ? "Matches official source" : "New version in official source")} />
-                    {!matchesOfficial ? <Tooltip>
-                      <TooltipTrigger render={<Button size="icon-sm" variant="ghost" aria-label={i18n.t("Importing again replaces this bundle with the official version.")} />}><Info /></TooltipTrigger>
-                      <TooltipContent>{i18n.t("Importing again replaces this bundle with the official version.")}</TooltipContent>
-                    </Tooltip> : null}
-                  </div> : null}
-                </div>
-                {entry?.compatible && (update || replace || !installed) ?
-                  <Button size="sm" variant="outline" disabled={locked}
-                    aria-label={i18n.t(update ? "Update {{name}}" : replace ? "Get {{name}} from this source" : "Install {{name}}", { name: entry.name })}
-                    onClick={event => {
-                      if (update) void apply(entry, "update");
-                      else {
-                        installButton.current = event.currentTarget;
-                        setConfirm({ entry, replaceName: replace ? installed?.name ?? name : undefined });
-                      }
-                    }}>{i18n.t(update ? "Update" : replace ? "Get from this source" : "Install")}</Button> : null}
-                {writable && officialEntry && !matchesOfficial ? <Button size="sm" variant="outline" disabled={locked}
-                  onClick={event => openMirror(event.currentTarget, id)}>{i18n.t("Import official version")}</Button> : null}
-                {canPublish || canUnpublish ? <div className="settings-actions">
-                  {canPublish ? <Button size="sm" variant="outline" disabled={locked} aria-label={i18n.t("Publish {{name}}", { name })}
-                    onClick={event => startPublish([{ id, name, env: publication?.env ?? [] }], event.currentTarget)}>{i18n.t("Publish plugin")}</Button> : null}
-                  {canUnpublish ? <Button size="sm" variant="destructive" disabled={locked} aria-label={i18n.t("Unpublish {{name}}…", { name })}
-                    onClick={event => { setProblem(""); setUnpublishTarget({ entry, sourceId, trigger: event.currentTarget }); }}>{i18n.t("Unpublish…")}</Button> : null}
-                </div> : null}
-              </Row>
-            </section>;
-          })}
-        </div>
-        {publishable.length ? <div className="settings-actions plugin-source-footer">
-          <Button size="sm" variant="outline" disabled={locked}
-            onClick={event => startPublish(publishable, event.currentTarget)}>{i18n.t("Publish all changes")}</Button>
-        </div> : null}
-      </> : null}
+      {rows?.length ? <div className="plugin-source-field plugin-source-filter">
+        <label className="type-helper" htmlFor={filterId}>{i18n.t("Filter plugins")}</label>
+        <Input ref={filterInput} id={filterId} value={filter} onChange={event => setFilter(event.target.value)} />
+      </div> : null}
+      {pendingPublish && <div>{plugins.find(plugin => plugin.id === pendingPublish.target)?.name ?? pendingPublish.target}
+        <PluginApplySteps progress={pendingPublish} /></div>}
+      {rows?.length === 0 ? <EmptyState title={i18n.t("This source has no plugins")} />
+        : visible?.length === 0 ? <EmptyState title={i18n.t("No plugins match the filter")} /> : null}
+      {visible?.length ? <SectionCard>
+        {visible.map(({ entry, installed, label, action, detail }) => {
+          const { id, name } = entry;
+          const local = attempt?.id === id && attempt.sourceId === sourceId ? attempt : undefined;
+          const progress = applyProgress.find(item => item.sourceId === sourceId && item.target === id &&
+            ["install", "update", "publish", "reload"].includes(item.action) && (!local || item.requestId === local.requestId));
+          const progressVisible = progress && (progress.error || progress.finishedAt === undefined);
+          const failure = failures[sourceId + ":" + id];
+          const none = i18n.t("No version");
+          const version = installed ? i18n.t("Source {{source}} · This PC {{local}}", { source: entry.version ?? none, local: installed.version ?? none })
+            : entry.version ? i18n.t("Version {{version}}", { version: entry.version }) : none;
+          const officialEntry = officialEntries.get(id);
+          const differs = officialEntry && officialEntry.sha256 !== entry.sha256;
+          const hints = [detail, entry.description, officialEntry && i18n.t(differs ? "New version in official source" : "Matches official source"),
+            differs && writable && i18n.t("Importing again replaces this bundle with the official version."),
+            action === "publish" && writable && i18n.t("This replaces the copy in the source. Others will get this version.")].filter(Boolean);
+          const item = publishable.find(item => item.id === id);
+          const primary = action === "match" && !item ? (checkingWrite ? undefined : "get")
+            : action === "publish" && !item ? undefined : action;
+          const tone = label === "Checking…" ? "progress" : label === "Installed" || label === "In sync" ? "ok"
+            : label === "Not installed" || label === "No publish record" ? "neutral" : "warning";
+          return <section key={id} aria-label={name}>
+            <Row label={<PluginHeading client={client} plugin={id} name={name} icon={entry.icon} />} description={<>
+              <div>{version}</div>
+              {progressVisible
+                ? <PluginApplySteps progress={progress} errorText={progress.error ? failure || pluginSourceError(progress.code, progress.reason) : undefined} catalog />
+                : local ? <Status variant="plain" tone="progress" label={i18n.t(publishing ? "Publishing…" : "Applying…")} />
+                  : failure ? <div className="plugin-apply-error" role="alert">{failure}</div> : null}
+            </>}>
+              {hints.length ? <Tooltip>
+                <TooltipTrigger render={<span tabIndex={0} aria-description={hints.join(" ")} />}>
+                  <Status variant="plain" tone={tone} label={i18n.t(label)} />
+                </TooltipTrigger>
+                <TooltipContent><span>{hints.join(" ")}</span></TooltipContent>
+              </Tooltip> : <Status variant="plain" tone={tone} label={i18n.t(label)} />}
+              {primary && <Button size="sm" variant="outline" disabled={locked}
+                aria-description={primary === "publish" ? i18n.t("This replaces the copy in the source. Others will get this version.") : undefined}
+                aria-label={i18n.t(primary === "update" ? "Update {{name}}" : primary === "get" ? "Get {{name}} from this source"
+                  : primary === "match" ? "Sync {{name}}…" : primary === "publish" ? "Publish {{name}}" : "Install {{name}}", { name })}
+                onClick={event => {
+                  if (primary === "update") void apply(entry, "update");
+                  else if (primary === "publish" && item) startPublish([item], event.currentTarget);
+                  else {
+                    installButton.current = event.currentTarget;
+                    setConfirm({ entry, installed, match: primary === "match" ? item : undefined });
+                  }
+                }}>{i18n.t(primary === "update" ? "Update" : primary === "get" ? "Get…" : primary === "match" ? "Sync…"
+                  : primary === "publish" ? "Publish plugin" : "Install")}</Button>}
+              {writable && <SourceMenu name={name} disabled={locked}
+                onMirror={differs ? trigger => openMirror(trigger, id) : undefined}
+                onUnpublish={trigger => { setProblem(""); setUnpublishTarget({ entry, sourceId: source.sourceId, trigger }); }} />}
+            </Row>
+          </section>;
+        })}
+      </SectionCard> : null}
     </> : null}
     <Dialog open={adding} onOpenChange={open => { if (!open && !saving) setAdding(false); }}>
       <DialogContent className="plugin-source-add-dialog" showCloseButton={false} preserveOutsideFocus finalFocus={addButton}>
@@ -412,10 +458,42 @@ export function PluginSources({ registry, plugins, applyProgress, change, busy, 
           onOpen={async folder => { setAddress(folder); setProblem(""); return ""; }} />
       </DialogContent>
     </Dialog>
+    <Dialog open={!!selection} onOpenChange={open => { if (!open) setSelection(undefined); }}>
+      <DialogContent className="plugin-source-add-dialog" showCloseButton={false} initialFocus={cancelPublish} finalFocus={publishButton}>
+        <DialogHeader><DialogTitle>{i18n.t("Publish my plugins")}</DialogTitle>
+          <DialogDescription className="plugin-source-address">{i18n.t("Publishing to {{source}} replaces listed copies. Others can install this version.", { source: source?.name ?? source?.path ?? "" })}</DialogDescription>
+        </DialogHeader>
+        {checking || !catalog.entries && !catalog.problem ? <Status variant="plain" tone="progress" label={i18n.t("Checking…")} />
+          : !publications || catalog.problem ? <InPlaceStatus tone="error">{catalog.problem ?? i18n.t("Could not check original")}</InPlaceStatus>
+          : !publishable.length ? <EmptyState title={i18n.t("No plugins to publish")} />
+          : <fieldset className="plugin-mirror-choices">
+            <legend className="sr-only">{i18n.t("Publish my plugins")}</legend>
+            <label className="plugin-mirror-choice">
+              <input type="checkbox" checked={selectedItems.length === publishable.length}
+                onChange={event => setSelection(event.target.checked ? publishable.map(item => item.id) : [])} />
+              {i18n.t("Select all plugins")}
+            </label>
+            <SectionCard>
+              {publishable.map(item => <label className="plugin-mirror-choice plugin-publish-choice" key={item.id}>
+                <input type="checkbox" checked={selection?.includes(item.id) ?? false} onChange={event => {
+                  setSelection(event.target.checked ? [...selection!, item.id] : selection!.filter(id => id !== item.id));
+                }} />
+                <span>{item.name} <span className="type-helper">{item.version}</span></span>
+                <span className="type-helper">{i18n.t(item.label)}</span>
+              </label>)}
+            </SectionCard>
+          </fieldset>}
+        <DialogFooter>
+          <Button ref={cancelPublish} size="sm" variant="outline" onClick={() => setSelection(undefined)}>{i18n.t("Cancel")}</Button>
+          <Button size="sm" disabled={locked || !selectedItems.length}
+            onClick={() => startPublish(selectedItems, publishButton.current!)}>{i18n.t("Publish selected ({{count}})", { count: selectedItems.length })}</Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
     <Dialog open={!!publishConfirm} onOpenChange={open => { if (!open) setPublishConfirm(undefined); }}>
       <DialogContent showCloseButton={false} initialFocus={cancelPublish}
         preserveOutsideFocus={() => !!publishButton.current && !publishButton.current.disabled}
-        finalFocus={() => publishButton.current?.disabled ? filterInput.current ?? true : publishButton.current ?? true}>
+        finalFocus={() => publishButton.current?.isConnected && !publishButton.current.disabled ? publishButton.current : filterInput.current ?? refreshButton.current ?? true}>
         <DialogHeader><DialogTitle>{i18n.t("Publish with these .env files?")}</DialogTitle>
           <DialogDescription>{i18n.t("These files from the original folder will be included. Remove files containing secrets before publishing.")}</DialogDescription></DialogHeader>
         <ul>{publishConfirm?.flatMap(item => item.env.map(file => <li key={item.id + ":" + file}>{item.name} · {file}</li>))}</ul>
@@ -479,22 +557,38 @@ export function PluginSources({ registry, plugins, applyProgress, change, busy, 
         finally { setSaving(false); }
       }} /> : null}
     <Dialog open={!!confirm} onOpenChange={open => { if (!open) setConfirm(undefined); }}>
-      <DialogContent showCloseButton={false} initialFocus={cancelInstall}
+      <DialogContent className="plugin-source-add-dialog" showCloseButton={false} initialFocus={cancelInstall}
         preserveOutsideFocus={() => !!installButton.current?.isConnected && !installButton.current.disabled} finalFocus={() => {
         const button = installButton.current;
         return (button?.isConnected && !button.disabled ? button : filterInput.current ?? refreshButton.current) ?? true;
       }}>
         <DialogHeader>
-          <DialogTitle>{i18n.t(confirm?.replaceName ? "Trust and get from this source?" : "Trust and install {{name}}?", { name: confirm?.entry.name ?? "" })}</DialogTitle>
+          <DialogTitle>{i18n.t(confirm?.match ? "Which copy of {{name}} should you keep?" : confirm?.installed
+            ? "Trust and get from this source?" : "Trust and install {{name}}?", { name: confirm?.entry.name ?? "" })}</DialogTitle>
           <DialogDescription>
-            {confirm?.replaceName ? <>{i18n.t("This replaces {{name}} on this PC with the copy from this source. Settings and data are kept, and future updates come from this source.", { name: confirm.replaceName })}<br /></> : null}
-            {i18n.t("This plugin runs with the Host OS permissions. Updates will not ask for trust again.")}
+            {confirm?.match ? i18n.t(confirm.match.label === "Both changed" ? "Both copies changed since you last published."
+              : "There is no publish record on this PC to compare with.") : confirm?.installed
+              ? <>{receiveHint}<br />{trustHint}</> : trustHint}
           </DialogDescription>
         </DialogHeader>
+        {confirm?.match && <SectionCard>
+          <label className="plugin-mirror-choice plugin-sync-choice">
+            <input type="radio" name="sync" checked={!confirm.publish} onChange={() => setConfirm({ ...confirm, publish: false })} />
+            <span>{i18n.t("Get from this source")}<span className="block type-helper">{receiveHint}</span></span>
+          </label>
+          <label className="plugin-mirror-choice plugin-sync-choice">
+            <input type="radio" name="sync" checked={!!confirm.publish} onChange={() => setConfirm({ ...confirm, publish: true })} />
+            <span>{i18n.t("Publish my copy")}<span className="block type-helper">{i18n.t("This replaces the copy in the source. Others will get this version.")}</span></span>
+          </label>
+        </SectionCard>}
+        {confirm?.match && <div className="type-helper">{i18n.t("If you get this plugin, it runs with the Host OS permissions. Updates will not ask for trust again.")}</div>}
         <DialogFooter>
           <Button ref={cancelInstall} size="sm" variant="outline" onClick={() => setConfirm(undefined)}>{i18n.t("Cancel")}</Button>
-          <Button size="sm" disabled={locked} onClick={() => { if (confirm) void apply(confirm.entry, confirm.replaceName ? "replace" : "install"); }}>
-            {i18n.t(confirm?.replaceName ? "Get from this source" : "Trust and install")}
+          <Button size="sm" disabled={locked} onClick={() => {
+            if (confirm?.publish && confirm.match) startPublish([confirm.match], installButton.current!);
+            else if (confirm) void apply(confirm.entry, confirm.installed ? "replace" : "install");
+          }}>
+            {i18n.t(confirm?.publish ? "Publish plugin" : confirm?.installed ? "Get from this source" : "Trust and install")}
           </Button>
         </DialogFooter>
       </DialogContent>

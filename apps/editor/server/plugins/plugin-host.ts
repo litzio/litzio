@@ -770,20 +770,28 @@ export class PluginHost {
     throw new CatalogError("publish_origin_unavailable", "This installation has no publishable origin.");
   }
 
-  private async publicationStatus(sourceId: string, entries: CatalogEntry[]) {
+  private async publicationStatus(sourceId: string, entries: CatalogEntry[], github: GitHubSource) {
+    const commits = new Map<string, Promise<{ commit: string }>>();
     const listed = new Map(entries.map(entry => [entry.id, entry.sha256]));
     return Object.fromEntries(await Promise.all([...this.installed].map(async ([id, { current: record }]) => {
       if ("catalog" in record && record.catalog) return [id, {}];
       try {
         const origin = this.publishOrigin(record);
         const previous = "publications" in record ? record.publications?.[sourceId] : undefined;
-        const current = previous && listed.get(id) === previous.sha256 ? "commit" in origin
-          ? publishOriginKey(origin)
-          : publishOriginKey(origin, await artifactDigestAsync(origin.directory, includeSourceFile)) : undefined;
+        // Publishing uses the applied commit, never the current branch or release.
+        if ("commit" in origin && previous && listed.has(id)) {
+          const { location, commit } = origin;
+          const key = [location.owner, location.repo, commit].join("/");
+          const lookup = commits.get(key) ?? github.commit(location, commit);
+          commits.set(key, lookup);
+          if ((await lookup).commit !== commit) return [id, { available: false }];
+        }
+        const current = previous && publishOriginKey(origin, "directory" in origin
+          ? await artifactDigestAsync(origin.directory, includeSourceFile) : undefined);
         return [id, {
           available: true,
           env: "directory" in origin ? await envFiles(origin.directory) : [],
-          ...(previous ? { sha256: previous.sha256, originChanged: previous.origin !== current } : {}),
+          ...(previous ? { sha256: previous.sha256, sourceChanged: listed.get(id) !== previous.sha256, originChanged: previous.origin !== current } : {}),
         }];
       } catch { return [id, { available: false }]; }
     })));
@@ -1522,7 +1530,7 @@ export class PluginHost {
           }
           if (action === "source-publications") assertWritableSource(directory);
           const catalog = await readCatalog(directory);
-          if (action === "source-publications") return { publications: await this.publicationStatus(sourceId, catalog.plugins), receipt: receipt("success") };
+          if (action === "source-publications") return { publications: await this.publicationStatus(sourceId, catalog.plugins, github), receipt: receipt("success") };
           const extensions = await readExtensions(directory, catalog);
           const plugins = catalog.plugins.map(entry => {
             const issue = compatibility(entry, this.productVersion);

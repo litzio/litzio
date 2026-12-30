@@ -110,7 +110,7 @@ export class GitHubSource {
     throw GitHubSourceError.fromHost(MISSING);
   }
 
-  private async commit(location: GitHubLocation, ref: string) {
+  async commit(location: GitHubLocation, ref: string) {
     const value = await this.json<{ sha: string; commit: { tree: { sha: string } } }>(this.repoRoute(location, `commits/${segments(ref)}`));
     return { commit: value.sha, root: value.commit.tree.sha };
   }

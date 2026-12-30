@@ -4277,7 +4277,7 @@ test("plugin CLI exposes official source results and publication removal receipt
     { args: ["about", "local.example", "--source", source.sourceId], body: { action: "about", id: "local.example", source: source.sourceId },
       result: { about: null }, exit: 0 },
     { args: ["sources", "publications", "C:/shared/plugins"], body: { action: "source-publications", source: "C:/shared/plugins" },
-      result: { publications: { local: { available: true, sha256: "saved", originChanged: true }, missing: { available: false }, catalog: {} } }, exit: 0 },
+      result: { publications: { local: { available: true, sha256: "saved", sourceChanged: true, originChanged: false }, missing: { available: false }, catalog: {} } }, exit: 0 },
     { args: ["sources", "publications", source.sourceId], body: { action: "source-publications", source: source.sourceId },
       result: { code: "source_read_only", error: "Web plugin sources are read-only." }, exit: 1 },
     { args: ["sources", "remove", source.sourceId], body: { action: "source-remove", source: source.sourceId },
