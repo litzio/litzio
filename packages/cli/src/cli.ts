@@ -6,6 +6,8 @@ import { osTrashAvailable, trashFile } from "../../../apps/editor/server/os-tras
 import { createDocumentSourceFile } from "../../../apps/editor/server/document-create.ts";
 import { brand } from "../../../brand.ts";
 import { readBibliographySources } from "../../../apps/editor/server/bibliography.ts";
+import { highlightSetsCli, parseHighlightArgs } from "./highlight-sets.ts";
+import { parseWorkflowArgs, workflowsCli } from "./workflows.ts";
 import { PLUGINS_USAGE, pluginCommandTokens } from "./plugin-usage.ts";
 import { versionText } from "./version.ts";
 import { parseArgs } from "node:util";
@@ -144,13 +146,19 @@ const COMMANDS: CommandSpec[] = [
     usage: `${brand.cliCommand} local-write-statistics --host <origin> --json`,
     details: ["Temporary verify-local-write counters for #1986. Returns sums and unique document counts without paths or document contents."] },
   { name: "plugins", readOnly: args => {
-      const [, command, action] = pluginCommandTokens(args);
-      return command === "about" || command === "sources" && action === "publications";
+      const tokens = pluginCommandTokens(args);
+      const [, command, action] = tokens;
+      if (command === "settings") return tokens.length === 3 && !action.startsWith("--");
+      if (command === "sources") return ["list", "show", "publications"].includes(action);
+      return ["list", "about", "notifications", "file-actions", "source-plugins", "validate", "check-updates", "storage-show", "secret-status"].includes(command);
     }, group: "Serve", summary: "Manage plugins on an explicit target Host", usage: `${brand.cliCommand} ${PLUGINS_USAGE}`, details: ["plugins sources publications reads per-installation publication status by source ID or absolute path of a registered folder source. Web sources are not supported.", "plugins settings <id> reads the current settings. Add --file <json-file> to write settings.", "plugins list includes each declared public operation ID, effect, assistant flag and input schema.", "plugins install <id-or-directory> validates, bundles if needed, registers, trusts, enables and reloads. ID resolves under the Host authoring directory; repeat after edits. Validation failures return file/location diagnostics. Manual registration never executes code. Community plugins require explicit registration trust before enable; enable --trust --registration <registrationId> records trust and enables only that inspected registration. Read registrationId from plugins list; a replaced registration requires fresh confirmation. Updates retain trust until registration is removed or replaced. New registrations are disabled by default."] },
 
   { name: "open", readOnly: true, group: "Serve", summary: "Open a file in a Litzio window", usage: `${brand.cliCommand} open <path> [--beside] [--host <origin>]`, details: ["The file must exist and the Host must allow it. The receiving window's opened folders do not limit it. HTML opens in an isolated preview tab. Prints a JSON receipt when the Host queues the request.", "Uses the local daemon by default. --beside requests the other editor group."] },
   { name: "operation", group: "Serve", summary: "Invoke a declared plugin operation", usage: `${brand.cliCommand} operation invoke <pluginId.operationId> --input <json-file> --host <origin> --json`, details: ["Uses only the named Host. Does not retry or fall back to local execution."] },
-  { name: "highlight-sets", group: "Serve", summary: "Manage highlight sets on a target Host",
+  { name: "highlight-sets", readOnly: args => {
+      const { reading, values } = parseHighlightArgs(args.slice(1));
+      return reading && values.out === undefined;
+    }, group: "Serve", summary: "Manage highlight sets on a target Host",
     usage: `${brand.cliCommand} highlight-sets <command> --host <origin> --json`,
     details: ["list | read <id> [--path <document>] [--folder <folder>]", "create --file <json> | update <id> --file <json>",
       "delete <id> --if-revision <revision>", "apply <file> <id|off|clear> | folder <folder> <id|clear>",
@@ -160,7 +168,7 @@ const COMMANDS: CommandSpec[] = [
       "Create file: {name, words?: [{text, color}], path?: absoluteDocumentPath}. The optional application is saved with the set.",
       "Update file: {name?, words?: [{text, color}]}. Use color:null to remove the entry. All writes accept --if-revision.",
       "Uses absolute Host paths and only the named Host. Re-read after uncertainty. No dry run or automatic retry."] },
-  { name: "workflows", group: "Serve", summary: "Register and run workflows on a target Host",
+  { name: "workflows", readOnly: args => parseWorkflowArgs(args.slice(1)).reading, group: "Serve", summary: "Register and run workflows on a target Host",
     usage: `${brand.cliCommand} workflows <command> --host <origin> --json`,
     details: ["register <file> | list | show <id> | remove <id> | enable <id> | disable <id> | start <id> [--input <json-file>]",
       "runs [<id>] | run-show <run> | approve <run> <step> | reject <run> <step> | cancel <run> | retry <run>",
@@ -175,7 +183,7 @@ const COMMANDS: CommandSpec[] = [
       "Registration refuses unknown operations, operations without workflow: true, folder-scoped operations and undeclared result names, listing each issue. Registering an existing ID replaces it; runs keep the definition they started with.",
       "Steps call public plugin operations like operation invoke, including writes. Retry continues from the step that did not succeed; a retried write step may write twice, so check its target first.",
       "Uses only the named Host. No automatic retry or local fallback."] },
-  { name: "assistant", readOnly: args => args[1] === "file-change-compare", group: "Serve", summary: "Read or configure official Assistant settings",
+  { name: "assistant", readOnly: args => args[1] === "file-change-compare" || args[1] === "settings", group: "Serve", summary: "Read or configure official Assistant settings",
     usage: `${brand.cliCommand} assistant import-image <document> --source <absolute-image-path> | assistant delete <id> --host <origin> | assistant rename <id> --title <text> --host <origin> | assistant archive <id> --host <origin> | assistant unarchive <id> --host <origin> | assistant settings | assistant configure --file <json-file> | assistant provider-log <id> <codex|copilot|ollama> --host <origin> | assistant provider-update <codex|copilot> [--check] --host <origin> | assistant provider-install <codex|copilot> --host <origin> | assistant provider-login <codex|copilot> [--device-code|--terminal|--cancel] --host <origin> | assistant conversations --host <origin> | assistant conversation <id> --host <origin> | assistant file-change-compare <id> <turn-id> <path> --host <origin> [--json] | assistant answer <id> --file <json-file> --host <origin>`, details: ["configure takes the complete Assistant settings snapshot. Set provider, model and reasoningEffort to empty strings to clear the default provider; validation errors name the field and allowed values or reason. Uses the same Host operation as HTTP; failures exit nonzero.", "rename, archive and unarchive change only the history entry; archive keeps everything and hides the conversation from the default history, and sending a message unarchives it. conversations lists the target Host history and known activity in last-send order; a conversation waiting on a plain question the Host can still deliver an answer to lists it as activity.userInput (turnId, requestId, questions), the values answer takes; permission approvals and secret forms list the summary and an opaque request ID when available. Read their full requests with conversation. conversation explicitly reopens the target Host snapshot without starting a turn. file-change-compare prints JSON comparing the recorded before text with the current file. Use the exact fileChanges path in the same Host session after the response finishes. answer takes { turnId, requestId, answers } and uses the same question validation and provider delivery as the chat. No local fallback or automatic retry.", "provider-update takes the executable (copilot also runs the Ollama provider) and runs its own update command on the target Host, waits for it and prints the run (status, exitCode, output) with the re-read version; it fails when the update fails or another update of that CLI is running. --check only prints the installed version, the latest public release status (current, available or unknown) and the last run; a sign-in's device code appears only in provider-login.", "provider-install installs the missing CLI on a Windows Host with winget (winget install --id OpenAI.Codex or GitHub.Copilot, --exact), waits for it and prints the run with the re-read path and version; it fails when winget is missing or fails, and is refused when the CLI is already installed or the Host is not Windows.", "provider-login signs in on the Host and waits until it ends. copilot runs copilot login with the executable diagnostics found: the device flow prints the address and one-time code to stderr. codex signs in over the Codex app-server: it prints the ChatGPT sign-in address to open in a browser on the Host's computer, or with --device-code an address and one-time code for any browser. --terminal instead opens an interactive Windows console for the CLI's own login and returns immediately. The sign-in prints the run with whether the Host still needs a sign-in. --cancel ends a running sign-in. The CLI keeps its token in its own store; Litzio never reads it. Update, installation and sign-in share one run per executable."] },
   {
     name: "apply-batch",
@@ -248,7 +256,7 @@ const COMMANDS: CommandSpec[] = [
       "Offset must point to an existing citation; it removes the whole group. An unsaveable empty block is refused.", ...PATH_NOTE],
   },
   {
-    name: "daemon",
+    name: "daemon", readOnly: args => args[1] === "status",
     group: "Serve",
     summary: "Run and manage the HTTP daemon",
     usage: `${brand.cliCommand} daemon run [--root <folder> ...] [--port <port>] [--host <IP>] [--public-origin <origin>] [--channel <stable|beta|development>]`,
@@ -1601,8 +1609,8 @@ export async function runCliAsync(args: string[]): Promise<number> {
     } catch (error) { return reportError(args, error); }
   }
   if (args[0] === "app-reset" && !args.includes("--version") && !isCommandHelpRequest(args.slice(1))) return (await import("./app-reset.ts")).appResetCli(args.slice(1));
-  if (args[0] === "highlight-sets" && !args.includes("--version") && !isCommandHelpRequest(args.slice(1))) return (await import("./highlight-sets.ts")).highlightSetsCli(args.slice(1));
-  if (args[0] === "workflows" && !args.includes("--version") && !isCommandHelpRequest(args.slice(1))) return (await import("./workflows.ts")).workflowsCli(args.slice(1));
+  if (args[0] === "highlight-sets" && !args.includes("--version") && !isCommandHelpRequest(args.slice(1))) return highlightSetsCli(args.slice(1));
+  if (args[0] === "workflows" && !args.includes("--version") && !isCommandHelpRequest(args.slice(1))) return workflowsCli(args.slice(1));
   if (["plugins", "operation"].includes(args[0]) && !args.includes("--version") && !isCommandHelpRequest(args.slice(1))) return (await import("./plugins.ts")).pluginCli(args);
   if (args[0] !== "assistant" || args.includes("--version") || isCommandHelpRequest(args.slice(1))) return runCli(args);
   try {
@@ -1705,12 +1713,17 @@ export async function runCliAsync(args: string[]): Promise<number> {
   } catch (error) { return reportError(args, error); }
 }
 
+export function isReadOnlyCommand(args: string[]): boolean {
+  const readOnly = findCommand(args[0])?.readOnly;
+  try { return typeof readOnly === "function" ? readOnly(args) : readOnly === true; }
+  catch { return false; } // Invalid options never exempt a command from the writer guard.
+}
+
 if (import.meta.main) {
   const args = process.argv.slice(2);
   let releaseResetGuard: (() => void) | undefined;
   try {
-    const readOnly = findCommand(args[0])?.readOnly;
-    if (args.length && args[0] !== "app-reset" && args[0] !== "help" && !(typeof readOnly === "function" ? readOnly(args) : readOnly) && !isCommandHelpRequest(args) && !isCommandHelpRequest(args.slice(1)) && !args.includes("--version")) {
+    if (args.length && args[0] !== "app-reset" && args[0] !== "help" && !isReadOnlyCommand(args) && !isCommandHelpRequest(args) && !isCommandHelpRequest(args.slice(1)) && !args.includes("--version")) {
       try { releaseResetGuard = new (await import("../../../apps/editor/server/reset-guard.ts")).ResetGuard().actor("cli"); }
       catch (error) { throw new Error(`Cannot acquire the app-reset writer guard: ${(error as Error).message}. This write command cannot run with restricted permissions. Edit the document file directly with the editing tool, then run litzio check.`); }
     }

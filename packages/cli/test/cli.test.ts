@@ -35,7 +35,7 @@ import {
   numberingReport,
 } from "@litzio/core";
 import { textRevision } from "@litzio/file-commit";
-import { runCli, runCliAsync } from "../src/cli.ts";
+import { isReadOnlyCommand, runCli, runCliAsync } from "../src/cli.ts";
 import { parseHostOrigin } from "../src/host-json-request.ts";
 import { handleDocumentRequest } from "../../../apps/editor/server/document-api.ts";
 import { OPEN_FILE_ROUTE, OPEN_SUBMISSION_ENV } from "../../../apps/editor/shared/open-file.ts";
@@ -132,6 +132,19 @@ test("inspect appends both counts without changing the file or revision", () => 
   assert.equal(text.status, 0, text.stderr);
   assert.match(text.stdout, /Characters \(with spaces\): 12\r?\nCharacters \(without spaces\): 11\r?\n$/);
   assert.equal(readFileSync(file, "utf8"), source);
+});
+
+test("the reset guard distinguishes Host queries from writes after parsing options", () => {
+  const host = ["--host", "http://127.0.0.1", "--json"];
+  assert.ok(isReadOnlyCommand(["plugins", "list", ...host]));
+  assert.ok(isReadOnlyCommand(["plugins", ...host, "settings", "sample"]));
+  assert.ok(!isReadOnlyCommand(["plugins", ...host, "settings", "sample", "--file", "settings.json"]));
+  assert.ok(!isReadOnlyCommand(["plugins", "--unknown", "list", ...host]));
+  assert.ok(isReadOnlyCommand(["workflows", ...host, "list"]));
+  assert.ok(!isReadOnlyCommand(["workflows", ...host, "start", "list"]));
+  assert.ok(isReadOnlyCommand(["highlight-sets", ...host, "export", "sample"]));
+  assert.ok(!isReadOnlyCommand(["highlight-sets", "--out=copy.json", ...host, "export", "sample"]));
+  assert.ok(!isReadOnlyCommand(["highlight-sets", ...host, "unknown"]));
 });
 
 test("read-only CLI commands run without a reset lease while writers still refuse a blocked guard", async t => {

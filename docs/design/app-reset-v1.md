@@ -56,7 +56,7 @@ Windows에서 profile·cache를 생략하면 공식 기본 위치를 사용한�
 
 [ResetGuard](../../apps/editor/server/reset-guard.ts)의 상태 소유자는 같은 OS 계정이다. 기본 위치는 Host base 밖의 `~/.litzio-reset-guard`; 검증은 `LITZIO_RESET_DIR`로 격리한다. 같은 계정의 여러 채널·설치본이 Host base/daemon override와 무관하게 참여해야 하므로 기존 한 채널의 daemon lock이나 한 profile의 작업 요약만으로 대체할 수 없다. gate는 문서 세션이나 범용 persistence가 아니라 초기화와 writer 수명 사이의 좁은 배타 제어다.
 
-Desktop·HTTP/Vite Host·실행 CLI가 프로세스 수명 동안 고유 actor lease를 등록한다. 일반 CLI의 순수 help/version과 읽기 전용 check·inspect·compare·local-write-statistics는 참여하지 않는다.
+Desktop·HTTP/Vite Host·실행 CLI가 프로세스 수명 동안 고유 actor lease를 등록한다. 일반 CLI의 순수 help/version과 읽기 전용 명령(예: check·inspect·compare·local-write-statistics·plugins list·workflows list)은 참여하지 않는다. 목록·상태 조회는 CLI가 사용자 파일이나 앱 데이터를 쓰지 않고 요청한 작업 자체도 저장 데이터를 바꾸지 않을 때만 잠금을 생략하며, Host의 첫 플러그인 실행 준비와 파생 파일 정리는 Host 자체의 잠금으로 보호한다.
 
 - Windows: writer는 PID·역할과 자기 시작 시각의 근사값(`Date.now() - process.uptime()`)을 담은 고유 actor 파일(`actor-<pid>-<role>-<uuid>.json`)을 먼저 쓴다. 그다음 그 파일을 공유 없이 연 채로 유지한다(libuv `UV_FS_O_EXLOCK`). 등록에 OS 조회가 없다. 열기가 다른 프로그램 때문에 실패해도 파일만으로 등록한다. 열린 핸들은 살아 있다는 증거로만 쓴다. 핸들이 없다고 종료로 판정하지 않는다(네트워크 홈의 연결 끊김 등으로 핸들이 닫힐 수 있다).
 - 초기화의 판정:
