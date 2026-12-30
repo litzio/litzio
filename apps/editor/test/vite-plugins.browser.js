@@ -1,4 +1,4 @@
-async (page, { expect, pluginFixture, screenshots, openFolderPicker, brand }) => {
+async (page, { modelMenu, expect, pluginFixture, screenshots, openFolderPicker, brand }) => {
   const closeManager = async () => {
     await page.getByRole("button", { name: "Expand Explorer", exact: true }).click();
     await expect(page.locator("#panel-plugins")).toHaveCount(0);
@@ -56,8 +56,7 @@ async (page, { expect, pluginFixture, screenshots, openFolderPicker, brand }) =>
   const assistant = page.getByTestId("assistant-panel");
   const message = assistant.getByRole("textbox", { name: "Message assistant" });
   const stop = assistant.getByRole("button", { name: "Stop response", exact: true });
-  await assistant.getByRole("button", { name: "AI provider settings", exact: true }).click();
-  await page.getByRole("menuitem", { name: "Codex", exact: true }).click();
+  await modelMenu(assistant).choose("AI provider", "Codex");
   await message.fill("Install fixture from: " + pluginFixture.directory);
   await assistant.getByRole("button", { name: "Send message", exact: true }).click();
   await expect(stop).toBeVisible();

@@ -1,4 +1,4 @@
-async (page, { closeSettingsDialog, expect, openPath, openDocument, reloadDocument, assistantFixture, screenshots, brand, waitForExplorerLayout, activeDocument }) => {
+async (page, { modelMenu, closeSettingsDialog, expect, openPath, openDocument, reloadDocument, assistantFixture, screenshots, brand, waitForExplorerLayout, activeDocument }) => {
   const origin = page.url().split('/').slice(0, 3).join('/');
   const settingsModal = page.getByTestId('settings-dialog');
   // No model or account is used by browser tests; Host lifecycle is covered headlessly.
@@ -278,11 +278,13 @@ async (page, { closeSettingsDialog, expect, openPath, openDocument, reloadDocume
     if (screenshots) await page.screenshot({ path: `tmp/970-assistant-${width}-open.png` });
   }
   await page.setViewportSize({ width: 1440, height: 1000 });
-  await expect(panel.getByRole('button', { name: 'Model settings', exact: true })).toContainText('GPT Sol');
-  // The menu keeps its opaque surface and boundary (#1124). Read the translucent
+  const composer = modelMenu(panel);
+  await expect(composer.name).toHaveText('GPT Sol');
+  await expect(composer.effort).toHaveText('high');
+  // The menu keeps its opaque surface and boundary (#1124). Read the borderless
   // trigger over its panel in sRGB, including the open trigger's stronger tint.
   const assertChoiceContrast = async () => {
-    const values = await page.locator('.assistant-controls button:not(:disabled), .assistant-choices, .assistant-choices [role=menuitem]').evaluateAll(nodes => nodes.map(node => {
+    const values = await page.locator('.assistant-controls button:not(:disabled), .assistant-choices, .assistant-choices [role^=menuitem]:not([data-disabled])').evaluateAll(nodes => nodes.map(node => {
       const style = getComputedStyle(node);
       const trigger = node.matches('.assistant-controls button');
       let surface = trigger ? node.parentElement : node;
@@ -300,7 +302,7 @@ async (page, { closeSettingsDialog, expect, openPath, openDocument, reloadDocume
       const background = trigger ? rgba(base, style.backgroundColor) : rgba(base);
       const lum = value => value.slice(0, 3).map(v => { v /= 255; return v <= .04045 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4; }).reduce((s, v, i) => s + v * [.2126, .7152, .0722][i], 0);
       const ratio = (a, b) => (Math.max(lum(a), lum(b)) + .05) / (Math.min(lum(a), lum(b)) + .05);
-      return { trigger, menu: node.matches('.assistant-choices'), face: rgba(style.backgroundColor)[3], edge: rgba(style.borderColor)[3],
+      return { trigger, menu: node.matches('.assistant-choices'), edge: rgba(style.borderColor)[3],
         boundary: ratio(rgba(style.borderColor), background), text: ratio(rgba(style.color), background), border: parseFloat(style.borderWidth), alpha: background[3] };
     }));
     expect(values.some(value => value.trigger)).toBe(true);
@@ -308,8 +310,6 @@ async (page, { closeSettingsDialog, expect, openPath, openDocument, reloadDocume
     for (const value of values) {
       if (value.trigger) {
         expect(value.edge).toBe(0);
-        expect(value.face).toBeGreaterThan(0);
-        expect(value.face).toBeLessThan(255);
       }
       if (value.menu) {
         expect(value.border).toBeGreaterThanOrEqual(1);
@@ -319,9 +319,9 @@ async (page, { closeSettingsDialog, expect, openPath, openDocument, reloadDocume
       expect(value.text).toBeGreaterThanOrEqual(4.5);
     }
   };
-  await panel.getByRole('button', {name: 'AI provider settings', exact: true}).click();
-  await expect(page.getByRole('menu', {name: 'AI provider settings', exact: true}).getByRole('menuitem')).toHaveText([/^GitHub Copilot/, /^Codex/, /^Ollama/]);
-  await page.keyboard.press('Escape');
+  await composer.open();
+  await expect(composer.group('AI provider').getByRole('menuitemradio')).toHaveText(['GitHub Copilot', 'Codex', 'Ollama']);
+  await composer.close();
   await panel.getByRole('button', {name: 'Close assistant', exact: true}).click();
   await page.getByRole('button', {name: 'Settings', exact: true}).click();
   await page.getByRole('navigation', {name: 'Settings categories'}).getByRole('button', {name: 'Assistant', exact: true}).click();
@@ -329,13 +329,14 @@ async (page, { closeSettingsDialog, expect, openPath, openDocument, reloadDocume
   await page.getByRole('button', {name: /^Assistant(?: — |$)/}).click();
   await expect(message).toBeEnabled();
   const defaultWrites = settingsWrites.length;
-  await panel.getByRole('button', {name: 'AI provider settings', exact: true}).click();
-  await page.getByRole('menuitem', {name: 'GitHub Copilot', exact: true}).click();
-  await expect(panel.getByRole('button', {name: 'Model settings', exact: true})).toHaveText('Auto');
-  await expect(panel.getByRole('button', {name: 'AI provider settings', exact: true})).toBeEnabled();
+  await composer.open();
+  await composer.option('AI provider', 'GitHub Copilot').click();
+  await expect(composer.name).toHaveText('Auto');
+  await expect(composer.option('AI provider', 'Codex')).toBeEnabled();
+  await composer.close();
   await panel.getByRole('button', {name: 'New conversation', exact: true}).click();
-  await expect(panel.getByRole('button', {name: 'AI provider settings', exact: true})).toHaveText('Codex');
-  await expect(panel.getByRole('button', {name: 'Model settings', exact: true})).toHaveText('GPT Sol');
+  await expect(composer.button).toHaveAccessibleDescription(/^Codex · GPT Sol · /);
+  await expect(composer.name).toHaveText('GPT Sol');
 
   await panel.getByRole('button', {name: 'Permission mode settings', exact: true}).click();
   await expect(page.getByRole('menuitem', {name: 'Full access', exact: true})).toBeDisabled();
@@ -347,7 +348,7 @@ async (page, { closeSettingsDialog, expect, openPath, openDocument, reloadDocume
   // Linux CI reached the forced focus 14ms after selecting an item, then Tab 4ms later.
   await expect(page.getByRole('menu', {name: 'Permission mode', exact: true})).toHaveCount(0);
   await expect(permissionButton).toBeFocused();
-  await panel.getByRole('button', { name: 'Reasoning effort settings', exact: true }).focus();
+  await composer.button.focus();
   await page.keyboard.press('Tab');
   try {
     await expect(permissionButton).toBeFocused();
@@ -380,10 +381,25 @@ async (page, { closeSettingsDialog, expect, openPath, openDocument, reloadDocume
   await panel.getByRole('button', { name: 'Model settings', exact: true }).focus();
   await page.keyboard.press('Enter');
   await expect(page.getByRole('menu', {name: /^(Model settings|모델 설정)$/})).toBeVisible();
-  await expect(page.getByRole('menuitem', {name: 'GPT Sol', exact: true})).toHaveAttribute('aria-current', 'true');
+  await expect(composer.option('Model', 'GPT Sol')).toHaveAttribute('aria-checked', 'true');
   await assertChoiceContrast();
+  // #3025: Down walks every group from the first choice, Left and Right move inside a line of segments, and choosing keeps the menu open.
+  await page.keyboard.press('Home');
+  await expect(composer.option('AI provider', 'GitHub Copilot')).toBeFocused();
+  await page.keyboard.press('ArrowRight');
+  await expect(composer.option('AI provider', 'Codex')).toBeFocused();
+  for (const [group, name] of [['AI provider', 'Ollama'], ['Model', 'GPT Sol'], ['Model', 'GPT Luna'], ['Reasoning effort', 'medium']]) {
+    await page.keyboard.press('ArrowDown');
+    await expect(composer.option(group, name)).toBeFocused();
+  }
+  await page.keyboard.press('Enter');
+  await expect(composer.effort).toHaveText('medium');
+  await page.keyboard.press('ArrowRight');
+  await page.keyboard.press('Enter');
+  await expect(composer.effort).toHaveText('high');
+  await expect(composer.menu).toBeVisible();
   await page.keyboard.press('Escape');
-  await expect(panel.getByRole('button', { name: 'Model settings', exact: true })).toBeFocused();
+  await expect(composer.button).toBeFocused();
   const initialWidth = await panel.evaluate(element => element.getBoundingClientRect().width);
   const resize = panel.getByRole('separator'); await resize.focus(); await page.keyboard.press('ArrowLeft');
   await expect(resize).toHaveAttribute('aria-valuenow', String(Math.min(560, initialWidth + 20)));
@@ -681,8 +697,13 @@ async (page, { closeSettingsDialog, expect, openPath, openDocument, reloadDocume
   await expect(panel.locator('.assistant-user .assistant-reference')).toHaveText(['document.md', 'Image 1', 'Image 2', 'Image 3']);
   await expect(panel.locator('.assistant-user .assistant-reference img')).toHaveCount(3);
   await expect(draftChips).toHaveCount(0);
-  await expect(panel.getByRole('button', { name: 'Model settings', exact: true })).toBeDisabled();
-  await expect(panel.getByRole('button', {name: 'AI provider settings', exact: true})).toBeDisabled();
+  await expect(composer.button).toBeDisabled();
+  // #1811: while everything is locked the choice is a named keyboard stop whose tooltip gives the reason.
+  const lockedModel = panel.locator('span[tabindex="0"]').and(panel.getByLabel('Model settings', { exact: true }));
+  for (let tab = 0; tab < 4 && !await lockedModel.evaluate(element => element === document.activeElement); tab++) await page.keyboard.press('Tab');
+  await expect(lockedModel).toBeFocused();
+  await expect(page.locator('[data-slot=tooltip-content][data-open]')).toContainText('Wait for the assistant response to finish.');
+  await message.focus();
   expect(sent.at(-1).provider).toBe('codex'); expect(sent.at(-1).permissionMode).toBe('read-only');
   expect(settings.permissionMode).toBe('opened-folders');
   selected.turns[0].items.find(item => item.kind === 'assistant').text = 'The unsaved paragraph adds a clear qualification. Check the stated conditions before using the conclusion.';
@@ -741,7 +762,7 @@ async (page, { closeSettingsDialog, expect, openPath, openDocument, reloadDocume
   await skillOptions.getByRole('option').click();
   await expect(draftChips).toHaveCount(1);
   await message.press('End'); await page.keyboard.type('Focus on the unsaved paragraph.', { delay: 30 });
-  await expect(panel.locator('.assistant-footer > button')).toHaveCount(1);
+  await expect(panel.locator('.assistant-controls > button')).toHaveCount(1);
   await expect(panel.getByRole('button', { name: 'Stop response', exact: true })).toHaveCount(0);
   await panel.getByRole('button', { name: 'Steer conversation' }).click();
   await expect(message).toHaveValue('');
@@ -761,12 +782,19 @@ async (page, { closeSettingsDialog, expect, openPath, openDocument, reloadDocume
   await expect(draftChips).toHaveCount(0);
   expect(sent[1].id).toBe('thread-1');
   await expect(panel.getByText('Context is nearly full. Start a new conversation soon.', { exact: true })).toBeVisible();
-  await panel.getByRole('img', { name: 'Context usage' }).hover();
+  // #3025: the line itself shows what the provider gives, without hovering.
+  const usageLine = panel.getByRole('group', { name: 'Usage', exact: true });
+  // A window that is shown again reads at once; otherwise a changed value arrives with the next 5s poll.
+  const showWindowAgain = () => page.evaluate(() => { document.dispatchEvent(new Event('visibilitychange')); });
+  await expect(usageLine).toHaveText('Usage5 hours 28%Weekly 12%Context 81%');
+  await expect(usageLine.locator('[data-tone=warning]')).toHaveText('Context 81%');
+  const usageHeight = (await usageLine.boundingBox()).height;
+  await panel.getByRole('group', { name: 'Usage', exact: true }).hover();
   await expect(page.locator('[data-slot=tooltip-content][data-open]')).toContainText('810 / 1,000 tokens · 81%');
   const contextTooltip = page.locator('[data-slot=tooltip-content][data-open]');
   await expect(contextTooltip).toContainText('ChatGPT login · example@example.invalid · plus');
   await expect(contextTooltip).toContainText('5 hours · 28% used');
-  await expect(contextTooltip).toContainText('7 days · 12% used');
+  await expect(contextTooltip).toContainText('Weekly · 12% used');
   await expect(contextTooltip).toContainText('Resets ');
   // Quota windows remain single readable rows inside the tooltip, not clipped.
   for (const row of await contextTooltip.locator('p').all()) {
@@ -779,7 +807,8 @@ async (page, { closeSettingsDialog, expect, openPath, openDocument, reloadDocume
   summaryLimits = [{ name: 'Codex', windows: [], planType: 'business',
     individualLimit: { limit: 500, used: 208.24, remainingPercent: 58, resetsAt: 1795478400 },
     credits: { hasCredits: true, unlimited: false, balance: null }, spendControlReached: true }];
-  await panel.getByRole('img', { name: 'Context usage' }).hover();
+  await showWindowAgain();
+  await panel.getByRole('group', { name: 'Usage', exact: true }).hover();
   await expect(contextTooltip).toContainText('Individual limit · 208 / 500 · 42% used');
   await expect(contextTooltip).toContainText('58% remaining');
   await expect(contextTooltip).toContainText('Credits available');
@@ -790,22 +819,28 @@ async (page, { closeSettingsDialog, expect, openPath, openDocument, reloadDocume
   await page.mouse.move(0, 0); await expect(page.locator('[data-slot=tooltip-content]')).toHaveCount(0);
   summaryLimits = undefined; summaryAccount = { ...summaryAccount, planType: 'plus' };
   summaryFail = true;
+  await showWindowAgain();
   await message.focus();
-  const contextRing = panel.getByRole('img', { name: 'Context usage' });
+  const contextRing = panel.getByRole('group', { name: 'Usage', exact: true });
   for (let tab = 0; tab < 12 && !await contextRing.evaluate(element => element === document.activeElement); tab++) await page.keyboard.press('Tab');
   await expect(contextRing).toBeFocused();
   await expect(contextTooltip).toContainText('Unavailable');
   await expect(contextTooltip).not.toContainText('private provider failure');
   await expect(panel.getByRole('button', { name: 'Stop response', exact: true })).toBeEnabled();
-  await panel.getByRole('img', { name: 'Context usage' }).blur();
+  await panel.getByRole('group', { name: 'Usage', exact: true }).blur();
   await expect(page.locator('[data-slot=tooltip-content]')).toHaveCount(0);
   summaryFail = false; summaryAccount = { type: 'apiKey' };
-  await panel.getByRole('img', { name: 'Context usage' }).hover();
+  await showWindowAgain();
+  await panel.getByRole('group', { name: 'Usage', exact: true }).hover();
   await expect(contextTooltip).toContainText('API key login');
+  // Without limits their place stays empty and the line keeps its height.
+  await expect(usageLine).toHaveText('Context 81%');
+  expect((await usageLine.boundingBox()).height).toBe(usageHeight);
   await expect(contextTooltip).not.toContainText('Usage and limits');
   await page.mouse.move(0, 0); await expect(page.locator('[data-slot=tooltip-content]')).toHaveCount(0);
   summaryAccount = null;
-  await panel.getByRole('img', { name: 'Context usage' }).hover();
+  await showWindowAgain();
+  await panel.getByRole('group', { name: 'Usage', exact: true }).hover();
   await expect(contextTooltip).toContainText('Codex login is required on the Host.');
   await expect(contextTooltip).not.toContainText('Usage and limits');
   await page.mouse.move(0, 0); await expect(page.locator('[data-slot=tooltip-content]')).toHaveCount(0);
@@ -1022,7 +1057,7 @@ async (page, { closeSettingsDialog, expect, openPath, openDocument, reloadDocume
   selected.turns[0].status = 'inProgress';
   await expect(panel.getByRole('button', { name: 'Stop response' })).toBeEnabled();
 
-  const actionButton = panel.locator('.assistant-footer > button');
+  const actionButton = panel.locator('.assistant-controls > button');
   const buttonNode = await actionButton.elementHandle();
   await message.fill('Draft direction');
   await expect(actionButton).toHaveAccessibleName('Steer conversation');
@@ -1049,6 +1084,19 @@ async (page, { closeSettingsDialog, expect, openPath, openDocument, reloadDocume
   selected.turns[0].items = emptyItems;
   await expect(panel.getByText('Completed without a reasoning summary.', { exact: true })).toBeVisible();
   if (screenshots) await page.screenshot({ path: 'tmp/976-evidence/empty-1440.png' });
+  // #3026: the answer names the model the Host recorded, not the current choice; without one it stays empty.
+  const answeredBy = panel.locator('.assistant-turn-model');
+  await expect(answeredBy).toHaveCount(0);
+  selected.turns[0].model = 'gpt-6-luna';
+  await expect(answeredBy).toHaveText('Answered by: GPT Luna');
+  await expect(composer.name).toHaveText('GPT Sol');
+  selected.turns[0].model = 'unlisted-model';
+  await expect(answeredBy).toHaveText('Answered by: unlisted-model');
+  selected.turns[0].status = 'inProgress';
+  await expect(answeredBy).toHaveCount(0);
+  selected.turns[0].status = 'interrupted';
+  await expect(answeredBy).toHaveCount(1);
+  delete selected.turns[0].model;
   const emptyDisclosureCount = await panel.locator('details').count();
   selected.turns[0].items = originalItems;
   await expect(panel.getByText('The unsaved paragraph adds a clear qualification.', { exact: false })).toBeVisible();
@@ -1113,16 +1161,18 @@ async (page, { closeSettingsDialog, expect, openPath, openDocument, reloadDocume
   if (screenshots) await page.screenshot({ path: 'tmp/931-evidence/history-1440-light-en.png' });
   await panel.getByRole('button', { name: /^What changed in the current document/ }).click();
   await expect(panel.getByRole('button', {name: 'Permission mode settings', exact: true})).toHaveText('Read-only');
-  await expect(panel.getByRole('button', {name: 'AI provider settings', exact: true})).toBeDisabled();
+  // #1811, #3025: only the provider is locked in an open conversation; the menu names the reason.
+  await composer.open();
+  for (const name of ['GitHub Copilot', 'Codex', 'Ollama']) await expect(composer.option('AI provider', name)).toBeDisabled();
+  await expect(composer.group('AI provider')).toHaveAccessibleDescription('AI provider is fixed after a conversation starts. Start a new conversation to change it.');
+  await expect(composer.group('AI provider').getByText('AI provider is fixed after a conversation starts.', { exact: false })).toBeVisible();
+  await expect(composer.option('Model', 'GPT Luna')).toBeEnabled();
+  await composer.close();
   await expect(panel.getByText('The unsaved paragraph adds a clear qualification.', { exact: false })).toBeVisible();
   await expect(panel.locator('.assistant-user .assistant-reference').filter({ hasText: '$litzio-guide' })).toHaveCount(1);
   await expect(panel.locator('.assistant-user').first().locator('.assistant-reference')).toHaveText(['document.md', 'Image 1', 'Image 2', 'Image 3']);
   // #1270: the history surface renders the API's original utterance and chips only.
   await expect(panel.locator('.assistant-user').first()).toContainText('What changed in the current document');
-  // #1811: a locked choice is a named keyboard stop whose tooltip gives the reason.
-  await message.focus(); await page.keyboard.press('Tab');
-  await expect(panel.locator('span[tabindex="0"]').and(panel.getByLabel('AI provider settings', { exact: true }))).toBeFocused();
-  await expect(page.locator('[data-slot=tooltip-content][data-open]')).toContainText('AI provider is fixed after a conversation starts.');
   // #1811: reusing a sent message fills an empty composer, appends on a new line otherwise, and never re-attaches files.
   const sentMessage = panel.locator('.assistant-user-message').first();
   const sentText = await sentMessage.locator('.assistant-user > span').first().textContent();
@@ -1322,7 +1372,7 @@ async (page, { closeSettingsDialog, expect, openPath, openDocument, reloadDocume
   if (screenshots) await captureComposer('multiline-640-dark-ko');
   await narrowMessage.fill('');
   expect(await page.locator('.app-main').evaluate(element => element.inert)).toBe(true);
-  await expect(panel.getByRole('button', { name: '추론 강도 설정', exact: true })).toContainText('높음');
+  await expect(composer.effort).toHaveText('높음');
   await panel.getByRole('button', {name: '모델 설정', exact: true}).click();
   await expect(page.getByRole('menu', {name: /^(Model settings|모델 설정)$/})).toBeVisible();
   await assertChoiceContrast();
@@ -1485,10 +1535,10 @@ async (page, { closeSettingsDialog, expect, openPath, openDocument, reloadDocume
   await expect(panel.getByRole('button', { name: 'Stop response' })).toBeVisible();
   await panel.getByRole('button', { name: 'Stop response' }).click();
   await panel.getByRole('button', { name: 'New conversation' }).click();
-  await panel.getByRole('button', { name: 'Session mode settings', exact: true }).click();
-  await page.getByRole('menuitem', {name: 'Plan', exact: true}).click();
-  await panel.getByRole('button', { name: 'Reasoning effort settings', exact: true }).click();
-  await page.getByRole('menuitem', { name: 'high', exact: true }).click();
+  await composer.open();
+  await composer.option('Session mode', 'Plan').click();
+  await composer.option('Reasoning effort', 'high').click();
+  await composer.close();
   await panel.getByRole('textbox').fill('After provider switch');
   await panel.getByRole('textbox').press('Enter');
   await expect(panel.getByText('After provider switch', { exact: true })).toBeVisible();
@@ -1498,14 +1548,14 @@ async (page, { closeSettingsDialog, expect, openPath, openDocument, reloadDocume
   expect(sent.at(-1).id).toBeUndefined();
   expect(sent.at(-1).skills).toEqual([]);
   await message.fill('Wait until completion');
-  await expect(panel.locator('.assistant-footer > button')).toHaveAccessibleName('Stop response');
+  await expect(panel.locator('.assistant-controls > button')).toHaveAccessibleName('Stop response');
   const copilotSendCount = sent.length;
   await message.press('Enter');
   expect(sent.length).toBe(copilotSendCount);
   await message.fill('');
   // Rollback to ACP: no account read.
   const readsBeforeCopilot = summaryReads;
-  await panel.getByRole('img', { name: 'Context usage' }).hover();
+  await panel.getByRole('group', { name: 'Usage', exact: true }).hover();
   await expect(page.locator('[data-slot=tooltip-content][data-open]')).toBeVisible();
   await expect(page.locator('[data-slot=tooltip-content][data-open]')).not.toContainText('Account');
   await expect(page.locator('[data-slot=tooltip-content][data-open]')).toContainText('15,000 / 200,000');
@@ -1528,7 +1578,7 @@ async (page, { closeSettingsDialog, expect, openPath, openDocument, reloadDocume
     await page.getByTestId('ui-language').selectOption('en'); await page.getByTestId('theme').selectOption('light');
     await closeSettingsDialog(page);
   }
-  await expect(panel.getByRole('button', { name: 'Reasoning effort settings', exact: true })).toHaveCount(0);
+  await expect(composer.effort).toHaveCount(0);
   await panel.getByRole('button', { name: 'Stop response', exact: true }).click();
   const expandExplorerForReference = page.getByTestId('activity-bar').getByRole('button', { name: 'Expand Explorer', exact: true });
   if (await expandExplorerForReference.isVisible()) await expandExplorerForReference.click();
@@ -1539,7 +1589,7 @@ async (page, { closeSettingsDialog, expect, openPath, openDocument, reloadDocume
   await message.press('Enter');
   await expect(panel.getByRole('group', { name: 'Your message', exact: true }).filter({ hasText: 'Prompt lost before provider record' })).toHaveCount(1);
   await expect(panel.locator('.assistant-turn .assistant-user').filter({ hasText: 'Prompt lost before provider record' })).toHaveCount(1);
-  await panel.getByRole('img', { name: 'Context usage' }).hover();
+  await panel.getByRole('group', { name: 'Usage', exact: true }).hover();
   await expect(contextTooltip).toContainText('2.3% used');
   await expect(contextTooltip).not.toContainText('Copilot does not provide account limit information.');
   await page.mouse.move(0, 0);
@@ -1555,8 +1605,7 @@ async (page, { closeSettingsDialog, expect, openPath, openDocument, reloadDocume
   await expect(message).toBeEnabled();
   await expect(panel.locator('.assistant-submission')).toHaveCount(0);
   expect(sent.length).toBe(sendsBeforeResume);
-  await panel.getByRole('button', { name: 'Model settings', exact: true }).click();
-  await page.getByRole('menuitem', { name: 'Copilot fixture model', exact: true }).click();
+  await composer.choose('Model', 'Copilot fixture model');
   // A background lookup can deliver the rejection before the lost POST is visible.
   // Exercise the lost-response state first, then allow receipt reconciliation.
   receiptGate = new Promise(resolve => { releaseReceipt = resolve; });
@@ -1566,8 +1615,7 @@ async (page, { closeSettingsDialog, expect, openPath, openDocument, reloadDocume
   } finally { releaseReceipt(); receiptGate = undefined; }
   const retryId = sent.at(-1).submissionId;
   await message.fill('New draft survives retry');
-  await panel.getByRole('button', { name: 'Reasoning effort settings', exact: true }).click();
-  await page.getByRole('menuitem', { name: 'max', exact: true }).click();
+  await composer.choose('Reasoning effort', 'max');
   await panel.getByRole('button', { name: 'Retry', exact: true }).click();
   await expect(panel.locator('.assistant-submission')).toHaveCount(0);
   expect(sent.at(-1).submissionId).toBe(retryId);
@@ -1676,8 +1724,7 @@ async (page, { closeSettingsDialog, expect, openPath, openDocument, reloadDocume
   await expect(panel.getByRole('button', { name: 'New conversation', exact: true })).toBeEnabled();
   // Paced input leaves time for the idle observer, as ordinary user typing would.
   await panel.getByRole('button', { name: 'New conversation', exact: true }).click();
-  await panel.getByRole('button', { name: 'Model settings', exact: true }).click();
-  await page.getByRole('menuitem', { name: 'Copilot fixture model', exact: true }).click();
+  await composer.choose('Model', 'Copilot fixture model');
   await message.pressSequentially('A separate conversation', { delay: 100 });
   await message.press('Enter');
   await expect.poll(() => sent.at(-1).message).toBe('A separate conversation');
@@ -1709,9 +1756,8 @@ async (page, { closeSettingsDialog, expect, openPath, openDocument, reloadDocume
   await expect(defaultModel).toHaveValue(settings.model);
   await closeSettingsDialog(page);
   await expect(panel.getByText('Choose a model and reasoning effort from the available list.', { exact: true })).toBeVisible();
-  await panel.getByRole('button', { name: 'Model settings', exact: true }).click();
-  await page.getByRole('menuitem', { name: 'Replacement model', exact: true }).click();
-  await expect(panel.getByRole('button', { name: 'Model settings', exact: true })).toHaveText('Replacement model');
+  await composer.choose('Model', 'Replacement model');
+  await expect(composer.name).toHaveText('Replacement model');
   // Restore preferences for the other stable scenarios.
   await page.evaluate(prefix => { localStorage.setItem(prefix + '.uiLanguage', 'en'); localStorage.setItem(prefix + '.theme', 'light'); localStorage.removeItem(prefix + '.assistantWidth'); localStorage.removeItem(prefix + '.assistantConversation.v2'); }, brand.storagePrefix);
   return { settings: true, minimumViewport: true, nativeDocumentPreserved: true, conversations: true };

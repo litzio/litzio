@@ -118,7 +118,7 @@ const EXPECTED_CONSOLE_ERRORS: Record<string, ExpectedConsoleErrorRule[]> = {
     { status: 400, pathname: "/api/assistant/conversations", minimum: 1, maximum: 1, description: "a reopened conversation used up the CLI's first run" }],
   "assistant-question": [{ status: 400, pathname: "/api/assistant/conversations", minimum: 1, maximum: 1, description: "a roster answer the Host refuses shows its reason at the row" }],
   "assistant": [
-    { status: 503, pathname: "/api/assistant/diagnostics", search: "?provider=codex&summary=account-usage", minimum: 1, description: "usage tooltip failure remains local and does not block chat" },
+    { status: 503, pathname: "/api/assistant/diagnostics", search: /^\?provider=codex&summary=account-usage(?:&cache=current)?$/, minimum: 1, description: "usage failure remains local and does not block chat" },
     { status: 503, pathname: "/api/assistant/conversations", search: "", minimum: 1, maximum: 3, description: "lost rejection and two lost submissions with and without a surviving receipt" },
     { status: 503, pathname: "/api/assistant/skills", search: "?provider=codex", minimum: 1, description: "skill catalog failure is shown in the candidate list" },
     { status: 503, pathname: "/api/assistant/models", search: "?provider=codex&cache=prefer", minimum: 1, description: "an unavailable provider rejects the model list with the diagnostic reason, shown once" },

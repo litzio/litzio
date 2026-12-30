@@ -6,6 +6,7 @@ import path from "node:path";
 import { randomUUID } from "node:crypto";
 import type { AiCopilotOptions, AiModels, AssistantAccountUsage } from "../shared/assistant.ts";
 import type { AssistantMcp } from "./assistant-mcp.ts";
+import { usageStands, type UsageRead } from "./account-usage.ts";
 import { sameOllama, type CopilotOllama } from "./copilot-acp.ts";
 import { stopAgentProcess } from "./codex-app-server.ts";
 import { firstRunTimedOut, type CopilotFirstRun } from "./copilot-first-run.ts";
@@ -75,7 +76,7 @@ export class CopilotSdk extends EventEmitter {
   private child?: ChildProcessWithoutNullStreams;
   private closed = false;
   private account?: string;
-  private usage?: { expires: number; read: Promise<AssistantAccountUsage> };
+  private usage?: { read: Promise<AssistantAccountUsage>; value?: AssistantAccountUsage };
   private stopping?: Promise<void>;
   private sessions = new Map<string, Binding>();
   private abandoned = new Set<string>();
@@ -160,11 +161,11 @@ export class CopilotSdk extends EventEmitter {
   }
   invalidateUsage() { this.usage = undefined; }
   /** Optional, experimental RPC. Only the already signed-in CLI may serve it. */
-  async accountUsage(): Promise<AssistantAccountUsage> {
+  async accountUsage(remembered?: UsageRead): Promise<AssistantAccountUsage> {
     const unavailable = (): AssistantAccountUsage => ({ provider: "copilot", checkedAt: Date.now(), rateLimitsError: "Unavailable" });
     const client = this.client;
     if (!client || !this.account) return unavailable();
-    if (!this.usage || this.usage.expires <= Date.now()) {
+    if (!this.usage || this.usage.value && !usageStands(this.usage.value, remembered)) {
       const read = async (): Promise<AssistantAccountUsage> => {
         try {
           const { quotaSnapshots } = await deadline(client.rpc.account.getQuota({}), this.limits.controlMs ?? 5_000);
@@ -182,10 +183,11 @@ export class CopilotSdk extends EventEmitter {
           return { provider: "copilot", checkedAt, copilotLimits };
         } catch { return unavailable(); }
       };
-      this.usage = { expires: Date.now() + 60_000, read: read() };
+      const next: NonNullable<typeof this.usage> = this.usage = { read: read().then(value => next.value = value) };
     }
     const entry = this.usage, value = await entry.read;
-    return this.usage === entry ? value : unavailable();
+    // Another account, a new connection or a finished response ended this read: it is made again.
+    return this.usage === entry ? value : this.accountUsage(remembered);
   }
   async models(): Promise<AiModels> {
     const client = await this.authenticated();
@@ -321,7 +323,7 @@ export class CopilotSdk extends EventEmitter {
     const turn = binding.turn = runTurn(binding, message, hooks, timeout, this.limits);
     try { return await turn.result; }
     catch (error) { if (turn.uncertain || missing(error)) this.release(id, true); throw error; }
-    finally { binding.turn = undefined; }
+    finally { binding.turn = undefined; this.invalidateUsage(); }
   }
   has(id: string) { return this.sessions.has(id); }
 }

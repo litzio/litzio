@@ -68,7 +68,9 @@ export type AssistantQuestionRecord = AssistantUserInput & {
   answers?: AssistantUserInputAnswers;
   error?: string;
 };
-export type AssistantConversationTurn = { id: string; status: string; items: AssistantConversationItem[]; error?: string };
+export type AssistantConversationTurn = { id: string; status: string; items: AssistantConversationItem[]; error?: string;
+  /** The model of the turn's last answer, as the provider names it. Absent when the provider does not tell; never the `auto` choice. */
+  model?: string };
 export type AssistantConversation = AssistantConversationInfo & { supportsSteering?: boolean; turns: AssistantConversationTurn[]; userInput?: AssistantUserInput; model: string; reasoningEffort: string;
   /** Unavailable location hints from the last send, kept only in the live conversation. */
   skippedFolders?: string[];

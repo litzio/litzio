@@ -13,6 +13,11 @@ export function questionAnswerFrom(message: string): AssistantConversationItem["
   } catch { /* Ordinary text stays readable. */ }
 }
 
+/** A model as the model that answered. `auto` is only a choice, and Copilot CLI names Ollama's models `ollama/<name>`. */
+export function answeringModel(model: string | undefined, ollama = false) {
+  return model && model !== "auto" ? ollama ? model.replace(/^ollama\//, "") : model : undefined;
+}
+
 // Bounded display payload per step.
 export function boundedWork(text: string) {
   return { detail: text.slice(0, 16_000), truncated: text.length > 16_000 };

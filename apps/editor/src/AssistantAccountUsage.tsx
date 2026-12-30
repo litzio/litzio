@@ -4,7 +4,7 @@ import { createAssistantRequest } from "./assistant-api.ts";
 import { ASSISTANT, type AssistantAccountUsage } from "../shared/assistant.ts";
 import { i18n } from "./i18n.ts";
 
-/** Settings and the Context tooltip share the same account and quota wording. */
+/** Settings and the composer's usage line share the same account and quota wording. */
 export function AssistantAccount({ value }: { value?: AssistantAccountUsage }) {
   if (value?.accountError) return <>{i18n.t("Unavailable")}</>;
   const account = value?.account;
@@ -15,6 +15,7 @@ export function AssistantAccount({ value }: { value?: AssistantAccountUsage }) {
 
 function windowDuration(minutes: number | null) {
   if (minutes === null) return "—";
+  if (minutes === 10_080) return i18n.t("Weekly");
   const days = Math.floor(minutes / 1440), hours = Math.floor(minutes % 1440 / 60), remainder = minutes % 60;
   return ([[days, "day"], [hours, "hour"], [remainder, "minute"]] as const)
     .filter(([value, unit]) => value || unit === "minute" && minutes === 0)
@@ -33,6 +34,37 @@ function formatUsed(percent: number | string) {
   return `${percent}% ${i18n.t("used")}`;
 }
 
+type RateLimitBucket = NonNullable<AssistantAccountUsage["rateLimits"]>[number];
+
+function individualPercent(individual: RateLimitBucket["individualLimit"]) {
+  return individual?.remainingPercent != null ? 100 - individual.remainingPercent
+    : individual?.used != null && individual.limit != null && individual.limit > 0 ? individual.used / individual.limit * 100 : undefined;
+}
+
+/**
+ * The account limits the provider reports as a ratio, by name; nothing for an API key, an unlimited or absent limit, or
+ * a failed read. Codex may meter several buckets and does not say which one a model uses, so its ordinary one is shown.
+ */
+export function usedLimits(value?: AssistantAccountUsage): { name: string; percent: number; resetsAt?: number | null }[] {
+  if (!value || value.rateLimitsError) return [];
+  if (value.provider === "copilot") return (value.copilotLimits ?? []).flatMap(({ kind, remaining, resetsAt }) =>
+    remaining === "unlimited" ? [] : [{ name: i18n.t(kind === "chat" ? "Copilot chat" : "Premium requests"), percent: 100 - remaining, resetsAt }]);
+  const bucket = value.rateLimits?.[0];
+  if (!bucket || value.account === null || value.account && value.account.type !== "chatgpt") return [];
+  const individual = individualPercent(bucket.individualLimit);
+  return [...bucket.windows.map(window => ({ name: window.windowDurationMins === null ? "" : windowDuration(window.windowDurationMins), percent: window.usedPercent, resetsAt: window.resetsAt })),
+    ...(individual === undefined ? [] : [{ name: i18n.t("Individual limit"), percent: individual, resetsAt: bucket.individualLimit?.resetsAt }])];
+}
+
+/** From here a used share is a warning: an account limit also tells when it resets. */
+export const NEARLY_USED = 80;
+
+export function UsedLimit({ name, percent, resetsAt }: ReturnType<typeof usedLimits>[number]) {
+  const used = Math.round(percent), value = `${name} ${used}%`.trim();
+  if (used < NEARLY_USED) return <span>{value}</span>;
+  return <span data-tone="warning">{resetsAt && resetsAt * 1000 > Date.now() ? i18n.t("{{value}}, resets {{time}}", { value, time: resetTime(resetsAt) }) : value}</span>;
+}
+
 export function AssistantRateLimits({ value }: { value?: AssistantAccountUsage }) {
   if (!value || value.rateLimitsError || !value.rateLimits) return <>{i18n.t("Unavailable")}</>;
   if (!value?.rateLimits?.length) return <>{i18n.t("No usage information")}</>;
@@ -40,8 +72,7 @@ export function AssistantRateLimits({ value }: { value?: AssistantAccountUsage }
   return <div className="grid gap-2">{value.rateLimits.map(bucket => {
     const individual = bucket.individualLimit;
     const hasIndividual = individual && Object.values(individual).some(value => value !== null);
-    const usedPercent = individual?.remainingPercent != null ? 100 - individual.remainingPercent
-      : individual?.used != null && individual.limit != null && individual.limit > 0 ? individual.used / individual.limit * 100 : undefined;
+    const usedPercent = individualPercent(individual);
     return <div key={bucket.name}><p>{[bucket.name, bucket.planType].filter(Boolean).join(" · ")}</p>
     {bucket.windows.map((window, index) => <p className="whitespace-nowrap" key={index}>{windowDuration(window.windowDurationMins)} · {formatUsed(window.usedPercent)}
       {window.resetsAt ? ` · ${i18n.t("Resets {{time}}", { time: resetTime(window.resetsAt) })}` : ""}</p>)}
@@ -58,29 +89,37 @@ export function AssistantRateLimits({ value }: { value?: AssistantAccountUsage }
   </div>; })}</div>;
 }
 
-export function useAccountUsage(provider?: "codex" | "copilot") {
+/**
+ * The provider's account usage while `provider` is given and the window is visible. The first read of a shown screen may
+ * ask the provider; the later ones only take what the Host already knows (`cache=current`), so an idle screen never
+ * makes the Host ask again. `changed` is read at once: a finished response or a provider that became ready.
+ */
+export function useAccountUsage(provider?: "codex" | "copilot", changed?: string) {
   const client = useHostClient();
   const [value, setValue] = useState<AssistantAccountUsage>();
-  const [failed, setFailed] = useState(false);
+  const [failed, setFailed] = useState<typeof provider>();
   useEffect(() => {
-    setValue(undefined); setFailed(false);
     if (!provider) return;
-    const controller = new AbortController();
     const request = createAssistantRequest(client);
-    const read = async () => {
+    let controller = new AbortController(), timer: ReturnType<typeof setTimeout> | undefined;
+    const read = async (cache = "") => {
+      const { signal } = controller;
       try {
-        const next = await request<AssistantAccountUsage>(`${ASSISTANT.diagnosticsRoute}?provider=${provider}&summary=account-usage`, undefined, controller.signal);
-        if (!controller.signal.aborted) { setValue(next); setFailed(false); }
-      } catch { if (!controller.signal.aborted) { setValue(undefined); setFailed(true); } }
-      // Poll only while usage is visible. The Host reuses the 60s cache,
-      // invalidating it on official account/rate-limit notifications.
-      if (!controller.signal.aborted) timer = setTimeout(() => void read(), 5_000);
+        const next = await request<AssistantAccountUsage>(`${ASSISTANT.diagnosticsRoute}?provider=${provider}&summary=account-usage${cache}`, undefined, signal);
+        if (!signal.aborted) { setValue(next); setFailed(undefined); }
+      } catch { if (!signal.aborted) { setValue(undefined); setFailed(provider); } }
+      if (!signal.aborted) timer = setTimeout(() => void read("&cache=current"), 5_000);
     };
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    void read();
-    return () => { controller.abort(); clearTimeout(timer); };
-  }, [client, provider]);
-  return { value: value?.provider === provider ? value : undefined, failed };
+    const follow = () => {
+      controller.abort(); clearTimeout(timer);
+      if (document.visibilityState === "hidden") return;
+      controller = new AbortController(); void read();
+    };
+    follow();
+    document.addEventListener("visibilitychange", follow);
+    return () => { document.removeEventListener("visibilitychange", follow); controller.abort(); clearTimeout(timer); };
+  }, [client, provider, changed]);
+  return { value: value?.provider === provider ? value : undefined, failed: !!provider && failed === provider };
 }
 
 export function CopilotLimits({ value, failed }: ReturnType<typeof useAccountUsage>) {

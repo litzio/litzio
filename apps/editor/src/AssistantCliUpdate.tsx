@@ -163,13 +163,13 @@ export function CliActionButton({ provider, diagnostics, run, start, cancel, ter
   }
   if (running === "install" || !running && diagnostics?.installable) return <Tooltip><TooltipTrigger render={<span />}>
     <Button variant={primary ? "default" : "outline"} size="sm" data-testid="assistant-cli-install" disabled={!!running} onClick={() => start("install")}>{i18n.t(running ? "Installing…" : "Install")}</Button>
-  </TooltipTrigger><TooltipContent>{i18n.t("Runs {{command}} on the Host.", { command: installCommand(provider) })}</TooltipContent></Tooltip>;
+  </TooltipTrigger><TooltipContent className="assistant-choice-help pointer-events-none">{i18n.t("Runs {{command}} on the Host.", { command: installCommand(provider) })}</TooltipContent></Tooltip>;
   if (!running && diagnostics?.account === null) {
     const failed = run?.action === "login" && run.status === "failed" && !run.cancelled, command = `${provider} login`;
     return <>
       <Button variant={primary ? "default" : "outline"} size="sm" data-testid="assistant-cli-login" onClick={() => start("login")}>{i18n.t("Sign in")}</Button>
       {provider === "codex" ? <Tooltip><TooltipTrigger render={<Button variant="outline" size="sm" data-testid="assistant-cli-login-device" onClick={() => start("login", true)} />}>{i18n.t("Sign in with a device code")}</TooltipTrigger>
-        <TooltipContent>{i18n.t("For when the browser sign-in does not work: enter a one-time code on the sign-in page.")}</TooltipContent></Tooltip> : null}
+        <TooltipContent className="assistant-choice-help pointer-events-none">{i18n.t("For when the browser sign-in does not work: enter a one-time code on the sign-in page.")}</TooltipContent></Tooltip> : null}
       {terminalOpened ? <span className="type-helper">{i18n.t("Come back here after signing in in the terminal to check again.")}</span>
         : failed ? <Status variant="plain" tone="error" label={i18n.t("Could not sign in.")} /> : null}
       {provider === "codex" && !failed && !terminalOpened ? null
@@ -186,7 +186,7 @@ export function CliDeviceCode({ run }: { run?: ProviderUpdate }) {
   if (!code) return null;
   return <Row kind="fact" label={i18n.t("Device code")} testId="assistant-cli-device-code"><span className="agent-cli-device-code">
     <code>{code.code}</code><CopyButton text={code.code} label={i18n.t("Copy code")} iconOnly />
-    <Tooltip><TooltipTrigger render={<Button variant="outline" size="sm" onClick={() => openExternalLink(code.url)} />}>{i18n.t("Open address")}</TooltipTrigger><TooltipContent>{code.url}</TooltipContent></Tooltip>
+    <Tooltip><TooltipTrigger render={<Button variant="outline" size="sm" onClick={() => openExternalLink(code.url)} />}>{i18n.t("Open address")}</TooltipTrigger><TooltipContent className="assistant-choice-help pointer-events-none">{code.url}</TooltipContent></Tooltip>
   </span></Row>;
 }
 
@@ -197,7 +197,7 @@ function CliUpdateButton({ provider, diagnostics, running, start }: { provider: 
   const command = provider === "copilot" ? "copilot update" : "codex update";
   return <Tooltip><TooltipTrigger render={<span tabIndex={reason ? 0 : -1} />}>
     <Button variant="outline" size="sm" data-testid="assistant-cli-update" disabled={!diagnostics || running || !!reason} onClick={start}>{i18n.t(running ? "Updating…" : "Update")}</Button>
-  </TooltipTrigger><TooltipContent>{reason ?? i18n.t("Runs {{command}} on the Host.", { command })}</TooltipContent></Tooltip>;
+  </TooltipTrigger><TooltipContent className="assistant-choice-help pointer-events-none">{reason ?? i18n.t("Runs {{command}} on the Host.", { command })}</TooltipContent></Tooltip>;
 }
 
 const RESULTS = {

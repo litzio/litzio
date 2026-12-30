@@ -15,6 +15,7 @@ import { AI_PROVIDERS, providerCli } from "./provider-engine.ts";
 import { PLUGIN_AUTHORING_REFERENCES, PLUGIN_AUTHORING_SKILL_FILE, PLUGIN_AUTHORING_SKILL_NAME } from "./plugins/authoring-skill.ts";
 import { pluginSkillInstructions } from "./plugins/assistant-skills.ts";
 import { repeatLog } from "./daemon-log.ts";
+import { codexLimits, mergeCodexLimits, usageStands, type UsageRead } from "./account-usage.ts";
 
 // Distribution builds inline the Markdown; tsx/Vite read the same source files.
 declare const __LITZIO_ASSISTANT_INSTRUCTIONS__: string | undefined;
@@ -69,6 +70,8 @@ export class ProviderConnections {
   sdkFor(provider: AiProvider) { return provider === "copilot" ? this.sdk : provider === "ollama" ? this.ollamaSdk : undefined; }
   readonly ollama: CopilotAcp;
   private usageCache?: AssistantAccountUsage;
+  /** The provider's own buckets behind `usageCache`, which a later notification updates in part. */
+  private usageLimits?: ReturnType<typeof codexLimits>;
   private usageRead?: Promise<AssistantAccountUsage>;
   private accountRevision = 0;
   /** Host settings owner: the Ollama provider's address. */
@@ -100,9 +103,10 @@ export class ProviderConnections {
     if (process.env.LITZIO_OLLAMA_ENGINE !== "acp") {
       this.ollamaSdk = new CopilotSdk(cwd, () => this.ollama.candidates(), acpEnv, firstRun, copilotOptions?.args, copilotOptions?.sdkLimits, this.processLog, () => this.providerBusy("ollama"), "ollama");
     }
-    this.client.on("notification", method => {
-      // Rate-limit notifications carry only one bucket. Refetch the full snapshot.
-      if (method === "account/updated" || method === "account/rateLimits/updated") this.invalidateUsage();
+    this.client.on("notification", (method, params) => {
+      if (method === "account/rateLimits/updated") this.updateUsage(params?.rateLimits);
+      // A finished response used some of the limits: the next read asks the provider once.
+      else if (method === "account/updated" || method === "turn/completed") this.invalidateUsage();
     });
     this.client.on("disconnected", () => this.invalidateUsage());
     this.updates = new ProviderUpdates(cli => cli === "copilot" ? this.copilot.candidates() : this.client.candidates(), this.updateOptions);
@@ -176,14 +180,23 @@ export class ProviderConnections {
     await relaunch;
     return true;
   }
-  private invalidateUsage() { this.accountRevision++; this.usageCache = undefined; }
+  private invalidateUsage() { this.accountRevision++; this.usageCache = this.usageLimits = undefined; }
+  /** Takes the values a notification brings, without asking the provider again. */
+  private updateUsage(update?: Record<string, any>) {
+    // A read on its way may answer with older values than the notification.
+    const limits = this.usageRead ? undefined : mergeCodexLimits(this.usageLimits, update);
+    if (!limits || !this.usageCache) { this.invalidateUsage(); return; }
+    this.usageLimits = limits;
+    // `checkedAt` stays: the values the notification left out are as old as the last read.
+    this.usageCache = { ...this.usageCache, rateLimits: usageBuckets(limits) };
+  }
   async signedIn() {
     this.environment();
     const { account } = await this.client.request("account/read", { refreshToken: false });
     return account ? { type: account.type === "chatgpt" ? "chatgpt" : "apiKey" } : null;
   }
-  async accountUsage(refresh = false): Promise<AssistantAccountUsage> {
-    if (!refresh && this.usageCache && Date.now() - this.usageCache.checkedAt < 60_000) return this.usageCache;
+  async accountUsage(read?: UsageRead): Promise<AssistantAccountUsage> {
+    if (this.usageCache && usageStands(this.usageCache, read)) return this.usageCache;
     if (this.usageRead) { await this.usageRead; return this.accountUsage(); }
     const accountRevision = this.accountRevision;
     this.usageRead = (async () => {
@@ -197,9 +210,10 @@ export class ProviderConnections {
         // Never forward provider IDs, tokens or unrecognized account fields.
         result.account = value ? value.type === "chatgpt" ? { type: value.type, email: value.email, planType: value.planType } : { type: value.type } : null;
       } else result.accountError = account.reason.message;
-      if (limits.status === "fulfilled") result.rateLimits = usageBuckets(limits.value.rateLimitsByLimitId ?? { codex: limits.value.rateLimits });
-      else result.rateLimitsError = limits.reason.message;
-      if (accountRevision === this.accountRevision) this.usageCache = result;
+      const buckets = limits.status === "fulfilled" ? codexLimits(limits.value) : undefined;
+      if (buckets) result.rateLimits = usageBuckets(buckets);
+      else result.rateLimitsError = (limits as PromiseRejectedResult).reason.message;
+      if (accountRevision === this.accountRevision) { this.usageCache = result; this.usageLimits = buckets; }
       return result;
     })().finally(() => { this.usageRead = undefined; });
     const result = await this.usageRead;
@@ -375,7 +389,7 @@ export class ProviderConnections {
     try { await this.client.connect(); result.connected = true; }
     catch (error) { failed(error); return result; }
     const [usage, mcp] = await Promise.all([
-      this.accountUsage(true), Promise.allSettled([this.mcp()]).then(([result]) => result),
+      this.accountUsage("fresh"), Promise.allSettled([this.mcp()]).then(([result]) => result),
     ]);
     Object.assign(result, usage);
     this.accountChecked(provider, result);

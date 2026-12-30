@@ -1,6 +1,6 @@
 import { AssistantConversationIndex, ConversationIndexUnavailable, type ConversationIndexEntry } from "./assistant-conversation-index.ts";
 import { checkedDocument, checkedFolders, checkedReferences, checkGroupsLimit, referencePath, shownReference } from "./assistant-references.ts";
-import { CONTEXT, QUESTION_ANSWER_CONTEXT, boundedWork, itemFrom, pluginOperationItem, questionAnswerFrom, turnFrom } from "./assistant-provider-items.ts";
+import { CONTEXT, QUESTION_ANSWER_CONTEXT, answeringModel, boundedWork, itemFrom, pluginOperationItem, questionAnswerFrom, turnFrom } from "./assistant-provider-items.ts";
 import { conversationActivity } from "./assistant-conversation-display.ts";
 export { conversationForDisplay } from "./assistant-conversation-display.ts";
 import { AssistantAttachments } from "./assistant-attachments.ts";
@@ -427,7 +427,15 @@ export class AssistantConversations {
     const previous = this.recorded(id);
     this.reopening.set(conversation, previous);
     this.conversations.set(id, conversation);
-    try { return await this.loadHistory(conversation, info, settings, local); }
+    try {
+      const loaded = await this.loadHistory(conversation, info, settings, local);
+      // Codex history does not name the model of a turn: what this Host already knew stays.
+      for (const turn of loaded.turns) {
+        const model = turn.model ?? previous?.turns.find(known => known.id === turn.id)?.model;
+        if (model) turn.model = model;
+      }
+      return loaded;
+    }
     catch (error) {
       // Saving the empty stand-in would delete the question records Litzio owns.
       if (this.conversations.get(id) === conversation) {
@@ -679,6 +687,8 @@ export class AssistantConversations {
         }
         const scope = this.scopes.get(conversation.id); if (scope) scope.turnId = result.turn.id;
         if (!conversation.turns.some(turn => turn.id === result.turn.id)) conversation.turns.push(turnFrom(result.turn));
+        // A reroute can be reported before the start is answered.
+        conversation.turns.find(turn => turn.id === result.turn.id)!.model ??= input.model;
         this.turnStarted(conversation, result.turn.id, attempt);
       }
       conversation.skippedFolders = skipped?.length ? skipped : undefined;
@@ -933,7 +943,9 @@ export class AssistantConversations {
       if (settings.permissionMode === "full-access") folders = checkedFolders(folders, this.access, skipped);
       const { references, workflowSources } = checkedReferences(input.references ?? [], folders, this.access, settings.permissionMode, this.attachments, id, workflow);
       const { item, prompt, images } = this.copilotMessage(conversation, input, document, settings.permissionMode, folders, references, !!sdk);
-      const turn: AssistantConversationTurn = { id: randomUUID(), status: "inProgress", items: [item] };
+      // GitHub Copilot over the SDK names the model of each answer. Elsewhere the chosen one answers.
+      const model = sdk && !local ? undefined : answeringModel(input.model);
+      const turn: AssistantConversationTurn = { id: randomUUID(), status: "inProgress", items: [item], ...(model ? { model } : {}) };
       this.dispatch(input, conversation);
       // From here the turn is recorded as running, so a failure no longer counts as unsent.
       attempt.onDispatch?.();
@@ -1165,7 +1177,9 @@ export class AssistantConversations {
     if (!turnId) return;
     let turn = conversation.turns.find(turn => turn.id === turnId);
     if (!turn) { turn = { id: turnId, status: "inProgress", items: [] }; conversation.turns.push(turn); }
-    if (method === "turn/started" || method === "turn/completed") {
+    if (method === "model/rerouted") {
+      if (typeof params.toModel === "string" && params.toModel) turn.model = params.toModel;
+    } else if (method === "turn/started" || method === "turn/completed") {
       turn.status = params.turn.status;
       if (method === "turn/started") { const scope = this.scopes.get(params.threadId); if (scope) scope.turnId = turnId; }
       else {  this.scopes.delete(params.threadId); this.expireQuestion(conversation, turnId); }

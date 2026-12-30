@@ -1,4 +1,4 @@
-async (page, { expect, screenshots, brand, closeSettingsDialog }) => {
+async (page, { modelMenu, expect, screenshots, brand, closeSettingsDialog }) => {
   // #1904: provider CLI release status and the Host-run update in Assistant diagnostics. Synthetic Host values only.
   // #2415: the Copilot CLI line's next step: install it, sign in, then the usual update.
   // #2714: the Codex line's same steps: install it, sign in with the browser or its device code, the terminal after a failure.
@@ -502,10 +502,7 @@ async (page, { expect, screenshots, brand, closeSettingsDialog }) => {
   };
   // As the Host answers: the model list of a provider without a usable CLI fails with its reason.
   await page.route('**/api/assistant/models*', route => route.request().url().includes('provider=copilot') ? route.fulfill({ status: 503, json: { error: copilot.error } }) : route.fallback());
-  const panel = page.getByTestId('assistant-panel'), chooseProvider = async name => {
-    await panel.getByRole('button', { name: 'AI 공급자 설정' }).click();
-    await page.getByRole('menuitem', { name, exact: true }).click();
-  };
+  const panel = page.getByTestId('assistant-panel'), composer = modelMenu(panel), chooseProvider = name => composer.choose('AI 공급자', name);
   for (const [name, [state, label, reason]] of Object.entries(states)) {
     copilot = state;
     // Choosing GitHub Copilot again after another provider checks it again.
@@ -590,7 +587,7 @@ async (page, { expect, screenshots, brand, closeSettingsDialog }) => {
   // The readiness and the model list ran out of time, the diagnostics after them did not: usable, with its models.
   answer(timedOut, usable); release();
   await expect(line).toHaveCount(0);
-  await expect(panel.getByRole('button', { name: '모델 설정' })).toHaveText('Copilot 자동');
+  await expect(composer.name).toHaveText('Copilot 자동');
   await expect(panel.getByRole('alert')).toHaveCount(0);
 
   // No answer at all: the reason in the screen's language and [Check again].
@@ -744,7 +741,10 @@ async (page, { expect, screenshots, brand, closeSettingsDialog }) => {
   await reopen.click();
   await expect(reopen).toHaveCount(0);
   // The conversation is open again: its provider can no longer change.
-  await expect(panel.getByRole('button', { name: 'AI 공급자 설정', exact: true })).toBeDisabled();
+  await composer.open();
+  await expect(composer.option('AI 공급자', 'GitHub Copilot')).toBeDisabled();
+  await expect(composer.option('AI 공급자', 'Codex')).toBeDisabled();
+  await composer.close();
   await expect(panel.getByRole('button', { name: '권한 모드 설정', exact: true })).toHaveText('읽기 전용');
   expect(resumes).toBe(2);
   await page.evaluate(key => localStorage.removeItem(key), brand.storagePrefix + '.assistantConversation.v2');

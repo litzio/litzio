@@ -1,4 +1,4 @@
-import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { LoaderCircle, X } from "lucide-react";
 import { ASSISTANT, type AiProvider, type AssistantFileReference, type AssistantSkills } from "../../shared/assistant.ts";
 import type { createAssistantRequest } from "../assistant-api.ts";
@@ -110,9 +110,9 @@ export function useComposerDraft({ request, open, provider, initialMessage = "" 
     addReference, reuse, chooseReference, removeReference, change, dropSkills, closeMention, clear };
 }
 
-/** Attachments, the skill picker and the message field of the composer form. */
-export function AssistantComposer({ draft, previews, uploading, disabled, placeholder, portalContainer, onSend, onPasteImages }: {
-  draft: ComposerDraft; previews: Record<string, string>; uploading: boolean; disabled: boolean; placeholder: string; portalContainer: HTMLElement | null;
+/** Attachments, the skill picker and the box of the composer form: the message field with `controls` as its last line. */
+export function AssistantComposer({ draft, previews, uploading, disabled, placeholder, portalContainer, controls, onSend, onPasteImages }: {
+  draft: ComposerDraft; previews: Record<string, string>; uploading: boolean; disabled: boolean; placeholder: string; portalContainer: HTMLElement | null; controls: ReactNode;
   onSend(): void; onPasteImages(images: File[]): void;
 }) {
   const { input, message, references, mention, matches, skillCatalog, skillProblem, candidateIndex, setCandidateIndex, chooseReference } = draft;
@@ -130,6 +130,7 @@ export function AssistantComposer({ draft, previews, uploading, disabled, placeh
       {!skillCatalog ? <p role="status">{i18n.t("Loading skills…")}</p> : null}
       {!matches.length && skillCatalog ? <p>{i18n.t("No matching skills.")}</p> : null}
     </div> : null}
+    <div className="assistant-input">
     <textarea onPaste={event => {
       const images = Array.from(event.clipboardData.items).filter(item => item.kind === "file" && item.type.startsWith("image/"))
         .map(item => item.getAsFile()).filter((file): file is File => !!file);
@@ -161,6 +162,8 @@ export function AssistantComposer({ draft, previews, uploading, disabled, placeh
         if (showSkillOptions && matches[candidateIndex]) chooseReference(matches[candidateIndex]);
         if (!mention) onSend();
       }} />
+    {controls}
+    </div>
     <FieldError id={skillErrorId} portalContainer={portalContainer}>{skillError ? `${i18n.t("Could not load some skills.")} ${skillError}` : null}</FieldError>
   </>;
 }

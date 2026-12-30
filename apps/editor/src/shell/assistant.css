@@ -40,8 +40,8 @@
 .assistant-provider-status > p { margin: 0 0 var(--space-2); }
 /* The actions are not destructive and not muted: keep their labels out of the line's tone. A filled step keeps its own label color. */
 .assistant-provider-status > button:not(.bg-primary) { color: var(--id-color-text); }
-/* A chosen provider's setup line: its name, state and next step on their own row below the choices. */
-.assistant-controls > .assistant-provider-status[data-tone="info"] { display: flex; flex-basis: 100%; flex-wrap: wrap; align-items: center; gap: var(--space-1) var(--space-2); padding: 0; }
+/* A chosen provider's setup line: its name, state and next step on their own row below the box. */
+.assistant-composer-status > .assistant-provider-status[data-tone="info"] { display: flex; flex-basis: 100%; flex-wrap: wrap; align-items: center; gap: var(--space-1) var(--space-2); padding: 0; }
 .assistant-provider-status[data-tone="info"] > .shared-row { flex-basis: 100%; }
 /* The Sidebar's Assistant view: its header and the list take Explorer's places; the list scrolls by itself. */
 .assistant-roster-slot,
@@ -114,15 +114,34 @@
 .assistant-history strong { overflow-wrap: anywhere; }
 .assistant-history small { overflow-wrap: anywhere; }
 .assistant-composer { padding: var(--space-3); border-top: var(--border-width) solid var(--id-color-border-subtle); }
-.assistant-composer textarea { width: 100%; field-sizing: content; min-height: 80px; max-height: max(180px, 40cqh); overflow-y: auto; resize: none; padding: var(--space-3); color: var(--id-color-text); background: var(--id-color-surface); border: var(--border-width) solid var(--id-color-border-control); border-radius: var(--id-radius-md); font: inherit; }
-.assistant-controls { display: flex; flex-wrap: wrap; gap: var(--space-1); margin-block: var(--space-2); }
-.assistant-footer { display: flex; align-items: center; gap: var(--space-2); }
-.assistant-footer > button { flex-shrink: 0; }
-.assistant-footer > :last-child { margin-inline-start: auto; }
-.assistant-usage { display: inline-flex; cursor: help; }
-.assistant-usage svg { width: 22px; height: 22px; transform: rotate(-90deg); }
-.assistant-usage circle { fill: none; stroke: var(--id-color-border); stroke-width: 2; }
-.assistant-usage circle + circle { stroke: var(--id-color-accent); }
+/* The box: the message and, as its last line, what it is sent with. Only the message scrolls; its focus rings the box. */
+.assistant-input { border: var(--border-width) solid var(--id-color-border-control); border-radius: var(--id-radius-md); background: var(--id-color-surface); }
+.assistant-input:has(> textarea:focus-visible) { border-color: transparent; box-shadow: var(--focus-ring); }
+.assistant-composer textarea { display: block; width: 100%; field-sizing: content; min-height: 80px; max-height: max(180px, 40cqh); overflow-y: auto; resize: none; padding: var(--space-3); color: var(--id-color-text); background: transparent; border: 0; outline: none; font: inherit; }
+.assistant-controls { display: flex; align-items: center; gap: var(--space-1); padding: var(--space-1); }
+.assistant-controls > :last-child { flex: none; margin-inline-start: auto; }
+.assistant-controls > span { display: inline-flex; flex: none; }
+/* In a narrow panel the model's name gives way first; the write access keeps its name. */
+.assistant-controls > .assistant-model { flex: 0 1 auto; min-width: 0; }
+.assistant-controls button { gap: var(--space-1); padding-inline: var(--space-1); }
+.assistant-model > button { min-width: 0; max-width: 100%; }
+.assistant-model-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.assistant-model-detail { color: var(--id-color-text-muted); font-weight: var(--font-weight-normal); }
+.assistant-controls > .assistant-model svg, .assistant-choice > svg { color: var(--id-color-text-muted); }
+.assistant-choice[data-tone="warning"], .assistant-choice[data-tone="warning"] > svg { color: var(--id-color-warning); }
+.assistant-composer-status { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1) var(--space-2); margin-top: var(--space-2); }
+.assistant-composer-status:empty { display: none; }
+/* Values never break inside: the two sides take their own lines when they do not fit on one. */
+.assistant-usage { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1) var(--space-3); margin-top: var(--space-2); padding-inline: var(--space-1); border-radius: var(--id-radius-sm); cursor: help; }
+.assistant-usage:focus-visible { outline: none; box-shadow: var(--focus-ring); }
+.assistant-usage-limits { display: inline-flex; flex-wrap: wrap; column-gap: var(--space-1); }
+.assistant-usage-limits > span, .assistant-usage-context { white-space: nowrap; }
+.assistant-usage-limits > span:not(:first-child, :last-child)::after { content: " ·"; color: var(--id-color-text-muted); }
+.assistant-usage-context { display: inline-flex; align-items: center; gap: var(--space-1); margin-inline-start: auto; }
+.assistant-usage [data-tone="warning"] { color: var(--id-color-warning); }
+.assistant-usage-context > svg { width: var(--size-icon-slot); height: var(--size-icon-slot); transform: rotate(-90deg); }
+.assistant-usage circle { fill: none; stroke: var(--id-color-border-control); stroke-width: 4; }
+.assistant-usage circle + circle { stroke: currentColor; }
 .assistant-warning { margin: 0 0 var(--space-2); padding: var(--space-2); color: var(--id-color-warning); background: var(--id-color-surface-warning); }
 .app-shell.app-shell--assistant { --shell-panel: var(--assistant-width, var(--layout-assistant-width)); }
 .app-shell--assistant .shell-tab { right: var(--shell-panel); }
@@ -137,8 +156,16 @@
 @media print { .assistant-panel, .assistant-tab, .assistant-trigger { display: none; } }
 
 .assistant-choices { border-color: var(--id-color-border-control); }
-.assistant-controls > span { min-width: 0; max-width: 100%; display: inline-flex; }
-.assistant-controls button { min-width: 0; max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
+/* The model list alone gives way to a low window; the choices below it stay in view. */
+.assistant-model-menu { display: flex; flex-direction: column; gap: var(--space-2); width: 18rem; }
+.assistant-model-group { display: grid; flex: none; gap: var(--space-1); }
+.assistant-model-group[data-list="long"] { grid-template-rows: auto minmax(0, 1fr); flex: 0 1 auto; min-height: 7rem; }
+.assistant-model-group > :is(.type-group-title, p) { margin: 0; padding: var(--space-1) var(--space-3); }
+.assistant-model-list { min-height: 0; max-height: 14rem; overflow-y: auto; }
+.assistant-model-list > * { justify-content: space-between; }
+.assistant-model-list > * > span { min-width: 0; overflow-wrap: anywhere; }
+.assistant-model-group > .view-toggle { display: flex; flex-wrap: wrap; margin-inline: var(--space-1); }
+.assistant-model-group .view-toggle-option { flex: 1 0 auto; place-content: center; }
 .assistant-trigger { --mark-behind: var(--id-color-surface-subtle); position: relative; }
 .assistant-trigger:hover { --mark-behind: var(--id-color-surface-hover); }
 .assistant-trigger[aria-expanded="true"] { --mark-behind: var(--id-color-surface-pressed); }
@@ -182,7 +209,8 @@ body:has(.assistant-panel--overlay:not([hidden])) .notification-center { visibil
 .assistant-question-input { display: block; width: 100%; margin-top: var(--space-1); }
 .assistant-question > :is(button, .assistant-question-submit) { justify-self: start; }
 .assistant-question-answer { white-space: pre-wrap; overflow-wrap: anywhere; }
-.assistant-turn-actions { margin-top: var(--space-2); }
+.assistant-turn-actions { display: flex; align-items: center; gap: var(--space-2); margin-top: var(--space-2); }
+.assistant-turn-actions > .assistant-turn-model { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .assistant-answer + .assistant-answer { margin-top: var(--space-2); }
 
 .assistant-references { display: flex; flex-wrap: wrap; gap: var(--space-2); min-width: 0; margin-block: var(--space-2); }
@@ -202,8 +230,8 @@ body:has(.assistant-panel--overlay:not([hidden])) .notification-center { visibil
 .assistant-reference-options button[aria-selected="true"], .assistant-reference-options button:hover { background: var(--id-color-surface-hover); }
 .assistant-reference-options small { display: block; }
 
-/* Explanations must not block adjacent composer choices or native-select clicks. */
-.ui-portal:has(.assistant-choice-help) { pointer-events: none; }
+/* Explanations must not block the choices beside, above or behind them, or native-select clicks. */
+.ui-portal > :has(> .assistant-choice-help) { pointer-events: none; }
 
 .assistant-submission { margin-bottom: var(--space-6); }
 .assistant-submission-status { display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: var(--space-2); overflow-wrap: anywhere; }
@@ -217,9 +245,3 @@ body:has(.assistant-panel--overlay:not([hidden])) .notification-center { visibil
 .assistant-steps summary > .screen-status { flex: none; }
 
 .assistant-steps pre { font-family: var(--font-family-mono); background: var(--id-color-surface-muted); padding: var(--space-2); max-height: 24rem; overflow: auto; }
-/* A provider choice names the provider and the one line that tells it apart. */
-.assistant-choice-option { display: grid; gap: var(--space-1); min-width: 0; }
-/* With a description under the name, the check stays on the name's line. The check has a class because `svg` after
- * `:has()` restyles every icon in the window (see .activity-bar-icon in styles.css). */
-.assistant-choices [data-slot="dropdown-menu-item"]:has(> .assistant-choice-option) { align-items: flex-start; }
-.assistant-choices [data-slot="dropdown-menu-item"]:has(> .assistant-choice-option) > .assistant-choice-check { height: 1lh; }
