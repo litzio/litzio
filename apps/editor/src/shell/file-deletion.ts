@@ -102,7 +102,8 @@ export function createFileDeletion({ deletions, latestTabs, latestViewTabs, sess
     };
 
     let folderRecovery: FolderRecoverySnapshot | undefined;
-    let openDocuments: string[] = [], cleanupPaths: string[] = [], screens: string[] = [], retained: string[] = [];
+    let openDocuments: string[] = [], cleanupPaths: string[] = [], screens: string[] = [];
+    const retainedPaths: string[] = [];
     if (isFolder) {
       try {
         folderRecovery = await recoveryStorage.folderTrashSnapshot();
@@ -113,12 +114,12 @@ export function createFileDeletion({ deletions, latestTabs, latestViewTabs, sess
           [tab.recoveryId, ...(tab.retainedRecoveryIds ?? [])].map(id => [id, tab] as const)));
         const protectedPaths = unacknowledgedRecovery(folderRecovery.records).flatMap(record => {
           const tab = tabs.get(record.id);
-          if (tab && tab.recoveryId !== record.id) retained.push(tab.path, record.path);
+          if (tab && tab.recoveryId !== record.id) retainedPaths.push(tab.path, record.path);
           return tab ? [tab.path, record.path] : [];
         });
         screens = unsavedScreens();
         openDocuments = [...new Set([...latestTabs.current.filter(isUnsaved).map(tab => tab.path), ...protectedPaths, ...screens])];
-        const refusal = saveFirstRefusal({ unsavedDocuments: openDocuments.filter(inside) }, true, screens, retained);
+        const refusal = saveFirstRefusal({ unsavedDocuments: openDocuments.filter(inside) }, true, screens, retainedPaths);
         if (refusal) throw refusal;
       } catch (cause) { release(); throw cause; }
       cleanupPaths = [...new Set([...latestTabs.current.map(tab => tab.path), ...views().map(view => view.path),
@@ -129,7 +130,7 @@ export function createFileDeletion({ deletions, latestTabs, latestViewTabs, sess
       try {
         const reply = await deletions.send(() => requestFileAction(client, { action: "delete", root, path: entry.path, confirmation,
           ...(isFolder ? { folder: { openDocuments, cleanupPaths } } : {}) }));
-        const failure = saveFirstRefusal(reply.result, isFolder, screens, retained) ?? fileActionFailure(reply);
+        const failure = saveFirstRefusal(reply.result, isFolder, screens, retainedPaths) ?? fileActionFailure(reply);
         if (failure) throw failure;
         if (isFolder) confirmedPaths = trashedPaths(reply.result);
         const deleted = reply.result.canonicalPath ?? entry.path;

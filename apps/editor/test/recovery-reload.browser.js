@@ -1,4 +1,4 @@
-async (page, { expect, fileActionsRoot: root, activeDocument, openFolderPicker, enableFolderTrash, reloadDocument, waitForActivePath, recoveryRecords, screenshots }) => {
+async (page, { expect, fileActionsRoot: root, activeDocument, openFolderPicker, enableFolderTrash, reloadDocument, waitForActivePath, recoveryRecords, showNotifications, screenshots }) => {
   const origin = page.url().split("/").slice(0, 3).join("/");
   const sep = root.includes("\\") ? "\\" : "/";
   const row = name => page.getByRole("treeitem", { name, exact: true });
@@ -8,6 +8,11 @@ async (page, { expect, fileActionsRoot: root, activeDocument, openFolderPicker, 
   const posted = () => page.waitForResponse(r => r.url() === origin + "/api/document" && r.request().method() === "POST");
   const paragraph = activeDocument(page).locator(".document-editor p").first();
   const restore = page.getByTestId("recovery-prompt").getByRole("button", { name: "Restore work", exact: true });
+  const review = page.locator(".notification-center").getByRole("button", { name: "Review recovery", exact: true });
+  const close = async name => {
+    await page.getByRole("button", { name: "Close " + name, exact: true }).click();
+    await expect(page.getByRole("tab", { name, exact: true })).toHaveCount(0);
+  };
   await openFolderPicker(page);
   await page.getByTestId("folder-path").fill(root);
   await page.getByTestId("folder-open").click();
@@ -56,6 +61,8 @@ async (page, { expect, fileActionsRoot: root, activeDocument, openFolderPicker, 
     await expectSteadyLayout(page.locator('.top-bar, .top-bar-group, [role="tablist"], [data-testid="sidebar"], [data-testid="activity-bar"]'), async () => {
       await reloadDocument(page);
       await expect(paragraph).toHaveText("Keep my work.");
+      await showNotifications(page);
+      await expect(review).toBeVisible();
     });
     expect(await records()).toEqual(before);
     if (viaTrash) {
@@ -83,7 +90,9 @@ async (page, { expect, fileActionsRoot: root, activeDocument, openFolderPicker, 
         await expect(move).toBeEnabled();
         await expectSteadyLayout(dialog, async () => {
           await move.click();
-          await expect(move).toHaveAccessibleDescription(/lost-folder\.md/);
+          await expect(move).toHaveAccessibleDescription(screenshots
+            ? /알림에서 lost-folder\.md 복구 사본을 확인/
+            : /Review recovery for lost-folder\.md in Notifications/);
         });
         if (screenshots) await capture("folder");
         await dialog.getByRole("button", { name: screenshots ? "취소" : "Cancel", exact: true }).click();
@@ -98,8 +107,31 @@ async (page, { expect, fileActionsRoot: root, activeDocument, openFolderPicker, 
     expect((await saving).status()).toBe(200);
     await expect(page.getByTestId("status")).toHaveAttribute("data-operation", "saved");
     expect((await disk()).source).toBe(original.source);
-    expect.soft((await records()).length, name + ": keep the rejected edit after saving the disk version").toBe(1);
-    await page.getByRole("button", { name: "Close " + name, exact: true }).click();
-    await expect(page.getByRole("tab", { name, exact: true })).toHaveCount(0);
+    expect(await records(), name + ": keep the rejected edit after saving the disk version").toEqual(before);
+    if (viaTrash) {
+      await close(name);
+      expect(await records()).toEqual(before);
+      if (await folder.getAttribute("aria-expanded") !== "true") await folder.click();
+      await row(name).click();
+    } else {
+      // An edit in the replacement editor must not overwrite the only copy either.
+      await paragraph.click();
+      await page.keyboard.press("End");
+      await page.keyboard.type(" Next.");
+      await expect.poll(records).toHaveLength(2);
+      expect(await records()).toContainEqual(before[0]);
+      await reloadDocument(page);
+      await dialog.getByRole("button", { name: "Discard and reload", exact: true }).click();
+      await expect(paragraph).toHaveText("Keep my work.");
+      await expect.poll(records).toEqual(before);
+      await showNotifications(page);
+      await review.click();
+    }
+    await restore.click();
+    await expect(paragraph).toHaveText("Keep my work. Recovered.");
+    await page.getByTestId("save").click();
+    await expect.poll(records).toHaveLength(0);
+    expect((await disk()).source).toContain("Keep my work. Recovered.");
+    await close(name);
   }
 }

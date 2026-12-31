@@ -78,7 +78,7 @@ export async function requestSaveAs(client: HostClient, request: import("../../s
 export function saveFirstRefusal(result: FileActionResult, folder: boolean, unsavedScreenPaths: readonly string[], retainedPaths: readonly string[] = []): Error | undefined {
   if (folder && result.unsavedDocuments?.length) {
     const recovery = result.unsavedDocuments.filter(path => retainedPaths.includes(path));
-    if (recovery.length) return new Error(i18n.t("Reopen these documents to review their recovery copies before moving the folder to Trash: {{documents}}",
+    if (recovery.length) return new Error(i18n.t("Review recovery for {{documents}} in Notifications. If you dismissed the notice, close and reopen the affected files.",
       { documents: recovery.map(path => splitDocumentPath(path).name).join(", ") }));
     const names = result.unsavedDocuments.map(path => splitDocumentPath(path).name).join(", ");
     return result.unsavedDocuments.some(path => unsavedScreenPaths.includes(path))

@@ -69,7 +69,7 @@ test("folder trash protects live work locally and sends possible aliases to the 
   const snapshot = t.mock.method(recoveryStorage, "folderTrashSnapshot", async () => ({ records, writers: [] }));
   const discard = t.mock.method(recoveryStorage, "discardFolderSnapshot", async () => {});
   const confirm = async (inside: boolean, restored: boolean, editor: "absent" | "dirty" | "clean",
-    pending?: "awaiting" | "unconfirmed", retained = false) => {
+    pending?: "awaiting" | "unconfirmed", retained?: "current" | "before-reload") => {
     const path = inside ? "/work/sub/a.md" : "/work/alias/a.md";
     const sent: string[][] = [];
     const client = { assertCurrent() {}, request(_url: string, { body }: { body: string }) {
@@ -89,7 +89,9 @@ test("folder trash protects live work locally and sends possible aliases to the 
     };
     const remove = createFileDeletion({
       deletions, operationRef: { current: false }, sessions: { current: new Map([["tab", session]]) },
-      latestTabs: { current: [{ id: "tab", path, recoveryId: "live", restored: restored ? {} : undefined }] },
+      latestTabs: { current: [{ id: "tab", path, restored: restored ? {} : undefined,
+        recoveryId: retained === "before-reload" ? "replacement" : "live",
+        retainedRecoveryIds: retained === "before-reload" ? ["live"] : undefined }] },
       latestViewTabs: { current: [] }, screenUnsaved: { current: new Map() },
       opens: { cancelWhere() {} }, assertNotDetached() {}, detachedFiles: () => [], onConnection: () => () => true,
     } as unknown as Parameters<typeof createFileDeletion>[0]);
@@ -97,7 +99,7 @@ test("folder trash protects live work locally and sends possible aliases to the 
     const request = remove("/work", folder("/work/sub"), {} as never, client as never, () => {});
     const protect = pending || editor === "dirty" || (editor === "absent" && restored);
     if (inside && (protect || retained)) {
-      await assert.rejects(request, /Save these documents.*a\.md/);
+      await assert.rejects(request, retained === "before-reload" ? /Review recovery for a\.md in Notifications/ : /Save these documents.*a\.md/);
       assert.equal(snapshot.mock.callCount() - reads, protect ? 0 : 1);
       assert.equal(resumeRecovery.mock.callCount(), protect ? 0 : 1);
       assert.deepEqual(deletions.pending(), []);
@@ -116,13 +118,13 @@ test("folder trash protects live work locally and sends possible aliases to the 
   records = [candidate];
   await confirm(true, true, "clean", "awaiting");
   // Reload accepts the rolled-back disk content and clears pendingSave, retaining the only copy.
-  await confirm(true, true, "clean", undefined, true);
+  await confirm(true, true, "clean", undefined, "before-reload");
   assert.deepEqual(records, [candidate]);
   records = [{ ...candidate, path: "/work/alias/a.md" }];
-  await confirm(false, true, "clean", undefined, true);
+  await confirm(false, true, "clean", undefined, "before-reload");
   // A further edit during verification produces a recovery copy without candidateRevision.
   records = [{ ...candidate, snapshot: {} }];
-  await confirm(true, false, "clean", undefined, true);
+  await confirm(true, false, "clean", undefined, "current");
   records = [{ ...candidate, id: "other" }];
   await confirm(true, true, "clean");
   // Undo can acknowledge an older generation before its IndexedDB cleanup runs.
@@ -137,7 +139,7 @@ test("folder trash protects live work locally and sends possible aliases to the 
   records = [{ ...candidate, recordingGeneration: 0, snapshot: {} }];
   await confirm(true, false, "clean");
   records = [candidate];
-  await confirm(true, false, "clean", undefined, true);
+  await confirm(true, false, "clean", undefined, "current");
   assert.equal(discard.mock.callCount(), 0);
 });
 
