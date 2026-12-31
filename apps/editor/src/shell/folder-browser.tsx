@@ -109,7 +109,8 @@ export function useFolderBrowser({ open, client: currentClient, choose = "folder
   const directory = !editing ? location : atRoot ? inside(path) : cut < 0 ? "" : path.slice(0, cut + 1);
   // A typed path outside the Host boundary is not listed. The Host decides every other location.
   const outside = editing && !!hostFolders.allowedRoots && !isScreenPath(directory, hostFolders.allowedRoots, true);
-  const partial = !editing || atRoot ? "" : path.slice(cut + 1).toLowerCase();
+  const typedName = !editing || atRoot ? "" : path.slice(cut + 1);
+  const partial = typedName.toLowerCase();
   const result = listing.directory === directory ? listing.result : undefined;
   const pdf = choose === "pdf";
   const document = choose === "document";
@@ -118,7 +119,8 @@ export function useFolderBrowser({ open, client: currentClient, choose = "folder
     : document ? /\.md$/i.test(entry.name) && entry.kind === "document" : entry.kind === "image";
   const quietFile = (entry: FolderEntry) => showFiles && !image && entry.kind !== "folder";
   // Choosing an image needs an image the listing shows; a typed folder is a place to look.
-  const named = partial ? result?.entries.find(entry => entry.name.toLowerCase() === partial) : undefined;
+  const named = partial ? result?.entries.find(entry => entry.name === typedName)
+    ?? result?.entries.find(entry => entry.name.toLowerCase() === partial) : undefined;
 
   const locale = i18n.language;
   const dateFormat = useMemo(() => new Intl.DateTimeFormat(locale, { dateStyle: "medium", timeStyle: "short" }), [locale]);

@@ -394,6 +394,14 @@ async (page, { openFolderPicker, openDocument, waitForEditorFocus, expect, scree
       const lower = picker.getByRole('option', {name:'diagram.svg', exact:true});
       await upper.waitFor();
       await page.keyboard.press('Control+l');
+      await pathField.fill(filePath.replace('technical-document.md', 'DIAGRAM-V2.SVG'));
+      await expect(picker.getByRole('option', {name:'diagram-v2.svg', exact:true})).toHaveAttribute('aria-selected', 'true');
+      const exactPath = filePath.replace('technical-document.md', 'diagram.svg');
+      await pathField.fill(`"${exactPath}"`);
+      expect(await lower.getAttribute('aria-selected'), 'The typed path matches the exact name even when it is listed second').toBe('true');
+      await pathField.press('Enter');
+      await expect(picker.locator('.folder-picker-target')).toHaveAttribute('title', exactPath);
+      await page.keyboard.press('Control+l');
       for (const key of ['Tab', 'ArrowRight']) {
         await pathField.fill(filePath.slice(0, -'technical-document.md'.length));
         await lower.click();
