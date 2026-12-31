@@ -1,8 +1,10 @@
-import { lstat } from "node:fs/promises";
+import { isUtf8 } from "node:buffer";
+import { lstat, readdir } from "node:fs/promises";
 import { createReadStream } from "node:fs";
 import path from "node:path";
 import type { PluginManifest } from "@litzio/plugin-sdk";
 import { z } from "zod";
+import { overviewImageFile, parseOverview } from "../../shared/plugin-overview.ts";
 import { validateImage } from "../image-validation.ts";
 import { portablePath } from "./plugin-path.ts";
 
@@ -58,7 +60,7 @@ export function pluginExtensions({ fileActions, timeseriesReaders }: { fileActio
 const mimeType = z.enum(["image/png", "image/jpeg", "image/webp"]);
 const imageSchema = z.object({ caption, mime: mimeType, base64: z.string().max(4 * Math.ceil(imageLimit / 3)) });
 const displayIntro = z.object({ ...description, images: z.array(imageSchema).max(4) });
-export const aboutSchema = z.object({
+export const legacyAboutSchema = z.object({
   formatVersion: z.literal(1), id: z.string(), usage: usageSchema,
   intro: displayIntro.nullable().default(null),
 }).superRefine(({ intro }, ctx) => {
@@ -72,11 +74,51 @@ export const aboutSchema = z.object({
     } catch { ctx.addIssue({ code: "custom", path: ["intro", "images", index], message: "Invalid image" }); }
   }
 });
+
+const overviewFile = "OVERVIEW.md";
+const readmeFile = "README.md";
+export const aboutLimit = 2 * 1024 ** 2;
+const markdownLimit = 256 * 1024;
+const maxImages = 20;
+const overviewImage = z.union([
+  z.object({ file: z.string(), introIndex: z.number().int().nonnegative() }),
+  imageSchema.omit({ caption: true }).extend({ file: z.string() }),
+]);
+
+function imageMime(file: string) {
+  const ext = path.extname(file).toLowerCase();
+  if (ext === ".png") return "image/png";
+  if (ext === ".webp") return "image/webp";
+  if (ext === ".jpg" || ext === ".jpeg") return "image/jpeg";
+}
+
+export const aboutSchema = legacyAboutSchema.safeExtend({
+  overview: z.object({
+    source: z.enum(["overview", "readme"]),
+    markdown: z.string().refine(value => Buffer.byteLength(value) <= markdownLimit),
+    images: z.array(overviewImage).max(maxImages),
+  }).optional(),
+}).superRefine(({ intro, overview }, ctx) => {
+  if (!overview) return;
+  const seen = new Set<string>();
+  let total = 0;
+  for (const [index, item] of overview.images.entries()) {
+    const image = "introIndex" in item ? intro?.images[item.introIndex] : item;
+    try {
+      if (!image || !portablePath(item.file) || seen.has(item.file) || imageMime(item.file) !== image.mime) throw new Error();
+      seen.add(item.file);
+      const bytes = Buffer.from(image.base64, "base64");
+      total += bytes.length;
+      if (bytes.toString("base64") !== image.base64 || total > totalLimit) throw new Error();
+      validateImage(image.mime, bytes, imageLimit);
+    } catch { ctx.addIssue({ code: "custom", path: ["overview", "images", index], message: "Invalid image" }); }
+  }
+});
 export type PluginAbout = z.infer<typeof aboutSchema>;
 
 export class IntroError extends Error {
-  constructor(readonly field: string, detail: string, readonly line: number | null = null, readonly column: number | null = null) {
-    super(introFile + " " + field + (line ? " (line " + line + " column " + column + ")" : "") + ": " + detail);
+  constructor(readonly field: string, readonly detail: string, readonly line: number | null = null, readonly column: number | null = null, readonly file = introFile) {
+    super(file + " " + field + (line ? " (line " + line + " column " + column + ")" : "") + ": " + detail);
   }
 }
 
@@ -97,18 +139,29 @@ async function readLocal(directory: string, file: string, limit: number, field: 
     const chunks: Buffer[] = [];
     for await (const chunk of createReadStream(target, { end: limit })) chunks.push(chunk);
     const bytes = Buffer.concat(chunks);
-    if (bytes.length > limit) throw new IntroError(field, "File exceeds " + limit + " bytes.");
+    if (bytes.length > limit) {
+      const detail = "File exceeds " + limit + " bytes.";
+      if (file === overviewFile) throw new IntroError(field, detail, bytes.subarray(0, limit).toString("latin1").split(/\r\n?|\n/).length, 1, file);
+      throw new IntroError(field, detail);
+    }
     return bytes;
   } catch (error) {
     if (error instanceof IntroError) throw error;
-    if (file === introFile && (error as NodeJS.ErrnoException).code === "ENOENT") return null;
     throw new IntroError(field, "Expected a readable file in the plugin folder.");
   }
 }
 
-export async function readPluginIntro(directory: string): Promise<PluginAbout["intro"]> {
+async function readImage(directory: string, file: string, field: string) {
+  const mime = imageMime(file);
+  if (!mime || !portablePath(file)) throw new IntroError(field, "Expected a relative PNG, JPEG or WebP path inside the plugin folder.");
+  const data = await readLocal(directory, file, imageLimit, field);
+  try { validateImage(mime, data, imageLimit); }
+  catch { throw new IntroError(field, "Image contents must match the file extension."); }
+  return { mime, base64: data.toString("base64") } as const;
+}
+
+async function readPluginIntro(directory: string): Promise<PluginAbout["intro"]> {
   const bytes = await readLocal(directory, introFile, 64 * 1024, "$");
-  if (!bytes) return null;
   let source: string;
   try { source = new TextDecoder("utf-8", { fatal: true }).decode(bytes); }
   catch { throw new IntroError("$", "Expected UTF-8 text."); }
@@ -136,15 +189,93 @@ export async function readPluginIntro(directory: string): Promise<PluginAbout["i
   let total = 0;
   for (const [index, { file, caption }] of parsed.data.images.entries()) {
     const field = "images[" + index + "].file";
-    const ext = path.extname(file).toLowerCase();
-    const mime = ext === ".png" ? "image/png" : ext === ".webp" ? "image/webp" : "image/jpeg";
-    if (!/^\.(png|webp|jpe?g)$/.test(ext)) throw new IntroError(field, "Expected PNG, JPEG or WebP.");
-    const data = (await readLocal(directory, file, imageLimit, field))!;
-    total += data.length;
+    const image = await readImage(directory, file, field);
+    total += Buffer.byteLength(image.base64, "base64");
     if (total > totalLimit) throw new IntroError(field, "Images exceed 1 MiB in total.");
-    try { validateImage(mime, data, imageLimit); }
-    catch { throw new IntroError(field, "Image contents must match the file extension."); }
-    images.push({ caption, mime, base64: data.toString("base64") });
+    images.push({ caption, ...image });
   }
   return { summary, features, notes, images };
+}
+
+type Overview = NonNullable<PluginAbout["overview"]>;
+
+function* imageReferences(markdown: string) {
+  const { tokens } = parseOverview(markdown);
+  let line = 1;
+  for (const block of tokens) {
+    if (block.map) line = block.map[0] + 1;
+    for (const child of block.children ?? []) {
+      if (child.type === "softbreak" || child.type === "hardbreak") line++;
+      if (child.type === "image") yield { file: overviewImageFile(child.attrGet("src") ?? ""), line };
+    }
+  }
+}
+
+async function readOverview(directory: string, source: Overview["source"], intro: PluginAbout["intro"]): Promise<Overview> {
+  const name = source === "overview" ? overviewFile : readmeFile;
+  const fail = (message: string, line: number) => new IntroError("$", message, line, 1, name);
+  const bytes = await readLocal(directory, name, markdownLimit, "$");
+  const decoder = new TextDecoder("utf-8", { fatal: true });
+  let markdown: string;
+  try { markdown = decoder.decode(bytes); }
+  catch {
+    const line = bytes.toString("latin1").split(/\r\n?|\n/).findIndex(text => !isUtf8(Buffer.from(text, "latin1")));
+    throw fail("Expected UTF-8 text.", line + 1);
+  }
+  const images: Overview["images"] = [];
+  const seen = new Set<string>();
+  let total = 0;
+  for (const { file, line } of imageReferences(markdown)) {
+    if (seen.has(file)) continue;
+    if (seen.size === maxImages) {
+      if (source === "readme") break;
+      throw fail("Use at most 20 images.", line);
+    }
+    seen.add(file);
+    try {
+      const { mime, base64 } = await readImage(directory, file, "$");
+      const size = Buffer.byteLength(base64, "base64");
+      if (total + size > totalLimit) throw fail("Images exceed 1 MiB in total.", line);
+      total += size;
+      const introIndex = intro?.images.findIndex(image => image.base64 === base64) ?? -1;
+      images.push(introIndex < 0 ? { file, mime, base64 } : { file, introIndex });
+    } catch (error) {
+      if (source === "readme") continue;
+      if (error instanceof IntroError) throw fail(error.detail, line);
+      throw error;
+    }
+  }
+  return { source, markdown, images };
+}
+
+export async function readPluginDescription(directory: string, installed = false) {
+  // lstat alone would also accept case variants on Windows.
+  const names = await readdir(directory);
+  const intro = names.includes(introFile) ? await readPluginIntro(directory).catch(error => {
+    if (!installed) throw error;
+    return null;
+  }) : null;
+  let overview: Overview | undefined;
+  if (names.includes(overviewFile)) {
+    try { overview = await readOverview(directory, "overview", intro); }
+    catch (error) {
+      if (!installed) {
+        if (error instanceof IntroError && error.file === overviewFile) throw error;
+        throw new IntroError("$", error instanceof IntroError ? error.detail : "Cannot read Markdown.", 1, 1, overviewFile);
+      }
+    }
+  }
+  if (!overview && !intro && names.includes(readmeFile)) {
+    overview = await readOverview(directory, "readme", null).catch(() => undefined);
+  }
+  return { intro, ...(overview && { overview }) };
+}
+
+export function pluginAbout(manifest: PluginManifest, description: Pick<PluginAbout, "intro" | "overview">) {
+  const about = { id: manifest.id, usage: pluginUsage(manifest), ...description };
+  if (about.overview && Buffer.byteLength(JSON.stringify({ formatVersion: 1, ...about })) + 1 > aboutLimit) {
+    if (about.overview.source === "overview") throw new IntroError("$", "Plugin description exceeds 2 MiB.", 1, 1, overviewFile);
+    delete about.overview;
+  }
+  return about;
 }

@@ -1,5 +1,5 @@
 import { getHostClient } from "./host-client.ts";
-import MarkdownIt from "markdown-it";
+import { displayMarkdown } from "../shared/display-markdown.ts";
 import footnote from "markdown-it-footnote";
 import taskLists from "markdown-it-task-lists";
 import texmath from "markdown-it-texmath";
@@ -49,7 +49,7 @@ export function renderAssistantMarkdown(source: string, scope: string): string {
 }
 
 function markdownRenderer(assistant = false) {
-  const md = new MarkdownIt({ html: false, linkify: false, typographer: false });
+  const md = displayMarkdown(!assistant);
   if (assistant) {
     const validateLink = md.validateLink;
     md.validateLink = href => validateLink(href) || /^file:\/\//i.test(href) && assistantFileLinkPath(href) !== undefined;
@@ -85,15 +85,5 @@ function markdownRenderer(assistant = false) {
     }
     return link(tokens, index, options, env, renderer);
   };
-  for (const [type, className] of Object.entries({ paragraph_open: "paragraph", heading_open: "heading", table_open: "table", bullet_list_open: "list", ordered_list_open: "list" })) {
-    md.renderer.rules[type] = (tokens, index, options, _env, renderer) => {
-      tokens[index].attrJoin("class", className);
-      return renderer.renderToken(tokens, index, options);
-    };
-  }
-  const fence = md.renderer.rules.fence!;
-  md.renderer.rules.fence = (...args) => `<div class="code-block">${assistant ? "" : '<div class="code-block-controls"></div>'}${fence(...args)}</div>`;
-  const code = md.renderer.rules.code_block!;
-  md.renderer.rules.code_block = (...args) => `<div class="code-block">${assistant ? "" : '<div class="code-block-controls"></div>'}${code(...args)}</div>`;
   return md;
 }

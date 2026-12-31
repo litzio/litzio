@@ -15,7 +15,7 @@ import { readPluginIcon } from "./plugin-icon.ts";
 import { artifactDigestAsync } from "./artifact-digest.mjs";
 import { canonicalRecordedPath, copyPluginFiles, includeSourceFile, InstalledArtifacts } from "./installed-artifacts.ts";
 import { CatalogError, assertWritableSource, bundleRequirements, catalogDirectory, catalogError, catalogWritable, cleanupBundles, isWebSource, mirrorBundles, normalizeSourceAddress, pluginId, publishBundle, readCatalog, readExtensions, readSourceAbout, sha256, sourceName, stageBundle, unpublishBundle, type CatalogEntry } from "./plugin-catalog.ts";
-import { IntroError, pluginExtensions, pluginUsage, readPluginIntro } from "./plugin-about.ts";
+import { IntroError, pluginExtensions, pluginAbout, pluginUsage, readPluginDescription } from "./plugin-about.ts";
 import { compatibility, PluginSources } from "./plugin-sources.ts";
 import { readPluginRegistrations, type GitHubRegistration, type InstalledPlugin, type PluginRegistration } from "./plugin-registrations.ts";
 import { GitHubSource, GitHubSourceError, type GitHubLocation, type GitHubTarget } from "./github-source.ts";
@@ -75,7 +75,7 @@ function publicOperation(pluginId: string, op: PluginManifest["contributes"]["op
     ...op.status && { status: pair(op.status) }, ...op.cancel && { cancel: pair(op.cancel) } };
 }
 function validationDiagnostics(error: unknown, file: string, syntaxKind = "JSON syntax error"): ValidationDiagnostic[] {
-  if (error instanceof IntroError) return [{ file: "litzio-intro.json", line: error.line, column: error.column, kind: "Invalid plugin introduction", path: error.field, message: error.message, code: "invalid_intro" }];
+  if (error instanceof IntroError) return [{ file: error.file, line: error.line, column: error.column, kind: "Invalid plugin introduction", path: error.field, message: error.message, code: "invalid_intro" }];
   if (error instanceof PluginPublicError && error.code === "screen_bundle_collision") return [{ file, line: null, column: null, kind: "Manifest schema violation", message: error.message, code: error.code }];
   if (error instanceof CatalogError) return [{ file: "Plugin source", line: null, column: null, kind: "Plugin source operation failed", path: "source", message: error.message, code: error.code }];
   if (error instanceof MissingPluginManifestError) return [{ file, line: null, column: null, kind: "Artifact or SDK/schema validation failed", message: error.message }];
@@ -835,7 +835,7 @@ export class PluginHost {
         if (inside(source, destination) || inside(source, stage)) throw new CatalogError("source_overlap", "Keep the plugin folder separate from the publishing folder and Host staging.");
         this.precheckSourceManifest(source);
         // Check before copying, which would lose hard-link information.
-        await readPluginIntro(source);
+        await readPluginDescription(source);
         await copyPluginFiles(source, directory);
       }
       directory = canonicalFilePath(directory);
@@ -865,8 +865,8 @@ export class PluginHost {
       if (errors.length) throw new CatalogError("invalid_plugin", "Plugin source validation failed. Run plugins validate on the prepared plugin folder.");
       preparation = "write the plugin bundle and source list";
       const result = await publishBundle(destination, stage, {
-        usage: pluginUsage(manifest), intro: await readPluginIntro(directory),
-        id: manifest.id, name: manifest.name, description: manifest.description, version: manifest.version ?? null,
+        ...pluginAbout(manifest, await readPluginDescription(directory)),
+        name: manifest.name, description: manifest.description, version: manifest.version ?? null,
         icon: manifest.iconName ?? manifest.contributes.screens[0]?.icon,
       }, requirements, sourceName, (sent, total) => {
         if (!progress) return;
@@ -1518,8 +1518,8 @@ export class PluginHost {
           if (!("installationId" in record)) throw new CatalogError("invalid_plugin", PLUGIN_SOURCE_READD_REQUIRED);
           const { manifest, digest } = await this.installedArtifact(id, record);
           if (manifest.id !== id || digest !== record.digest) throw new CatalogError("artifact_changed", "Artifact changed; reload the plugin");
-          const intro = await readPluginIntro(this.installedDirectory(record)).catch(() => null);
-          return { id, installationId: record.installationId, about: { formatVersion: 1, id, usage: pluginUsage(manifest), intro }, receipt: receipt("success") };
+          const description = await readPluginDescription(this.installedDirectory(record), true).catch(() => ({ intro: null }));
+          return { id, installationId: record.installationId, about: { formatVersion: 1, id, usage: pluginUsage(manifest), ...description }, receipt: receipt("success") };
         } catch (error) { return catalogFailure(error, "Unable to read the plugin description."); }
       }
       if (action === "source-list" || sourceLocator) {
@@ -1655,8 +1655,9 @@ export class PluginHost {
         let file = "artifact directory";
         try {
           const directory = this.artifactDirectory(args.directory!);
-          await readPluginIntro(directory);
+          const description = await readPluginDescription(directory);
           const a = await this.artifact(directory, current => { file = current; }); manifestId = a.manifest.id;
+          pluginAbout(a.manifest, description);
           file = a.manifest.entry;
           errors.push(...validateHostEntry(a));
         } catch (error) {

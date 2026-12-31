@@ -23,6 +23,7 @@ import { setTimeout as delay } from "node:timers/promises";
 import path from "node:path";
 
 import { listPresets, presetRequest } from "../server/timeseries-presets.ts";
+import { legacyAboutSchema } from "../server/plugins/plugin-about.ts";
 import { PluginHost } from "../server/plugins/plugin-host.ts";
 import { startPluginProcess } from "../server/plugins/plugin-process.ts";
 import { createWindowRequests } from "../server/window-requests.ts";
@@ -2212,6 +2213,7 @@ test("authoring: scaffold, nonexecuting validation, attach, invoke and fresh rel
     assert.equal(created.activity.outcome, "success");
     assert.ok("result" in created);
     assert.equal((created.result as any).directory, canonicalFilePath(directory));
+    assert.equal(existsSync(path.join(directory, "OVERVIEW.md")), false);
     await assert.rejects(host.invoke("scaffold", { id }), /EEXIST/);
     const entry = path.join(directory, "host.mjs"), source = readFileSync(entry, "utf8");
     assert.equal(JSON.parse(readFileSync(path.join(directory,"litzio-plugin.json"),"utf8")).screen,"screen.jsx");
@@ -3720,9 +3722,70 @@ test("introduction diagnostics identify the field without blocking installation 
   const failed = await host.invoke("publish", { input: directory, to }) as any;
   assert.match(failed.error, /litzio-intro.json images\[0\].file/);
   assert.deepEqual(fs.readdirSync(to), []);
+  fs.unlinkSync(intro);
+  const overview = path.join(directory, "OVERVIEW.md");
+  const readme = path.join(directory, "README.md");
+  const check = async (contents: string | Buffer, line: number) => {
+    writeFileSync(overview, contents);
+    const issue = (await validate()).errors[0];
+    assert.deepEqual([issue.file, issue.line, issue.code], ["OVERVIEW.md", line, "invalid_intro"]);
+  };
+  await check(Buffer.from([65, 10, 255]), 2);
+  fs.linkSync(path.join(outside, "image.png"), path.join(directory, "hard.png"));
+  await check("![linked](hard.png)", 1);
+  fs.unlinkSync(path.join(directory, "hard.png"));
+  await check("a\n" + "가".repeat(88000), 2);
+  for (const src of ["../outside/image.png", "%2e%2e/outside/image.png", "https://example.invalid/image.png", "file:///image.png", "fake.webp", "missing.png"]) {
+    await check("---\ntitle: test\n---\n\nFirst\n![bad](" + src + ")", 6);
+  }
+  const blocked = await host.invoke("publish", { input: directory, to }) as any;
+  assert.equal(blocked.code, "invalid_intro");
+  assert.match(blocked.error, /OVERVIEW\.md .*line 6/);
+  const max = 300 * 1024;
+  const jpeg = Buffer.concat([Buffer.from("ffd8ffc00008000001000100ffda0002ffd9", "hex"), Buffer.alloc(max - 18)]);
+  const files = Array.from({ length: 21 }, (_, i) => i + ".png");
+  for (const file of files) writeFileSync(path.join(directory, file), png);
+  const references = (files: string[]) => files.map(file => "![](" + file + ")").join("\n\n");
+  await check(references(files), 41);
+  writeFileSync(overview, references(files.slice(0, 20)));
+  assert.equal((await validate()).valid, true);
+  const large = ["a.jpg", "b.jpg", "c.jpg", "d.jpg"];
+  for (const file of large) writeFileSync(path.join(directory, file), jpeg);
+  await check(references(large), 7);
+  fs.appendFileSync(path.join(directory, "a.jpg"), "x");
+  await check("![](a.jpg)", 1);
+  // JSON escaping and base64 together exceed the published file limit.
+  await check(references(large.slice(1)) + "\n" + "\0".repeat(160000), 1);
+  // A damaged overview must not block installation or mask the usable README.
+  writeFileSync(readme, "![missing](unknown.png)\n![local](0.png)");
+  writeFileSync(overview, "![](missing.png)");
+  write("fake.webp");
   assert.equal((await host.invoke("install", { directory }) as any).receipt.outcome, "success");
   assert.equal((await host.list())[0]!.running, true);
-  assert.equal((await host.invoke("about", { id }) as any).about.intro, null);
+  const installed = (await host.invoke("about", { id }) as any).about;
+  assert.equal(installed.intro, null);
+  assert.equal(installed.overview.source, "readme");
+  assert.deepEqual(installed.overview.images.map((image: { file: string }) => image.file), ["0.png"]);
+
+  fs.unlinkSync(intro);
+  fs.renameSync(overview, path.join(directory, "overview.md"));
+  const publish = async () => {
+    const result = await host.invoke("publish", { input: directory, to }) as any;
+    assert.equal(result.receipt.outcome, "success", JSON.stringify(result));
+    return JSON.parse(readFileSync(path.join(to, id + "--" + result.entry.sha256 + ".about.json"), "utf8"));
+  };
+  assert.equal((await validate()).valid, true);
+  assert.deepEqual((await publish()).overview, installed.overview);
+  write("0.png");
+  const legacy = await publish();
+  assert.equal(legacy.intro.summary, "Summary");
+  assert.equal(legacy.overview, undefined);
+  fs.renameSync(intro, path.join(directory, "Litzio-intro.json"));
+  writeFileSync(readme, "a".repeat(256 * 1024 + 1));
+  assert.equal((await publish()).overview, undefined);
+  writeFileSync(readme, "ignored");
+  fs.renameSync(readme, path.join(directory, "readme.md"));
+  assert.equal((await publish()).overview, undefined);
 });
 
 test("web sources follow file redirects and apply verified bundles through the Host", async t => {
@@ -4049,6 +4112,9 @@ test("folder sources publish and apply immutable bundles while retaining the run
     formatVersion: 1, summary: "<b>Trace</b>", features: ["Inspect traces"], notes: [],
     images: [{ file: "intro/trace.png", caption: "Example" }],
   }));
+  const markdown = "![One](intro/trace.png)\n\n![Again][shot]\n\n[shot]: ./intro/trace.png";
+  writeFileSync(path.join(directory, "OVERVIEW.md"), markdown);
+  writeFileSync(path.join(directory, "README.md"), "Not shown");
   const writeHost = (message: string, fail = false) => {
     writeFileSync(path.join(directory, "host.mjs"), 'export function activate() {' +
       (fail ? 'throw new Error("candidate failed");' : '') +
@@ -4106,6 +4172,13 @@ test("folder sources publish and apply immutable bundles while retaining the run
   assert.deepEqual(display.usage.secrets, [{ id: "token", title: "Token", required: false }]);
   assert.equal(display.intro.summary, "<b>Trace</b>");
   assert.deepEqual(display.intro.images, [{ caption: "Example", mime: "image/png", base64 }]);
+  assert.deepEqual(display.overview, { source: "overview", markdown, images: [{ file: "intro/trace.png", introIndex: 0 }] });
+  const { overview, ...old } = display;
+  assert.deepEqual(legacyAboutSchema.parse(data), old);
+  writeFileSync(aboutFile, JSON.stringify(old));
+  assert.deepEqual((await about()).about, old);
+  writeFileSync(aboutFile, JSON.stringify({ ...old, overview: { ...overview, images: [{ file: "../out.png", introIndex: 0 }] } }));
+  assert.equal((await about()).code, "invalid_catalog");
   data.intro.images[0].mime = "image/webp";
   writeFileSync(aboutFile, JSON.stringify(data));
   assert.equal((await about()).code, "invalid_catalog");

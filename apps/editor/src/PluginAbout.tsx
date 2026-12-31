@@ -1,11 +1,14 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { Check, Files, FolderTree, Menu, MousePointerClick, PanelLeft, Settings } from "lucide-react";
+import { overviewImageFile, parseOverview } from "../shared/plugin-overview.ts";
 import { isEditorFile } from "../shared/text-files.ts";
 import { Button } from "./components/ui/button.tsx";
 import { Dialog, DialogContent, DialogTitle } from "./components/ui/dialog.tsx";
 import { Status } from "./components/ui/status.tsx";
 import { useHostClient } from "./host-context.tsx";
 import { i18n } from "./i18n.ts";
+import { externalLinkUrl, openExternalLink } from "./link-opening.ts";
 import type { Plugin } from "./plugin-state.ts";
 import { opensFileTab } from "./shell/FileOpenDialogs.tsx";
 import { defaultViewFileActions } from "./views/view-file-actions.ts";
@@ -13,8 +16,21 @@ import type { ViewScreen } from "./views/view-api.ts";
 
 export type PluginDestination = { id: string; name: string; sourceId?: string };
 export type PluginNavigation = { destination?: PluginDestination; screens: ViewScreen[]; open(screen: ViewScreen): void };
-type Intro = { summary: string; features: string[]; notes: string[]; images: { caption: string; mime: "image/png" | "image/jpeg" | "image/webp"; base64: string }[] };
+type Shot = { caption: string; mime: "image/png" | "image/jpeg" | "image/webp"; base64: string };
+type Intro = { summary: string; features: string[]; notes: string[]; images: Shot[] };
+type Overview = {
+  source: "overview" | "readme";
+  markdown: string;
+  images: ({ file: string } & (Omit<Shot, "caption"> | { introIndex: number }))[];
+};
+
+function inlineText(block: ReturnType<typeof parseOverview>["tokens"][number]) {
+  return block.children?.map(child => child.type === "softbreak" || child.type === "hardbreak" ? " " : child.content).join("") ?? block.content;
+}
+
 type PluginAbout = {
+  overview?: Overview;
+  searchText?: string;
   id: string;
   intro: Intro | null;
   usage: {
@@ -46,7 +62,11 @@ export function usePluginAbout(targets: Target[], current?: Target) {
         if (!response.ok || value.receipt?.outcome !== "success" || value.id !== id ||
           (source ? value.sourceId !== source || value.sha256 !== sha256 : value.installationId !== installationId) ||
           (value.about !== null && value.about?.id !== id)) throw new Error("Invalid plugin information");
-        return value.about as PluginAbout | null;
+        const about = value.about as PluginAbout | null;
+        if (about?.overview?.source === "overview") {
+          about.searchText = parseOverview(about.overview.markdown).tokens.map(inlineText).join("\n");
+        }
+        return about;
       }).then(about => setCache(previous => new Map(previous).set(key, about)),
         () => setCache(previous => new Map(previous).set(key, "failed")))
         .finally(() => pending.current.delete(key));
@@ -62,10 +82,112 @@ export function usePluginAbout(targets: Target[], current?: Target) {
     : value === undefined ? <Status variant="plain" tone="progress" label={i18n.t("Loading")} /> : null;
   const keywords = (target?: Target) => {
     const result = target && cache.get(aboutKey(target));
-    const intro = result && result !== "failed" && result.intro;
-    return intro ? [intro.summary, ...intro.features, ...intro.notes, ...intro.images.map(image => image.caption)] : [];
+    if (!result || result === "failed") return [];
+    const { intro, searchText } = result;
+    const words = intro ? [intro.summary, ...intro.features, ...intro.notes, ...intro.images.map(image => image.caption)] : [];
+    if (searchText) words.push(searchText);
+    return words;
   };
   return { key, about: value === "failed" ? undefined : value, feedback, keywords };
+}
+
+const url = (image: Omit<Shot, "caption">) => `data:${image.mime};base64,${image.base64}`;
+
+function PluginZoom({ shot, open, change }: { shot: Shot; open: boolean; change(open: boolean): void }) {
+  return <Dialog open={open} onOpenChange={change}>
+    <DialogContent className="plugin-zoom">
+      <Button variant="ghost" className="h-auto p-0" aria-label={i18n.t("Close")} onClick={() => change(false)}><img src={url(shot)} alt={shot.caption} /></Button>
+      <DialogTitle>{shot.caption}</DialogTitle>
+    </DialogContent>
+  </Dialog>;
+}
+
+function renderOverview(overview: Overview, intro: Intro | null, name: string) {
+  const { md, tokens } = parseOverview(overview.markdown);
+  const images = new Map(overview.images.map(item => [item.file,
+    "introIndex" in item ? intro?.images[item.introIndex] : item]));
+  const shots: Shot[] = [];
+  if (tokens[0]?.type === "heading_open" && tokens[0].tag === "h1" &&
+      inlineText(tokens[1]).trim() === name) tokens.splice(0, 3);
+
+  // The plugin name is h1. Keep the author's hierarchy below it.
+  const firstLevel = tokens.reduce((level, token) =>
+    token.type === "heading_open" ? Math.min(level, Number(token.tag[1])) : level, 6);
+  const shift = 2 - firstLevel;
+  for (const [index, block] of tokens.entries()) {
+    if (block.type === "heading_open" || block.type === "heading_close") {
+      block.tag = "h" + Math.min(6, Number(block.tag[1]) + shift);
+    }
+    if (block.children?.length === 1 && block.children[0].type === "image" &&
+        tokens[index - 1]?.type === "paragraph_open" && images.has(overviewImageFile(block.children[0].attrGet("src") ?? ""))) {
+      tokens[index - 1].hidden = tokens[index + 1].hidden = true;
+      block.children[0].block = true;
+    }
+  }
+  // Only explicit web URLs and fragments can reach an anchor, even for autolinks.
+  const links: boolean[] = [];
+  md.renderer.rules.link_open = (tokens, index) => {
+    const href = tokens[index].attrGet("href") ?? "";
+    const linked = href.startsWith("#") || !!externalLinkUrl(href);
+    links.push(linked);
+    return linked ? '<a href="' + md.utils.escapeHtml(href) + '">' : "";
+  };
+  md.renderer.rules.link_close = () => links.pop() ? "</a>" : "";
+  md.renderer.rules.image = (tokens, index) => {
+    const token = tokens[index];
+    const image = images.get(overviewImageFile(token.attrGet("src") ?? ""));
+    if (!image) return md.utils.escapeHtml(token.content);
+    shots.push({ ...image, caption: token.content });
+    return token.block ? '<figure class="plugin-shots"></figure>' : '<span class="plugin-inline-image"></span>';
+  };
+  return { html: { __html: md.renderer.render(tokens, md.options, {}) }, shots };
+}
+
+function followOverviewLink(event: React.MouseEvent<HTMLDivElement>) {
+  const anchor = event.target instanceof Element && event.target.closest("a[href]");
+  if (!anchor) return;
+  event.preventDefault();
+  const href = anchor.getAttribute("href")!;
+  if (!href.startsWith("#")) { openExternalLink(href); return; }
+  let target: string;
+  try { target = decodeURIComponent(href.slice(1)).toLowerCase(); } catch { return; }
+  for (const heading of event.currentTarget.querySelectorAll<HTMLElement>(".heading")) {
+    const text = heading.textContent.trim().toLowerCase();
+    if (text === target || text.replace(/[^\p{L}\p{N}_\s-]/gu, "").replace(/\s+/g, "-") === target) {
+      heading.scrollIntoView({ block: "start" });
+      heading.tabIndex = -1;
+      heading.focus({ preventScroll: true });
+      break;
+    }
+  }
+}
+
+export function PluginOverview({ overview, intro, name, version }: {
+  overview: Overview; intro: Intro | null; name: string; version?: string | null;
+}) {
+  const body = useRef<HTMLDivElement>(null);
+  const { html, shots } = useMemo(() => renderOverview(overview, intro, name), [overview, intro, name]);
+  const [slots, setSlots] = useState<Element[]>([]);
+  const [zoom, setZoom] = useState<Shot>();
+  useLayoutEffect(() => {
+    // Markdown supplies positions only. React owns the image data and the zoom controls.
+    setSlots(Array.from(body.current!.querySelectorAll("figure, .plugin-inline-image")));
+  }, [html]);
+  return <div className="plugin-overview" onClick={followOverviewLink}>
+    {version && <p className="type-helper">{i18n.t("About the new version {{version}}.", { version })}</p>}
+    {overview.source === "readme" && <p className="type-helper">{i18n.t("From this plugin's README.")}</p>}
+    <div className="assistant-markdown" ref={body} dangerouslySetInnerHTML={html} />
+    {slots.map((slot, index) => {
+      const shot = shots[index];
+      if (!shot) return null;
+      const image = <img src={url(shot)} alt={shot.caption} />;
+      return createPortal(slot.tagName === "FIGURE" ? <>
+        <Button variant="ghost" aria-label={i18n.t("Enlarge {{caption}}", { caption: shot.caption || name })} onClick={() => setZoom(shot.caption ? shot : { ...shot, caption: name })}>{image}</Button>
+        {shot.caption && <figcaption className="type-helper">{shot.caption}</figcaption>}
+      </> : image, slot, String(index));
+    })}
+    {zoom && <PluginZoom shot={zoom} open change={open => { if (!open) setZoom(undefined); }} />}
+  </div>;
 }
 
 export function PluginIntroduction({ intro, version }: { intro: Intro; version?: string | null }) {
@@ -73,7 +195,6 @@ export function PluginIntroduction({ intro, version }: { intro: Intro; version?:
   const [zoom, setZoom] = useState(false);
   const shot = intro.images[index];
   const notice = version && i18n.t("About the new version {{version}}.", { version });
-  const url = (image: Intro["images"][number]) => `data:${image.mime};base64,${image.base64}`;
   return <>
     <div className="plugin-media">
     {shot && <figure className="plugin-shots">
@@ -85,12 +206,7 @@ export function PluginIntroduction({ intro, version }: { intro: Intro; version?:
         <Button key={i} variant="ghost" aria-label={image.caption} aria-pressed={index === i} onClick={() => select(i)}>
           <img src={url(image)} alt="" />
         </Button>)}</div>}
-      <Dialog open={zoom} onOpenChange={setZoom}>
-        <DialogContent className="plugin-zoom">
-          <Button variant="ghost" className="h-auto p-0" aria-label={i18n.t("Close")} onClick={() => setZoom(false)}><img src={url(shot)} alt={shot.caption} /></Button>
-          <DialogTitle>{shot.caption}</DialogTitle>
-        </DialogContent>
-      </Dialog>
+      <PluginZoom shot={shot} open={zoom} change={setZoom} />
     </figure>}
     {!shot && notice && <p className="type-helper">{notice}</p>}
     </div>

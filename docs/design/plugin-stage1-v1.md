@@ -2,7 +2,7 @@
 
 - Status: Implemented
 - Authority: [ADR-0022](../adr/0022-plugin-screen-code.md), [ADR-0028 §4](../adr/0028-timeseries-open-paths.md#4-모든-플러그인에서-화면은-선택-사항이다), [AGENTS.md](../../AGENTS.md).
-- Last verified: 2026-12-30 — 격리한 Windows Host에서 플러그인과 배포 제거 중 파일 잠금, 다시 지우기, 같은 꾸러미 재게시와 재설치 후 보존을 확인했다.
+- Last verified: 2026-12-31 — Windows에서 소개 파일 선택과 진단, 설치본·폴더·웹 배포처 조회, 이전 형식 호환을 확인했다.
 
 ## 현재 범위
 
@@ -363,7 +363,13 @@ daemon은 시작 15초 뒤 배포처와 GitHub를 따르는 등록만 자동 확
 
 [플러그인 상세 탭](editor-ux-shell-v1.md#plugin-settings-2125)은 고른 항목의 소개와 사용 방법을 표시한다. 같은 창에서 배포처와 항목 해시 또는 설치본 ID별로 진행 중인 조회와 성공 결과를 재사용한다. [모두 업데이트]는 적용할 수 있는 등록에 기존 `update` 작업을 차례로 요청한다. 실패한 항목에 이유를 남기고 다음 등록을 계속 처리한다.
 
-제작자는 `litzio-plugin.json` 옆에 선택 파일 `litzio-intro.json`을 두어 사용자가 할 수 있는 일을 안내한다. 개발자용 설명은 README에 둔다. 소개 파일은 64 KiB 이하의 UTF-8 JSON이다.
+제작자는 `litzio-plugin.json` 옆의 `OVERVIEW.md`에 무엇을 하는지, 처음 쓰는 법, 기능, 한계를 차례로 적는다. 그림은 해당 설명 곁에 `![두 신호를 비교하는 화면](intro/signals.webp)`처럼 넣는다. 설치 명령, 변경 이력과 구현 설명은 README에 두고 화면이 자동으로 안내하는 여는 방법은 반복하지 않는다. 기본 틀에 빈 소개를 만들지 않는다.
+
+- 본문은 `OVERVIEW.md`, `litzio-intro.json`, `README.md` 순으로 한 가지만 표시한다. 파일 이름은 이 대소문자만 받는다. 머리의 한 줄에는 JSON의 `summary`가 있으면 쓰고 없으면 신분증의 `description`을 쓴다.
+- 두 마크다운 파일은 각각 UTF-8 256 KiB 이하이며 서로 다른 그림 경로를 최대 20개까지 쓴다. 그림은 아래 JSON과 같은 형식·경로·용량 제한을 따른다. 외부 주소, 폴더 밖 경로, 심볼릭 링크·하드 링크와 특수 파일은 허용하지 않는다.
+- `plugins validate`와 게시는 `OVERVIEW.md`의 인코딩·용량·그림 오류를 `invalid_intro`와 파일·줄 번호로 알린다. 설치본에서 읽을 수 없는 소개는 건너뛴다. README의 문제는 검증이나 게시를 막지 않는다. 읽을 수 없는 그림은 대체 글로 보이고, 읽지 못하거나 한도를 넘는 README는 생략한다.
+
+이전 리치오에도 소개를 보이려면 `litzio-intro.json`을 함께 둔다. 64 KiB 이하의 UTF-8 JSON이다.
 
 ```json
 {
@@ -379,9 +385,10 @@ daemon은 시작 15초 뒤 배포처와 GitHub를 따르는 등록만 자동 확
 
 공용 작업 `plugins.about`은 `POST /api/plugins`에 `{action:"about",id,source?,sha256?}`로 요청한다. `source`는 배포처 ID나 등록한 주소다. 선택한 목록의 `sha256`도 보내면 현재 판과 다를 때 `source_changed`를 반환한다. 배포처에서는 목록과 해당 소개 파일만 요청하고 꾸러미를 내려받거나 플러그인을 실행하지 않는다. `source`와 해시를 생략하면 꺼진 플러그인도 Host 설치본에서 읽으며 네트워크에 접속하지 않는다. 결과에는 `id`, `about`, receipt와 함께 배포처의 `sourceId`·`sha256` 또는 설치본의 `installationId`가 있다. CLI는 `plugins about <id> [--source <배포처 ID 또는 주소>] --host <origin> [--json]`이며 그림의 `base64`는 출력에서 뺀다.
 
-- `about`은 `{formatVersion:1,id,usage,intro}`다. 예전 배포처에 해당 파일이 없으면 `about: null`로 성공한다. 접근·통신 실패와 손상된 파일은 오류 코드와 실패 receipt로 구분한다.
+- `about`은 `{formatVersion:1,id,usage,intro,overview?}`다. 예전 배포처에 해당 파일이 없으면 `about: null`로 성공한다. 접근·통신 실패와 손상된 파일은 오류 코드와 실패 receipt로 구분한다.
 - `usage`는 신분증에서 추린 `screens[{id,title,primary}]`, `fileActions[{id,label,extensions,screenId,openByDefault}]`, `timeseriesReaders[{operation,title,extensions,definitionExtension?}]`, `settings[{id,title,description?}]`, `secrets[{id,title,description?,required}]`다. 설정값·기본값과 비밀값은 싣지 않는다.
-- `intro`는 소개가 없으면 `null`이고 있으면 `{summary,features,notes,images:[{caption,mime,base64}]}`다. 배포처의 정보는 표시 전용이다. 화면 열기·설정·실행 권한의 근거로 쓰지 않는다.
+- `overview`는 마크다운을 선택했을 때만 싣는다. `{source,markdown,images}`에서 `source`는 `overview` 또는 `readme`이고 `markdown`은 원문이다. 그림은 경로마다 한 번만 `{file,mime,base64}`로 싣는다. 같은 바이트가 `intro.images`에 있으면 `{file,introIndex}`로 그 배열의 0부터 시작하는 위치를 가리킨다.
+- `intro`는 JSON 소개가 없으면 `null`이고 있으면 `{summary,features,notes,images:[{caption,mime,base64}]}`다. 배포처의 정보는 표시 전용이다. 화면 열기·설정·실행 권한의 근거로 쓰지 않는다.
 
 ### 플러그인 배포처 (Plugin sources)
 
@@ -401,7 +408,7 @@ UTF-8 목록 `plugins.json`은 `{formatVersion:1,name?,plugins:[{id,name,descrip
 
 `plugins mirror <ID...> --to <배포처 ID 또는 폴더>` 또는 `plugins mirror --all --to <배포처 ID 또는 폴더>`는 빌드의 공식 배포처에서 고른 꾸러미를 기타 폴더 배포처로 가져온다. 공용 작업 `plugins.mirror`의 입력은 `{to,ids}`이며, `ids`는 ID 목록 또는 `"all"`이다. 공식 배포처를 대상으로 지정하면 `source_official`을 반환한다. 적용 시점의 공식 목록을 사용하고, 새 파일은 기존 꾸러미 다운로드·SHA-256 확인 경로로 바이트 그대로 복사한다. 같은 해시의 정상 파일은 재사용한다. 플랫폼과 최소 버전 조건은 항목에 그대로 보존한다. 설치와 재포장은 수행하지 않는다. 선택한 꾸러미를 모두 준비한 뒤 공식 목록의 항목 값으로 대상 목록을 한 번 교체하며, 대상 이름과 선택하지 않은 항목을 보존한다. 목록 교체를 시도하기 전에 실패하면 이번 요청에서 새로 배치했고 기존 목록이 참조하지 않는 파일만 정리한다. 목록 교체를 확인할 수 없으면 새 파일을 보존한다. 결과는 `entries`, `importedIds`, 선택적인 `sourceName`, `unreferencedBundles`, `unreferencedFiles`와 receipt다.
 
-게시는 꾸러미 옆에 `about`을 담은 `<id>--<sha256>.about.json`과 배포처 전체의 `plugins.extensions.json`을 목록 교체 전에 임시 형제 파일로 준비해 각각 교체한다. 같은 꾸러미를 다시 게시해도 두 파일을 만든다. 공식 꾸러미 가져오기도 소개 파일이 있는 경우 함께 가져와 검증하고 대상 목록의 확장자 색인을 만든다. 파일이 없는 예전 배포처도 가져올 수 있다. 읽을 때 두 보조 파일에서 모르는 필드는 무시하고 그림의 바이트와 형식을 검사한다. 목록은 8 MiB, 소개 파일은 2 MiB, 색인은 512 KiB를 초과하면 읽기를 중단한다.
+게시는 꾸러미 옆에 `about`을 담은 `<id>--<sha256>.about.json`과 배포처 전체의 `plugins.extensions.json`을 목록 교체 전에 임시 형제 파일로 준비해 각각 교체한다. 같은 꾸러미를 다시 게시해도 두 파일을 만든다. 마크다운이 있어도 형식 버전 1과 JSON 소개를 유지한다. 검증과 게시에서 직렬화한 소개 파일의 2 MiB 한도도 확인한다. OVERVIEW가 있어 한도를 넘으면 소개 오류로 알리고 README 때문에 넘으면 README를 싣지 않는다. 공식 꾸러미 가져오기도 소개 파일이 있는 경우 함께 가져와 검증하고 대상 목록의 확장자 색인을 만든다. 파일이 없는 예전 배포처도 가져올 수 있다. 읽을 때 두 보조 파일에서 모르는 필드는 무시하고 그림의 바이트와 형식을 검사한다. 목록은 8 MiB, 소개 파일은 2 MiB, 색인은 512 KiB를 초과하면 읽기를 중단한다.
 
 색인은 `{formatVersion:1,plugins:[{file,extensions?}]}`로 꾸러미 파일명마다 열 수 있는 확장자를 중복 없이 담는다. 확장자가 없다고 확인한 항목은 `extensions: []`로 적는다. 소개 파일이 없어 확장자를 알 수 없으면 그 행에서만 `extensions`를 생략한다. 같은 꾸러미에 이미 확인한 값이 있으면 유지하고, 다시 게시하거나 가져와 소개 파일이 생기면 빠진 값을 채운다.
 

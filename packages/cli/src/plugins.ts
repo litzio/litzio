@@ -256,8 +256,9 @@ export async function pluginCli(args: string[]): Promise<number> {
         process.stderr.write(`Installed skills: ${names.join(", ")}\n`);
       }
     }
-    if (action === "about" && value.about?.intro) {
-      for (const image of value.about.intro.images) delete image.base64;
+    if (action === "about" && value.about) {
+      for (const image of value.about.intro?.images ?? []) delete image.base64;
+      for (const image of value.about.overview?.images ?? []) delete image.base64;
     }
     if (action === "check-screen" && value.capture) {
       const { png, width, height, theme, unavailable, message } = value.capture;

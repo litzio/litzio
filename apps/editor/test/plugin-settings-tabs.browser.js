@@ -221,7 +221,8 @@ async (page, { expect, screenshots, pluginFixture, openPath, waitForExplorerLayo
       const json = await response.json();
       const item = json.plugins[0];
       json.plugins.push({ ...item, extensions: [".blf"], id: "fixture.reader", name: "Reader", description: "Measurements" },
-        { ...item, extensions: undefined, id: "fixture.old", name: "Old source" });
+        { ...item, extensions: undefined, id: "fixture.old", name: "Old source" },
+        { ...item, id: "fixture.notes", name: "User notes" }, { ...item, id: "fixture.overview", name: "Usage" });
       return route.fulfill({ response, json });
     }
     if (data?.action !== "about" || !data.source) return route.continue();
@@ -234,6 +235,24 @@ async (page, { expect, screenshots, pluginFixture, openPath, waitForExplorerLayo
     const intro = { summary: "<b>Read signals</b>", features: ["Plot"], notes: [], images: [
       { caption: "Overview", mime: "image/png", base64: "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=" },
     ] };
+    if (id === "fixture.notes" || id === "fixture.overview") {
+      const readme = id === "fixture.notes";
+      const markdown = readme ? [
+        "DeveloperOnly ![unavailable](../outside.png)", "", "[t <foo@bar.com>](https://invalid.example/)", "", "After link",
+      ].join("\n") : [
+        "---", "title: hidden", "---", "# Usage", "", "Searchable **overview** [jump](#한글-제목)",
+        '<script>window.badIntro=true</script><img src="https://invalid.example/probe.png">',
+        "[blocked](javascript:alert(1)) [path](notes.md) [site](https://invalid.example/)",
+        "![outside](../outside.png) ![remote](https://invalid.example/probe.png)", "",
+        "![Diagram](plot.png)", "", "[![Visit](plot.png)](https://invalid.example/visit)", "",
+        "## 한글 제목", "", "|column".repeat(256) + "|",
+        "|---".repeat(256) + "|", "|data|", "", "```", "x".repeat(1000), "```",
+      ].join("\n");
+      const overview = { source: readme ? "readme" : "overview", markdown,
+        images: readme ? [] : [{ file: "plot.png", introIndex: 0 }] };
+      return route.fulfill({ json: { id, sourceId, sha256, receipt: { outcome: "success" },
+        about: { formatVersion: 1, id, usage, intro: readme ? null : intro, overview } } });
+    }
     return route.fulfill({ json: { id, sourceId, sha256, receipt: { outcome: "success" },
       about: id === "fixture.old" ? null : { formatVersion: 1, id, usage, intro } } });
   });
@@ -301,6 +320,54 @@ async (page, { expect, screenshots, pluginFixture, openPath, waitForExplorerLayo
   await zoom.click();
   await page.mouse.click(5, 5);
   await expect(image).toBeHidden();
+  const attempted = [];
+  await page.route(/invalid\.example|outside\.png|\/api\/media/, route => {
+    attempted.push(route.request().url());
+    return route.fulfill({ status: 200, body: "" });
+  });
+  await pick("User notes").click();
+  await expect(panel.getByText("From this plugin's README.")).toBeVisible();
+  await expect(panel.getByText("DeveloperOnly unavailable")).toBeVisible();
+  await expect(panel.locator(".plugin-overview a")).toHaveText(["t foo@bar.com"]);
+  await search.fill("DeveloperOnly");
+  await expect(pick("User notes")).toHaveCount(0);
+  await search.fill("searchable overview");
+  await pick("Usage").click();
+  const overview = panel.locator(".plugin-overview");
+  await expect(panel.getByRole("heading", { name: "Usage", exact: true })).toHaveCount(1);
+  await expect(overview).not.toContainText("title: hidden");
+  await expect(overview).toContainText("<script>window.badIntro=true</script>");
+  await expect(overview).toContainText("outside remote");
+  await expect(overview.locator("script, h1, [onerror]")).toHaveCount(0);
+  await expect(overview.getByRole("link")).toHaveText(["jump", "site", ""]);
+  await expect(overview.getByRole("img", { name: "Diagram" })).toHaveAttribute("src", /^data:image\/png;base64,/);
+  await expect(overview.locator("figcaption")).toHaveText("Diagram");
+  await overview.getByRole("button", { name: "Enlarge Diagram" }).press("Enter");
+  await expect(page.getByRole("dialog", { name: "Diagram" })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await overview.getByRole("link", { name: "jump" }).click();
+  await expect(overview.getByRole("heading", { name: "한글 제목", level: 2 })).toBeFocused();
+  await expect(overview.locator("table, pre")).toHaveCount(2);
+  expect(await overview.locator("table, pre").evaluateAll(nodes =>
+    nodes.every(node => node.scrollWidth > node.clientWidth && getComputedStyle(node).overflowX === "auto"))).toBe(true);
+  expect(await panel.locator("article").evaluate(node => node.scrollWidth <= node.clientWidth)).toBe(true);
+  expect(await page.evaluate(() => !!window.badIntro)).toBe(false);
+  expect(attempted).toEqual([]);
+  await page.evaluate(() => {
+    window.previousOpen = window.open;
+    window.open = (...args) => { window.openedIntro = args; return null; };
+  });
+  try {
+    await overview.getByRole("link", { name: "site" }).click();
+    expect(await page.evaluate(() => window.openedIntro)).toEqual(["https://invalid.example/", "_blank", "noopener"]);
+    await overview.getByRole("img", { name: "Visit" }).click();
+    expect(await page.evaluate(() => window.openedIntro)).toEqual(["https://invalid.example/visit", "_blank", "noopener"]);
+  } finally {
+    await page.evaluate(() => { window.open = window.previousOpen; delete window.previousOpen; delete window.openedIntro; });
+  }
+  await search.clear();
+  await pick("Reader").click();
   // Settings can also be reached through Command Center while the Activity bar is hidden.
   await page.keyboard.press("F11");
   const fullscreen = page.locator(".app-shell--fullscreen");
