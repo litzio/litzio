@@ -1,5 +1,7 @@
 import { cpSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { readFile, realpath } from "node:fs/promises";
 import path from "node:path";
+import type { AssistantSkills } from "../../shared/assistant.ts";
 import { isMap, parseDocument } from "yaml";
 import type { PluginManifest } from "@litzio/plugin-sdk";
 import { canonicalFilePath } from "../file-access.ts";
@@ -36,24 +38,23 @@ export function pluginSkillInstructions(skillsDirectory: string, names: string[]
   return lines.length ? `\n## 설치된 플러그인 스킬\n요청이 아래 용도에 맞으면 먼저 비서 작업 폴더의 .agents/skills/<이름>/SKILL.md를 UTF-8로 읽고 따른다.\n${lines.join("\n")}\n` : "";
 }
 
-export function workspaceSkills(cwd: string, names: string[]) {
-  const directory = path.join(cwd, ".agents", "skills");
-  const errors: { path: string; message: string }[] = [];
-  const skills = names.flatMap(name => {
+export async function workspaceSkills(cwd: string, names: string[]): Promise<AssistantSkills> {
+  const directory = path.join(await realpath(cwd), ".agents", "skills");
+  const catalog: AssistantSkills = { skills: [], errors: [] };
+  for (const name of names) {
     const file = path.join(directory, name, "SKILL.md");
     try {
-      if (path.relative(file, canonicalFilePath(file))) throw new Error();
-      const header = frontmatterPattern.exec(readFileSync(file, "utf8"));
+      if (path.relative(file, await realpath(file))) throw new Error();
+      const header = frontmatterPattern.exec(await readFile(file, "utf8"));
       const metadata = header && parseDocument(header[1]);
       const description = metadata?.get("description");
       if (metadata?.errors.length || metadata?.get("name") !== name || typeof description !== "string") throw new Error();
-      return [{ name, path: file, description }];
+      catalog.skills.push({ name, path: file, description });
     } catch {
-      errors.push({ path: file, message: "Invalid skill file." });
-      return [];
+      catalog.errors.push({ path: file, message: "Invalid skill file." });
     }
-  });
-  return { skills, errors };
+  }
+  return catalog;
 }
 
 export class AssistantSkillValidationError extends Error {
