@@ -1053,6 +1053,29 @@ The picker, handler, add/relist behavior, preferences and command-center entry r
 
 Historical sidebar captures and verification: [Sidebar entry capture evidence](../reviews/editor-ux-shell-history-2026-11.md#sidebar-entry-capture-evidence-385).
 
+## Installed change history (#3096)
+
+After an [update](desktop-distribution-v1.md#installed-version-changes-3096) the primary Desktop
+window opens one read-only **Change history** task tab, subject to
+[startup precedence](editing-session-save-v1.md#tab-navigation-memory-383). Settings → Updates
+opens the same tab again, selecting it if already open. The button is disabled while a pending
+operation such as Save prevents switching tasks. The tab has no file, Save action, editor session,
+recent document, recovery record, closed-tab entry or persistent tab of its own.
+
+The heading gives the installed version including any beta suffix. Both interface languages show
+the prepared Korean Markdown offline. The tab numbers top-level change headings once, preserving
+existing numbers, hanging wraps, subheadings and list nesting. It never fetches embedded resources.
+**View full release notes** at the end opens that installed tag in a regular Litzio web tab.
+The update check's **Release notes** action still targets the offered release or release list.
+
+Korean Desktop examples with a simulated update and sample data
+
+| Width | Change history | Settings → Updates |
+| --- | --- | --- |
+| 1440px | [Tab](assets/update-changes-3096/changes-1440.png) | [Actions](assets/update-changes-3096/settings-1440.png) |
+| 640px, dark | [Headings](assets/update-changes-3096/changes-640.png) · [End](assets/update-changes-3096/end-640.png) | [Stacked rows](assets/update-changes-3096/settings-640.png) |
+| 1920px | [Tab](assets/update-changes-3096/changes-1920.png) | [Actions](assets/update-changes-3096/settings-1920.png) |
+
 ## Start without a document (#174)
 
 When startup leaves no open document tabs, the document column shows the start instead of an
@@ -2485,7 +2508,7 @@ Desktop은 Windows 도메인에 로그인한 사용자를 [사용자 버튼과 �
 - 로컬 계정, 도메인에 가입하지 않은 PC, 조회 실패에서는 시작 화면에 이름 없는 문장을 보인다. 실패 알림은 띄우지 않는다.
 - 실행 계정 행은 조회한 계정과 Host의 `identity.runAs`가 대소문자를 무시하고 같을 때만 `이름 · 직책 · 부서`를 보이고 계정 원문을 보조 글씨로 함께 둔다. 이 행은 파일 권한의 주체를 뜻하므로 다르면 계정만 표시한다.
 
-합성 Desktop 브리지와 지어낸 사용자로 확인한 [시작 화면 인사말 설정](assets/greeting-2872/after-settings.png), [불러오는 중](assets/settings-about-updates-2795/about-pending-1440-light.png), [사용자 없음](assets/settings-about-updates-2795/about-none-1440-light.png), [업데이트](assets/settings-about-updates-2795/updates-1440-light.png).
+합성 Desktop 브리지와 지어낸 사용자로 확인한 [시작 화면 인사말 설정](assets/greeting-2872/after-settings.png), [불러오는 중](assets/settings-about-updates-2795/about-pending-1440-light.png), [사용자 없음](assets/settings-about-updates-2795/about-none-1440-light.png), [업데이트](assets/update-changes-3096/settings-1440.png).
 
 ## Document read lifetime and Host isolation (#1243)
 

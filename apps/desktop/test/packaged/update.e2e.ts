@@ -330,7 +330,7 @@ test("installs per user, then updates from Settings only after the open document
     page.on("dialog", () => {});
     // Public beta.4 uses "Ready"; current builds use the stable lowercase operation ID.
     await page.locator('[data-testid="document-start"], [data-testid="status"][data-operation="ready" i]').waitFor({ state: "attached", timeout: 30_000 });
-    // The installer relaunches without arguments. Persist the test's language for that launch too;
+    // The installer relaunches with --updated but without --lang. Persist the test's language too;
     // public beta.4 is English-only, but shares this origin/profile with the updated app.
     await page.evaluate(prefix => localStorage.setItem(`${prefix}.uiLanguage`, "en"), brand.storagePrefix);
     const phase = () => page.getByTestId("update-status").getAttribute("data-phase");
@@ -508,7 +508,7 @@ test("installs per user, then updates from Settings only after the open document
       const restarted = Date.now();
       await (LIVE ? page.getByRole("button", { name: "Restart to update" }) : page.getByTestId("title-update")).click();
       if (asks) await review.getByRole("button", { name: "Save all and update", exact: true }).click();
-      // The installer starts the new version without arguments, so it logs to the default user data.
+      // NSIS passes --updated but no profile override, so the app logs to the default user data.
       const log = path.join(appData, "logs", "desktop.log");
       const shown = () => (!oldDaemon || readDaemonRecord(daemonDirectory(channel))?.productVersion === NEW) && existsSync(log) && editorShown(readFileSync(log, "utf8"), NEW);
       let installingWindow = false;

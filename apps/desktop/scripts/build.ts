@@ -11,6 +11,7 @@ import { build } from "esbuild";
 import { collectPackages, packageNotices } from "../../../scripts/third-party-notices.ts";
 import { lucideShapes } from "../../../scripts/lucide-shapes.ts";
 import { brand } from "../../../brand.ts";
+import { bundledChanges } from "./release-changes.ts";
 
 const desktop = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const repo = path.resolve(desktop, "../..");
@@ -28,6 +29,7 @@ export function appVersion(): string {
 }
 
 export async function buildDesktop(): Promise<string> {
+  const changes = bundledChanges(appVersion(), manifest.version);
   rmSync(stage, { recursive: true, force: true });
   mkdirSync(stage, { recursive: true });
 
@@ -69,7 +71,7 @@ export async function buildDesktop(): Promise<string> {
     format: "esm",
     target: "node22",
     external: ["electron"],
-    define: { __LITZIO_REQUIRE_SIGNED_UPDATES__: String(requireSigned) },
+    define: { __LITZIO_REQUIRE_SIGNED_UPDATES__: String(requireSigned), __LITZIO_CHANGES__: JSON.stringify(changes) },
     // Bundled CommonJS dependencies (electron-updater) load `electron` and Node modules with require.
     banner: { js: 'import { createRequire as __litzioCreateRequire } from "node:module"; const require = __litzioCreateRequire(import.meta.url);' },
     legalComments: "none",

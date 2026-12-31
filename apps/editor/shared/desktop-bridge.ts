@@ -36,6 +36,8 @@ export type UpdateState =
   /** `update` is a version whose download failed; it can be downloaded again. */
   | { phase: "error"; message: string; during: "check" | "download"; update?: OfferedUpdate };
 
+export type InstalledChanges = { version: string; markdown: string; url: string; automatic: boolean };
+
 export type DesktopInfo = {
   version: string;
   channel: ReleaseChannel;
@@ -86,7 +88,9 @@ export type DesktopBridge = {
   /** Synchronize all-tab close protection with the native Windows session-end query. No content. */
   reportPendingWork(pending: boolean): void;
   hostConnection(): Promise<HostConnection | DaemonFailure>;
-  startup(): Promise<{ document?: string; samples?: { ko: string; en: string }; sampleProblem?: "unavailable" }>;
+  startup(): Promise<{ document?: string; samples?: { ko: string; en: string }; sampleProblem?: "unavailable"; changes?: InstalledChanges }>;
+  /** The primary Editor has settled startup navigation, including any recovery precedence. */
+  changesHandled(): Promise<void>;
   openInBrowser(): Promise<void>;
   daemonInfo(): Promise<{ state: "running" | "unreachable"; url: string; productVersion: string; protocolVersion: string; launcher: "desktop" | "cli-start" | "cli-run"; pid: number; startedAt: string; daemonHome: string; executable: string; log?: string; roots: readonly string[]; nonLoopback: boolean }>;
   stopDaemon(): Promise<boolean>;

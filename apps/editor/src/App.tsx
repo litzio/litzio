@@ -75,6 +75,7 @@ import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRe
 import type { DocumentEditorHandle } from "./DocumentEditor.tsx";
 import { DocumentTab, type EditorSession } from "./DocumentTab.tsx";
 import { DocumentScroll } from "./DocumentScroll.tsx";
+import { ChangesTab } from "./shell/ChangesTab.tsx";
 import { DocumentTabs } from "./shell/DocumentTabs.tsx";
 import { editorGroups, initialEditorGroups, allTabsPendingWork, openedTab, tabNames, type TabPlacement, type TabPosition } from "./document-tabs.ts";
 import { useEditorTabDrag } from "./shell/useEditorTabDrag.ts";
@@ -112,7 +113,7 @@ import { CommandCenter, type CommandCenterMode } from "./shell/CommandCenter.tsx
 import { activityLine } from "./shell/AssistantHistory.tsx";
 import { KeyboardShortcutsDialog } from "./shell/KeyboardShortcutsDialog.tsx";
 import type { CommandCenterItem } from "./shell/command-center.ts";
-import { ChevronsDown, ChevronsUp, CaseSensitive, MessageSquare, MessagesSquare, Maximize, Minimize, Monitor, Bookmark, Quote, Columns3, Copy, FileDiff, FileText, FolderOpen, Highlighter, Keyboard, PanelLeft, PanelRight, PanelRightOpen, ArrowLeftRight, RotateCcw, RotateCw, Save, Search, Settings2, SlidersHorizontal, SquareCode, StretchHorizontal, Blocks, Workflow, X } from "lucide-react";
+import { ChevronsDown, ChevronsUp, CaseSensitive, MessageSquare, MessagesSquare, Maximize, Minimize, Monitor, Bookmark, Quote, Columns3, Copy, FileDiff, FileText, FolderOpen, Highlighter, History, Keyboard, PanelLeft, PanelRight, PanelRightOpen, ArrowLeftRight, RotateCcw, RotateCw, Save, Search, Settings2, SlidersHorizontal, SquareCode, StretchHorizontal, Blocks, Workflow, X } from "lucide-react";
 import type {
   EditorFileResponse,
   DocumentStartResponse,
@@ -554,6 +555,7 @@ function EditorApp() {
   }
 
   const builtInTasks = [
+    { id: "changes", label: i18n.t("Change history"), icon: <History aria-hidden="true" /> },
     { id: "workflows", label: i18n.t("Workflows"), icon: <Workflow aria-hidden="true" /> },
     { id: "plugins", label: i18n.t("Plugin: {{name}}", { name: pluginDestination?.name ?? "" }), icon: <Blocks aria-hidden="true" /> },
     { id: "plugin-sources", label: i18n.t("Plugin sources"), icon: <Blocks aria-hidden="true" /> },
@@ -941,7 +943,7 @@ function EditorApp() {
     // Switching a group's hidden tab still waits for that group's current operation.
     if (group.active !== id && (!explicit || group.active && sessions.current.get(group.active)?.busyRef.current)) return;
     openingScreenFocus.current.delete(id);
-    if (explicit || id !== activeId) rememberTabs();
+    if (id !== "changes" && (explicit || id !== activeId)) rememberTabs();
     if (id === activeId) return;
     navigate({ type: "select", id });
     setError("");
@@ -1071,7 +1073,7 @@ function EditorApp() {
     sessions, setTabs, navigate, placeTab, rememberTabs, setRecoveryReview, refreshRecovery,
   });
   const [desktopUser] = useState(() => desktop && !detached ? createDesktopUser(desktop) : undefined);
-  useHostTabRestore({
+  const changes = useHostTabRestore({
     memory: tabMemory, desktop, addInitial, detached, restoreWeb: url => addWeb(url, true),
     refreshRecovery, reviewRecovery, setStart, setAllowedRoots, setTabs, navigate,
     setError, operationRef, setOperation,
@@ -1770,14 +1772,14 @@ function EditorApp() {
       if (closed) rememberClosedTab({ kind: "conversation", ...closed });
       navigate({ type: "close", id }); focusAfterClose.current = true; return true;
     }
-    if (id === "workflows" || id === "plugins" || id === "plugin-sources") {
+    if (id === "workflows" || id === "plugins" || id === "plugin-sources" || id === "changes") {
       if (busy || continuation) return false;
       if (id === "plugins") {
         // Unmounting a focused settings field does not trigger its blur save.
         globalThis.document.querySelector<HTMLElement>("#panel-plugins :focus")?.blur();
         setPluginDestination(undefined);
       }
-      rememberClosedTab(id === "plugins" ? { kind: id, destination: pluginDestination } : { kind: id });
+      if (id !== "changes") rememberClosedTab(id === "plugins" ? { kind: id, destination: pluginDestination } : { kind: id });
       navigate({ type: "close", id }); focusAfterClose.current = true; return true;
     }
     const owner = sessions.current.get(id);
@@ -1937,13 +1939,15 @@ function EditorApp() {
     showSidebarView("plugins");
     requestPlugins({ official });
   }
-  function openTask(id: "workflows" | "plugins" | "plugin-sources", destination?: PluginDestination): void {
+  function openTask(id: typeof builtInTasks[number]["id"], destination?: PluginDestination): void {
     if (busy || continuation) return;
     if (sidebarOverlay) closeSidebar();
     if (assistantOverlay) setAssistantOpen(false);
     focusAfterClose.current = true;
     if (destination) setPluginDestination(destination);
-    placeTab(id, openTasks.find(task => task.id === id)?.group.id ?? navigation.focused);
+    const group = openTasks.find(task => task.id === id)?.group.id ?? navigation.focused;
+    if (id === "changes") navigate({ type: "open", id, group });
+    else placeTab(id, group);
   }
   async function reopenScreen(target: ScreenTarget, restore = false): Promise<void> {
     const screen = screens.find(screen => screen.plugin === target.plugin && screen.id === target.screenId);
@@ -3090,7 +3094,12 @@ function EditorApp() {
               onFocus={() => { focusDocument(tab.id); props.onFocus(); }}
               onUnavailable={(id, message) => { assistant.tabs.close(id); navigate({ type: "close", id }); setError(message); }} />;
           })}
-          {openTasks.map(({ id, group }) => <div key={id} className="shell-tab" role="tabpanel" tabIndex={-1} id={`panel-${id}`} aria-labelledby={`tab-${id}`}
+          {openTasks.map(({ id, group }) => id === "changes" ? changes && openWeb &&
+            <DocumentScroll key={id} role="tabpanel" tabIndex={-1} id={`panel-${id}`} aria-labelledby={`tab-${id}`}
+              hidden={!taskVisible(id)} inert={!taskVisible(id)} data-document-tab={id} data-active={activeId === id}
+              data-group-index={navigation.groups.indexOf(group)} onFocusCapture={() => focusDocument(id)} onPointerDownCapture={() => focusDocument(id)}>
+              <ChangesTab changes={changes} openWeb={openWeb} disabled={busy || !!continuation} />
+            </DocumentScroll> : <div key={id} className="shell-tab" role="tabpanel" tabIndex={-1} id={`panel-${id}`} aria-labelledby={`tab-${id}`}
             hidden={!taskVisible(id)} inert={!taskVisible(id)}
             data-document-tab={id} data-active={activeId === id ? "true" : "false"} data-group-index={navigation.groups.indexOf(group)}
             onFocusCapture={() => focusDocument(id)} onPointerDownCapture={() => focusDocument(id)}>
@@ -3139,6 +3148,8 @@ function EditorApp() {
         onClearRecovery={() => deleteRecovery()}
         desktop={desktop}
         info={desktopInfo}
+        changesDisabled={busy || !!continuation}
+        onShowChanges={changes && openWeb ? () => { setSettingsOpen(false); openTask("changes"); } : undefined}
         user={desktopUser}
         onInfo={info => desktopRuntime?.setInfo(info)}
         onInstall={installUpdate}

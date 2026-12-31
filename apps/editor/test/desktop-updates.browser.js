@@ -130,6 +130,9 @@ async (page, { closeSettingsDialog, screenshots = false, fullLayout = true, open
     window.__desktop = {restart: () => restartCheck(), connected:true, calls, info, push(state) { info.update = state; for (const listener of listeners) listener(state); }};
     window.__cli = {state:{status:'off'}, calls:[], pending:false, fail:false};
     window.litzioDesktop = {
+      web: {subscribe:()=>()=>{}, run:async()=>{}},
+      startup: async () => ({changes:{automatic:false, version:info.version, markdown:'### 그 밖의 수정',
+        url:'https://github.com/litzio/litzio/releases/tag/v'+info.version}}),
       reportPendingWork: pending => { window.__desktop.pendingWork = pending; },
       onReopen: listener => { window.__desktop.reopen = listener; },
       hostConnection: async () => {
@@ -696,8 +699,10 @@ async (page, { closeSettingsDialog, screenshots = false, fullLayout = true, open
   const beta = stable;
   check(await stable.inputValue() === 'stable', 'Stable is not the default channel');
   await stable.focus();
-  await push({phase:'no-stable-release'});
-  await waitForStatus('No Stable release has been published yet.');
+  await expectSteadyLayout(dialog, async () => {
+    await push({phase:'no-stable-release'});
+    await waitForStatus('No Stable release has been published yet.');
+  });
   check(await status() === 'No Stable release has been published yet.', 'Stable absence is not explained');
   await expect(page.getByTestId('title-update'), 'Stable absence offers no update').toHaveCount(0);
   check(await page.getByRole('button', {name:'Check for updates'}).isEnabled(), 'Stable absence disabled checking');
@@ -727,8 +732,10 @@ async (page, { closeSettingsDialog, screenshots = false, fullLayout = true, open
   await expect(update).toHaveCount(0);
 
   // A failed download offers its reason and another try; the same button stays through the next check and download.
-  await push(failure);
-  await waitForStatus('Could not download the update: The connection was lost.');
+  await expectSteadyLayout(dialog, async () => {
+    await push(failure);
+    await waitForStatus('Could not download the update: The connection was lost.');
+  });
   await page.keyboard.press('Escape'); await dialog.waitFor({state:'detached'});
   await tooltipOf(update, 'New version 0.3.0-beta.1 · Could not be downloaded');
   const failedButton = await update.elementHandle();
@@ -750,6 +757,9 @@ async (page, { closeSettingsDialog, screenshots = false, fullLayout = true, open
   await tooltipOf(update, 'New version 0.3.0-beta.1 · Restarts to install');
   await expect(update).toHaveAccessibleName('Update — New version 0.3.0-beta.1 · Restarts to install');
   await settings.click(); await dialog.waitFor(); await updatesEntry.click();
+  await expect(dialog.getByTestId('app-version')).toHaveText('0.2.0');
+  await dialog.getByRole('button',{name:'Release notes',exact:true}).click();
+  expect((await calls()).at(-1)).toBe('notes:0.3.0-beta.1');
   await page.keyboard.press('Escape'); await dialog.waitFor({state:'detached'});
   await expect(bell).toHaveAttribute('aria-description', 'Notifications: none');
   const updatePlace = () => page.evaluate(() => {
@@ -839,11 +849,17 @@ async (page, { closeSettingsDialog, screenshots = false, fullLayout = true, open
   await page.getByTestId('table-label').press('Escape');
 
   // The same live guard covers in-flight Save and Source, even when the applied document is clean.
-  const refused = async expected => {
+  const refused = async (expected, saving = false) => {
     await settings.click(); await dialog.waitFor();
     await dialog.getByRole('button',{name:'Updates',exact:true}).click();
-    await restart.click();
-    await page.getByTestId('update-problem').waitFor();
+    const tryRestart = async () => {
+      await restart.click();
+      await page.getByTestId('update-problem').waitFor();
+    };
+    if (saving) {
+      await expect(dialog.getByRole('button',{name:'Change history', exact:true})).toBeDisabled();
+      await expectSteadyLayout(dialog, tryRestart);
+    } else await tryRestart();
     check(expected.test(await page.getByTestId('update-problem').innerText()), 'The pending operation did not refuse the restart');
     check((await page.getByTestId('update-problem').innerText()).includes('“updates.md”'), 'The refusal does not name the working tab');
     check(await page.evaluate(() => window.__desktop.restart().ok) === false, 'The pending operation did not refuse the restart check');
@@ -867,7 +883,7 @@ async (page, { closeSettingsDialog, screenshots = false, fullLayout = true, open
   try {
     await page.getByRole('button', {name:'Save', exact:true}).click();
     await page.locator('[data-operation="saving"]').waitFor({state:'attached'});
-    await refused(/A save is in progress/);
+    await refused(/A save is in progress/, true);
     // Observe this held Save's first Saved commit, after the prior Save/draft UI settled.
     await page.evaluate(() => {
       delete window.__savedUnloadPrevented;
@@ -954,14 +970,16 @@ async (page, { closeSettingsDialog, screenshots = false, fullLayout = true, open
   await expect.poll(async () => (await calls()).slice(-2)).toEqual(['install:true', 'install:true']);
   await expect(review).toHaveCount(0);
   const recorded = await calls();
-  check(JSON.stringify(recorded) === JSON.stringify(['logs', 'logs', 'channel:beta', 'check', 'notes:', 'download', 'install:false', 'install:false', 'install:true', 'install:true']),
+  check(JSON.stringify(recorded) === JSON.stringify(['logs', 'logs', 'channel:beta', 'check', 'notes:', 'download', 'notes:0.3.0-beta.1', 'install:false', 'install:false', 'install:true', 'install:true']),
     `Unexpected Desktop calls ${JSON.stringify(recorded)}`);
 
   // Restore the baseline display state for the screen comparison (mock version 0.2.0,
   // Stable, idle, no records); the updater interaction assertions above are complete.
   await stable.selectOption('stable');
-  await push({phase:'idle'});
-  await waitForStatus('Litzio checks for updates automatically.');
+  await expectSteadyLayout(dialog, async () => {
+    await push({phase:'idle'});
+    await waitForStatus('Litzio checks for updates automatically.');
+  });
   await page.keyboard.press('Escape'); await dialog.waitFor({state:'detached'});
 
   // The actual screen stays bounded with every category and both languages, using the
@@ -1006,8 +1024,21 @@ async (page, { closeSettingsDialog, screenshots = false, fullLayout = true, open
             const actions=[...n.querySelectorAll('.settings-section:not(.settings-section--stacked) > .settings-actions')].map(group=>[...group.querySelectorAll('button')].at(-1)?.getBoundingClientRect().right);
             return {reference,values,actions};
           });
-          const versionLine = category === 'about' || await dialog.getByTestId('settings-update-section').evaluate(n=>{const elements=[...n.querySelectorAll('[data-testid="app-version"],button')];return elements.every(element=>Math.abs(element.getBoundingClientRect().top-elements[0].getBoundingClientRect().top)<element.getBoundingClientRect().height);});
-          check(versionLine, 'Version and update actions must share a line in a wide settings column');
+          if (category === 'updates') {
+            await expect(dialog.getByRole('button',{name:language === 'en' ? 'Change history' : '변경 이력',exact:true})).toBeVisible();
+            const aligned = await dialog.evaluate(n => {
+              const version = n.querySelector('[data-testid="app-version"]').closest('.shared-row');
+              const update = n.querySelector('[data-testid="settings-update-section"] .shared-row');
+              const sameLine = elements => {
+                const boxes = elements.map(element => element.getBoundingClientRect());
+                const center = box => box.top + box.height / 2;
+                return boxes.length === 2 && boxes.every(box => box.width && box.height && Math.abs(center(box) - center(boxes[0])) < 1);
+              };
+              return sameLine([...version.querySelectorAll('[data-testid="app-version"],button')]) &&
+                sameLine([...update.querySelectorAll('button')]) && version.getBoundingClientRect().bottom <= update.getBoundingClientRect().top;
+            });
+            check(aligned, `Installed version and update actions need two separate aligned rows at ${language}/${width}`);
+          }
           check(ends.values.length>0 && [...ends.values,...ends.actions].every(right=>Math.abs(right-ends.reference)<1),
             `${category} values and final action buttons must share an end line: ${JSON.stringify(ends)}`);
         }

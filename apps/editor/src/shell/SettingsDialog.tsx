@@ -202,6 +202,8 @@ type SettingsDialogProps = {
   themeProblem: boolean;
   onThemeChange(theme: ThemePreference): void;
   highlightUpdate?: boolean;
+  changesDisabled?: boolean;
+  onShowChanges?(): void;
   category: SettingsCategory;
   onCategoryChange(category: SettingsCategory): void;
   desktop?: DesktopBridge;
@@ -229,7 +231,7 @@ export function SettingsDialog({ open, onClose, finalFocus, ...settings }: Setti
     <DialogContent size="large" className="settings-modal grid-rows-[auto_minmax(0,1fr)] gap-0 overflow-hidden p-0"
       data-testid="settings-dialog" initialFocus={categoryControl} finalFocus={finalFocus}>
       <NotificationProvider>
-        <DialogHeader className="settings-modal-header">
+        <DialogHeader className="settings-modal-header gap-0">
           <DialogTitle>{i18n.t("Settings")}</DialogTitle>
           <SettingsNotifications />
         </DialogHeader>
@@ -240,7 +242,7 @@ export function SettingsDialog({ open, onClose, finalFocus, ...settings }: Setti
 }
 
 /** Shared local recovery settings; Updates and About require the Desktop bridge. */
-function SettingsBody({ categoryControl, onAssistantSaved, assistantProviderRevision, assistantProvider, theme, themeProblem, onThemeChange, highlightUpdate = false, category, onCategoryChange, desktop, info, user: userStore = NO_USER, onInfo, onInstall, updateReview, recoveryCount = 0, recoveryProblem: storageProblem, onClearRecovery }: SettingsDialogProps & { categoryControl: React.RefObject<HTMLButtonElement | null> }) {
+function SettingsBody({ categoryControl, onAssistantSaved, assistantProviderRevision, assistantProvider, theme, themeProblem, onThemeChange, highlightUpdate = false, changesDisabled, onShowChanges, category, onCategoryChange, desktop, info, user: userStore = NO_USER, onInfo, onInstall, updateReview, recoveryCount = 0, recoveryProblem: storageProblem, onClearRecovery }: SettingsDialogProps & { categoryControl: React.RefObject<HTMLButtonElement | null> }) {
   useTranslation();
   const [clearConfirm, setClearConfirm] = useState(false);
   const clearButton = useRef<HTMLButtonElement>(null);
@@ -289,6 +291,8 @@ function SettingsBody({ categoryControl, onAssistantSaved, assistantProviderRevi
   ]);
   useNotifications(recoveryProblem ? [{ id: "clear-recovery", severity: "error", message: recoveryProblem }] : []);
   const state = info?.update;
+  const updateAction = state?.phase === "error" && state.update ? "Download update"
+    : state?.phase === "downloaded" ? "Restart to update" : "Check for updates";
   const offered = state && "version" in state ? state : state?.phase === "error" ? state.update : undefined;
   const busy = state?.phase === "downloading" || state?.phase === "installing";
   const run = (action: () => Promise<unknown>) => {
@@ -397,21 +401,29 @@ function SettingsBody({ categoryControl, onAssistantSaved, assistantProviderRevi
           </SectionCard> : null}
           {category === "updates" && info && desktop ? (
             <SectionCard>
-              <div className={highlightUpdate ? "settings-update-highlight" : undefined} data-testid="settings-update-section"
+              <Row kind="fact" label={i18n.t("Version")}>
+                <span data-testid="app-version">{info.version}</span>
+                {onShowChanges && <Button size="sm" variant="outline" disabled={changesDisabled} onClick={onShowChanges}>{i18n.t("Change history")}</Button>}
+              </Row>
+              <div className={highlightUpdate ? "settings-update settings-update-highlight" : "settings-update"} data-testid="settings-update-section"
                 ref={highlightUpdate ? node => node?.scrollIntoView({ block: "nearest" }) : undefined}>
-                <Row kind="fact" label={i18n.t("Version")} description={<>
+                <Row kind="fact" label={i18n.t("Update")} description={<>
                   {updateStatusLabel(info.update) ? <><Status variant="plain" tone={state?.phase === "error" ? "error" : state?.phase === "checking" || busy ? "progress" : state?.phase === "up-to-date" || state?.phase === "downloaded" ? "ok" : "neutral"} label={updateStatusLabel(info.update)} />{" "}</> : null}
                   <span role={state?.phase === "idle" ? undefined : "status"} data-testid="update-status" data-phase={state?.phase}>{updateStatusText(info)}</span>
                 </>}>
-                  <span data-testid="app-version">{info.version}</span>
-                  {state?.phase === "error" && state.update ? (
-                    <Button size="sm" onClick={() => run(() => desktop.downloadUpdate())}>{i18n.t("Download update")}</Button>
-                  ) : state?.phase === "downloaded" ? (
-                    <Button size="sm" onClick={() => run(async () => { const reason = await onInstall(); if (reason) setProblem(reason); })}>{i18n.t("Restart to update")}</Button>
-                  ) : (
-                    <Button size="sm" variant="outline" disabled={!info.updatesSupported || state?.phase === "checking" || busy}
-                      onClick={() => run(() => desktop.checkForUpdates())}>{i18n.t("Check for updates")}</Button>
-                  )}
+                  <Button size="sm" variant={updateAction === "Check for updates" ? "outline" : "default"}
+                    disabled={updateAction === "Check for updates" && (!info.updatesSupported || state?.phase === "checking" || busy)}
+                    onClick={() => run(async () => {
+                      if (updateAction === "Check for updates") return desktop.checkForUpdates();
+                      if (updateAction === "Download update") return desktop.downloadUpdate();
+                      const reason = await onInstall();
+                      if (reason) setProblem(reason);
+                    })}>
+                    <span className="inline-grid">
+                      {(["Check for updates", "Download update", "Restart to update"] as const).map(label =>
+                        <span key={label} aria-hidden={label !== updateAction} className={`col-start-1 row-start-1${label === updateAction ? "" : " invisible"}`}>{i18n.t(label)}</span>)}
+                    </span>
+                  </Button>
                   <Button size="sm" variant="ghost" onClick={() => run(() => desktop.openReleaseNotes(offered?.version))}>{i18n.t("Release notes")}</Button>
                 </Row>
                 {state?.phase === "downloading" ? (

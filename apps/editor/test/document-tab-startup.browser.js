@@ -170,22 +170,43 @@ async (page, { expectChildErrors, openPath, activeDocument, expect, showNotifica
   // no argument it returns the start response, which allows normal tab restoration.
   const desktopPage = await page.context().newPage();
   try {
-    await desktopPage.addInitScript(() => {
+    await desktopPage.addInitScript(sample => {
+      window.navigationWrites = 0;
+      const write = Storage.prototype.setItem;
+      Storage.prototype.setItem = function(key, value) {
+        if (key === 'litzio.openTabs.v2') window.navigationWrites++;
+        return write.call(this, key, value);
+      };
+      // In development StrictMode closes and recreates the same web viewer on mount.
+      window.webVisits = new Map();
       window.litzioDesktop = {
-      reportPendingWork: () => {},
+        reportPendingWork: pending => { window.pending = pending; },
+        startup: async () => ({samples:{en:sample,ko:sample}, changes:{
+          version:'0.0.7-beta.1', automatic:!sessionStorage.changesHandled,
+          markdown:'### 그 밖의 수정\n\n- 문서 비교에서 YAML 문서 정보의 큰 정수가 달라졌는지 정확하게 확인합니다.',
+          url:'https://github.com/litzio/litzio/releases/tag/v0.0.7-beta.1',
+        }}),
+        changesHandled: async () => { sessionStorage.changesHandled = 'yes'; },
+        web: {subscribe:()=>()=>{},run:async (id,action,url)=>{
+          if (action === 'navigate') window.webVisits.get(id).push(url);
+          if (action === 'create') window.webVisits.set(id,[]);
+          if (action === 'close') window.webVisits.delete(id);
+        }},
         hostConnection: async () => ({url:location.origin, productVersion:"test", desktopVersion:"test"}),
         checkDaemon: async () => {},
         setTheme: async theme => theme === 'dark' || (theme === 'system' && matchMedia('(prefers-color-scheme: dark)').matches),
         setWindowBackground: async () => {},
         cliIntegration: async () => ({status:'off'}),
         setCliIntegration: async enabled => ({status:enabled ? 'installed' : 'off'}),
-        info: async () => ({version:'0.0.1',channel:'beta',updatesSupported:false,update:{phase:'idle'}}),
+        info: async () => ({version:'0.0.7-beta.1',channel:'beta',updatesSupported:false,update:{phase:'idle'}}),
+        launchAtLogin: async () => 'off',
         onUpdateState: () => () => {}, onRestartCheck: () => () => {},
       };
-    });
+    }, loaded.path);
     await page.evaluate(saved => localStorage.setItem("litzio.openTabs.v2",JSON.stringify(saved)), {paths:[a,b],activePath:a});
     await desktopPage.goto(origin); await desktopPage.locator('[data-testid="document-start"], [data-testid="status"][data-operation="ready"]').waitFor({state:'attached'});
     check(await desktopPage.getByRole('tablist', {name:'Documents', exact:true}).getByRole('tab').count() === 1 && await desktopPage.getByRole('tab',{name:'technical-document.md',exact:true}).count() === 1, 'Desktop file argument did not take precedence');
+    expect(await desktopPage.evaluate(() => sessionStorage.changesHandled)).toBe('yes');
     await desktopPage.route('**/api/document',route => route.fulfill({json:{start:true,samples:{ko:loaded.path,en:loaded.path}}}));
     await desktopPage.reload(); await desktopPage.locator('[data-testid="document-start"], [data-testid="status"][data-operation="ready"]').waitFor({state:'attached'});
     check(JSON.stringify(await desktopPage.getByRole('tablist', {name:'Documents', exact:true}).getByRole('tab').locator('.document-tab-file').allTextContents()) === JSON.stringify(['technical-1.md','technical-2.md']) && await desktopPage.getByRole('tab',{name:'technical-1.md',exact:true}).getAttribute('aria-selected') === 'true', 'Desktop startup without an argument did not restore tabs');
@@ -203,6 +224,57 @@ async (page, { expectChildErrors, openPath, activeDocument, expect, showNotifica
     await desktopPage.goto(`${origin}/?path=${encodeURIComponent(b)}`);
     await desktopPage.locator('[data-testid="document-start"], [data-testid="status"][data-operation="ready"]').waitFor({state:'attached'});
     check(await desktopPage.getByRole('tab',{name:'technical-2.md',exact:true}).count() === 1 && !await desktopPage.getByTestId('error').count(), 'An explicit URL was blocked by a failed Desktop default');
+
+    await desktopPage.unroute('**/api/document',failedDefault);
+    const changes = desktopPage.getByRole('tab',{name:'Change history',exact:true});
+    const panel = desktopPage.locator('#panel-changes');
+    const restored = {paths:[a,b],activePath:a,web:[{after:2,url:'https://example.org/'}]};
+    const recent = await desktopPage.evaluate(saved => {
+      delete sessionStorage.changesHandled;
+      localStorage.setItem('litzio.openTabs.v2',JSON.stringify(saved));
+      return localStorage.getItem('litzio.recentDocuments.v1');
+    },restored);
+    await desktopPage.goto(origin);
+    await expect(changes).toHaveAttribute('aria-selected','true');
+    await expect(panel.locator('[data-read-only=true] h1')).toHaveText('Litzio 0.0.7-beta.1');
+    await expect(panel.locator('h3')).toHaveAttribute('data-heading-number','1.');
+    await expect(panel.locator('li')).toContainText('문서 비교');
+    await expect(panel.locator('[contenteditable=true]')).toHaveCount(0);
+    await expect(desktopPage.getByTestId('save')).not.toBeVisible();
+    await desktopPage.getByRole('button',{name:'Close Change history',exact:true}).click();
+    await expect(desktopPage.getByRole('tab',{name:'technical-1.md',exact:true})).toHaveAttribute('aria-selected','true');
+    await expect(desktopPage.getByRole('tab',{name:'example.org',exact:true})).toHaveCount(1);
+    expect(await desktopPage.evaluate(()=>({
+      handled:sessionStorage.changesHandled, writes:window.navigationWrites, visits:[...window.webVisits.values()],
+      recent:localStorage.getItem('litzio.recentDocuments.v1'), pending:window.pending,
+    }))).toEqual({handled:'yes', writes:0, visits:[], recent, pending:false});
+    expect(await memory()).toEqual(restored);
+
+    for (let i = 0; i < 2; i++) {
+      await desktopPage.locator('[data-open-settings]').click();
+      await desktopPage.getByRole('button',{name:'Updates',exact:true}).click();
+      await desktopPage.getByRole('button',{name:'Change history',exact:true}).click();
+      await expect(changes).toHaveAttribute('aria-selected','true');
+    }
+    await panel.getByRole('button',{name:'View full release notes'}).click();
+    await expect(desktopPage.getByRole('tab',{name:'github.com',exact:true})).toHaveAttribute('aria-selected','true');
+    expect(await desktopPage.evaluate(()=>[...window.webVisits.values()])).toEqual([['https://github.com/litzio/litzio/releases/tag/v0.0.7-beta.1']]);
+
+    // With no clean tabs, the recovery list must remain visible on Start.
+    expect(await desktopPage.evaluate(async path => {
+      delete sessionStorage.changesHandled;
+      localStorage.setItem('litzio.openTabs.v2',JSON.stringify({paths:[],activePath:null}));
+      const { recoveryStorage, RECOVERY_VERSION } = await import('/src/recovery-storage.ts');
+      const id = 'startup-recovery';
+      return recoveryStorage.write(id,await recoveryStorage.ticket(id,path),()=>({
+        id, path, version:RECOVERY_VERSION, recordedAt:Date.now(), recoveryText:'Unsaved work', snapshot:{file:{path}},
+      }));
+    },a)).toBe(true);
+    await desktopPage.reload();
+    await expect(desktopPage.getByTestId('recovery-list')).toContainText('technical-1.md');
+    await expect(changes).toHaveCount(0);
+    expect(await desktopPage.evaluate(()=>sessionStorage.changesHandled)).toBe('yes');
+    await desktopPage.evaluate(async () => (await import('/src/recovery-storage.ts')).recoveryStorage.delete('startup-recovery'));
   } finally { await desktopPage.close(); }
   await page.evaluate(saved => localStorage.setItem("litzio.openTabs.v2",JSON.stringify(saved)), {paths:[a,b],activePath:a});
   await page.reload(); await ready();

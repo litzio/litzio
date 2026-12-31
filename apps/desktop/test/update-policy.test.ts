@@ -1,12 +1,13 @@
 import assert from "node:assert/strict";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { test } from "node:test";
 import { setImmediate } from "node:timers/promises";
 import type { UpdateState } from "../../editor/shared/desktop-bridge.ts";
 import { packageConfiguration, updateChannelOf } from "../scripts/package.ts";
-import { readPreferences, writePreferences } from "../src/preferences.ts";
+import { bundledChanges, releaseChanges } from "../scripts/release-changes.ts";
+import { readPreferences, versionChange, writePreferences } from "../src/preferences.ts";
 import { CHECK_INTERVAL_MS, FIRST_CHECK_DELAY_MS, offerFor, parseChannel, releaseIdentity, releaseNotesUrl, RETRY_INTERVAL_MS } from "../src/update-policy.ts";
 import { UpdateController, type UpdaterPort } from "../src/updates.ts";
 
@@ -55,6 +56,46 @@ test("release notes links stay on the repository's releases", () => {
   assert.equal(releaseNotesUrl("0.3.0-beta.1"), "https://github.com/litzio/litzio/releases/tag/v0.3.0-beta.1");
   assert.equal(releaseNotesUrl(), "https://github.com/litzio/litzio/releases");
   assert.equal(releaseNotesUrl("../../evil"), "https://github.com/litzio/litzio/releases");
+});
+
+test("Desktop builds embed only the prepared Korean changes, including before publication", () => {
+  const version = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8")).version;
+  assert.ok(bundledChanges(version, version));
+  const example = bundledChanges("0.0.7-beta.1", "0.0.7-beta.1");
+  assert.match(example, /^### 다시 불러오기 전에/);
+  assert.match(example, /스킬 폴더 변경을 잠시 막으면/);
+  assert.doesNotMatch(example, /SmartScreen|정식판에서|검증 경로/);
+  assert.equal(bundledChanges("0.1.0-beta.2", "0.0.7-beta.1"), "");
+  const start = "<!-- changes:start -->", end = "<!-- changes:end -->";
+  const record = (body: string, title = "한국어 Release 본문 초안") =>
+    `## ${title}\r\n설치 전 안내\r\n${body}\r\n채널 안내\r\n## 검증 경로\r\n`;
+  for (const title of ["한국어 Release 본문 초안", "게시한 한국어 Release 본문", "한국어 Release 본문"]) {
+    assert.equal(releaseChanges("0.2.0", record(`${start}\r\n${example}\r\n${end}`, title)), example);
+  }
+  for (const invalid of ["", start + end, end + example + start, start + example, start + example + end + end,
+    start + example + "\n## 검증 경로\n" + end]) {
+    assert.throws(() => releaseChanges("0.2.0", record(invalid)), /Missing or ambiguous/);
+  }
+});
+
+test("a fresh install establishes a baseline, an NSIS upgrade from an untracked release still opens once", t => {
+  const folder = mkdtempSync(path.join(os.tmpdir(), "litzio-version-"));
+  t.after(() => rmSync(folder, { recursive: true, force: true }));
+  const beta = "0.2.0-beta.1";
+  assert.ok(versionChange(folder, beta, true));
+  // Cancelling boot loses NSIS's launch argument, before an Editor can acknowledge it.
+  const resumed = versionChange(folder, beta, false);
+  assert.ok(resumed, "the next ordinary launch still owes the user the update");
+  resumed();
+  assert.equal(versionChange(folder, beta, true), undefined);
+  assert.equal(versionChange(folder, beta, false), undefined);
+  assert.ok(versionChange(folder, "0.2.0", false), "unseen update remains pending");
+  versionChange(folder, "0.2.0", false)!();
+  assert.equal(versionChange(folder, beta, false), undefined);
+  assert.equal(versionChange(folder, "0.2.0", true), undefined);
+  rmSync(path.join(folder, "last-version"));
+  assert.equal(versionChange(folder, beta, false), undefined);
+  assert.ok(versionChange(folder, "0.2.0-beta.2", false));
 });
 
 test("preferences follow the installed channel by default and preserve a saved choice across versions", () => {
