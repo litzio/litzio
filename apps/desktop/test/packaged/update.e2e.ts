@@ -12,7 +12,7 @@ import assert from "node:assert/strict";
 import { brand } from "../../../../brand.ts";
 import { execFileSync, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { copyFileSync, existsSync, mkdirSync, readFileSync, rmSync, unlinkSync, writeFileSync } from "node:fs";
+import { copyFileSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, rmdirSync, rmSync, unlinkSync, writeFileSync } from "node:fs";
 import http from "node:http";
 import os from "node:os";
 import path from "node:path";
@@ -175,6 +175,28 @@ function appProcesses(folder: string): { pid: number; version: string }[] {
     `Where-Object { $_.ExecutablePath -like '${folder.replaceAll("'", "''")}\\*' } | ` +
     `ForEach-Object { @{ pid = $_.ProcessId; version = (Get-Item $_.ExecutablePath).VersionInfo.FileVersion } })`);
   return raw ? [JSON.parse(raw)].flat() : [];
+}
+
+// Snapshot immediately before the owned uninstall, not before the potentially long build.
+function trackUninstallLogs() {
+  const folder = path.join(process.env.LOCALAPPDATA!, brand.folders.cli, "uninstall-logs");
+  const before = lstatSync(folder, { throwIfNoEntry: false });
+  if (before) assert.ok(before.isDirectory(), "Expected an ordinary uninstall log directory");
+  const existing = new Set(before ? readdirSync(folder) : []);
+  return () => {
+    const current = lstatSync(folder, { throwIfNoEntry: false });
+    if (!current) return;
+    assert.ok(current.isDirectory() && (!before || current.ino === before.ino), "Uninstall log directory changed");
+    for (const entry of readdirSync(folder, { withFileTypes: true })) {
+      if (existing.has(entry.name) || !entry.isFile() || !/\.tmp$/i.test(entry.name)) continue;
+      const file = path.join(folder, entry.name);
+      const diagnostic = readFileSync(file, "utf16le");
+      if (!/CLI cleanup incomplete|App executable deletion attempt/.test(diagnostic)) continue;
+      console.log(diagnostic.replaceAll(os.homedir(), "<home>").replaceAll(process.cwd(), "<cwd>"));
+      unlinkSync(file);
+    }
+    if (!before && !readdirSync(folder).length) rmdirSync(folder);
+  };
 }
 
 function requireCleanUser(): void {
@@ -545,10 +567,12 @@ test("installs per user, then updates from Settings only after the open document
           spawnSync("taskkill", ["/PID", String(process.pid), "/T", "/F"], { stdio: "ignore" });
         }
         if (installedAt) {
+          const reportLogs = trackUninstallLogs();
           const uninstall = spawnSync(path.join(installedAt, `Uninstall ${brand.executableName}.exe`), ["/S", "/currentuser"], { stdio: "ignore" });
           // The uninstaller copies itself and returns at once; wait for the entry to go.
           for (let wait = 0; wait < 60 && installedEntry(); wait++) await new Promise((resolve) => setTimeout(resolve, 1000));
           console.log(`uninstall: ${uninstall.status}; entry ${installedEntry() ? "remains" : "removed"}`);
+          reportLogs();
         }
       }
     } finally {
@@ -702,7 +726,9 @@ test("published 0.0.5 Stable upgrades to the candidate and preserves installed d
       }
       const removal = path.join(work, "published-stable-uninstall.exe");
       copyFileSync(path.join(install, `Uninstall ${brand.executableName}.exe`), removal);
+      const reportLogs = trackUninstallLogs();
       const removed = spawnSync(removal, ["/S", "/currentuser", `_?=${install}`], { timeout: 60_000, encoding: "utf8" });
+      reportLogs();
       assert.ifError(removed.error); assert.equal(removed.status, 0);
       assert.equal(installedEntry(), "");
       assert.equal(existsSync(exe), false);
