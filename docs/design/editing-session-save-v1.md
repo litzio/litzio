@@ -3,7 +3,7 @@
 #1285의 [완전 초기화](app-reset-v1.md)는 기존 pending-work/restart 검사를 재사용하며 현재 미저장 편집·초안·진행 작업을 먼저 정리해야 한다. 사용자가 삭제 범위를 확인한 뒤 로컬 복구 기록도 제거하므로 기존 일반 닫기에서의 복구 보존과 구분한다. 늦은 `beforeunload` 거부는 종료 후 helper 취소로 연결하며, CLI가 살아 있는 편집 owner를 확인 flag로 우회하지 못한다.
 
 - Status: Implemented
-- Last verified: 2026-12-31 — #2896의 빠른 저장 거부 조회 실패, 다시 불러오기와 저장 후 사본 유지·복원, 폴더 삭제 거절을 `recovery-reload`로 확인했다. 다른 절은 재검증하지 않았다.
+- Last verified: 2026-12-31 — #2896의 빠른 저장 거부 조회 실패, 다시 불러오기와 저장 후 사본 유지, 분리 창 복원·복귀, 폴더 삭제 거절을 `recovery-reload`로 확인했다. 다른 절은 재검증하지 않았다.
 
 - Boundaries: ADR-0001, ADR-0002, ADR-0003. Markdown remains the disk SSOT; Core operations and canonical validation remain the write path.
 
@@ -522,9 +522,11 @@ an automatic offer arrives, it keeps its current target. The other record remain
 start screen. **Not now** keeps the record. **Restore work**
 preflights the existing PR1 schema initializer, then moves the selected record transactionally to a
 new session identifier before mounting it as unsaved work. A changed/deleted record must be reviewed again;
-a dirty or busy open tab cannot be silently replaced. Another live window retains its own session
-identity and its next edit may record again. No automatic merge occurs. A Save only deletes its own
-session identifier, never another window's record. The restored acknowledged revision still governs Save,
+a dirty or busy open tab cannot be silently replaced. A detached window restores its own document under
+the same checks. If another detached window owns the document, that window receives focus instead.
+Another live window retains its own session identity and its next edit may record again. No automatic
+merge occurs. A Save only deletes its own session identifier, never another window's record.
+The restored acknowledged revision still governs Save,
 so external edits conflict through the existing Host path.
 
 An incompatible format, malformed checkpoint or unsupported editor schema displays its reason.
@@ -663,8 +665,9 @@ recovery dialog/fallback in `tmp/331-*.png`. The original Linux #331 record was 
 Windows reproduction establishes the current producer defect and an equivalent record, not the
 cause of every historical Save-disabled report or a repair of previously flattened disk text.
 `recovery-reload` restores an edit, loses the first quick-save status request and verifies the Host rollback.
-It checks the same record after Reload and Save with and without a refused folder move, then restores and
-saves the edit. Its `--screenshots` pass covers both themes at 1440×900 and 1920×1080.
+It checks the same record after Reload and Save with and without a refused folder move. It restores
+the edit in a detached window and returns it to the main window for Save, or reopens the file for recovery.
+Its `--screenshots` pass covers both themes at 1440×900 and 1920×1080.
 Those Vite checks are distinct from the Host process-lifetime checks below.
 
 Historical structured-recovery captures: [Structured recovery evidence](../reviews/editing-session-save-history-2026-11.md#structured-recovery-evidence-331).

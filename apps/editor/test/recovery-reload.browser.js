@@ -1,4 +1,4 @@
-async (page, { expect, fileActionsRoot: root, activeDocument, openFolderPicker, enableFolderTrash, reloadDocument, waitForActivePath, recoveryRecords, showNotifications, screenshots }) => {
+async (page, { expect, fileActionsRoot: root, activeDocument, openFolderPicker, enableFolderTrash, reloadDocument, waitForActivePath, recoveryRecords, showNotifications, clickAndWaitForPageClose, screenshots }) => {
   const origin = page.url().split("/").slice(0, 3).join("/");
   const sep = root.includes("\\") ? "\\" : "/";
   const row = name => page.getByRole("treeitem", { name, exact: true });
@@ -7,8 +7,8 @@ async (page, { expect, fileActionsRoot: root, activeDocument, openFolderPicker, 
   const read = async url => (await page.request.get(origin + url, { headers: { Connection: "close" } })).json();
   const posted = () => page.waitForResponse(r => r.url() === origin + "/api/document" && r.request().method() === "POST");
   const paragraph = activeDocument(page).locator(".document-editor p").first();
-  const restore = page.getByTestId("recovery-prompt").getByRole("button", { name: "Restore work", exact: true });
-  const review = page.locator(".notification-center").getByRole("button", { name: "Review recovery", exact: true });
+  const restore = target => target.getByTestId("recovery-prompt").getByRole("button", { name: "Restore work", exact: true });
+  const review = target => target.locator(".notification-center").getByRole("button", { name: "Review recovery", exact: true });
   const close = async name => {
     await page.getByRole("button", { name: "Close " + name, exact: true }).click();
     await expect(page.getByRole("tab", { name, exact: true })).toHaveCount(0);
@@ -35,7 +35,7 @@ async (page, { expect, fileActionsRoot: root, activeDocument, openFolderPicker, 
     await page.keyboard.type(" Recovered.");
     await expect.poll(async () => (await records())[0]?.recoveryText).toContain("Recovered.");
     await page.reload();
-    await restore.click();
+    await restore(page).click();
     await expect(paragraph).toHaveText("Keep my work. Recovered.");
     await paragraph.click();
 
@@ -62,7 +62,7 @@ async (page, { expect, fileActionsRoot: root, activeDocument, openFolderPicker, 
       await reloadDocument(page);
       await expect(paragraph).toHaveText("Keep my work.");
       await showNotifications(page);
-      await expect(review).toBeVisible();
+      await expect(review(page)).toBeVisible();
     });
     expect(await records()).toEqual(before);
     if (viaTrash) {
@@ -113,6 +113,7 @@ async (page, { expect, fileActionsRoot: root, activeDocument, openFolderPicker, 
       expect(await records()).toEqual(before);
       if (await folder.getAttribute("aria-expanded") !== "true") await folder.click();
       await row(name).click();
+      await restore(page).click();
     } else {
       // An edit in the replacement editor must not overwrite the only copy either.
       await paragraph.click();
@@ -125,9 +126,30 @@ async (page, { expect, fileActionsRoot: root, activeDocument, openFolderPicker, 
       await expect(paragraph).toHaveText("Keep my work.");
       await expect.poll(records).toEqual(before);
       await showNotifications(page);
-      await review.click();
+      await review(page).click();
+      await page.getByTestId("recovery-prompt").getByRole("button", { name: "Not now", exact: true }).click();
+
+      // The detached owner must restore the edit before handing the unsaved tab back.
+      const tab = page.getByRole("tab", { name, exact: true });
+      await tab.click({ button: "right" });
+      const popup = page.waitForEvent("popup");
+      await page.getByRole("menuitem", { name: "Move to new window", exact: true }).click();
+      const child = await popup;
+      try {
+        await expect(tab).toHaveCount(0);
+        const content = activeDocument(child).locator(".document-editor p").first();
+        await expect(content).toHaveText("Keep my work.");
+        await showNotifications(child);
+        await review(child).click();
+        await restore(child).click();
+        await expect(content).toHaveText("Keep my work. Recovered.");
+        await child.getByRole("tab", { name: name + ", Unsaved changes", exact: true }).click({ button: "right" });
+        await clickAndWaitForPageClose(child.getByRole("menuitem", { name: "Return to main window", exact: true }));
+      } finally {
+        if (!child.isClosed()) await child.close();
+      }
+      await waitForActivePath(page, path);
     }
-    await restore.click();
     await expect(paragraph).toHaveText("Keep my work. Recovered.");
     await page.getByTestId("save").click();
     await expect.poll(records).toHaveLength(0);

@@ -3189,10 +3189,13 @@ function EditorApp() {
       <RecoveryPrompt key={recoveryReview?.record.id ?? "closed"} record={recoveryReview?.record ?? null} reason={recoveryReview?.reason ?? ""}
         onRestore={async () => {
           if (!recoveryReview) return;
-          if (deletions.blocks(recoveryReview.record.path)) throw new Error(i18n.t("Wait for the current file operation to finish."));
-          if (await focusDetachedDocument(getHostClient(), recoveryReview.record.path)) setRecoveryReview(null);
+          const path = recoveryReview.record.path;
+          if (deletions.blocks(path)) throw new Error(i18n.t("Wait for the current file operation to finish."));
+          // The detached window's own lock is visible to the cross-window lookup.
+          const ownsDetachedDocument = detached && openedTab(latestTabs.current, path);
+          if (!ownsDetachedDocument && await focusDetachedDocument(getHostClient(), path)) setRecoveryReview(null);
           else await restoreRecovery(recoveryReview.record, id => {
-            if (resume && session?.openedPath === recoveryReview.record.path) {
+            if (resume && session?.openedPath === path) {
               setCommandFileFocus(current => typeof current !== "string" && current?.id === resume.id ? { id, section: current.section } : current);
             }
           });
