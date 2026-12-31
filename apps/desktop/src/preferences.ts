@@ -31,8 +31,12 @@ export function readPreferences(file: string, installedVersion: string): Prefere
 
 /** Written beside the file and renamed over it, so an interrupted write leaves the previous preferences. */
 export function writePreferences(file: string, preferences: Preferences): void {
+  writeProfileFile(file, JSON.stringify(preferences, null, 2));
+}
+
+function writeProfileFile(file: string, value: string): void {
   mkdirSync(path.dirname(file), { recursive: true });
   const temporary = `${file}.${process.pid}.tmp`;
-  writeFileSync(temporary, `${JSON.stringify(preferences, null, 2)}\n`, "utf8");
+  writeFileSync(temporary, `${value}\n`, "utf8");
   renameSync(temporary, file);
 }
