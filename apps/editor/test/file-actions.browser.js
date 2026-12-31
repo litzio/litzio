@@ -276,23 +276,38 @@ async (page, { expectChildErrors, changeFolderContents, folderAliasRoot, openDoc
     await fileName.fill(stem);
     await fileName.press('Enter');
     await expect(row(to)).toBeVisible();
-    await expect(viewerTab(to)).toHaveAttribute('aria-selected','true');
+    await expect(viewerTab(to), `${to}: tab selected after rename`).toHaveAttribute('aria-selected','true');
     await expect(viewerTab(from)).toHaveCount(0);
   };
-  await row('reading.pdf').click();
   const pdf = page.locator('.pdf-viewer');
   const number = pdf.getByRole('spinbutton',{name:'Page'});
-  await expect(pdf.locator('.textLayer').first()).toContainText('Selectable PDF text');
+  // Listen before the action, including when the response beats the tab assertion.
+  const preview = (name, timeout) => page.waitForResponse(response => {
+    const [url, query] = response.url().split('?');
+    return url === origin+'/api/file-preview' && response.request().method() === 'GET' &&
+      query?.split('&').some(part => part.startsWith('path=') &&
+        decodeURIComponent(part.slice(5).replaceAll('+',' ')) === file(name));
+  }, {timeout}).then(response => response.ok() || response.status(), () => 'no response');
+  const expectPdfPage = async (name, response, layer, deadline) => {
+    expect(await response, `${name}: preview GET response`).toBe(true);
+    // Page readiness and text share the original text assertion's five seconds.
+    const end = deadline ?? Date.now() + 5000;
+    await expect(number, `${name}: Page input enabled`).toBeEnabled({timeout:Math.max(1,end-Date.now())});
+    await expect(layer, `${name}: selectable text displayed`).toContainText('Selectable PDF text',{timeout:Math.max(1,end-Date.now())});
+  };
+  const opened = preview('reading.pdf',5000);
+  await row('reading.pdf').click();
+  const deadline = Date.now() + 5000;
+  await expect(viewerTab('reading.pdf'), 'reading.pdf: tab selected').toHaveAttribute('aria-selected','true');
+  await expectPdfPage('reading.pdf',opened,pdf.locator('.textLayer').first(),deadline);
   await pdf.getByRole('button',{name:'Zoom in',exact:true}).click();
   const zoom = await pdf.getByText(/^[0-9]+%$/).innerText();
   await number.fill('2');
   await number.press('Enter');
   await expect(number).toHaveValue('2');
-  const reloaded = page.waitForResponse(response => response.url().includes('/api/file-preview?') &&
-    response.url().includes('Reading.pdf') && response.ok());
+  const reloaded = preview('Reading.pdf');
   await renameViewer('reading.pdf','Reading','Reading.pdf');
-  await reloaded;
-  await expect(pdf.locator('.textLayer').last()).toContainText('Selectable PDF text');
+  await expectPdfPage('Reading.pdf',reloaded,pdf.locator('.textLayer').last());
   await expect(number).toHaveValue('2');
   await expect(pdf.getByText(zoom,{exact:true})).toBeVisible();
 
