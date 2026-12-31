@@ -36,12 +36,23 @@ export function ensureFrontMatter(document: MystDocument): void {
 }
 
 /** Shared YAML document for semantic metadata edits; preserves comments and unrelated settings. */
-export function metadata(document: MystDocument) {
+export function metadata(document: MystDocument, options?: { intAsBigInt: boolean }) {
   const node = document.children[0];
   if (node?.[FRONT_MATTER_FIELD] !== true) throw new DocumentDiagnosticError("native-metadata", "Native frontmatter is required");
-  const yaml = parseDocument(String(node.value ?? ""));
+  const yaml = parseDocument(String(node.value ?? ""), options);
   if (yaml.errors.length || !isMap(yaml.contents)) throw new DocumentDiagnosticError("native-metadata", "Invalid native frontmatter");
   return { node, yaml };
+}
+
+/** Keep exact integers without losing the JSON representation of other YAML scalars. */
+export function metadataForComparison(document: MystDocument): unknown {
+  const { yaml } = metadata(document, { intAsBigInt: true });
+  // toJS preserves bigints but also leaves timestamps as Date objects. Convert
+  // non-integer scalars on this comparison-only tree before resolving aliases.
+  visit(yaml, { Scalar(_, node) {
+    if (typeof node.value !== "bigint") node.value = node.toJSON();
+  } });
+  return yaml.toJS();
 }
 
 /** The frontmatter fields Litzio interprets; others belong to other tools. */
