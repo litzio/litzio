@@ -1,11 +1,11 @@
-import { useId, useLayoutEffect, useRef, useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Input } from "@/components/ui/input.tsx";
 import { isNewItemName, validFileStem } from "../../shared/file-operations.ts";
 import type { FolderEntry } from "../../shared/document-protocol.ts";
 import type { HostClient } from "../host-client.ts";
 import { messageOf } from "../document-session.ts";
-import { FieldError } from "../ui/primitives.tsx";
+import { WithFieldError } from "../ui/primitives.tsx";
 
 type NewKind = "file" | "folder";
 export type CreateExplorerItem = (kind: NewKind, root: string, parent: string, name: string, client: HostClient) => Promise<string | undefined>;
@@ -32,7 +32,6 @@ export function ExplorerNameInput({ edit, disabled, submit, finish, cancel }: {
   const pointerOutside = useRef(false);
   const input = useRef<HTMLInputElement>(null);
   const field = useRef<HTMLDivElement>(null);
-  const errorId = useId();
 
   useLayoutEffect(() => {
     const node = input.current;
@@ -87,10 +86,9 @@ export function ExplorerNameInput({ edit, disabled, submit, finish, cancel }: {
   return <div className="explorer-name-field" ref={field}
     onClick={event => event.stopPropagation()}
     onContextMenu={event => event.stopPropagation()}>
-    <Input ref={input} compact
+    <WithFieldError error={error}><Input ref={input} compact
       data-testid={edit.kind === "rename" ? undefined : `new-${edit.kind}-name`}
       aria-label={t(edit.kind === "rename" ? "File name" : edit.kind === "file" ? "New document name" : "New folder name")}
-      aria-invalid={error ? true : undefined} aria-describedby={error ? errorId : undefined}
       aria-busy={pending || undefined}
       readOnly={pending} value={name}
       onChange={event => { setName(event.target.value); setError(""); }}
@@ -107,7 +105,6 @@ export function ExplorerNameInput({ edit, disabled, submit, finish, cancel }: {
           event.preventDefault();
           if (!submitting.current) cancel();
         } else if (event.key === "Enter") { event.preventDefault(); void confirm(); }
-      }} />
-    <FieldError id={errorId} passive side="top">{error}</FieldError>
+      }} /></WithFieldError>
   </div>;
 }

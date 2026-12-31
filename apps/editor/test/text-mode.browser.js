@@ -131,7 +131,7 @@ async (page, { closeSettingsDialog, showNotifications, openPath, activeDocument,
   for (const [index, body] of ['graph LR\n  A --> B\n', 'indented\n'].entries()) {
     await copies.nth(index).click();
     expect((await page.evaluate(() => navigator.clipboard.readText())).replace(/\r\n/g,'\n')).toBe(body);
-    await expect(copies.nth(index)).toHaveText('Copied');
+    await expect(copies.nth(index)).toHaveText('Copied', { useInnerText: true });
   }
   await page.getByTestId('view-visual').click();
   await expect(input()).toHaveValue('```mermaid\ngraph LR\n  A --> B\n```\n\n    indented\n');

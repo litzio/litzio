@@ -292,6 +292,13 @@ Host actions: use pickPath instead of native file inputs, destructive buttons wi
 - Append to existing help IDs while invalid.
 - For custom/native dialogs pass the container as portalContainer.
 - ui.InPlaceStatus replaces loading, failed, empty or disconnected content in place. Keep recovery actions. FieldError and InPlaceStatus need SDK 0.35.0+. State it in manifest description and release instructions and publish with --min-sdk 0.35.0 or higher.
+
+~~~jsx
+  <div style={{height:"8em",overflow:"auto"}}>
+    {busy ? <ui.InPlaceStatus>Loading…</ui.InPlaceStatus> : results}
+  </div>
+~~~
+
 - Keep ui.Notifications in screen state for action results and background updates.
 - Reuse IDs only for the same cause, even after dismissal.
 - Remove resolved items.
@@ -350,6 +357,25 @@ Shared component defaults when they fit:
 - Require SDK 0.37.0 or later in the manifest description and release instructions and publish with --min-sdk 0.37.0 or higher.
 
 ${(Object.keys(controls) as (keyof typeof controls)[]).map(component).join("\n\n")}
+
+## Keep controls steady
+
+Size columns for the longest translations.
+
+~~~jsx
+const label = hidden => ({gridArea:"1/1",visibility:hidden?"hidden":"visible"});
+return (
+  <div style={{display:"grid",gridTemplateColumns:"8ch 10em max-content",alignItems:"center"}}>
+    <output>{count}</output><span role="status">{busy ? "Loading…" : "Ready"}</span>
+    <ui.Button disabled={busy} onClick={load}>
+      <span style={{display:"grid"}}>
+        <span style={label(busy)} aria-hidden={busy}>Load</span>
+        <span style={label(!busy)} aria-hidden={!busy}>Loading…</span>
+      </span>
+    </ui.Button>
+  </div>
+);
+~~~
 
 # Files and unsaved changes
 

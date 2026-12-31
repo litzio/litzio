@@ -195,6 +195,14 @@ test("every accent preset meets text, primary-action, focus and control contrast
   }
 });
 
+// Each entry permits one occurrence. Keep live regions for content that belongs in the transcript or preview.
+const contentAlerts = new Map([
+  ["shell/AssistantConversationView.tsx:assistant-compaction", "The summary result replaces its progress entry inside the scrolling transcript."],
+  ["shell/AssistantConversationView.tsx:p", "A failed turn ends with its own transcript entry, above the separate composer."],
+  ["shell/AssistantQuestion.tsx:p", "Answer delivery is recorded at the end of the question, after its controls inside the transcript."],
+  ["shell/folder-browser.tsx:folder-picker-meta", "The directory result overlays the list without participating in layout."],
+]);
+
 // These are interaction owners/content affordances, not a file-wide permission to add actions.
 // Keep the reasons aligned with Visual Language's B1 exceptions.
 const nativeButtons = new Map([
@@ -211,11 +219,12 @@ const nativeButtons = new Map([
   ["shell/Sidebar.tsx:sidebar-tree-item", "Recent-folder tree row retains navigation geometry."],
 ]);
 
-test("UI consumers use shared colors, control geometry and reasoned native-button exceptions", () => {
+test("UI consumers use shared colors, control geometry and reasoned native-button and alert exceptions", () => {
   const roots = [
     { root: new URL("../src/", import.meta.url), prefix: "", plugin: false },
   ];
   const failures: string[] = [];
+  const seenAlerts = new Set<string>();
   const seenNative = new Set<string>();
   const controlClasses = new Set<string>();
   const api = new API();
@@ -278,6 +287,20 @@ test("UI consumers use shared colors, control geometry and reasoned native-butto
               if (init && ts.isJsxExpression(init) && init.expression && ts.isTemplateExpression(init.expression)) return init.expression.head.text;
               return "";
             };
+            if (!file.startsWith("ui/") && !file.startsWith("components/ui/")) {
+              const role = node.attributes.properties.find(p => ts.isJsxAttribute(p) && p.name.getText(ast) === "role");
+              const init = role && ts.isJsxAttribute(role) && role.initializer;
+              const expression = init && ts.isJsxExpression(init) && init.expression;
+              const type = expression && project.checker.getTypeAtLocation(expression);
+              const alternatives = type ? type.isUnionType() ? type.getTypes() : [type] : [];
+              if (attribute("role") === "alert" || alternatives.some(t => t.isStringLiteralType() && t.value === "alert")) {
+                const key = `${file}:${attribute("className").split(/\s/)[0] || tag}`;
+                if (!contentAlerts.has(key) || seenAlerts.has(key)) {
+                  failures.push(`${key}: use WithFieldError or FieldError for controls, InPlaceStatus for unavailable content. Keep the accessible announcement.`);
+                }
+                seenAlerts.add(key);
+              }
+            }
             if (tag === "button") {
               const identity = attribute("className").split(/\s/)[0] || `role=${attribute("role")}`;
               const key = `${file}:${identity}`;
@@ -300,6 +323,7 @@ test("UI consumers use shared colors, control geometry and reasoned native-butto
         visit(ast);
       }
     }
+    for (const key of contentAlerts.keys()) assert.ok(seenAlerts.has(key), `remove stale alert exception ${key}`);
     for (const key of nativeButtons.keys()) assert.ok(seenNative.has(key), `remove stale native-button exception ${key}`);
     assert.deepEqual(failures, []);
   } finally {

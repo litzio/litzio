@@ -695,7 +695,7 @@ async (page, { openPath, waitForActivePath, reloadDocument, activeDocument, scre
   await page.getByText('Plaintext recovery copy',{exact:true}).click();
   check((await page.getByRole('textbox',{name:'Plaintext recovery copy'}).inputValue()).includes('Plaintext survives'), 'Plaintext fallback lost');
   await page.evaluate(() => Object.defineProperty(navigator,'clipboard',{value:undefined,configurable:true}));
-  await page.getByRole('button',{name:'Copy text',exact:true}).click();
+  await expectSteadyLayout(prompt, () => page.getByRole('button',{name:'Copy text',exact:true}).click());
   await page.getByText(/Clipboard access is unavailable/).waitFor();
   await capture('incompatible');
   await page.getByRole('button',{name:'Delete record',exact:true}).click();

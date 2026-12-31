@@ -8,7 +8,7 @@ import { Row } from "@/components/ui/row.tsx";
 import { Status } from "@/components/ui/status.tsx";
 import { connectDesktop } from "../desktop-connection.ts";
 import type { MessageKey } from "../i18n.ts";
-import { FieldError } from "../ui/primitives.tsx";
+import { WithFieldError } from "../ui/primitives.tsx";
 
 export type RecoveryProblem = { kind: DaemonFailure["kind"]; problem?: string; instance?: string };
 export type RecoveryState = "startup" | "closed" | "requested" | RecoveryProblem;
@@ -74,12 +74,11 @@ export function DaemonRecoveryDialog({ desktop, failure, busy, hasUnsavedWork, c
       <details>
         <summary>{t("Details")}</summary>
         {problem && <p className="type-helper break-all">{problem.replace(/^(?:Error: )?Error invoking remote method '[^']+': /, "")}</p>}
-        <Button variant="outline" size="sm" disabled={openingLog} focusableWhenDisabled aria-describedby={logError ? "daemon-log-error" : undefined} onClick={() => {
+        <WithFieldError action error={logError && t("Could not open the log folder.")}><Button variant="outline" size="sm" disabled={openingLog} focusableWhenDisabled onClick={() => {
           setLogError(false);
           setOpeningLog(true);
           void desktop.openLogFolder().catch(() => setLogError(true)).finally(() => setOpeningLog(false));
-        }}>{t("Open log folder")}</Button>
-        <FieldError id="daemon-log-error" passive side="top">{logError ? t("Could not open the log folder.") : ""}</FieldError>
+        }}>{t("Open log folder")}</Button></WithFieldError>
       </details>
       <DialogFooter>
         <Button ref={dismiss} size="sm" variant="outline" onClick={close}>{t("Close")}</Button>

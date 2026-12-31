@@ -43,10 +43,10 @@ export function CopyButton({ text, label, preserveSelection = false, iconOnly = 
   const errorId = useId();
   const [copied, setCopied] = useState(false), [failed, setFailed] = useState(false);
   useLayoutEffect(() => { setCopied(false); setFailed(false); }, [text]);
-  const button = <Button variant="ghost" size={iconOnly ? "icon-sm" : "sm"} aria-label={label} aria-describedby={failed ? errorId : undefined} onClick={async () => {
+  const button = <Button pending={!!copied} pendingLabel={iconOnly ? undefined : t("Copied")} variant="ghost" size={iconOnly ? "icon-sm" : "sm"} aria-label={label} aria-describedby={failed ? errorId : undefined} onClick={async () => {
     try { await copyText(text); setCopied(true); setFailed(false); }
     catch { setCopied(false); setFailed(true); }
-  }}>{iconOnly ? (copied ? <Check aria-hidden="true" /> : <Copy aria-hidden="true" />) : copied ? t("Copied") : label}</Button>;
+  }}>{iconOnly ? (copied ? <Check aria-hidden="true" /> : <Copy aria-hidden="true" />) : label}</Button>;
   return <span className="code-copy" contentEditable={false} onMouseDown={event => { if (preserveSelection) event.preventDefault(); }} onClick={event => event.stopPropagation()}>
     {iconOnly ? <Tooltip><TooltipTrigger render={button} />{!failed ? <TooltipContent>{copied ? t("Copied") : label}</TooltipContent> : null}</Tooltip> : button}
     {iconOnly && copied ? <span className="sr-only" role="status">{t("Copied")}</span> : null}

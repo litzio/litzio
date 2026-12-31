@@ -1539,7 +1539,8 @@ async (page, { modelMenu, closeSettingsDialog, expect, openPath, openDocument, r
   await expect(panel.locator(`[aria-description="${unavailableText}"]`)).toHaveCount(1);
   await expect(panel.getByRole('alert')).toHaveCount(0);
   await expect(setupLine.getByRole('button', { name: '진단', exact: true })).toBeVisible();
-  await expect(setupLine.getByTestId('assistant-cli-install')).toHaveText('설치');
+  await expect(setupLine.getByTestId('assistant-cli-install')).toHaveText('설치', { useInnerText: true });
+  await expect(setupLine.getByTestId('assistant-cli-install')).toHaveAccessibleName('설치');
   await panel.getByRole('button', { name: '비서 닫기' }).click();
   await page.unroute('**/api/assistant/models*', unavailableModels);
   setupMode = 'ready';

@@ -72,7 +72,7 @@ const missingFolderSearch = "?" + new URLSearchParams({
 });
 const pluginFolder = path.join(REPOSITORY_ROOT, "tmp", "http-host-a", "fixture");
 const EXPECTED_CONSOLE_ERRORS: Record<string, ExpectedConsoleErrorRule[]> = {
-  "timeseries-presets": [{ status: 400, pathname: "/api/timeseries", minimum: 3, maximum: 3, description: "two ambiguous opens and one explicit reading preview return settings" }],
+  "timeseries-presets": [{ status: 400, pathname: "/api/timeseries", minimum: 4, maximum: 4, description: "two ambiguous opens, one explicit reading preview and a rejected preset save" }],
   "timeseries": [{ status: 400, pathname: "/api/timeseries", minimum: 5, maximum: 5, description: "missing headers, unsafe time, rejected axis, its settings preview and a partial measurement" }],
   "timeseries-readers": [{ status: 400, pathname: "/api/timeseries", minimum: 3, maximum: 3, description: "missing headers, unsafe time and its settings preview with a matching reader" }],
   "html-preview": [

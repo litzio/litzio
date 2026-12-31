@@ -18,7 +18,7 @@ import { FolderDialog } from "./shell/FolderDialog.tsx";
 import { newPluginObservationId, PluginSourceError, type Plugin, type usePlugins } from "./plugin-state.ts";
 import { PluginHeading } from "./PluginHeading.tsx";
 import { PluginApplySteps } from "./PluginApplySteps.tsx";
-import { FieldError, InPlaceStatus } from "./ui/primitives.tsx";
+import { FieldError, InPlaceStatus, WithFieldError } from "./ui/primitives.tsx";
 import { pluginSourceError, sourceError, type Entry, type Source, usePluginCatalog, compatibilityHint, type usePluginSources } from "./plugin-source-registry.ts";
 
 type Publication = { available?: boolean; env?: string[]; sha256?: string; sourceChanged?: boolean; originChanged?: boolean };
@@ -376,11 +376,11 @@ export function PluginSources({ registry, plugins, applyProgress, change, busy, 
             : label === "Not installed" || label === "No publish record" ? "neutral" : "warning";
           return <section key={id} aria-label={name}>
             <Row label={<PluginHeading client={client} plugin={id} name={name} icon={entry.icon} />} description={<>
-              <div>{version}</div>
+              <WithFieldError action error={!progressVisible && !local && failure}><div>{version}</div></WithFieldError>
               {progressVisible
                 ? <PluginApplySteps progress={progress} errorText={progress.error ? failure || pluginSourceError(progress.code, progress.reason) : undefined} catalog />
                 : local ? <Status variant="plain" tone="progress" label={i18n.t(publishing ? "Publishing…" : "Applying…")} />
-                  : failure ? <div className="plugin-apply-error" role="alert">{failure}</div> : null}
+                  : null}
             </>}>
               {hints.length ? <Tooltip>
                 <TooltipTrigger render={<span tabIndex={0} aria-description={hints.join(" ")} />}>
@@ -440,7 +440,7 @@ export function PluginSources({ registry, plugins, applyProgress, change, busy, 
           </div>
           <DialogFooter>
             <Button type="button" size="sm" variant="outline" disabled={saving} onClick={() => setAdding(false)}>{i18n.t("Cancel")}</Button>
-            <Button type="submit" size="sm" disabled={saving || !(creating ? name : address).trim()}>{i18n.t(creating ? "Create" : saving ? "Adding…" : "Add")}</Button>
+            <Button pending={saving} pendingLabel={creating ? undefined : i18n.t("Adding…")} type="submit" size="sm" disabled={saving || !(creating ? name : address).trim()}>{i18n.t(creating ? "Create" : "Add")}</Button>
           </DialogFooter>
         </form>
         {/* The Host's own folder picker lists any folder the Host can reach, including mapped drives and typed UNC paths. */}
@@ -522,8 +522,8 @@ export function PluginSources({ registry, plugins, applyProgress, change, busy, 
         <FieldError id={field + "-mirror-error"}>{problem && mirrorOpen ? problem : ""}</FieldError>
         <DialogFooter>
           <Button ref={mirrorCancel} size="sm" variant="outline" disabled={saving} onClick={() => setMirrorTarget(undefined)}>{i18n.t("Cancel")}</Button>
-          <Button size="sm" disabled={locked || !selectedMirrorIds.length} aria-describedby={problem ? field + "-mirror-error" : undefined}
-            onClick={() => void mirror()}>{i18n.t(saving ? "Importing…" : "Import")}</Button>
+          <Button pending={saving} pendingLabel={i18n.t("Importing…")} size="sm" disabled={locked || !selectedMirrorIds.length} aria-describedby={problem ? field + "-mirror-error" : undefined}
+            onClick={() => void mirror()}>{i18n.t("Import")}</Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>

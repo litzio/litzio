@@ -5,6 +5,7 @@ import { ChoiceGroup } from "@/components/ui/choice-group.tsx";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { RecoveryDiff, RecoveryDiffReply } from "../recovery-diff.ts";
+import { InPlaceStatus } from "../ui/primitives.tsx";
 import { Button } from "@/components/ui/button.tsx";
 import { i18n } from "../i18n.ts";
 
@@ -60,21 +61,33 @@ export default function SourceCompare({ load, recovery = false, assistant = fals
     const target = region.current?.querySelector<HTMLElement>(`[data-change-start="${next}"]`);
     target?.focus({ preventScroll: true }); target?.scrollIntoView({ block: "nearest" });
   }
-  return <section className="recovery-comparison" aria-label={i18n.t(assistant ? "View changes" : recovery ? "Recovery comparison" : "Changes before saving")}>
-    {!assistant && view === "source" ? <p>{i18n.t("Current disk file → content Save would write. Canonical formatting changes are included.")}</p> : null}
-    {(!result || view === "source" && !diff) && !error && !sizeLimited && !result?.failure ? <p role="status">{result ? i18n.t("Calculating differences…") : i18n.t("Loading comparison…")}</p> : null}
-    {result?.failure ? <p role="alert">{i18n.t("Save preview unavailable: {{reason}}", { reason: result.failure.message })}</p> : null}
-    {(view === "source" || !result) && error ? <p role="alert">{i18n.t("Comparison unavailable: {{reason}}", { reason: error })}</p> : null}
-    {(view === "source" || !result) && error ? <Button size="sm" variant="outline" onClick={() => setAttempt(attempt + 1)}>{i18n.t("Retry comparison")}</Button> : null}
-    {view === "source" && sizeLimited ? <p role="alert">{i18n.t("This file exceeds the full comparison limit.")}</p> : null}
+  const unavailableSource = (view === "source" || !result) && error;
+  const limited = view === "source" && sizeLimited;
+  const notices = <>
     {result?.changed ? <p role="status">{i18n.t(recovery ? "The file changed after this record. Comparing with the current disk file." : "The file changed outside {{product}}. Comparing with the current disk file; Save will still report a conflict.")}</p> : null}
     <MissingFileNotice result={result} diff={diff} recovery={recovery} />
     {result?.fallback ? <p role="status">{i18n.t("Plaintext comparison instead of Save preview: {{reason}}", { reason: result.fallback })}</p> : null}
+  </>;
+  const visualReason = visualError || visual?.unsupported || (visual && result?.failure?.message);
+  const visualNotice = visualReason && <p role="status">{i18n.t("Visual unavailable: {{reason}}. Use Source comparison.", { reason: visualReason })}</p>;
+  return <section className="recovery-comparison" aria-label={i18n.t(assistant ? "View changes" : recovery ? "Recovery comparison" : "Changes before saving")}>
+    {!assistant && view === "source" ? <p>{i18n.t("Current disk file → content Save would write. Canonical formatting changes are included.")}</p> : null}
+    {(!result || result.failure || view === "source" && !diff) && <InPlaceStatus className="h-[5lh] overflow-auto"
+      tone={result?.failure || unavailableSource || limited ? "error" : "info"}>
+      {result?.failure ? <>{i18n.t("Save preview unavailable: {{reason}}", { reason: result.failure.message })}{notices}{visualNotice}</>
+        : unavailableSource ? <div className="flex items-center gap-2">
+          <span>{i18n.t("Comparison unavailable: {{reason}}", { reason: error })}</span>
+          <Button size="sm" variant="outline" onClick={() => setAttempt(attempt + 1)}>{i18n.t("Retry comparison")}</Button>
+        </div>
+        : limited ? i18n.t("This file exceeds the full comparison limit.")
+        : i18n.t(result ? "Calculating differences…" : "Loading comparison…")}
+    </InPlaceStatus>}
+    {!result?.failure && notices}
     {visual && !result?.sourceOnly ? <ChoiceGroup<"visual" | "source"> aria-label={i18n.t("Comparison view")} value={view} onValueChange={setView} options={[
       { value: "visual", label: i18n.t("Visual"), disabled: !!visualError || !!visual?.unsupported || !!result?.failure || !!result?.fallback },
       { value: "source", label: i18n.t("Source") },
     ]} /> : null}
-    {visualError || visual?.unsupported || visual && result?.failure ? <p role="status">{i18n.t("Visual unavailable: {{reason}}. Use Source comparison.", { reason: visualError || visual?.unsupported || result?.failure?.message || "" })}</p> : null}
+    {!result?.failure && visualNotice}
     {view === "visual" && result && !result.failure && !result.fallback && !result.sourceOnly && visual ? <VisualCompare result={result} client={visual.client} path={visual.path} recovery={recovery} assistant={assistant} bibliography={result.bibliography ?? visual.bibliography} onUnavailable={unavailable} /> : null}
     {view === "source" && diff ? <>
       {diff.wordsOmitted ? <p role="status">{i18n.t("Word highlighting omitted to keep comparison responsive.")}</p> : null}

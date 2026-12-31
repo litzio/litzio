@@ -224,6 +224,11 @@
 .plugin-guide { display: grid; gap: var(--space-3); }
 .plugin-fields .settings-section { padding-block: 0; border-bottom: 0; }
 .plugin-fields .shared-row.settings-row { grid-template-columns: minmax(0, 1fr); gap: var(--space-1); }
+.plugin-field-label { display: grid; grid-template-columns: minmax(0, 1fr) 6em; align-items: center; gap: var(--space-2); overflow-wrap: anywhere; }
+.plugin-field-label [role="status"] { text-align: end; white-space: nowrap; }
+.plugin-fields .shared-row > .settings-label:has(.plugin-field-label) { grid-column: 1; }
+.plugin-fields .shared-row.settings-row:has([role="switch"]) { grid-template-columns: minmax(0, 1fr) auto; gap: var(--space-3); }
+.plugin-fields .shared-row > .settings-row-control:has([role="switch"]) { grid-column: 2; }
 .plugin-fields .settings-actions { margin: 0; }
 .plugin-fields .shared-row > .settings-row-control { grid-column: 1; justify-content: end; }
 .plugin-fields .settings-row-control input:not([role=switch]) { width: 100%; }

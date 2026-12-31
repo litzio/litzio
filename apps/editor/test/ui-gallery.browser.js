@@ -288,6 +288,19 @@ async (page, { expect, screenshots, withBlockHover }) => {
   await page.setViewportSize({width:1440,height:1000});
   await navigation.getByRole('button',{name:'Screen parts',exact:true}).click();
   await expect(page.getByRole('combobox',{name:'Target measurement',exact:true})).toBeVisible();
+  const preview = page.getByRole("group", { name: "Measurement preview" });
+  const threshold = preview.getByRole("textbox");
+  const previewRegion = preview.or(page.getByRole("group", { name: "Measurements tools" }));
+  await threshold.scrollIntoViewIfNeeded();
+  await expectSteadyLayout(previewRegion, () => threshold.fill(""));
+  await expect(threshold).toHaveAccessibleDescription("Enter a number.");
+  await expectSteadyLayout(previewRegion, () => threshold.fill("9".repeat(50)));
+  await expect(preview.getByText("0 of 5")).toBeVisible();
+  await threshold.fill("15");
+  await expectSteadyLayout(previewRegion, () => preview.getByRole("button", { name: "Simulate load", exact: true }).click());
+  await expect(preview.getByRole("button")).toHaveAccessibleName("Finish");
+  await expect(preview.getByText("Loading measurements…")).toBeVisible();
+  await preview.getByRole("button").click();
   if (screenshots) {
     const setLanguage = language => page.evaluate(async language => {
       const { i18n } = await import('/src/i18n.ts');

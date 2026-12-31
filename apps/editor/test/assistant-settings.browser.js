@@ -386,7 +386,8 @@ async (page, { modelMenu, closeSettingsDialog, expect, openPath, assistantFixtur
   await page.getByRole('menuitem', { name: '읽기 전용' }).click();
   const reread = page.waitForResponse(response => response.url().includes('/api/assistant/settings') && response.request().method() === 'GET');
   await setupLine.getByTestId('assistant-cli-install').click();
-  await expect(setupLine.getByTestId('assistant-cli-install')).toHaveText('설치 중…');
+  await expect(setupLine.getByTestId('assistant-cli-install')).toHaveText('설치 중…', { useInnerText: true });
+  await expect(setupLine.getByTestId('assistant-cli-install')).toHaveAccessibleName('설치 중…');
   copilotMissing = false;
   copilotRun = { ...copilotRun, status: 'succeeded', finishedAt: Date.now(), exitCode: 0 };
   // Ready again: only that provider is read again, it becomes the default by itself, the draft stays and nothing is sent.

@@ -19,7 +19,7 @@
   overflow-wrap: anywhere;
 }
 .series-presets > form,
-.series-presets > div {
+.series-presets > div:has(> button) {
   display: flex;
   flex: none;
   align-items: center;
@@ -44,9 +44,6 @@
 .series-presets details,
 .series-presets [role="status"] {
   color: var(--id-color-text-muted);
-}
-.series-presets [role="alert"] {
-  color: var(--id-color-danger);
 }
 .series-missing {
   max-height: 40vh;

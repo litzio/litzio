@@ -127,6 +127,8 @@ Summarize the document in three sentences.
 - Updates can change the path mid-conversation, so tell the assistant in the skill to reread SKILL.md if it cannot find the executable.
 `,
   "screens.md": `${screens}
+Check [Controls](controls.md) with 0–999, loading and ui.FieldError. Keep the next field still.
+
 ## Minimal screen (three UTF-8 files)
 
 litzio-plugin.json

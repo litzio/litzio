@@ -25,7 +25,7 @@ import { PluginBrowser, sourceTitle, type Group, type Item } from "./PluginBrows
 import { PluginGuide, PluginIntroduction, PluginOverview, usePluginAbout, type PluginDestination, type PluginNavigation } from "./PluginAbout.tsx";
 import { FolderDialog } from "./shell/FolderDialog.tsx";
 import { i18n } from "./i18n.ts";
-import { FieldError } from "./ui/primitives.tsx";
+import { FieldError, WithFieldError } from "./ui/primitives.tsx";
 import { Tooltip, TooltipTrigger, TooltipContent } from "./components/ui/tooltip.tsx";
 import { useEffect, useLayoutEffect, useId, useRef, useState, type RefObject } from "react";
 import { PLUGIN_REGISTRATION_CHANGED, healthCheckResultSchema, parseGitHubSource, type GitHubTrack, type HealthCheckResult } from "@litzio/plugin-sdk";
@@ -34,7 +34,7 @@ import { ArrowUp, Download, Ellipsis, Info, Power, Trash2, RefreshCw } from "luc
 import { useHostClient } from "./host-context.tsx";
 import { Button } from "./components/ui/button.tsx";
 import { Input } from "./components/ui/input.tsx";
-import { SettingsSwitch, Switch } from "./components/ui/settings.tsx";
+import { Switch } from "./components/ui/settings.tsx";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "./components/ui/dialog.tsx";
 import { newPluginObservationId, PluginSourceError, usePlugins, type Plugin } from "./plugin-state.ts";
 
@@ -426,7 +426,7 @@ export function PluginSettings({ desktop, navigation, focus, detail, sources, sh
       {plugin.activation === "slow" ? <PluginState tone="warning" label={i18n.t("Not responding")}
         detail={i18n.t("The plugin is taking longer than expected. You can wait or restart it.")} />
         : !plugin.activation && (hasError || plugin.enabled && !plugin.running) ? <PluginState tone={hasError ? "error" : "warning"} label={i18n.t(hasError ? "Plugin error" : "Plugin unavailable")} detail={explanation} /> : null}
-      {plugin.artifactChanged && <Button size="sm" variant="outline" disabled={locked} onClick={() => void runRow(plugin, "reload")}>{i18n.t(reinstalling === plugin.id ? "Reinstalling…" : "Reinstall")}</Button>}
+      {plugin.artifactChanged && <Button pending={reinstalling === plugin.id} pendingLabel={i18n.t("Reinstalling…")} size="sm" variant="outline" disabled={locked} onClick={() => void runRow(plugin, "reload")}>{i18n.t("Reinstall")}</Button>}
       {plugin.activation === "slow" && <Button size="sm" variant="outline" disabled={locked} onClick={() => void runRow(plugin, "restart")}>{i18n.t("Restart")}</Button>}
       {wasSourceRemoved(plugin) && <PluginSourceRemoved />}
       {plugin.source?.kind === "local" && plugin.hasRepository && <p className="type-helper">{i18n.t("Updates come from the original folder. To follow GitHub, add the plugin from GitHub.")}</p>}
@@ -672,7 +672,7 @@ function GitHubPluginDialog({
         <form className="plugin-github-address" onSubmit={event => { event.preventDefault(); if (address.trim() && !busy) void find(); }}>
           <Input aria-label={i18n.t("GitHub address")} placeholder="https://github.com/owner/repo" value={address} disabled={busy} spellCheck={false} autoComplete="off"
             aria-invalid={!!problem} aria-describedby={problem ? `${id}-problem` : undefined} onChange={event => { setAddress(event.target.value); resetSearch(); }} />
-          <Button type="submit" size="sm" variant="outline" disabled={busy || !address.trim()}>{i18n.t(finding ? "Finding…" : "Find")}</Button>
+          <Button pending={finding} pendingLabel={i18n.t("Finding…")} type="submit" size="sm" variant="outline" disabled={busy || !address.trim()}>{i18n.t("Find")}</Button>
         </form>
         {problem ? <FieldError id={`${id}-problem`}><GitHubError message={problem} /></FieldError> : null}
         {found ? <fieldset className="plugin-github-choices" disabled={busy}>
@@ -704,7 +704,7 @@ function GitHubPluginDialog({
           <PluginApplySteps progress={active} />
         </div> : null}
         {!attempts ? <Button disabled={busy || !chosen.length} onClick={() => void register()}>{i18n.t("Add")}</Button> : null}
-        <Button variant="outline" disabled={finding} onClick={close}>{i18n.t(attempts || active ? "Close" : "Cancel")}</Button>
+        <Button pending={!!attempts || !!active} pendingLabel={i18n.t("Close")} variant="outline" disabled={finding} onClick={close}>{i18n.t("Cancel")}</Button>
       </div>
     </DialogContent>
   </Dialog>;
@@ -808,19 +808,21 @@ function ConnectionSettings({ plugin, change, busy, listRead }: { plugin: Plugin
   return <>
     {Object.entries(plugin.settingsSchema?.properties ?? {}).map(([key, field]) => {
       const id = `${prefix}-${key}`, state = states[key];
-      const common = { id, "aria-invalid": !!state?.error, "aria-describedby": state?.error ? `${id}-error` : state?.status ? `${id}-status` : undefined };
-      const feedback = <span className="block min-h-lh" id={`${id}-status`} role="status">{state?.status && i18n.t(state.status)}</span>;
-      return <div key={key}>
-        <FieldError passive side="top" align="end" id={`${id}-error`}>{state?.error ? i18n.t("Save failed") + ": " + state.error : null}</FieldError>
-        {field.type === "boolean" ? <SettingsSwitch label={<SettingLabel title={field.title ?? key} description={field.description} />} description={feedback} disabled={busy} checked={draft[key] === true}
-          invalid={!!state?.error} describedBy={state?.error ? `${id}-error` : undefined} onChange={value => { dirty.current.add(key); edits.current[key] = (edits.current[key] ?? 0) + 1; setDraft(d => ({ ...d, [key]: value })); save(key, value); }} /> :
-          ["string", "number", "integer"].includes(field.type ?? "") ? <Row label={<label htmlFor={id}><SettingLabel title={field.title ?? key} description={field.description} /></label>} description={feedback}>
-            <Input {...common} disabled={busy} type={field.type === "string" ? "text" : "number"} value={String(draft[key] ?? "")} onChange={event => { const value = event.target.value; dirty.current.add(key); edits.current[key] = (edits.current[key] ?? 0) + 1; setDraft(d => ({ ...d, [key]: value })); setStates(s => ({ ...s, [key]: {} })); }} onBlur={event => {
+      if (!["boolean", "string", "number", "integer"].includes(field.type ?? "")) return null;
+      const common = { id, disabled: busy, "aria-describedby": state?.status ? `${id}-status` : undefined };
+      return <Row key={key} label={<span className="plugin-field-label">
+        <label htmlFor={id}><SettingLabel title={field.title ?? key} description={field.description} /></label>
+        <span className="type-helper text-muted-foreground" id={`${id}-status`} role="status">{state?.status && i18n.t(state.status)}</span>
+      </span>}>
+        <WithFieldError align="end" error={state?.error && i18n.t("Save failed") + ": " + state.error}>
+          {field.type === "boolean" ? <Switch {...common} checked={draft[key] === true} onCheckedChange={value => { dirty.current.add(key); edits.current[key] = (edits.current[key] ?? 0) + 1; setDraft(d => ({ ...d, [key]: value })); save(key, value); }} /> :
+            <Input {...common} type={field.type === "string" ? "text" : "number"} value={String(draft[key] ?? "")} onChange={event => { const value = event.target.value; dirty.current.add(key); edits.current[key] = (edits.current[key] ?? 0) + 1; setDraft(d => ({ ...d, [key]: value })); setStates(s => ({ ...s, [key]: {} })); }} onBlur={event => {
               if (!dirty.current.has(key)) return;
               const value = event.target.value;
               save(key, field.type === "string" ? value : value === "" ? undefined : Number(value));
-            }} /></Row> : null}
-      </div>;
+            }} />}
+        </WithFieldError>
+      </Row>;
     })}
     <PluginSecrets plugin={plugin} busy={busy} change={change} listRead={listRead} />
     <PluginHealthCheck plugin={plugin} busy={busy} ready={ready} />
@@ -907,7 +909,7 @@ function PluginHealthCheck({ plugin, busy, ready }: { plugin?: Plugin; busy: boo
   const disabled = !plugin.enabled || !plugin.running;
   const reason = i18n.t(!plugin.enabled ? "Plugin disabled" : "Plugin unavailable");
   return <section className="settings-section settings-section--stacked" aria-label={i18n.t("Check connection")}>
-    <div className="settings-actions"><Tooltip><TooltipTrigger render={<span tabIndex={disabled ? 0 : undefined} />}><Button size="sm" variant="outline" disabled={disabled || busy || !!running}
+    <div className="settings-actions"><Tooltip><TooltipTrigger render={<span tabIndex={disabled ? 0 : undefined} />}><Button pending={!!running} pendingLabel={i18n.t("Checking…")} size="sm" variant="outline" disabled={disabled || busy || !!running}
       // Blur starts autosave. Keep its feedback from moving the button between press and release.
       onMouseDown={event => { if (event.button === 0) event.preventDefault(); }} onClick={async event => {
       event.currentTarget.focus();
@@ -933,7 +935,7 @@ function PluginHealthCheck({ plugin, busy, ready }: { plugin?: Plugin; busy: boo
         clearTimeout(timer);
         if (!controller.signal.aborted || timedOut) window.dispatchEvent(new Event("plugins-changed"));
       }
-    }}>{i18n.t(running ? "Checking…" : "Check connection")}</Button></TooltipTrigger><TooltipContent>{disabled ? reason : i18n.t("Uses saved settings")}</TooltipContent></Tooltip></div>
+    }}>{i18n.t("Check connection")}</Button></TooltipTrigger><TooltipContent>{disabled ? reason : i18n.t("Uses saved settings")}</TooltipContent></Tooltip></div>
     {check?.result ? <><PluginState tone={check.result.ok ? "ok" : "error"} label={i18n.t(check.result.ok ? "Connected" : "Error")} /><p className="settings-description" role="status">{check.result.message}</p></> : null}
   </section>;
 }
