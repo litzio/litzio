@@ -403,9 +403,10 @@ async function resetApp(removeFolders: unknown, revision: unknown): Promise<Rest
   const target = window;
   if (!target || typeof removeFolders !== "boolean" || typeof revision !== "string") return { ok: false, reason: "Invalid reset request." };
   if (resetting || restartAnswers.size || installing || updates.state.phase === "downloading") return { ok: false, reason: "Finish the current restart or update before resetting." };
-  if (closingDetached || [...detachedWindows.values()].some(item => item.pending)) return { ok: false, reason: "Save your changes in the detached windows before resetting." };
+  const detached = [...detachedWindows.values()];
+  if (closingDetached || detached.some(item => item.pending)) return { ok: false, reason: "Save your changes in the detached windows before resetting." };
   resetting = true;
-  target.setEnabled(false);
+  const locked: BrowserWindow[] = [];
   let temporary: string | undefined;
   let child: ChildProcessWithoutNullStreams | undefined;
   const cancelHelper = async (child: ChildProcessWithoutNullStreams) => {
@@ -431,6 +432,12 @@ async function resetApp(removeFolders: unknown, revision: unknown): Promise<Rest
     }
   };
   try {
+    // New detached windows are blocked while resetting. Keep existing editors locked through helper cancellation.
+    for (const editor of [target, ...detached.map(item => item.window)]) {
+      if (editor.isDestroyed() || !editor.isEnabled()) continue;
+      editor.setEnabled(false);
+      locked.push(editor);
+    }
     const plan = await resetPlan();
     if (plan.revision !== revision) throw new Error("The reset plan changed. Review it again.");
     const check = await askEditorToRestart(target);
@@ -480,7 +487,10 @@ async function resetApp(removeFolders: unknown, revision: unknown): Promise<Rest
       catch { log("reset cancellation cleanup failed"); }
     }
     return { ok: false, reason: (error as Error).message };
-  } finally { if (!target.isDestroyed()) { resetting = false; target.setEnabled(true); } }
+  } finally {
+    if (!target.isDestroyed()) resetting = false;
+    for (const editor of locked) if (!editor.isDestroyed()) editor.setEnabled(true);
+  }
 }
 
 function registerIpc(): void {
