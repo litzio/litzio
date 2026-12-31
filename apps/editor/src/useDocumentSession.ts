@@ -8,7 +8,7 @@ import { i18n } from "./i18n.ts";
 import { type Operation } from "./operation.ts";
 import { createRecoveryRecorder } from "./recovery-storage.ts";
 import type { EditorSnapshot } from "./editor-snapshot.ts";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
 import type { EditableDocument } from "@litzio/core";
 import type { DocumentFileResponse, EditorFileResponse, SaveRequest, SupportedEdits } from "../shared/document-protocol.ts";
 import type { DocumentEditorHandle } from "./DocumentEditor.tsx";
@@ -117,12 +117,14 @@ export function useDocumentSession(initial: DocumentFileResponse, restored?: Pic
   const imageChoiceRef = useRef(imageChoice);
   const imageReturnFocus = useRef<HTMLElement | null>(null);
 
-  useEffect(() => () => recorder?.cancel(), [recorder]);
+  // Reload cancels the outgoing recorder. Unmount must cancel the one now in use.
+  const cancelRecording = useEffectEvent(() => recorder?.cancel());
   useEffect(() => {
     // StrictMode's effect cleanup/setup must not revive callbacks from the first setup.
     setEditorGeneration(lifetime.activate());
     if (restored) recorder?.edit();
     return () => {
+      cancelRecording();
       lifetime.dispose(); cancelReads();
       imageChoiceRef.current?.resolve(undefined);
       imageChoiceRef.current = null;
