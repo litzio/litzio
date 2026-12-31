@@ -55,7 +55,8 @@ SOFTWARE.
 
 ----------------------------------------------------------------
 
-Codex: @lobehub/icons-static-svg@1.107.0 icons/codex.svg (MIT)
+Codex (OpenAI logo): @lobehub/icons-static-svg@1.107.0 icons/openai.svg (MIT)
+Icon source: https://github.com/lobehub/lobe-icons/blob/979a584b5e04a0354532c3ec296092ce57d9a9c9/packages/static-svg/icons/openai.svg
 Notice source: https://github.com/lobehub/lobe-icons/blob/979a584b5e04a0354532c3ec296092ce57d9a9c9/LICENSE (the package has no license file)
 
 MIT License
