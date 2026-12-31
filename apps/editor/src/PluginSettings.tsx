@@ -22,7 +22,7 @@ import { PluginArtifactChangedError } from "../shared/plugin-artifact-error.ts";
 import type { DesktopBridge } from "../shared/desktop-bridge.ts";
 import { PLUGIN_MANIFEST_MISSING, PLUGIN_SOURCE_READD_REQUIRED, PLUGIN_SOURCE_UNAVAILABLE } from "../shared/plugin-registration-error.ts";
 import { PluginBrowser, sourceTitle, type Group, type Item } from "./PluginBrowser.tsx";
-import { PluginGuide, PluginIntroduction, usePluginAbout, type PluginDestination, type PluginNavigation } from "./PluginAbout.tsx";
+import { PluginGuide, PluginIntroduction, PluginOverview, usePluginAbout, type PluginDestination, type PluginNavigation } from "./PluginAbout.tsx";
 import { FolderDialog } from "./shell/FolderDialog.tsx";
 import { i18n } from "./i18n.ts";
 import { FieldError } from "./ui/primitives.tsx";
@@ -489,8 +489,9 @@ export function PluginSettings({ desktop, navigation, focus, detail, sources, sh
       {progress?.error && <PluginApplySteps progress={progress} />}
       {plugin ? diagnostics(plugin) : current.entry && !current.entry.compatible && <p role="status">{compatibilityHint(current.entry)}</p>}
     </header>}
-    <div className="plugin-body" data-intro={!!about?.intro}>
-      {about?.intro && <PluginIntroduction key={key} intro={about.intro} version={plugin && current?.entry?.version} />}
+    <div className="plugin-body" data-intro={!!(about?.intro || about?.overview)}>
+      {about?.overview && current ? <PluginOverview key={key} overview={about.overview} intro={about.intro} name={current.name} version={plugin && current.entry?.version} />
+        : about?.intro && <PluginIntroduction key={key} intro={about.intro} version={plugin && current?.entry?.version} />}
       <div className="plugin-usage">
         {feedback}
         {current && <PluginGuide usage={about?.usage} installed={plugin} navigation={navigation} fresh={fresh === current.id} />}

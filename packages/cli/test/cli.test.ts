@@ -4327,7 +4327,8 @@ test("plugin CLI exposes official source results and publication removal receipt
     { args: ["sources", "show", source.sourceId], body: { action: "source-show", source: source.sourceId },
       result: { sourceId: source.sourceId, official: true, plugins: [] }, exit: 0 },
     { args: ["about", "local.example"], body: { action: "about", id: "local.example" },
-      result: { about: { intro: { images: [{ caption: "Example", mime: "image/png" }] } } }, exit: 0 },
+      result: { about: { intro: { images: [{ caption: "Example", mime: "image/png" }] },
+        overview: { source: "overview", markdown: "![Plot](plot.png)", images: [{ file: "plot.png", mime: "image/png" }] } } }, exit: 0 },
     { args: ["about", "local.example", "--source", source.sourceId], body: { action: "about", id: "local.example", source: source.sourceId },
       result: { about: null }, exit: 0 },
     { args: ["sources", "publications", "C:/shared/plugins"], body: { action: "source-publications", source: "C:/shared/plugins" },
@@ -4358,7 +4359,8 @@ test("plugin CLI exposes official source results and publication removal receipt
       assert.equal(new Headers(init!.headers).get(DAEMON_INSTANCE_HEADER), "instance");
       assert.deepEqual(JSON.parse(init!.body as string), body);
       if (body.action === "about" && !body.source) {
-        return Response.json({ ...reply, about: { intro: { images: [{ caption: "Example", mime: "image/png", base64: "hidden" }] } } });
+        return Response.json({ ...reply, about: { intro: { images: [{ caption: "Example", mime: "image/png", base64: "hidden" }] },
+          overview: { source: "overview", markdown: "![Plot](plot.png)", images: [{ file: "plot.png", mime: "image/png", base64: "hidden" }] } } });
       }
       return Response.json(reply);
     });

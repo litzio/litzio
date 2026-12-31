@@ -6,7 +6,7 @@ import { Readable, Transform, Writable } from "node:stream";
 import { pipeline } from "node:stream/promises";
 import { c, x } from "tar";
 import { z } from "zod";
-import { aboutSchema, extension, pluginExtensions, type PluginAbout } from "./plugin-about.ts";
+import { aboutLimit, aboutSchema, extension, pluginExtensions, type PluginAbout } from "./plugin-about.ts";
 import { portablePath } from "./plugin-path.ts";
 import { FileAccessError, type FileAccess } from "../file-access.ts";
 import type { MissingPluginBundleReason } from "../../shared/plugin-apply-progress.ts";
@@ -15,7 +15,6 @@ const suffix = ".litzio-plugin.tgz";
 const indexName = "plugins.json";
 const extensionsName = "plugins.extensions.json";
 const aboutName = (file: string) => file.slice(0, -suffix.length) + ".about.json";
-const aboutLimit = 2 * 1024 ** 2;
 const extensionsLimit = 512 * 1024;
 export const isWebSource = (locator: string) => /^https?:\/\//i.test(locator);
 export const pluginId = z.string().regex(/^[a-z][a-z0-9]*(?:[.-][a-z0-9]+)*$/);
@@ -445,7 +444,7 @@ export async function unpublishBundle(directory: string, id: string, expectedSha
 }
 
 export async function publishBundle(directory: string, stage: string,
-  { usage, intro, ...plugin }: Pick<CatalogEntry, "id" | "name" | "description" | "version" | "icon"> & Pick<PluginAbout, "usage" | "intro">,
+  { usage, intro, overview, ...plugin }: Pick<CatalogEntry, "id" | "name" | "description" | "version" | "icon"> & Pick<PluginAbout, "usage" | "intro" | "overview">,
   requirements: Omit<BundleRequirements, "targetPlatform"> & { targetPlatform?: string }, name?: string, onCopy?: (bytes: number, total: number) => void) {
   const catalog = await readCatalog(directory, true);
   const previous = catalog.plugins.find(item => item.id === plugin.id);
@@ -473,7 +472,7 @@ export async function publishBundle(directory: string, stage: string,
     ...catalog, name: nextName, plugins: changed ? [...catalog.plugins.filter(item => item.id !== plugin.id), entry] : catalog.plugins,
   } : catalog;
   await publishFiles(directory, catalog, next, archives, {
-    entries: [entry], about: async () => ({ formatVersion: 1, id: plugin.id, usage, intro }),
+    entries: [entry], about: async () => ({ formatVersion: 1, id: plugin.id, usage, intro, overview }),
     copy: (_, temporary) => transfer(archive, temporary, received => onCopy?.(received, bytes)),
   });
   return {

@@ -204,6 +204,19 @@
 .plugin-body { display: grid; gap: var(--space-6); padding-top: var(--space-5); align-items: start; grid-template-columns: minmax(0, 1fr); }
 .plugin-body[data-intro="false"] { max-width: 56rem; }
 .plugin-usage { grid-row: 1; gap: var(--space-5); }
+.plugin-body:has(.plugin-overview) { max-width: 88rem; }
+.plugin-overview { min-width: 0; --assistant-detail: var(--id-color-surface-subtle); }
+.plugin-overview > .type-helper { margin-bottom: var(--space-3); }
+.plugin-overview .assistant-markdown :is(p, ul, ol) { margin-block: var(--space-2); }
+.plugin-overview .assistant-markdown li + li { margin-top: var(--space-1); }
+.plugin-overview .assistant-markdown > :first-child { margin-top: 0; }
+.plugin-overview .heading { margin-block: var(--space-6) var(--space-2); font-size: var(--font-size-sm); line-height: var(--line-height-label); }
+.plugin-overview h2.heading { font-size: var(--font-size-md); }
+.plugin-overview .plugin-shots { margin-block: var(--space-3) var(--space-5); }
+.plugin-overview .plugin-inline-image img { display: inline; max-width: 100%; }
+.plugin-overview .table { overflow-wrap: normal; }
+.plugin-overview .table :is(th, td) { min-width: var(--size-table-cell-min-width); text-align: left; }
+.plugin-overview .code-block pre { white-space: pre; overflow-x: auto; }
 .plugin-media:empty { display: none; }
 .plugin-media { display: grid; gap: var(--space-2); }
 .plugin-intro, .plugin-media, .plugin-shots { min-width: 0; }
