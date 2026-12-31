@@ -557,7 +557,7 @@ Step and digital signals may include valueNames:[{value:1,name:"Open"}]. Use uni
 
 - Write OVERVIEW.md beside litzio-plugin.json for users. Cover what the plugin does, first steps, features and limitations in that order.
 - Leave installation commands, change history and implementation details in README.md. Omit opening instructions that Litzio generates from the manifest.
-- Use UTF-8 up to 256 KiB. Place screenshots in the text, for example ![Two signals](intro/signals.webp). Use up to 20 local PNG, JPEG or WebP files, relative / paths only, no links, up to 300 KiB each and 1 MiB total.
+- Use UTF-8 up to 256 KiB. Insert each screenshot as a Markdown image in its own paragraph next to the relevant text. Its alt text becomes the caption. Use up to 20 PNG, JPEG or WebP files inside the plugin folder (for example intro/signals.webp), up to 300 KiB each and 1 MiB total. Use / in relative paths and avoid URLs and filesystem links.
 - To show an introduction in earlier Litzio versions too, keep litzio-intro.json alongside OVERVIEW.md. Its summary supplies the header. With neither file, Litzio displays README.md.
 - For litzio-intro.json use {"formatVersion":1,"summary":"One line","features":["What you can do"],"notes":[],"images":[{"file":"intro/overview.webp","caption":"What the screenshot shows"}]}.
 - Use 1–6 features and 0–4 notes, at most 200 characters per line including the summary.
