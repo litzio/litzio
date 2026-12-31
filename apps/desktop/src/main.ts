@@ -339,19 +339,27 @@ const restartAnswers = new Map<number, (check: RestartCheck) => void>();
 /** Ask the Editor whether it may restart. No answer, a malformed one or a closed window is a no. */
 function askEditorToRestart(target: BrowserWindow): Promise<RestartCheck> {
   const id = ++restartRequest;
-  return new Promise((resolve) => {
+  return new Promise((resolve, reject) => {
     const refuse = (reason: string) => finish({ ok: false, reason });
     const timer = setTimeout(() => refuse("Could not confirm that your work is saved."), RESTART_CHECK_TIMEOUT_MS);
     const gone = () => refuse("The editor closed before it answered.");
-    target.webContents.once("render-process-gone", gone);
-    function finish(check: RestartCheck) {
+    function cleanup() {
       clearTimeout(timer);
       restartAnswers.delete(id);
       if (!target.isDestroyed()) target.webContents.removeListener("render-process-gone", gone);
+    }
+    function finish(check: RestartCheck) {
+      cleanup();
       resolve(check);
     }
-    restartAnswers.set(id, finish);
-    target.webContents.send("desktop:restart-check", id);
+    try {
+      target.webContents.once("render-process-gone", gone);
+      restartAnswers.set(id, finish);
+      target.webContents.send("desktop:restart-check", id);
+    } catch (error) {
+      cleanup();
+      reject(error);
+    }
   });
 }
 
@@ -362,7 +370,10 @@ async function installUpdate(): Promise<RestartCheck> {
   if ([...detachedWindows.values()].some(item => item.pending)) return { ok: false, reason: "Save your changes in the detached windows before restarting." };
   // No input reaches the Editor between its answer and the window closing.
   target.setEnabled(false);
-  const check = await askEditorToRestart(target);
+  const check = await askEditorToRestart(target).catch(error => {
+    if (!target.isDestroyed()) target.setEnabled(true);
+    throw error;
+  });
   if (check.ok && app.isPackaged && process.platform === "win32") {
     try { await checkInstallation(installationPort(process.execPath, log)); }
     catch (error) {
