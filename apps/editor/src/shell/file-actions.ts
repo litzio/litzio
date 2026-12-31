@@ -75,8 +75,11 @@ export async function requestSaveAs(client: HostClient, request: import("../../s
 }
 
 /** The Host refused because open work needs attention first. */
-export function saveFirstRefusal(result: FileActionResult, folder: boolean, unsavedScreenPaths: readonly string[]): Error | undefined {
+export function saveFirstRefusal(result: FileActionResult, folder: boolean, unsavedScreenPaths: readonly string[], retainedPaths: readonly string[] = []): Error | undefined {
   if (folder && result.unsavedDocuments?.length) {
+    const recovery = result.unsavedDocuments.filter(path => retainedPaths.includes(path));
+    if (recovery.length) return new Error(i18n.t("Reopen these documents to review their recovery copies before moving the folder to Trash: {{documents}}",
+      { documents: recovery.map(path => splitDocumentPath(path).name).join(", ") }));
     const names = result.unsavedDocuments.map(path => splitDocumentPath(path).name).join(", ");
     return result.unsavedDocuments.some(path => unsavedScreenPaths.includes(path))
       ? new Error(i18n.t("Save or discard changes in these tabs before moving the folder to Trash: {{names}}", { names }))

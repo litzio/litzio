@@ -8,7 +8,7 @@ import type { HostClient } from "../host-client.ts";
 import type { ScreenOpenDocumentResult, ScreenOpenScreen } from "@litzio/plugin-sdk";
 import type { PickerFolders } from "./picker-folders.ts";
 
-export type DocumentHandoff = { kind: "document"; canonicalPath?: string; snapshot: SessionSnapshot; recoveryId: string };
+export type DocumentHandoff = { kind: "document"; canonicalPath?: string; snapshot: SessionSnapshot; recoveryId: string; retainedRecoveryIds?: string[] };
 export type ScreenHandoff = { kind: "screen"; tab: Omit<ScreenTab, "client"> };
 export type ScreenFolderContext = { roots: string[]; picker: PickerFolders; directory?: string };
 export type DetachedTarget = { kind: "document"; canonicalPath?: string; path: string } | ({ kind: "screen" } & ScreenTarget);

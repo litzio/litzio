@@ -9,7 +9,9 @@ import { recordRecentDocument } from "./recent-documents.ts";
 import { prepareRecovery } from "./recovery-restore.ts";
 import { UiError } from "./ui-message.ts";
 
-export type Tab = { client: HostClient; id: string; path: string; file: EditorFileResponse; recoveryId: string; restored?: SessionSnapshot };
+export type Tab = { client: HostClient; id: string; path: string; file: EditorFileResponse; recoveryId: string; restored?: SessionSnapshot;
+  /** Prior editors' unconfirmed records are for review and folder protection only. */
+  retainedRecoveryIds?: string[] };
 
 // Startup skips the disk read for a document with recovery work. Resolve only its
 // identity on an explicit reopen, without replacing the live editor or its checkpoint.

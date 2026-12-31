@@ -64,7 +64,7 @@ import { useMessageState, type PlainMessageKey } from "./ui-message.ts";
 import { useTranslation } from "react-i18next";
 import { i18n } from "./i18n.ts";
 import { type Operation } from "./operation.ts";
-import { recoveryStorage, watchRecoveryChanges, type RecoveryRecord } from "./recovery-storage.ts";
+import { newRecoveryId, recoveryStorage, watchRecoveryChanges, type RecoveryRecord } from "./recovery-storage.ts";
 import { discardConfirmedRecovery, prepareRecovery } from "./recovery-restore.ts";
 import type { SaveComparison } from "./shell/SaveCompare.tsx";
 import { SaveDisplayError } from "./save-error.ts";
@@ -612,14 +612,19 @@ function EditorApp() {
   const [recoveryRecords, setRecoveryRecords] = useState<RecoveryRecord[]>([]);
   const [recoveryProblem, setRecoveryProblem] = useMessageState("");
   const [recoveryReview, setRecoveryReview] = useState<{ record: RecoveryRecord; reason: string } | null>(null);
-  const refreshRecovery = useCallback(async (client?: HostClient, reopening?: ReadonlySet<string>) => {
+  const refreshRecovery = useCallback(async (client?: HostClient, reopening?: ReadonlySet<string> | { id: string }) => {
+    const retained = latestTabs.current.flatMap(tab => tab.retainedRecoveryIds ?? []);
     try {
       let records = await recoveryStorage.list();
       if (client && reopening) {
-        const discarded = await Promise.all(records.filter(record => reopening.has(record.path))
+        const discarded = await Promise.all(records.filter(record => "id" in reopening ? record.id === reopening.id : reopening.has(record.path))
           .map(record => discardConfirmedRecovery(record, client)));
         if (discarded.some(Boolean)) records = await recoveryStorage.list();
       }
+      // Only retire IDs known before this read. Another Reload may have retained a newer copy.
+      const gone = retained.filter(id => !records.some(record => record.id === id));
+      if (gone.length) setTabs(previous => previous.map(tab => tab.retainedRecoveryIds?.some(id => gone.includes(id))
+        ? { ...tab, retainedRecoveryIds: tab.retainedRecoveryIds.filter(id => !gone.includes(id)) } : tab));
       setRecoveryRecords(records.filter(record => ![...detachedTabs.current.values()].some(
         item => item.moved && !item.child.closed && item.target.kind === "document" && item.target.path === record.path)));
       setRecoveryProblem("");
@@ -629,6 +634,15 @@ function EditorApp() {
       return null;
     }
   }, []);
+  const retainRecovery = useCallback((id: string, recoveryId: string) => {
+    const owner = latestTabs.current.find(tab => tab.id === id && tab.recoveryId === recoveryId);
+    if (!owner) return;
+    const next = newRecoveryId();
+    setTabs(previous => previous.map(tab => tab.id === id && tab.recoveryId === recoveryId
+      ? { ...tab, recoveryId: next, retainedRecoveryIds: [...(tab.retainedRecoveryIds ?? []), recoveryId] } : tab));
+    // Reuse the reopen check for this copy only, including a Save that settled during Reload.
+    void refreshRecovery(owner.client, { id: recoveryId });
+  }, [refreshRecovery]);
   function reviewRecovery(record: RecoveryRecord, preserveCurrent = false): void {
     let reason = "";
     try { prepareRecovery(record); } catch (cause) { reason = messageOf(cause); }
@@ -1094,13 +1108,13 @@ function EditorApp() {
     const tab = latestTabs.current.find(tab => tab.id === id);
     const owner = sessions.current.get(id);
     if (!tab || !canHandoff(owner)) return;
-    return { kind: "document", canonicalPath: tab.file.canonicalPath, snapshot: owner.getSnapshot(), recoveryId: tab.recoveryId };
+    return { kind: "document", canonicalPath: tab.file.canonicalPath, snapshot: owner.getSnapshot(), recoveryId: tab.recoveryId, retainedRecoveryIds: tab.retainedRecoveryIds };
   }
 
-  function addHandoff({ snapshot, recoveryId, canonicalPath }: DocumentHandoff): void {
+  function addHandoff({ snapshot, recoveryId, retainedRecoveryIds, canonicalPath }: DocumentHandoff): void {
     const id = `document-${++nextId.current}`;
     const file = { ...snapshot.file, canonicalPath };
-    const tab = { id, client: getHostClient(), path: file.path, file, recoveryId, restored: snapshot };
+    const tab = { id, client: getHostClient(), path: file.path, file, recoveryId, retainedRecoveryIds, restored: snapshot };
     setTabs(previous => [...previous, tab]);
     placeTab(id);
     if (!detached) rememberTabs();
@@ -2562,7 +2576,8 @@ function EditorApp() {
     !editorRef.current?.canInsertInline() || commandReturnFocus.current !== editorRef.current?.getFocusTarget();
   const historyDisabled = !document || documentBusy || view !== "visual";
   const showStart = tabs.length === 0 && !openTasks.length && !viewTabs.length && !assistant.tabs.open.length && start !== null;
-  const recoveryVisible = showStart || (settingsOpen && settingsCategory === "recovery");
+  const retainedRecoveryIds = tabs.flatMap(tab => tab.retainedRecoveryIds ?? []);
+  const recoveryVisible = showStart || (settingsOpen && settingsCategory === "recovery") || retainedRecoveryIds.length > 0;
   useEffect(() => {
     // A burst during a read needs only one more snapshot after that read.
     let reading = false, pending = false, closed = false;
@@ -3027,7 +3042,7 @@ function EditorApp() {
             const group = navigation.groups[groupIndex];
             return <DocumentTab client={tab.client} settingsDisabled={Boolean(operation || fileOperationPending || continuationPending)} key={tab.id} id={tab.id} file={tab.file} restored={tab.restored} recoveryId={tab.recoveryId}
               active={focusOnly ? activeId === tab.id : group?.active === tab.id} focused={tab.id === activeId} groupIndex={groupIndex} locked={deletions.holds(tab.path)} onFocus={focusDocument}
-              report={reportSession} onAssetChange={onAssetChange} renameImage={renameImage} onReveal={revealDocument}
+              report={reportSession} retainRecovery={retainRecovery} onAssetChange={onAssetChange} renameImage={renameImage} onReveal={revealDocument}
               onOpenFileLink={followFileLink} onOpenWebLink={web ? followWebLink : undefined}
               webLinkDisabled={!canSplit || Boolean(operation || fileOperationPending || continuationPending || sessions.current.get(tab.id)?.busy)}
               onCompare={compareExternal} />;
@@ -3145,6 +3160,11 @@ function EditorApp() {
       <NotificationSource items={pendingOpens.map(({ group, path }) => ({ id: `open-${group}`, severity: "info" as const, message: `${i18n.t("Opening…")} ${path}`, render: () => <><p>{i18n.t("Opening…")} {path}</p><Button variant="ghost" size="sm" onClick={() => opens.cancel(group)}>{i18n.t("Cancel")}</Button></> }))} />
       <NotificationSource items={deletions.failures().map(({ id, name, message }) => ({ id: `delete-${id}`, testId: "delete-error",
         severity: "error" as const, context: name, message, dismissLabel: i18n.t("Dismiss error") }))} />
+      <NotificationSource items={recoveryRecords.filter(record => retainedRecoveryIds.includes(record.id)).map(record => ({
+        id: `retained-recovery:${record.id}`, severity: "warning", context: splitDocumentPath(record.path).name,
+        message: i18n.t("A recovery copy of your edits from before Reload is available."),
+        actionLabel: i18n.t("Review recovery"), reveal: () => reviewRecovery(record),
+      }))} />
       <NotificationSource items={updateProblem ? [{ id: `desktop-update:${updateProblem}`, severity: "error", message: updateProblem }] : []} />
       {!detached && <PluginUpdateNotice updates={pluginUpdates} viewing={pluginsShown || taskVisible("plugins")}
         onOpen={id => id ? openTask("plugins", { id, name: pluginUpdates.find(item => item.id === id)?.name ?? id }) : showPlugins()} />}

@@ -25,6 +25,7 @@ type TabProps = {
   file: EditorFileResponse;
   restored?: SessionSnapshot;
   recoveryId: string;
+  retainRecovery(id: string, recoveryId: string): void;
   active: boolean;
   focused: boolean;
   groupIndex: number;
@@ -55,11 +56,11 @@ export const DocumentTab = memo(function DocumentTab(props: TabProps) {
   </HostClientContext.Provider>;
 });
 
-const NativeDocumentTab = memo(function NativeDocumentTab({ client, settingsDisabled, id, file, restored, recoveryId, active, focused, groupIndex, locked, onFocus, report, onAssetChange, renameImage, onReveal, onOpenFileLink, onOpenWebLink, webLinkDisabled, replaceFile, onCompare }:
+const NativeDocumentTab = memo(function NativeDocumentTab({ client, settingsDisabled, id, file, restored, recoveryId, retainRecovery, active, focused, groupIndex, locked, onFocus, report, onAssetChange, renameImage, onReveal, onOpenFileLink, onOpenWebLink, webLinkDisabled, replaceFile, onCompare }:
   Omit<TabProps, "file" | "restored"> & { file: DocumentFileResponse; restored?: DocumentSessionSnapshot; replaceFile(file: EditorFileResponse): void }) {
   useTranslation();
   const [settingsExpanded, setSettingsExpanded] = useState(false);
-  const session = useDocumentSession(file, restored, recoveryId, onAssetChange, renameImage, replaceFile, locked);
+  const session = useDocumentSession(file, restored, { id: recoveryId, retain: () => retainRecovery(id, recoveryId) }, onAssetChange, renameImage, replaceFile, locked);
   useLayoutEffect(() => { if (!focused && session.noticeAction) session.setNotice(""); }, [focused]);
   useLayoutEffect(() => { report(id, session); });
   useLayoutEffect(() => () => report(id, null), [id, report]);
