@@ -39,6 +39,36 @@ function fixture(t: TestContext, sdkLimits?: SdkLimits) {
   return { open, rows, quota: (data: object) => writeFileSync(log + ".quota", JSON.stringify(data)), mark: (name: string) => writeFileSync(log + "." + name, "") };
 }
 
+test("SDK compacts the current conversation and replays the provider marker without duplicating it", async t => {
+  const f = fixture(t), host = f.open();
+  const { skills } = await host.connection.skills("copilot");
+  assert.deepEqual((await host.connection.skills("ollama")).skills, skills);
+  const guide = skills.find(skill => skill.name === "litzio-guide")!;
+  const c = await host.chat.send({ message: "$litzio-guide", skills: [guide], model: "auto", reasoningEffort: "medium", folders: [] }, settings);
+  await settled(c);
+  assert.deepEqual(f.rows("session.send")[0].attachments, [{ type: "file", path: guide.path, displayName: guide.name }]);
+  assert.equal(c.supportsCompaction, true);
+  await host.chat.compact(c.id, settings);
+  await settled(c);
+  assert.equal(c.turns.at(-1)?.items.length, 1);
+  assert.deepEqual(c.tokenUsage, { used: 20, limit: 100 });
+  await host.close();
+  const reopened = f.open(), restored = await reopened.chat.resume(c.id, settings);
+  assert.equal(restored.turns.flatMap(turn => turn.items).filter(item => item.kind === "compaction").length, 1);
+  f.mark("hold-compact");
+  await reopened.chat.compact(c.id, settings);
+  await assert.rejects(reopened.chat.compact(c.id, settings), /Wait for/);
+  await assert.rejects(reopened.send("blocked", c.id), /summarization/);
+  await reopened.chat.interrupt(c.id);
+  await settled(restored);
+  assert.equal(restored.turns.at(-1)?.status, "interrupted");
+  f.mark("unsupported");
+  await reopened.chat.compact(c.id, settings);
+  await settled(restored);
+  assert.equal(restored.turns.at(-1)?.status, "failed");
+  assert.match(restored.turns.at(-1)!.items[0]!.text, /Method not found/);
+});
+
 test("SDK isolates a late resume from a concurrent response on the same process", async t => {
   const f = fixture(t, { controlMs: 300 }), initial = f.open(), a = await initial.send("first");
   await settled(a); await initial.close();
@@ -50,6 +80,26 @@ test("SDK isolates a late resume from a concurrent response on the same process"
   assert.equal(b.turns[0]?.items.at(-1)?.text, "still here");
   assert.equal(f.rows("session.resume")[0].pid, f.rows("session.send")[1].pid);
   assert.throws(() => host.chat.current(a.id), /Resume/);
+});
+
+test("SDK releases an automatic compaction after an unconfirmed stop and replays its late completion once", async t => {
+  const f = fixture(t, { stopMs: 250 }), host = f.open(), c = await host.send("first");
+  await settled(c);
+  await host.send("stuck summary", c.id);
+  const interrupted = c.turns.at(-1)!;
+  await until(() => interrupted.items.some(item => item.kind === "compaction" && item.status === "inProgress"), "automatic compaction");
+  await host.chat.interrupt(c.id);
+  await assert.rejects(host.send("while stopping", c.id), /Wait for conversation summarization to finish\./);
+  await settled(c);
+  assert.match(interrupted.error!, /confirm the stop/);
+  await until(() => f.rows("fixture.lateCompaction").some(row => row.sessionId === c.id), "late completion");
+  assert.equal(interrupted.items.find(item => item.kind === "compaction")?.status, "failed");
+  const next = await host.send("again", c.id);
+  await settled(next);
+  assert.equal(next.turns.at(-1)?.status, "completed");
+  await host.close();
+  const restored = await f.open().chat.resume(c.id, settings);
+  assert.deepEqual(restored.turns.flatMap(turn => turn.items.filter(item => item.kind === "compaction").map(item => item.status)), ["completed"]);
 });
 
 test("SDK unconfirmed stop rotates the session, reads history without resuming old work and rolls back to the last ACP id", async t => {

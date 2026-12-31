@@ -321,6 +321,16 @@ Codex · 공급자 목록 미설치 [전](assets/assistant-cli-setup-2714/before
 
 ### 대화와 표시
 
+#### 대화 정리 (#3065)
+
+응답이 있는 대화에서 `/compact`(정리·요약·압축)를 선택하거나 명령만 입력하고 Enter를 누르면 공급자가 이전 대화를 요약한다. 다른 글과 첨부는 초안에 남긴다. ACP에서는 명령이 없고 답변 중에는 선택할 수 없다. Host는 같은 대화에서 중복 정리와 전송·끼어들기를 막는다. 중지 단추는 Codex 턴을 중단하거나 SDK의 수동 정리 중단을 요청한다.
+
+정리 중과 완료는 대화 안의 구분선으로 표시한다. 자동 정리도 같은 위치에 한 번만 보인다. 정리는 메시지나 작업 단계로 세지 않고 응답 완료 알림을 보내지 않는다. 화면의 이전 대화는 유지하며 다시 열 때 공급자 기록에서 구분선을 복원한다. 실패하면 이유와 다시 시도를 보이고 정리할 내용이 없으면 그 결과를 알린다. 정리 뒤 사용량은 공급자가 새 값을 줄 때만 표시한다.
+
+[패널](assets/assistant-skills-1047/panel-light.png) · [어두운 테마](assets/assistant-skills-1047/panel-dark.png) · [탭](assets/assistant-skills-1047/tab.png) · [응답 중](assets/assistant-skills-1047/busy.png) · [정리 중](assets/assistant-skills-1047/running.png) · [정리 완료](assets/assistant-skills-1047/completed.png)
+
+#### 대화 항목
+
 턴 안의 항목은 받은 순서대로 보이며 [실행 중 추가 메시지](../reviews/assets/assistant-steer-2497/after-light.png)는 보낸 시점의 자리에 보인다.
 Codex 기록을 다시 읽을 때는 실행 중이던 명령과 바로 앞에 기록된 추가 메시지의 시작 시각이 모두 있으면 이를 비교해 같은 순서를 되찾는다.
 
@@ -448,7 +458,7 @@ Copilot Auto의 두 답변 [어두움](assets/assistant-composer-3025/answers-14
 
 새 대화의 빈 상태 제목은 ‘어떤 작업을 맡길까요?’다.
 
-Codex 스킬 목록에 후보가 보이면 방향키로 이동하고 Enter로 선택한다. 스킬 조회 실패 시 목록을 숨기고 방향키는 입력창의 기본 동작으로 두며, 슬래시 질의가 남아 있는 동안 Enter로 전송하지 않는다. Shift+Enter는 개행하고 한글 등 IME 조합 중 키는 입력기가 처리한다. 일부 스킬을 불러오지 못하면 입력창에 이유를 붙이고 불러온 후보는 계속 선택할 수 있다.
+입력 첫머리나 공백 뒤에서 `/`를 입력하면 패널과 탭 모두 입력 상자 위에 같은 폭의 목록이 겹쳐 열린다. 명령과 스킬은 한 줄씩 보이며 선택한 항목의 설명은 목록 아래 두 줄에 고정한다. 이름의 시작, 이름의 일부, 표시 이름·별칭, 설명 순으로 찾는다. 동순위는 명령부터 보이고 스킬 순서는 유지한다. 결과가 없으면 한글 자모와 영문 자판으로 다시 찾는다. 방향키와 Enter 또는 클릭으로 선택하고 Escape로 닫는다. 스킬 조회 실패 시에도 일치하는 명령은 남는다. 후보가 없으면 방향키는 입력창의 기본 동작으로 두며, 슬래시 질의가 남아 있는 동안 Enter로 전송하지 않는다. Shift+Enter는 개행하고 한글 등 IME 조합 중 키는 입력기가 처리한다. 일부 스킬을 불러오지 못하면 입력창에 이유를 붙이고 불러온 후보는 계속 선택할 수 있다.
 글이 있는 사용자 메시지의 왼쪽 아래에는 hover·keyboard focus 때 ‘메시지 복사’와 ‘다시 사용’ 아이콘이 보인다. ‘다시 사용’은 그 메시지의 글만 입력창에 넣는다. 입력창이 비어 있으면 채우고, 내용이 있으면 끝에 줄을 바꿔 덧붙인 뒤 입력창에 focus한다. 첨부는 다시 붙이지 않으며 보낸 메시지를 고치거나 대화를 되감지 않는다.
 
 저장본 밝음 [전](assets/assistant-composer-1811/before-saved-1440-light-ko.png) / [후](assets/assistant-composer-1811/after-saved-1440-light-ko.png), 어두움 [전](assets/assistant-composer-1811/before-saved-1440-dark-ko.png) / [후](assets/assistant-composer-1811/after-saved-1440-dark-ko.png) · 보낸 메시지 hover 밝음 [전](assets/assistant-composer-1811/before-message-1440-light-ko.png) / [후](assets/assistant-composer-1811/after-message-1440-light-ko.png), 어두움 [전](assets/assistant-composer-1811/before-message-1440-dark-ko.png) / [후](assets/assistant-composer-1811/after-message-1440-dark-ko.png)
@@ -590,7 +600,7 @@ MCP endpoint는 세션과 활성 턴에 묶이며 daemon 인증을 뜻하지 않
 
 10. 실제 AI 수락 검증은 일상·핵심 업무·플러그인 제작별 기준이 다르다. 이는 [검증 절차](../test/README.md#비서-수락-시험-수동-측정)와 [저장소 검증 기준](../../AGENTS.md#verification)의 현재 운영이며 제품 권한 제약이 아니다.
 
-11. Codex `/` 선택기는 비서 작업 폴더에서 활성화된 목록을 쓰고 전송 때 `$name` 토큰이 남은 선택만 보낸다. 이는 명시 선택 처리이며 범용 에이전트의 모든 스킬 접근을 제한한다는 뜻이 아니다.
+11. `/`에서 스킬을 고르면 칩과 `$name`을 넣는다. 공급자를 바꾸면 선택을 비운다. 전송 때 토큰이 남은 선택의 이름과 경로를 다시 확인한다. Codex는 작업 폴더 기준 활성 목록과 전용 스킬 입력을 쓴다. GitHub Copilot과 Ollama는 비서 작업 폴더의 스킬만 보인다. 두 공급자에는 맥락 JSON에 선택 경로를 넣고 읽도록 안내하며 SDK에서는 `SKILL.md`를 파일로 첨부한다. 이는 명시 선택 처리이며 범용 에이전트의 모든 스킬 접근을 제한한다는 뜻이 아니다.
 
    스킬 선택기 캡처: [목록](assets/assistant-skills-1047/list-1440-light-en.png), [선택 토큰](assets/assistant-skills-1047/chip-1440-light-en.png).
 

@@ -11,7 +11,7 @@ import { AssistantModelMenu, type ModelMenuGroup } from "./AssistantModelMenu.ts
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type Dispatch, type ReactNode, type RefObject, type SetStateAction } from "react";
 import { useTranslation } from "react-i18next";
 import { Paperclip, TextCursorInput, ArrowUp, ArrowDown, Square, Check, Brain, ChevronRight, Terminal, FilePen, Wrench, ListChecks, Shield } from "lucide-react";
-import { ASSISTANT, providerCli, type AiProvider, type AssistantUserInput, type AssistantUserInputAnswers, type AssistantSettings, type AssistantConversation, type AssistantConversationItem, type AssistantConversationInfo, type AssistantConversationListEntry, type AiModels, type AssistantFileReference } from "../../shared/assistant.ts";
+import { ASSISTANT, canCompact, compacting, compactionOnly, providerCli, type AiProvider, type AssistantUserInput, type AssistantUserInputAnswers, type AssistantSettings, type AssistantConversation, type AssistantConversationItem, type AssistantConversationInfo, type AssistantConversationListEntry, type AiModels, type AssistantFileReference } from "../../shared/assistant.ts";
 import { Button } from "@/components/ui/button.tsx";
 import { EmptyState } from "@/components/ui/screen-parts.tsx";
 import { Status } from "@/components/ui/status.tsx";
@@ -103,7 +103,7 @@ export function useAssistantConversationView({ client, request, list, open, conv
   const { settings, ready, setup, target, owner, resumeProblem, clearResumeProblem, conversation, setConversation, current, provider, permissionMode, model, effort, mode,
     setPermissionMode, setModel, setEffort, setMode, active, unresolved, visibleSubmissions, leaveSubmissionScope, leaveConversation, applyDefaults, switchProvider,
     catalogArrived, send: sendMessage, retry, discard, resume, answer } = useAssistantConversation({ request, open, skipInitialResume: navigating, conversationId, inTab, settingsRevision, submissions, setSubmissions, onProviderRecheck, onTurnFinished, setProblem,
-    folders, windowId, documentPath, messageGroups, catalog: () => models, onChooseProvider: (selected, changed) => { if (changed) clearProviderProblem(); if (selected !== "codex") draft.dropSkills(); } });
+    folders, windowId, documentPath, messageGroups, catalog: () => models, onChooseProvider: (_, changed) => { if (changed) { clearProviderProblem(); draft.dropSkills(); } } });
   const awaitingReceipt = unresolved.some(value => value.receipt.status === "pending");
   const pending = actionPending || uploadingImages || (!owner && awaitingReceipt);
   const { models, setModels, providerProblem, modelProblem, clearProviderProblem, providerStatus, preparing, providerConfirmed } = useAssistantProviderOptions({
@@ -118,11 +118,11 @@ export function useAssistantConversationView({ client, request, list, open, conv
   const openedSettings = useRef(settingsRevision), providerVersion = useRef(0);
   const enabled = !!settings;
   const usesCopilotCli = !!provider && providerCli(provider) === "copilot";
-  const supportsSteering = conversation?.supportsSteering !== false;
+  const supportsSteering = conversation?.supportsSteering !== false && !(conversation && compacting(conversation));
   const showStop = active && (!supportsSteering || (!message.trim() && !references.length));
   const composerAction = i18n.t(showStop ? "Stop response" : active ? "Steer conversation" : "Send message");
   // Read acknowledgement is local presentation state; conversation/submission owners stay unchanged.
-  const lastTurn = conversation?.turns.at(-1);
+  const lastTurn = conversation?.turns.findLast(turn => !compactionOnly(turn));
   const changePaths = [...new Set(conversation?.turns.flatMap(turn => turn.items.flatMap(item => item.fileChanges ?? [])))];
   const changeLabels = new Map(tabNames(changePaths.map(path => ({ path }))).map((label, index) => [changePaths[index]!, label]));
   // A reader scrolled up has not seen what arrives below; reaching the bottom reads it. `unread` follows one commit
@@ -215,11 +215,24 @@ export function useAssistantConversationView({ client, request, list, open, conv
       if (isCurrent()) { busy.current = false; setPending(false); }
     }
   };
-  const canSend = ready && enabled && !setup && !navigating && (!!target || !!provider && !!model) && !awaitingReceipt;
+  const canSend = !(conversation && compacting(conversation)) && ready && enabled && !setup && !navigating && (!!target || !!provider && !!model) && !awaitingReceipt;
+  const compact = conversation && canCompact(conversation) ? {
+    disabled: active || pending || awaitingReceipt || compacting(conversation),
+    run: () => void run(async isCurrent => {
+      closeHistory();
+      jumpToBottom();
+      const next = await request<AssistantConversation>(ASSISTANT.conversationsRoute, { action: "compact", id: conversation.id });
+      if (isCurrent() && current.current?.id === conversation.id) setConversation(next);
+    }),
+  } : undefined;
   const send = async () => {
     if (busy.current || pendingAttachments.current || !canSend || active && !supportsSteering) return;
     const value = message.trim(); if (!value && !references.length) return;
-    const files = references.filter(file => file.kind !== "skill" || provider === "codex" && hasSkillToken(value, file.name));
+    if (value === "/compact") {
+      if (compact && !compact.disabled) { draft.change("", 0); compact.run(); }
+      return;
+    }
+    const files = references.filter(file => file.kind !== "skill" || hasSkillToken(value, file.name));
     draft.clear(); closeHistory(); input.current?.focus();
     jumpToBottom();
     if (target) {
@@ -388,7 +401,7 @@ export function useAssistantConversationView({ client, request, list, open, conv
     setConversation, enabled, draft, input, message, references, changeLabels, unresolved, submitAnswer, retrySubmission, discard, send, pasteImages,
     attaching, uploadingImages, models, setModels, catalogModel, provider, providerControl, leaveSubmissionScope, switchProvider, active, usesCopilotCli, supportsSteering, copilot, effortHelp, currentEffortHelp,
     efforts, effectiveEffort, effortLabel, model, setModel, effort, setEffort, permissionMode, setPermissionMode, settings, mode, setMode,
-    fileButton, filePicked, choosingFile, setChoosingFile, fileStart, browseFiles, fileRoots, chooseFile, usage, percent, sendControl, showStop, composerAction,
+    compact, fileButton, filePicked, choosingFile, setChoosingFile, fileStart, browseFiles, fileRoots, chooseFile, usage, percent, sendControl, showStop, composerAction,
   };
 }
 
@@ -412,7 +425,7 @@ export function AssistantConversationView({ view, history }: { view: AssistantCo
     send, pasteImages, attaching, uploadingImages, models, setModels, catalogModel, provider, providerControl, leaveSubmissionScope, switchProvider, active, usesCopilotCli, supportsSteering, copilot,
     effortHelp, currentEffortHelp, efforts, effectiveEffort, effortLabel, model, setModel, effort, setEffort, permissionMode, setPermissionMode, settings, mode, setMode,
     choicesOpen, setChoicesOpen, providerNotice, onSettings, settingsDisabled, providerStatus, providerProblem, providerConfirmed, preparing, onProviderRecheck, resumeProblem, reopen, chooseProvider,
-    fileButton, filePicked, choosingFile, setChoosingFile, fileStart, browseFiles, fileRoots, chooseFile, usage, percent, sendControl, showStop, composerAction } = view;
+    compact, fileButton, filePicked, choosingFile, setChoosingFile, fileStart, browseFiles, fileRoots, chooseFile, usage, percent, sendControl, showStop, composerAction } = view;
   const panel = container;
   // Reaching the bottom removes the jump, also while it has focus; the composer is its next Tab stop.
   const jumpFocus = useCallback((button: HTMLButtonElement | null) => {
@@ -499,9 +512,18 @@ export function AssistantConversationView({ view, history }: { view: AssistantCo
         return <section key={`${conversation.id}:${turn.id}`} className="assistant-turn" data-status={turn.status}>
           {parts.map(part => "user" in part ? <div key={part.user.id} data-outline-message={part.user.text.trim().split(/[\r\n\u2028\u2029]/, 1)[0]}>
             <UserMessage text={part.user.text} references={part.user.references ?? []} previews={imagePreviews} portalContainer={panel.current} reuseDisabled={!ready || !enabled || !!setup} onReuse={draft.reuse} />
-          </div> : <div key={part.id} className="assistant-response" role="group" aria-label={i18n.t("Assistant response")}>
+          </div> : <div key={part.id} className="assistant-response" role={compactionOnly(turn) ? undefined : "group"} aria-label={compactionOnly(turn) ? undefined : i18n.t("Assistant response")}>
             {part.rows.map(row => {
               const text = (item: AssistantConversationItem, streaming: boolean) => <AssistantAnswer key={item.id} source={item.text} streaming={streaming} portalContainer={panel.current} onLayout={followLayout} onOpen={path => void onOpen(path, client)} />;
+              if (row.kind === "compaction") {
+                const state = compactionOnly(turn) && turn.status !== "completed" ? turn.status : row.item.status;
+                const failed = state === "failed", reason = row.item.text || turn.error;
+                return state === "interrupted" ? null : <div className="assistant-compaction type-helper" role={failed ? "alert" : "status"} key={row.item.id}>
+                  {failed ? <span>{i18n.t("Could not summarize the conversation")} · {reason ? i18n.t(reason, { defaultValue: reason }) : i18n.t("The provider did not return a summary.")}
+                    {compact && <Button type="button" size="sm" variant="ghost" disabled={compact.disabled} onClick={compact.run}>{i18n.t("Retry")}</Button>}</span>
+                    : i18n.t(state === "inProgress" ? "Summarizing the conversation…" : state === "empty" ? "Nothing to summarize." : "Earlier conversation summarized")}
+                </div>;
+              }
               if (row.kind === "question") return isQuestionInProgress(row.item.question!) ? null : <AssistantQuestion key={row.item.id} question={row.item.question!} />;
               if (row.kind === "answer") return <div key={row.item.id} className="assistant-reply">{text(row.item, running)}</div>;
               return <AssistantWork key={row.id} items={row.items} live={row === live} asked={row === asked} running={running} last={turn.items.at(-1)} onDisclosure={holdDisclosure} text={text} />;
@@ -534,9 +556,9 @@ export function AssistantConversationView({ view, history }: { view: AssistantCo
           {turn.items.map(({ id, question }) => question && isQuestionInProgress(question) ? <AssistantQuestion key={id} question={question} disabled={pending || !ready || !enabled || !!setup} awaitingTurn={!supportsSteering && active && question.delivery === "async"} composer={input} submit={(answers, control) => submitAnswer(question, answers, control)} /> : null)}
           {conversation.userInput?.turnId === turn.id && !turn.items.some(item => item.question?.requestId === conversation.userInput?.requestId && item.question?.turnId === conversation.userInput?.turnId) ? <AssistantQuestion key={`${conversation.id}:${conversation.userInput.turnId}:${typeof conversation.userInput.requestId}:${conversation.userInput.requestId}`} question={conversation.userInput} disabled={pending || !ready || !enabled || !!setup}
             composer={input} submit={(answers, control) => submitAnswer(conversation.userInput!, answers, control)} /> : null}
-          {running ? <p className={live ? "assistant-progress sr-only" : "assistant-progress type-helper"} role="status">{i18n.t(waiting ? "Needs your attention" : lastRow?.kind === "answer" ? "Writing answer…" : "Thinking…")}</p> : null}
+          {running && !compactionOnly(turn) ? <p className={live ? "assistant-progress sr-only" : "assistant-progress type-helper"} role="status">{i18n.t(waiting ? "Needs your attention" : lastRow?.kind === "answer" ? "Writing answer…" : "Thinking…")}</p> : null}
           {turn.status === "interrupted" ? <p>{i18n.t("Stopped")}</p> : null}
-          {turn.error ? <p role="alert">{i18n.t(turn.error, { defaultValue: turn.error })}</p> : null}
+          {turn.error && !compactionOnly(turn) ? <p role="alert">{i18n.t(turn.error, { defaultValue: turn.error })}</p> : null}
         </section>;
       })}
       {!historyOpen && !steerTurn && localRows}
@@ -558,7 +580,7 @@ export function AssistantConversationView({ view, history }: { view: AssistantCo
     <form className="assistant-composer" onSubmit={event => { event.preventDefault(); void send(); }}>
       {percent !== null && percent >= 80 ? <p className="assistant-warning type-helper">{i18n.t("Context is nearly full. Start a new conversation soon.")}</p> : null}
       {!target && models && !catalogModel ? <p role="status">{i18n.t("Choose a model and reasoning effort from the available list.")}</p> : null}
-      <AssistantComposer draft={draft} previews={imagePreviews} uploading={uploadingImages} disabled={!ready || !enabled || !!setup} portalContainer={panel.current}
+      <AssistantComposer compact={compact} draft={draft} previews={imagePreviews} uploading={uploadingImages} disabled={!ready || !enabled || !!setup} portalContainer={panel.current}
         placeholder={i18n.t(active ? "Send a message to steer the current work…" : "Ask a question…")} onSend={() => void send()} onPasteImages={pasteImages} controls={<div className="assistant-controls">
         {(() => {
           const unavailable = fileLimits?.length === 0, label = i18n.t("Add file");

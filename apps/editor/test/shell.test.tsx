@@ -427,9 +427,10 @@ test("a turn tells its answer from commentary by phase, then by position, and ne
   const shape = (items: AssistantConversationItem[], running = false) => {
     const parts = responseRows(items, answerCards([{ id: "t", status: "", items }]), running);
     return { copied: answerText(parts), rows: parts.map(part => "user" in part ? part.user.id : part.rows.map(row => row.kind === "work" ? `${row.id}(${row.items.map(item => item.id).join(" ")})`
-      : row.kind === "question" ? `[${row.item.id}]` : row.item.id + (row.provisional ? "?" : "")).join(" ")) };
+      : row.kind === "question" ? `[${row.item.id}]` : row.item.id + (row.kind === "answer" && row.provisional ? "?" : "")).join(" ")) };
   };
   const cases: [string, AssistantConversationItem[], boolean, string[], string][] = [
+    ["automatic compaction stays between steps and out of the answer", [tool("1"), { id: "summary", kind: "compaction", text: "" }, tool("2"), say("a")], false, ["1(1) summary 2(2) a"], "a"],
     ["phases decide, also between steps", [say("a", "commentary"), tool("1"), say("b", "partial_answer"), tool("2"), say("c", "final_answer")], false, ["1(a 1) b 2(2) c"], "b\n\nc"],
     ["trailing commentary is not the answer", [say("a", "final_answer"), say("b", "commentary")], false, ["a b(b)"], "a"],
     ["without phases the text after the last step answers", [say("a"), tool("1"), say("b"), tool("2"), say("c"), say("d")], false, ["1(a 1 b 2) c d"], "c\n\nd"],

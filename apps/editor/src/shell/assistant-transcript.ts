@@ -4,6 +4,7 @@ import type { AssistantConversationItem, AssistantConversationTurn, AssistantQue
 export type TranscriptRow = { kind: "work"; id: string; items: AssistantConversationItem[] }
   /** `provisional`: work may still follow this text and turn it into commentary. */
   | { kind: "answer"; item: AssistantConversationItem; provisional?: true }
+  | { kind: "compaction"; item: AssistantConversationItem }
   | { kind: "question"; item: AssistantConversationItem };
 type Response = { id: string; rows: TranscriptRow[] };
 
@@ -90,7 +91,8 @@ export function responseRows(items: AssistantConversationItem[], cards: ReturnTy
       work = [];
     };
     for (const item of items) {
-      if (item.question) rows.push({ kind: "question", item });
+      if (item.kind === "compaction") { endWork(); rows.push({ kind: "compaction", item }); }
+      else if (item.question) rows.push({ kind: "question", item });
       else if (answers.has(item)) {
         endWork();
         rows.push({ kind: "answer", item, ...(open && !item.phase ? { provisional: true } : {}) });

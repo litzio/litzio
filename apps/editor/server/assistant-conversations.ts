@@ -1,3 +1,4 @@
+import { canCompact, compacting, compactionOnly } from "../shared/assistant.ts";
 import { AssistantConversationIndex, ConversationIndexUnavailable, type ConversationIndexEntry } from "./assistant-conversation-index.ts";
 import { checkedDocument, checkedFolders, checkedReferences, checkGroupsLimit, referencePath, shownReference } from "./assistant-references.ts";
 import { CONTEXT, QUESTION_ANSWER_CONTEXT, answeringModel, boundedWork, itemFrom, pluginOperationItem, questionAnswerFrom, turnFrom } from "./assistant-provider-items.ts";
@@ -191,6 +192,7 @@ export class AssistantConversations {
         for (const conversation of this.conversations.values()) if (conversationProvider(conversation) === provider) {
 
           this.loaded.delete(conversation.id); this.scopes.delete(conversation.id); this.mcp.revokeConversation(conversation.id);
+          this.failCompactions(conversation, message);
           for (const turn of conversation.turns) if (turn.status === "inProgress") { turn.status = "failed"; turn.error = message; this.turnEnded(conversation.id, turn.id, "failed", "stage=process error=disconnected"); }
           if (this.expireQuestion(conversation)) this.saveFromProviderEvent(conversation);
         }
@@ -222,6 +224,7 @@ export class AssistantConversations {
     connection.client.on("disconnected", (message: string) => {
       for (const [id, conversation] of this.conversations) if (providerCli(conversationProvider(conversation)) === "codex") { this.loaded.delete(id); this.scopes.delete(id); }
       for (const conversation of this.conversations.values()) if (providerCli(conversationProvider(conversation)) === "codex") {
+        this.failCompactions(conversation, message);
         for (const turn of conversation.turns) if (turn.status === "inProgress") { turn.status = "failed"; turn.error = message; this.turnEnded(conversation.id, turn.id, "failed", "stage=process error=disconnected"); }
         if (this.expireQuestion(conversation)) this.saveFromProviderEvent(conversation);
       }
@@ -414,14 +417,14 @@ export class AssistantConversations {
     const restored = stored >= 0 && stored <= grants.indexOf(settings.permissionMode) ? info.permissionMode! : settings.permissionMode;
     const provider = conversationProvider(info);
     settings = { ...settings, provider, permissionMode: turnPermissionMode ?? this.conversations.get(id)?.permissionMode ?? restored };
-    if (this.conversations.get(id)?.turns.some(turn => turn.status === "inProgress")) return this.current(id);
+    if (live && (compacting(live) || live.turns.some(turn => turn.status === "inProgress"))) return this.current(id);
     const acp = providerCli(provider) === "copilot" ? this.connection.acp(provider) : undefined;
     const local = provider === "ollama" ? launchModel ?? await this.ollamaLaunch(info, settings) : undefined;
     if (acp && !this.connection.sdkFor(provider) && !launchModel) {
       await this.prepareCopilotLaunch(local?.effort ?? info.copilotCliReasoningEffort ?? acp.reasoningEffort, { ...settings, provider }, local);
     }
     if (acp && this.loaded.has(id)) return this.current(id);
-    const conversation: AssistantConversation = { ...info, supportsSteering: !acp || !!this.connection.sdkFor(provider), permissionMode: settings.permissionMode, turns: [], model: settings.model, reasoningEffort: settings.reasoningEffort,
+    const conversation: AssistantConversation = { ...info, supportsSteering: !acp || !!this.connection.sdkFor(provider), supportsCompaction: !acp || !!this.connection.sdkFor(provider), permissionMode: settings.permissionMode, turns: [], model: settings.model, reasoningEffort: settings.reasoningEffort,
       tokenUsage: this.conversations.get(id)?.tokenUsage, copilotUsage: this.conversations.get(id)?.copilotUsage };
     // Install before the RPC so token-usage notifications during resume are retained.
     const previous = this.recorded(id);
@@ -542,6 +545,11 @@ export class AssistantConversations {
       notice("Copilot started a new session. It does not remember earlier messages.");
     }
     session.events.forEach(this.sdkTranscript(conversation));
+    this.failCompactions(conversation, "The provider did not return a summary.");
+    // A replayed summary is not a current usage report for any later exchange.
+    const lastReport = [...session.events].reverse().find(event => !event.agentId &&
+      (event.type === "session.compaction_complete" || event.type === "session.usage_info" || event.type === "user.message"));
+    if (lastReport?.type === "user.message" && session.events.some(event => event.type === "session.compaction_complete")) delete conversation.tokenUsage;
     if (!sdk.has(session.id)) throw new Error("Copilot CLI disconnected.");
     conversation.copilot = session.copilot;
     conversation.model = session.model ?? "auto";
@@ -578,6 +586,7 @@ export class AssistantConversations {
 
     let conversation = input.id ? this.current(input.id) : undefined;
     const key = this.sendKey(settings.provider, input.id);
+    if (conversation && compacting(conversation)) throw new Error("Wait for conversation summarization to finish.");
     if (this.pending.has(key)) throw new Error("A conversation request is already pending.");
     this.pending.set(key, settings.provider);
     // Steering an active turn starts no turn, so its failure writes no turn line.
@@ -585,9 +594,15 @@ export class AssistantConversations {
     const attempt: SendAttempt = { stage: "prepare", session: conversation ? "continued" : "new", started: performance.now(), onDispatch };
     try {
       if (conversation && conversationProvider(conversation) !== settings.provider) throw new Error("Start a conversation with the selected provider.");
+      const selected = input.skills === undefined ? [] : input.skills;
+      if (!Array.isArray(selected) || selected.some(skill => !skill || typeof skill.name !== "string" || typeof skill.path !== "string")) throw new Error("Invalid skills.");
+      const skills = selected.filter(skill => input.message.split(/\s+/).includes(`$${skill.name}`)).filter((skill, index, all) => all.findIndex(other => other.path === skill.path) === index).map(({ name, path }) => ({ name, path }));
+      if (skills.length) {
+        const catalog = await this.connection.skills(provider);
+        if (skills.some(skill => !catalog.skills.some(active => active.name === skill.name && active.path === skill.path))) throw new Error("Selected skill is no longer active. Choose it again.");
+      }
       if (providerCli(settings.provider) === "copilot") {
-        if (input.skills?.length) throw new Error("Skill selection is available only with Codex.");
-        return await this.sendCopilot(input, document, settings, folders, initial.references, conversation, attempt, key, workflow, skipped);
+        return await this.sendCopilot({ ...input, skills }, document, settings, folders, initial.references, conversation, attempt, key, workflow, skipped);
       }
       // The ACP path already prepares the environment in models() before creating or checking a session.
       this.connection.environment();
@@ -601,18 +616,11 @@ export class AssistantConversations {
         if (!model) throw new AssistantModelUnavailable("Invalid AI model or reasoning effort.");
         if (!model.supportedReasoningEfforts.some(effort => effort.reasoningEffort === input.reasoningEffort)) throw new Error("Invalid AI model or reasoning effort.");
       }
-      const selected = input.skills ?? [];
-      if (!Array.isArray(selected) || selected.some(skill => !skill || typeof skill.name !== "string" || typeof skill.path !== "string")) throw new Error("Invalid skills.");
-      const skills = selected.filter(skill => input.message.split(/\s+/).includes(`$${skill.name}`)).filter((skill, index, all) => all.findIndex(other => other.path === skill.path) === index).map(({ name, path }) => ({ name, path }));
-      if (skills.length) {
-        const catalog = await this.connection.skills();
-        if (skills.some(skill => !catalog.skills.some(active => active.name === skill.name && active.path === skill.path))) throw new Error("Selected skill is no longer active. Choose it again.");
-      }
       if (!conversation) {
         attempt.stage = "session";
         const result = await this.codexReadOnly.open("thread/start", { model: input.model, cwd: this.connection.cwd,
           approvalPolicy: settings.permissionMode === "full-access" ? "never" : "on-request", ephemeral: false, dynamicTools: this.tools }, settings.permissionMode === "read-only");
-        conversation = { id: result.thread.id, supportsSteering: true, ...(workflow ? { workflow } : {}),
+        conversation = { id: result.thread.id, supportsSteering: true, supportsCompaction: true, ...(workflow ? { workflow } : {}),
           title: workflow ? workflowTitle(workflow) : (input.message.trim() || [...initial.references, ...skills].map(file => file.name).join(", ")).slice(0, ASSISTANT.conversationTitleLimit), folders, createdAt: Date.now(), updatedAt: Date.now(),
           turns: [], provider: settings.provider, permissionMode: settings.permissionMode, model: input.model, reasoningEffort: input.reasoningEffort };
         this.conversations.set(conversation.id, conversation);
@@ -810,8 +818,58 @@ export class AssistantConversations {
       throw error;
     }
   }
+  async compact(id: string, settings: AssistantSettings) {
+    if (this.pending.has(id) || this.opening.has(id)) throw new Error("A conversation request is already pending.");
+    const conversation = this.loaded.has(id) ? this.current(id) : await this.resume(id, settings);
+    const provider = conversationProvider(conversation), sdk = this.connection.sdkFor(provider);
+    if (!canCompact(conversation) || provider !== "codex" && !sdk) throw new Error("Conversation cannot be summarized.");
+    if (this.conversations.get(id) !== conversation || this.pending.has(id) || this.reopening.has(conversation) || compacting(conversation) || conversation.turns.some(turn => turn.status === "inProgress"))
+      throw new Error("Wait for the assistant response to finish.");
+    // Reserve the conversation before the first provider call, including before Codex assigns its turn id.
+    const item: AssistantConversationItem = { id: randomUUID(), kind: "compaction", status: "inProgress", text: "" };
+    const turn: AssistantConversationTurn = { id: "compact:" + item.id, status: "inProgress", items: [item] };
+    conversation.turns.push(turn);
+    const fail = (error: unknown) => {
+      if (turn.status !== "inProgress") return;
+      if (item.status === "stopping" || item.status === "interrupted") {
+        item.status = turn.status = "interrupted";
+        return;
+      }
+      item.text = error instanceof Error ? error.message : String(error);
+      item.status = /nothing to compact|no (?:applicable )?history|not enough messages/i.test(item.text) ? "empty" : "failed";
+      turn.status = item.status === "empty" ? "completed" : "failed";
+    };
+    if (sdk) {
+      const before = conversation.tokenUsage;
+      void sdk.compact(this.sessionId(id), this.sdkTranscript(conversation)).then(result => {
+        if (turn.status !== "inProgress") return;
+        if (result.success) {
+          const usage = result.contextWindow;
+          if (usage) conversation.tokenUsage = { used: usage.currentTokens, limit: usage.tokenLimit };
+          else if (conversation.tokenUsage === before) delete conversation.tokenUsage;
+          item.status = result.messagesRemoved || result.summaryContent || item.status === "completed" ? "completed" : "empty";
+        } else if (item.status === "stopping") item.status = "interrupted";
+        else if (item.status === "inProgress") item.status = "failed";
+        turn.status = item.status === "failed" || item.status === "interrupted" ? item.status : "completed";
+      }).catch(fail);
+    } else {
+      try { await this.connection.client.request("thread/compact/start", { threadId: id }); }
+      catch (error) { fail(error); }
+    }
+    return conversation;
+  }
+
   async interrupt(id: string) {
     const conversation = this.current(id), turn = conversation.turns.find(turn => turn.status === "inProgress");
+    if (turn && compactionOnly(turn)) {
+      const sdk = this.connection.sdkFor(conversationProvider(conversation));
+      if (sdk) {
+        const { aborted } = await sdk.abortCompaction(this.sessionId(id));
+        if (aborted && turn.status === "inProgress") turn.items[0]!.status = "stopping";
+      } else if (turn.id.startsWith("compact:")) turn.items[0]!.status = "stopping";
+      else await this.connection.client.request("turn/interrupt", { threadId: id, turnId: turn.id });
+      return conversation;
+    }
     this.expireQuestion(conversation, undefined, undefined, !!conversation.workflow);
     this.save(conversation);
 
@@ -832,6 +890,10 @@ export class AssistantConversations {
   private copilotMessage(conversation: AssistantConversation, input: AssistantConversationInput, document: AssistantConversationInput["document"],
     permissionMode: AssistantSettings["permissionMode"], folders: string[], references: ReturnType<typeof checkedReferences>["references"], sdk: boolean) {
     const images = this.attachments.images(references);
+    const skills = input.skills ?? [];
+    references = [...references, ...skills.map(skill => ({ ...skill, kind: "skill" }))];
+    const attachments = [...images.map(image => ({ ...image, type: "blob" as const })),
+      ...skills.map(skill => ({ type: "file" as const, path: skill.path, displayName: skill.name }))];
     const context = { permissionMode, conversationId: conversation.id, userMessage: input.message, ...(input.submissionId ? { submissionId: input.submissionId } : {}), document: document ?? null,
       folders: !document && permissionMode !== "read-only" ? folders : undefined, references };
     const item: AssistantConversationItem = { id: randomUUID(), kind: "user", userMessageSource: "host",
@@ -842,8 +904,9 @@ export class AssistantConversations {
       this.validateQuestionAnswer(item, conversation.turns.flatMap(turn => turn.items.map(item => item.question)));
     }
     const guide = "Use request_litzio_user_input through the Litzio Host MCP server for structured questions.";
-    const prompt = guide + (sdk ? "" : " Native ACP question extensions are not supported.") + "\nUser message:\n" + input.message + "\n\n" + CONTEXT + JSON.stringify(context);
-    return { item, prompt, images };
+    const instruction = skills.length ? " Read and follow the selected SKILL.md files listed as skill references before responding." : "";
+    const prompt = guide + instruction + (sdk ? "" : " Native ACP question extensions are not supported.") + "\nUser message:\n" + input.message + "\n\n" + CONTEXT + JSON.stringify(context);
+    return { item, prompt, images, attachments };
   }
   private async sendCopilot(input: AssistantConversationInput, document: AssistantConversationInput["document"], settings: AssistantSettings & { provider: AiProvider }, folders: string[], initialReferences: ReturnType<typeof checkedReferences>["references"], conversation: AssistantConversation | undefined, attempt: SendAttempt, key: string, workflow?: AssistantWorkflowOrigin, skipped?: string[]) {
     const acp = this.connection.acp(settings.provider), sdk = this.connection.sdkFor(settings.provider);
@@ -854,8 +917,8 @@ export class AssistantConversations {
       const mode = conversation.permissionMode ?? "read-only";
       const scope = checkedFolders(conversation.folders, this.access, skipped);
       const { references: files } = checkedReferences(input.references ?? [], scope, this.access, mode, this.attachments, conversation.id);
-      const { item, prompt, images } = this.copilotMessage(conversation, input, document, mode, scope, files, true);
-      await sdk.steer(this.sessionId(conversation.id), { prompt, attachments: images.map(image => ({ ...image, type: "blob" })) }, read => {
+      const { item, prompt, attachments } = this.copilotMessage(conversation, input, document, mode, scope, files, true);
+      await sdk.steer(this.sessionId(conversation.id), { prompt, attachments }, read => {
         this.dispatch(input, conversation!);
         attempt.onDispatch?.(read);
         active.items.push(item);
@@ -920,7 +983,7 @@ export class AssistantConversations {
         attempt.stage = "session";
         const created = sdk ? await sdk.open(undefined, lease.servers, this.sdkCallbacks(settings.provider, () => conversation!.id), local ?? input.model) : undefined;
         const session = created ? undefined : prepared?.session ?? acp.remember(await acp.call(() => client!.newSession({ cwd: this.connection.cwd, mcpServers: lease.servers }), true));
-        conversation = { id: created?.id ?? session!.sessionId, supportsSteering: !!sdk, provider: settings.provider, ...(workflow ? { workflow } : {}),
+        conversation = { id: created?.id ?? session!.sessionId, supportsSteering: !!sdk, supportsCompaction: !!sdk, provider: settings.provider, ...(workflow ? { workflow } : {}),
           title: workflow ? workflowTitle(workflow) : (input.message.trim() || initialReferences.map(file => file.name).join(", ")).slice(0, ASSISTANT.conversationTitleLimit),
           folders, createdAt: Date.now(), updatedAt: Date.now(), permissionMode: settings.permissionMode, turns: [], model: input.model, reasoningEffort: input.reasoningEffort, copilot: created?.copilot ?? copilotOptions(session!, !!acp.ollama) };
         this.conversations.set(conversation.id, conversation); this.loaded.add(conversation.id);
@@ -942,7 +1005,7 @@ export class AssistantConversations {
       } else await this.configureAcp(acp, client!, conversation, input, source, fullAccess);
       if (settings.permissionMode === "full-access") folders = checkedFolders(folders, this.access, skipped);
       const { references, workflowSources } = checkedReferences(input.references ?? [], folders, this.access, settings.permissionMode, this.attachments, id, workflow);
-      const { item, prompt, images } = this.copilotMessage(conversation, input, document, settings.permissionMode, folders, references, !!sdk);
+      const { item, prompt, images, attachments } = this.copilotMessage(conversation, input, document, settings.permissionMode, folders, references, !!sdk);
       // GitHub Copilot over the SDK names the model of each answer. Elsewhere the chosen one answers.
       const model = sdk && !local ? undefined : answeringModel(input.model);
       const turn: AssistantConversationTurn = { id: randomUUID(), status: "inProgress", items: [item], ...(model ? { model } : {}) };
@@ -963,7 +1026,7 @@ export class AssistantConversations {
         // Turn completion failure does not revoke admission.
       };
       const response = sdk
-        ? sdk.send(sessionId, { prompt, mode: "immediate", clientTurnId: turn.id, attachments: images.map(image => ({ ...image, type: "blob" })) },
+        ? sdk.send(sessionId, { prompt, mode: "immediate", clientTurnId: turn.id, attachments },
           { event: this.sdkTranscript(conversation), waiting: () => !!conversation!.userInput })
           .then(status => ({ stopReason: status === "completed" ? "end_turn" : "cancelled", usage: undefined }))
         : Promise.resolve().then(() => client!.prompt({ sessionId, prompt: [{ type: "text", text: prompt }, ...images] }));
@@ -985,6 +1048,7 @@ export class AssistantConversations {
       }).finally(() => {
 
         if (sdk && !sdk.has(sessionId) && this.sessionId(id) === sessionId) {
+          this.failCompactions(conversation!, "The provider did not return a summary.");
           this.loaded.delete(id);
           this.mcp.revoke(lease);
         }
@@ -1151,6 +1215,16 @@ export class AssistantConversations {
     }
   }
 
+  private failCompactions(conversation: AssistantConversation, message: string) {
+    for (const turn of conversation.turns) for (const item of turn.items) {
+      if (item.kind === "compaction" && (item.status === "inProgress" || item.status === "stopping")) {
+        item.status = "failed";
+        item.text = message;
+      }
+    }
+  }
+
+  private usageBeforeCompaction = new WeakMap<AssistantConversationItem, AssistantConversation["tokenUsage"]>();
   private notification(method: string, params: any) {
     const conversation = this.conversations.get(params.threadId);
     if (!conversation) return;
@@ -1176,14 +1250,46 @@ export class AssistantConversations {
     }
     if (!turnId) return;
     let turn = conversation.turns.find(turn => turn.id === turnId);
+    const starting = conversation.turns.at(-1);
+    if (!turn && starting?.status === "inProgress" && starting.id.startsWith("compact:")) {
+      turn = starting;
+      turn.id = turnId;
+      if (turn.items[0]?.status === "stopping") void this.connection.client.request("turn/interrupt", { threadId: conversation.id, turnId }).catch(() => {});
+    }
     if (!turn) { turn = { id: turnId, status: "inProgress", items: [] }; conversation.turns.push(turn); }
+    if (method === "thread/compacted" || params.item?.type === "contextCompaction") {
+      const previous = [...turn.items].reverse().find(item => item.kind === "compaction");
+      const marker = previous && (method === "thread/compacted" || previous.id === params.item.id || previous.status !== "completed" || previous.id === turn.id)
+        ? previous : undefined;
+      const item = marker ?? { id: params.item?.id ?? turn.id, kind: "compaction" as const, status: "", text: "" };
+      if (!marker) turn.items.push(item);
+      if (params.item) item.id = params.item.id;
+      if (method === "item/started") {
+        this.usageBeforeCompaction.set(item, conversation.tokenUsage);
+        item.status = "inProgress";
+      } else if (item.status !== "completed") {
+        item.status = "completed";
+        if (!this.usageBeforeCompaction.has(item) || this.usageBeforeCompaction.get(item) === conversation.tokenUsage) delete conversation.tokenUsage;
+      }
+      return;
+    }
     if (method === "model/rerouted") {
       if (typeof params.toModel === "string" && params.toModel) turn.model = params.toModel;
     } else if (method === "turn/started" || method === "turn/completed") {
       turn.status = params.turn.status;
+      if (method === "turn/completed") for (const item of turn.items) {
+        if (item.kind !== "compaction" || item.status === "completed") continue;
+        item.status = turn.status;
+        if (turn.status === "completed") delete conversation.tokenUsage;
+      }
       if (method === "turn/started") { const scope = this.scopes.get(params.threadId); if (scope) scope.turnId = turnId; }
       else {  this.scopes.delete(params.threadId); this.expireQuestion(conversation, turnId); }
       if (params.turn.error) turn.error = permissionError(params.turn.error.message);
+      if (compactionOnly(turn) && turn.error && /nothing to compact|no (?:applicable )?history|not enough messages/i.test(turn.error)) {
+        turn.status = "completed";
+        turn.items[0]!.status = "empty";
+        delete turn.error;
+      }
       if (method === "turn/completed") this.turnEnded(conversation.id, turnId, turn.status, `stage=response ${codexErrorFields(params.turn.error)}`);
     } else if (method === "item/started" || method === "item/completed") {
       const item = itemFrom(params.item, "provider-live", turn.id);
@@ -1216,7 +1322,7 @@ export class AssistantConversations {
     } else if (method === "turn/plan/updated") {
       const item: AssistantConversationItem = { id: `${turnId}-plan`, kind: "plan", text: params.plan.map((step: any) => `${step.status}: ${step.step}`).join("\n") };
       const index = turn.items.findIndex(value => value.id === item.id); if (index < 0) turn.items.push(item); else turn.items[index] = item;
-    } else if (method === "error" && !params.willRetry) { turn.error = permissionError(params.error.message); turn.status = "failed"; this.expireQuestion(conversation, turnId); this.turnEnded(conversation.id, turnId, "failed", `stage=response ${codexErrorFields(params.error)}`); }
+    } else if (method === "error" && !params.willRetry) { turn.error = permissionError(params.error.message); this.failCompactions(conversation, turn.error); turn.status = "failed"; this.expireQuestion(conversation, turnId); this.turnEnded(conversation.id, turnId, "failed", `stage=response ${codexErrorFields(params.error)}`); }
 
     if ((method === "turn/completed" || method === "error" && !params.willRetry) && conversation.turns.some(turn => turn.items.some(item => item.question))) this.saveFromProviderEvent(conversation);
   }

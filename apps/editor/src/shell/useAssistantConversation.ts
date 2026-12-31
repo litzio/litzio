@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type Dispatch, type SetStateAction } from "react";
 import type { createAssistantRequest } from "../assistant-api.ts";
-import { ASSISTANT, providerCli, type AiModels, type AiProvider, type AssistantConversation, type AssistantConversationInfo, type AssistantConversationItem, type AssistantDiagnostics, type AssistantFileReference, type AssistantSettings, type AssistantSubmission, type AssistantSubmissionResult, type AssistantUserInput, type AssistantUserInputAnswers } from "../../shared/assistant.ts";
+import { ASSISTANT, compactionOnly, providerCli, type AiModels, type AiProvider, type AssistantConversation, type AssistantConversationInfo, type AssistantConversationItem, type AssistantDiagnostics, type AssistantFileReference, type AssistantSettings, type AssistantSubmission, type AssistantSubmissionResult, type AssistantUserInput, type AssistantUserInputAnswers } from "../../shared/assistant.ts";
 import { brand } from "../../../../brand.ts";
 import { i18n } from "../i18n.ts";
 import type { MessageGroups } from "../timeseries/shown-groups.ts";
@@ -196,7 +196,7 @@ export function useAssistantConversation({ request, open, skipInitialResume, con
     previousSnapshot.current = conversation;
     if (!conversation) return;
     const turn = conversation.turns.at(-1);
-    if (!turn) return;
+    if (!turn || compactionOnly(turn)) return;
     const sameConversation = previous?.id === conversation.id;
     const previousTurn = sameConversation ? previous.turns.at(-1) : undefined;
     const sameTurn = previousTurn?.id === turn.id;
@@ -320,7 +320,7 @@ export function useAssistantConversation({ request, open, skipInitialResume, con
       provider: sendProvider, permissionMode: choices.permissionMode, model: choices.model, reasoningEffort: choices.effort,
       ...(sendProvider && providerCli(sendProvider) === "copilot" && sendMode ? { mode: sendMode } : {}),
       references: attached,
-      skills: files.filter(file => sendProvider === "codex" && file.kind === "skill").map(({ name, path }) => ({ name, path })), folders, document };
+      skills: files.filter(file => file.kind === "skill").map(({ name, path }) => ({ name, path })), folders, document };
     const signal = AbortSignal.timeout(10_000);
     try {
       const result = await request<AssistantSubmissionResult>(ASSISTANT.conversationsRoute, body, signal)

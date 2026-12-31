@@ -48,6 +48,24 @@ export function transcript(conversation: AssistantConversation, tool: ToolUpdate
     }
     if (!turn) return;
     switch (event.type) {
+      case "session.compaction_start":
+      case "session.compaction_complete": {
+        const id = event.data.compactionAttemptId;
+        const markers = turn.items.filter(item => item.kind === "compaction");
+        const marker = markers.find(item => item.id === id)
+          ?? markers.find(item => item.status === "inProgress" || item.status === "stopping");
+        const item = marker ?? { id: id ?? event.id, kind: "compaction" as const, text: "", status: "inProgress" };
+        if (!marker) turn.items.push(item);
+        if (id) item.id = id;
+        if (event.type === "session.compaction_start") break;
+        const { success, postCompactionTokens, error, outcomeReason, failureReason } = event.data;
+        item.text = error ?? failureReason ?? outcomeReason ?? "";
+        item.status = success ? "completed" : item.status === "stopping" || /cancel|abort/i.test(item.text) ? "interrupted"
+          : /no.?history|nothing|no.?applicable|too.?short|insufficient/i.test(item.text) ? "empty" : "failed";
+        if (success) conversation.tokenUsage = postCompactionTokens === undefined ? undefined
+          : { used: postCompactionTokens, limit: conversation.tokenUsage?.limit ?? null };
+        break;
+      }
       case "assistant.message_start": {
         // Deltas do not carry the phase.
         const phase = messagePhase(event.data.phase);

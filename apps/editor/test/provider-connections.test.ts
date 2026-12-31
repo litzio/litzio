@@ -168,6 +168,7 @@ test("Ollama lists its own models, launches its process with the chosen model an
   ollama.shown.length = 0;
   const conversation = await conversations.send(input, settings);
   assert.equal(conversation.supportsSteering, false);
+  assert.equal(conversation.supportsCompaction, false);
   await assert.rejects(conversations.send({ ...input, id: conversation.id }, settings), /Stop the Copilot response/);
   await turnSettled(conversation);
   assert.equal(sessionPid(conversation.id), prepared.pid, "the saved Ollama model and effective effort survive the first send");
@@ -384,7 +385,7 @@ test("Copilot ACP lists its models, streams one turn, applies permission scope, 
   assert.equal(readFileSync(log, "utf8").trim().split("\n").map(line => JSON.parse(line)).filter(message => message.method === "initialize").length, 2);
   const settings = { provider: "codex" as const, permissionMode: "read-only" as const, model: "auto", reasoningEffort: "high" };
   const input = { submissionId: "copilot-submission", provider: "copilot" as const, message: `Question\nPermission fixture path: ${JSON.stringify(path.join(root, "new.txt"))}`, folders: [root], model: settings.model, reasoningEffort: "high", mode: "plan" };
-  await assert.rejects(conversations.send({ ...input, skills: [{ name: "codex-only", path: path.join(root, "SKILL.md") }] }, settings), /only with Codex/);
+  await assert.rejects(conversations.send({ ...input, message: "$codex-only", skills: [{ name: "codex-only", path: path.join(root, "SKILL.md") }] }, settings), /no longer active/);
   const accepted = await conversations.submit(input, () => conversations.send(input, settings));
   const conversation = accepted.conversation!;
   assert.equal(accepted.submission.status, "accepted");

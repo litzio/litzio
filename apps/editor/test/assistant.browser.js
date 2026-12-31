@@ -496,8 +496,9 @@ async (page, { modelMenu, closeSettingsDialog, expect, openPath, openDocument, r
   await expect(message).toBeEnabled();
 
   await message.click(); await page.keyboard.type('/문서');
-  const skillOptions = panel.getByRole('listbox', { name: 'Codex skills' });
-  await expect(skillOptions.getByRole('option')).toContainText(skill.description);
+  const skillOptions = panel.getByRole('listbox', { name: 'Commands and skills' });
+  await expect(skillOptions.getByRole('option')).toContainText('/' + skill.name);
+  await expect(panel.locator('.assistant-slash-description')).toHaveText(skill.description);
   await expect(skillOptions.getByRole('option')).toContainText(skill.displayName);
   if (screenshots) await page.screenshot({ path: 'docs/design/assets/assistant-skills-1047/list-1440-light-en.png' });
   const sendsBeforeSkillKeys = sent.length;
@@ -1447,9 +1448,9 @@ async (page, { modelMenu, closeSettingsDialog, expect, openPath, openDocument, r
 
   if (screenshots) {
   await panel.getByRole('textbox').click(); await page.keyboard.type('/lit');
-  await expect(panel.getByRole('listbox', { name: 'Codex 스킬' }).getByRole('option')).toBeVisible();
+  await expect(panel.getByRole('listbox', { name: '명령과 스킬' }).getByRole('option')).toBeVisible();
   if (screenshots) await page.screenshot({ path: 'docs/design/assets/assistant-skills-1047/list-640-dark-ko.png' });
-  await panel.getByRole('listbox', { name: 'Codex 스킬' }).getByRole('option').click();
+  await panel.getByRole('listbox', { name: '명령과 스킬' }).getByRole('option').click();
   if (screenshots) await page.screenshot({ path: 'docs/design/assets/assistant-skills-1047/chip-640-dark-ko.png' });
   await panel.locator('.assistant-composer .assistant-reference').getByRole('button').click(); await panel.getByRole('textbox').fill('');
   }
@@ -1571,6 +1572,9 @@ async (page, { modelMenu, closeSettingsDialog, expect, openPath, openDocument, r
   await composer.option('Session mode', 'Plan').click();
   await composer.option('Reasoning effort', 'high').click();
   await composer.close();
+  await message.fill('/lit');
+  await skillOptions.getByRole('option').click();
+  await expect(message).toHaveValue('$litzio-guide ');
   await panel.getByRole('textbox').fill('After provider switch');
   await panel.getByRole('textbox').press('Enter');
   await expect(panel.getByText('After provider switch', { exact: true })).toBeVisible();
@@ -1722,6 +1726,7 @@ async (page, { modelMenu, closeSettingsDialog, expect, openPath, openDocument, r
       await page.keyboard.press('Escape');
     }
     await panel.getByRole('button', { name: '비서 닫기' }).click();
+    await page.setViewportSize({ width: 1440, height: 1000 });
   }
   // Admission is already known even when the provider's user row is late (#1522).
   await page.getByRole('button', { name: /^(Settings|설정)$/ }).click();
