@@ -1067,6 +1067,29 @@ test("bundled window and IPC remain available while daemon is pending or rejecte
 });
 
 
+test("a failed restart check send releases input and lets the next update ask the Editor again", async () => {
+  const h = await start({ restartAllowed: false, update: { phase: "downloaded", version: "0.3.0-beta.1", prerelease: true } });
+  const contents = h.window.webContents;
+  const listeners = contents.listenerCount("render-process-gone");
+  const timers = [...h.timers.keys()];
+  const send = contents.send;
+  contents.send = channel => {
+    assert.equal(channel, "desktop:restart-check");
+    assert.equal(h.window.enabled, false);
+    throw new Error("Restart check send failed");
+  };
+  await assert.rejects(async () => h.invoke("desktop:install", []), /Restart check send failed/);
+  assert.equal(h.window.enabled, true);
+  assert.equal(contents.listenerCount("render-process-gone"), listeners);
+  assert.deepEqual([...h.timers.keys()], timers);
+
+  contents.send = send;
+  assert.equal((await h.invoke("desktop:install", []) as any).reason, "Unsaved draft");
+  assert.equal(h.window.enabled, true);
+  assert.equal(h.window.destroyed, false);
+  assert.equal(h.daemonCalls.includes("install"), false);
+});
+
 test("update installation requires confirmed daemon exit; CLI refusal keeps the window open", async () => {
   for (const closeError of [undefined, "daemon still running"]) {
     const h = await start({ closeError, update: { phase: "downloaded", version: "0.3.0-beta.1", prerelease: true } });
