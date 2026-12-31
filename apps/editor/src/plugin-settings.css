@@ -214,7 +214,7 @@
 .plugin-overview h2.heading { font-size: var(--font-size-md); }
 .plugin-overview .plugin-shots { margin-block: var(--space-3) var(--space-5); }
 .plugin-overview .plugin-inline-image img { display: inline; max-width: 100%; }
-.plugin-overview .table { overflow-wrap: normal; }
+.plugin-overview .table { font-size: var(--font-size-sm); overflow-wrap: normal; }
 .plugin-overview .table :is(th, td) { min-width: var(--size-table-cell-min-width); text-align: left; }
 .plugin-overview .code-block pre { white-space: pre; overflow-x: auto; }
 .plugin-media:empty { display: none; }

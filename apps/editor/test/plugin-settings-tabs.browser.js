@@ -237,12 +237,15 @@ async (page, { expect, screenshots, pluginFixture, openPath, waitForExplorerLayo
     ] };
     if (id === "fixture.notes" || id === "fixture.overview") {
       const readme = id === "fixture.notes";
-      const markdown = readme ? "DeveloperOnly ![unavailable](../outside.png)" : [
+      const markdown = readme ? [
+        "DeveloperOnly ![unavailable](../outside.png)", "", "[t <foo@bar.com>](https://invalid.example/)", "", "After link",
+      ].join("\n") : [
         "---", "title: hidden", "---", "# Usage", "", "Searchable **overview** [jump](#한글-제목)",
         '<script>window.badIntro=true</script><img src="https://invalid.example/probe.png">',
         "[blocked](javascript:alert(1)) [path](notes.md) [site](https://invalid.example/)",
         "![outside](../outside.png) ![remote](https://invalid.example/probe.png)", "",
-        "![Diagram](plot.png)", "", "## 한글 제목", "", "|column".repeat(256) + "|",
+        "![Diagram](plot.png)", "", "[![Visit](plot.png)](https://invalid.example/visit)", "",
+        "## 한글 제목", "", "|column".repeat(256) + "|",
         "|---".repeat(256) + "|", "|data|", "", "```", "x".repeat(1000), "```",
       ].join("\n");
       const overview = { source: readme ? "readme" : "overview", markdown,
@@ -325,6 +328,7 @@ async (page, { expect, screenshots, pluginFixture, openPath, waitForExplorerLayo
   await pick("User notes").click();
   await expect(panel.getByText("From this plugin's README.")).toBeVisible();
   await expect(panel.getByText("DeveloperOnly unavailable")).toBeVisible();
+  await expect(panel.locator(".plugin-overview a")).toHaveText(["t foo@bar.com"]);
   await search.fill("DeveloperOnly");
   await expect(pick("User notes")).toHaveCount(0);
   await search.fill("searchable overview");
@@ -335,8 +339,8 @@ async (page, { expect, screenshots, pluginFixture, openPath, waitForExplorerLayo
   await expect(overview).toContainText("<script>window.badIntro=true</script>");
   await expect(overview).toContainText("outside remote");
   await expect(overview.locator("script, h1, [onerror]")).toHaveCount(0);
-  await expect(overview.getByRole("link")).toHaveText(["jump", "site"]);
-  await expect(overview.locator("img")).toHaveAttribute("src", /^data:image\/png;base64,/);
+  await expect(overview.getByRole("link")).toHaveText(["jump", "site", ""]);
+  await expect(overview.getByRole("img", { name: "Diagram" })).toHaveAttribute("src", /^data:image\/png;base64,/);
   await expect(overview.locator("figcaption")).toHaveText("Diagram");
   await overview.getByRole("button", { name: "Enlarge Diagram" }).press("Enter");
   await expect(page.getByRole("dialog", { name: "Diagram" })).toBeVisible();
@@ -357,6 +361,8 @@ async (page, { expect, screenshots, pluginFixture, openPath, waitForExplorerLayo
   try {
     await overview.getByRole("link", { name: "site" }).click();
     expect(await page.evaluate(() => window.openedIntro)).toEqual(["https://invalid.example/", "_blank", "noopener"]);
+    await overview.getByRole("img", { name: "Visit" }).click();
+    expect(await page.evaluate(() => window.openedIntro)).toEqual(["https://invalid.example/visit", "_blank", "noopener"]);
   } finally {
     await page.evaluate(() => { window.open = window.previousOpen; delete window.previousOpen; delete window.openedIntro; });
   }

@@ -125,13 +125,14 @@ function renderOverview(overview: Overview, intro: Intro | null, name: string) {
     }
   }
   // Only explicit web URLs and fragments can reach an anchor, even for autolinks.
-  let linked = false;
+  const links: boolean[] = [];
   md.renderer.rules.link_open = (tokens, index) => {
     const href = tokens[index].attrGet("href") ?? "";
-    linked = href.startsWith("#") || !!externalLinkUrl(href);
+    const linked = href.startsWith("#") || !!externalLinkUrl(href);
+    links.push(linked);
     return linked ? '<a href="' + md.utils.escapeHtml(href) + '">' : "";
   };
-  md.renderer.rules.link_close = () => linked ? "</a>" : "";
+  md.renderer.rules.link_close = () => links.pop() ? "</a>" : "";
   md.renderer.rules.image = (tokens, index) => {
     const token = tokens[index];
     const image = images.get(overviewImageFile(token.attrGet("src") ?? ""));
@@ -172,10 +173,10 @@ export function PluginOverview({ overview, intro, name, version }: {
     // Markdown supplies positions only. React owns the image data and the zoom controls.
     setSlots(Array.from(body.current!.querySelectorAll("figure, .plugin-inline-image")));
   }, [html]);
-  return <div className="plugin-overview">
+  return <div className="plugin-overview" onClick={followOverviewLink}>
     {version && <p className="type-helper">{i18n.t("About the new version {{version}}.", { version })}</p>}
     {overview.source === "readme" && <p className="type-helper">{i18n.t("From this plugin's README.")}</p>}
-    <div className="assistant-markdown" ref={body} dangerouslySetInnerHTML={html} onClick={followOverviewLink} />
+    <div className="assistant-markdown" ref={body} dangerouslySetInnerHTML={html} />
     {slots.map((slot, index) => {
       const shot = shots[index];
       if (!shot) return null;

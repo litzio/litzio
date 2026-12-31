@@ -2293,7 +2293,7 @@ Korean reference captures:
 
 [소개 파일](plugin-stage1-v1.md#플러그인-소개와-사용-방법)이 마크다운이면 상세 탭 폭 56rem 이상에서 본문을 왼쪽, 쓰는 법·설정·상세 정보를 오른쪽에 약 1.7:1로 나눈다. 두 열의 전체 폭은 88rem까지다. 좁으면 한 열에 쓰는 법과 설정·상세 정보부터 놓고 이어서 본문을 표시한다. README 본문 위에는 ‘README에서 가져온 내용입니다.’를 표시한다. 새 버전의 소개이면 본문 위에 버전도 알린다.
 
-첫머리의 문서 머리말과 플러그인 이름과 같은 첫 제목 1은 생략한다. 본문 제목은 플러그인 이름 아래 두 번째 단계부터 표시한다. 긴 표와 코드 블록은 각각 가로로 스크롤한다. 짧은 행의 빈칸을 채우며 표가 지나치게 커지면(본문 전체 65,536칸 초과) 표 문법을 글자로 표시한다. HTML도 글자로만 보인다. 그림은 소개에 함께 실린 자료만 쓰고 단독 문단의 그림 아래에 대체 글을 표시한다. 그림 단추를 누르거나 Enter·Space를 누르면 확대 창이 열린다. HTTP(S) 링크는 누를 때만 외부로 열고 `#제목`은 같은 본문 안에서 이동한다. 다른 경로와 주소는 글자로만 보인다.
+첫머리의 문서 머리말과 플러그인 이름과 같은 첫 제목 1은 생략한다. 본문 제목은 플러그인 이름 아래 두 번째 단계부터 표시한다. 표의 글자 크기는 본문과 같다. 긴 표와 코드 블록은 각각 가로로 스크롤한다. 짧은 행의 빈칸을 채우며 표가 지나치게 커지면(본문 전체 65,536칸 초과) 표 문법을 글자로 표시한다. HTML도 글자로만 보인다. 그림은 소개에 함께 실린 자료만 쓰고 단독 문단의 그림 아래에 대체 글을 표시한다. 그림 단추를 누르거나 Enter·Space를 누르면 확대 창이 열린다. 글자나 그림에 걸린 HTTP(S) 링크는 누를 때만 외부로 열고 `#제목`은 같은 본문 안에서 이동한다. 다른 경로와 주소는 글자로만 보인다.
 
 한국어 예시에서 [배포처의 본문](assets/plugin-overview-3067/overview-1440-light.png), [그림과 표](assets/plugin-overview-3067/more-1440-light.png), [설치본](assets/plugin-overview-3067/installed-1440-light.png), [README](assets/plugin-overview-3067/readme-1440-light.png), [JSON 소개](assets/plugin-overview-3067/before-1440-light.png)를 비교할 수 있다. [어두운 테마](assets/plugin-overview-3067/overview-1440-dark.png), [넓은 창](assets/plugin-overview-3067/overview-1920-light.png), 좁은 창의 [밝은 테마](assets/plugin-overview-3067/overview-640-light.png)와 [어두운 테마](assets/plugin-overview-3067/overview-640-dark.png)에서도 같은 안내를 제공한다.
 
