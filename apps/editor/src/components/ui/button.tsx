@@ -40,14 +40,32 @@ function Button({
   className,
   variant = "default",
   size = "default",
+  pendingLabel,
+  pending = false,
+  children,
   ...props
-}: ButtonPrimitive.Props & VariantProps<typeof buttonVariants>) {
+}: ButtonPrimitive.Props & VariantProps<typeof buttonVariants> & {
+  pendingLabel?: React.ReactNode
+  pending?: boolean
+}) {
   return (
     <ButtonPrimitive
       data-slot="button"
       className={cn(buttonVariants({ variant, size, className }))}
       {...props}
-    />
+    >
+      {pendingLabel == null ? children : (
+        <span className="inline-grid min-w-0 gap-[inherit]">
+          {[children, pendingLabel].map((label, index) => {
+            const hidden = pending !== (index === 1)
+            return <span key={index} aria-hidden={hidden}
+              className={cn("col-start-1 row-start-1 inline-flex min-w-0 items-center justify-center gap-[inherit]", hidden && "invisible")}>
+              {label}
+            </span>
+          })}
+        </span>
+      )}
+    </ButtonPrimitive>
   )
 }
 

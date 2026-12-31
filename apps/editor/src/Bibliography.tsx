@@ -1,6 +1,7 @@
 import { useHostClient } from "./host-context.tsx";
 import { forwardRef, useImperativeHandle, useMemo, useRef, useState, type ReactNode } from "react";
 import { closeHistory } from "@tiptap/pm/history";
+import { InPlaceStatus } from "./ui/primitives.tsx";
 import { Button } from "@/components/ui/button.tsx";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog.tsx";
 import type { Editor } from "@tiptap/core";
@@ -104,7 +105,9 @@ export const BibliographyContent = forwardRef<BibliographyHandle, {
           {available.map(source => <Button key={source} variant="outline" size="sm" title={source} aria-label={i18n.t("Connect {{file}}", { file: source })} onClick={() => { change([...declared, source]); setConnectOpen(false); }}><span>{source}</span></Button>)}
           {!available.length ? <p className="bibliography-status">{i18n.t("No more .bib files in this folder.")}</p> : null}
         </div> : null}
-        {error ? <p className="bibliography-status" role="alert">{i18n.t("The bibliography files could not be listed. Try again.")}</p> : null}
+        {loading || error ? <InPlaceStatus className="h-[4lh] overflow-auto" tone={error ? "error" : "info"}>
+          {i18n.t(error ? "The bibliography files could not be listed. Try again." : "Loading…")}
+        </InPlaceStatus> : null}
       </DialogContent>
     </Dialog>
   </BibliographyContext>;

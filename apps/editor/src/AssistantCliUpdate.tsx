@@ -162,7 +162,7 @@ export function CliActionButton({ provider, diagnostics, run, start, cancel, ter
     </span>;
   }
   if (running === "install" || !running && diagnostics?.installable) return <Tooltip><TooltipTrigger render={<span />}>
-    <Button variant={primary ? "default" : "outline"} size="sm" data-testid="assistant-cli-install" disabled={!!running} onClick={() => start("install")}>{i18n.t(running ? "Installing…" : "Install")}</Button>
+    <Button pending={!!running} pendingLabel={i18n.t("Installing…")} variant={primary ? "default" : "outline"} size="sm" data-testid="assistant-cli-install" disabled={!!running} onClick={() => start("install")}>{i18n.t("Install")}</Button>
   </TooltipTrigger><TooltipContent className="assistant-choice-help pointer-events-none">{i18n.t("Runs {{command}} on the Host.", { command: installCommand(provider) })}</TooltipContent></Tooltip>;
   if (!running && diagnostics?.account === null) {
     const failed = run?.action === "login" && run.status === "failed" && !run.cancelled, command = `${provider} login`;
@@ -196,7 +196,7 @@ function CliUpdateButton({ provider, diagnostics, running, start }: { provider: 
     : diagnostics?.versionStatus === "current" ? i18n.t("Already up to date.") : undefined;
   const command = provider === "copilot" ? "copilot update" : "codex update";
   return <Tooltip><TooltipTrigger render={<span tabIndex={reason ? 0 : -1} />}>
-    <Button variant="outline" size="sm" data-testid="assistant-cli-update" disabled={!diagnostics || running || !!reason} onClick={start}>{i18n.t(running ? "Updating…" : "Update")}</Button>
+    <Button pending={running} pendingLabel={i18n.t("Updating…")} variant="outline" size="sm" data-testid="assistant-cli-update" disabled={!diagnostics || running || !!reason} onClick={start}>{i18n.t("Update")}</Button>
   </TooltipTrigger><TooltipContent className="assistant-choice-help pointer-events-none">{reason ?? i18n.t("Runs {{command}} on the Host.", { command })}</TooltipContent></Tooltip>;
 }
 

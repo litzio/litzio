@@ -259,8 +259,9 @@ async (page, { modelMenu, expect, pluginFixture, screenshots, openFolderPicker, 
   try {
     const rejected = page.waitForResponse(response => response.url() === origin + "/api/plugins" && isRegistration(response.request()));
     try {
-      await register.click();
-      await expect(register).toHaveText("Adding…");
+      await expectSteadyLayout(picker.locator(".folder-picker-footer"), () => register.click());
+      await expect(register).toHaveText("Adding…", { useInnerText: true });
+      await expect(register).toHaveAccessibleName("Adding…");
       await expect(register).toBeDisabled();
     } finally {
       allowRegistration();
@@ -610,7 +611,7 @@ async (page, { modelMenu, expect, pluginFixture, screenshots, openFolderPicker, 
   await limit.press("Tab");
   await expect(limit).toHaveAccessibleDescription("Saved");
   await limit.fill("2");
-  await expectSteadyLayout(dialog.locator("input:visible"), () => limit.press("Tab"));
+  await expectSteadyLayout(dialog.locator(".plugin-fields:visible .shared-row"), () => limit.press("Tab"));
   await expect.poll(() => saves.at(-1)?.limit).toBe(2);
   await leaveBeta();
   await external.getByRole("button", { name: "Vite fixture", exact: true }).click();
@@ -655,7 +656,7 @@ async (page, { modelMenu, expect, pluginFixture, screenshots, openFolderPicker, 
     await route.continue();
   });
   await serviceUrl.focus();
-  await serviceUrl.press("Tab");
+  await expectSteadyLayout(dialog.locator(".plugin-fields:visible .shared-row"), () => serviceUrl.press("Tab"));
   await expect(dialog.getByRole("switch", { name: "Simulate failure", exact: true })).toHaveAttribute("aria-invalid", "true");
   await expect(dialog.getByRole("switch", { name: "Simulate failure", exact: true })).toHaveAccessibleDescription("Save failed: Enter a value of the expected type.");
   await page.unroute("**/api/plugins");
@@ -721,7 +722,7 @@ async (page, { modelMenu, expect, pluginFixture, screenshots, openFolderPicker, 
   });
   try {
     const aborted = page.waitForEvent("requestfailed", isCheck);
-    await check.click();
+    await expectSteadyLayout(dialog.locator(".plugin-fields:visible button"), () => check.click());
     await expect(dialog.getByRole("button", { name: "Checking…", exact: true })).toBeDisabled();
     const changedElsewhere = await page.request.post(await page.evaluate(() => location.origin + "/api/plugins"), { headers: { Connection: "close", Origin: await page.evaluate(() => location.origin) }, data: { action: "settings", id: "fixture.vite", settings: { serverUrl: "https://fixture.example.test/updated" } } });
     expect(changedElsewhere.ok()).toBe(true);

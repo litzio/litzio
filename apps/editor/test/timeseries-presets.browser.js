@@ -44,6 +44,16 @@ async (page, { expect, openFolderPicker, screenshots, pluginFixture }) => {
   try {
     await menu.click();
     await expect(button("Delete preset Overview")).toBeVisible();
+    const rejectSave = route => route.request().postDataJSON()?.action === "preset-save"
+      ? route.fulfill({ status: 400, json: { code: "request", error: "Invalid name" } }) : route.continue();
+    await page.route("**/api/timeseries", rejectSave);
+    try {
+      await input.fill("Invalid");
+      await expectSteadyLayout(page.locator(".series-presets"), async () => {
+        await button("Save").click();
+        await expect(page.locator(".series-presets").getByRole("alert")).toBeVisible();
+      });
+    } finally { await page.unroute("**/api/timeseries", rejectSave); }
     await expect(page.getByRole("button", { name: /^Delete preset / })).toHaveCount(1);
     for (const label of ["Timing trace", "Voltage trace"]) {
       await expect(page.getByRole("button", { name: new RegExp(label) }).getByText("Signals", { exact: true })).toBeVisible();

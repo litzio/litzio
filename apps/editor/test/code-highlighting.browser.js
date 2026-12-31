@@ -50,7 +50,7 @@ async (page, { openPath, reloadDocument, assertSavedSource, expect }) => {
     }
     await copy.click();
     expect((await page.evaluate(() => navigator.clipboard.readText())).replace(/\r\n/g, '\n')).toBe(body);
-    await expect(copy).toHaveText('Copied');
+    await expect(copy).toHaveText('Copied', { useInnerText: true });
     expect(await snapshot()).toBe(beforeCopy);
     await copy.focus(); await page.keyboard.press('Enter');
     expect(await snapshot()).toBe(beforeCopy);

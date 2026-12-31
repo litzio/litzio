@@ -19,7 +19,8 @@ export function ScreenPartsExample({ state }: { state: string }) {
   const [kind, setKind] = useState<"line" | "bar">("line");
   const rows = [10, 18, 12, 24, 16].map((value, time) => ({ time, value })).slice(range[0], range[1] + 1);
   return <ui.ScreenLayout title="Screen parts" actions={<ui.Toolbar label="Header actions"><ui.Select hideLabel label="Header chart" value={kind} options={[{value:"line",label:"Line"},{value:"bar",label:"Bar"}]} onValueChange={value=>setKind(value as "line" | "bar")} /><ui.Button onClick={()=>setKind(kind === "line" ? "bar" : "line")}>Switch header chart</ui.Button></ui.Toolbar>}>
-    <ui.Toolbar label="Measurements tools"><label>Threshold<ui.Input aria-label="Threshold" defaultValue="15"/></label><ui.Select label="Chart kind" value={kind} options={[{value:"line",label:"Line"},{value:"bar",label:"Bar"}]} onValueChange={value=>setKind(value as "line" | "bar")} disabled={state === "disabled"}/><ui.Button variant="destructive" onClick={()=>confirm({title:"Clear measurements?",message:"This removes the loaded measurements.",confirmLabel:"Clear"}).then(value=>setConfirmation(String(value))).catch(error=>setConfirmation(error.name))}>Clear measurements</ui.Button><details hidden={!confirmation}><summary>{t("Details")}</summary><output aria-label="Confirmation result">{confirmation}</output></details><ui.Button disabled={state === "disabled"} onClick={() => setKind(kind === "line" ? "bar" : "line")}>Switch chart</ui.Button></ui.Toolbar><ui.Toolbar><ui.SummaryCard label="Count" value={rows.length} description="Loaded measurements" /><ui.SummaryCard label="Total" value={rows.reduce((sum, row) => sum + row.value, 0)} /></ui.Toolbar>
+    <MeasurementPreview values={rows.map(row => row.value)} />
+    <ui.Toolbar label="Measurements tools"><ui.Select label="Chart kind" value={kind} options={[{value:"line",label:"Line"},{value:"bar",label:"Bar"}]} onValueChange={value=>setKind(value as "line" | "bar")} disabled={state === "disabled"}/><ui.Button variant="destructive" onClick={()=>confirm({title:"Clear measurements?",message:"This removes the loaded measurements.",confirmLabel:"Clear"}).then(value=>setConfirmation(String(value))).catch(error=>setConfirmation(error.name))}>Clear measurements</ui.Button><details hidden={!confirmation}><summary>{t("Details")}</summary><output aria-label="Confirmation result">{confirmation}</output></details><ui.Button disabled={state === "disabled"} onClick={() => setKind(kind === "line" ? "bar" : "line")}>Switch chart</ui.Button></ui.Toolbar><ui.Toolbar><ui.SummaryCard label="Count" value={rows.length} description="Loaded measurements" /><ui.SummaryCard label="Total" value={rows.reduce((sum, row) => sum + row.value, 0)} /></ui.Toolbar>
     <ui.Section title={t("Dataset")}><ui.Row kind="fact" label={t("Records")}>{rows.length}</ui.Row><ui.Row kind="fact" label={t("Selection")}>{selectedKey ?? t("None")}</ui.Row><ui.Row label={t("Connection")}><ui.Status variant="plain" tone="ok" label={t("Connected")} /></ui.Row></ui.Section>
     <ui.Toolbar label="Target actions"><ui.Select hideLabel label="Target measurement" placeholder="Choose measurement" value={selectedKey === undefined ? "" : String(selectedKey)} options={rows.map(row=>({value:String(row.time),label:`Measurement ${row.time+1}`}))} onValueChange={value=>setSelectedKey(Number(value))} />
       <ui.ContextMenu trigger={<ui.Button>{ko ? "측정 대상" : "Measurement target"}</ui.Button>} actions={[
@@ -46,6 +47,34 @@ export function ScreenPartsExample({ state }: { state: string }) {
     <ui.DataTable title="Long descriptions" columns={["description", "value"]} rows={[{description:"A long description with spaces. ".repeat(20),value:1},{description:"unbroken_identifier_".repeat(30),value:2}]} fields={{value:{type:"number"}}}/>
     {dialog}
   </ui.ScreenLayout>;
+}
+
+function MeasurementPreview({ values }: { values: number[] }) {
+  const id = useId();
+  const [threshold, setThreshold] = useState("15");
+  const [loading, setLoading] = useState(false);
+  const error = threshold.trim() && Number.isFinite(Number(threshold)) ? null : "Enter a number.";
+  const matches = values.filter(value => value >= Number(threshold));
+  return <div role="group" aria-label="Measurement preview">
+    <label htmlFor={id + "-threshold"}>Threshold</label>
+    <div style={{ display: "flex", alignItems: "center", flexWrap: "wrap", gap: "var(--space-2)" }}>
+      <ui.Input id={id + "-threshold"} style={{ width: "9em" }} value={threshold} onChange={event => setThreshold(event.target.value)}
+        aria-invalid={!!error} aria-describedby={error ? id : undefined} />
+      <ui.FieldError id={id}>{error}</ui.FieldError>
+      <output style={{ width: "7ch" }}>{loading || error ? "—" : matches.length} of {values.length}</output>
+      <span role="status" style={{ width: "8em" }}>{loading ? "Loading…" : error ? "Check threshold" : "Ready"}</span>
+      <ui.Button disabled={!loading && !!error} onClick={() => setLoading(!loading)}>
+        <span style={{ display: "grid" }}>
+          <span aria-hidden={loading} style={{ gridArea: "1/1", visibility: loading ? "hidden" : "visible" }}>Simulate load</span>
+          <span aria-hidden={!loading} style={{ gridArea: "1/1", visibility: loading ? "visible" : "hidden" }}>Finish</span>
+        </span>
+      </ui.Button>
+    </div>
+    <div style={{ height: "3lh", overflow: "auto" }}>
+      {loading ? <ui.InPlaceStatus>Loading measurements…</ui.InPlaceStatus>
+        : !error && <ui.InPlaceStatus>{matches.join(", ") || "No matches"}</ui.InPlaceStatus>}
+    </div>
+  </div>;
 }
 
 function SurfaceExamples({ invalid }: { invalid: boolean }) {

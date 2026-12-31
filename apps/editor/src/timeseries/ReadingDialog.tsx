@@ -1,5 +1,5 @@
-import { FieldError } from "../ui/primitives.tsx";
-import { useEffect, useState, useId } from "react";
+import { WithFieldError } from "../ui/primitives.tsx";
+import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Button } from "../components/ui/button.tsx";
 import { Dialog, DialogContent, DialogFooter, DialogTitle } from "../components/ui/dialog.tsx";
@@ -30,7 +30,6 @@ export function ReadingDialog({ source, preview, current, message, close, open }
   const [saved, setSaved] = useState<SavedReading[]>([]);
   const [selected, choose] = useState<SavedReading>();
   const [pending, setPending] = useState(false);
-  const errorId = useId();
   const [error, setError] = useState(message);
   const [confirm, setConfirm] = useState<Candidate>();
   const { headerRow, delimiter, names, timeColumns } = candidate;
@@ -141,10 +140,9 @@ export function ReadingDialog({ source, preview, current, message, close, open }
           {current ? t("Replace the current layout?") : t("Apply matching signals?")}
           {!!confirm.missing.length && <div>{t("Missing signals ({{n}})", { n: confirm.missing.length })} · <span title={confirm.missing.join(", ")}>{confirm.missing.map(name => displayName(name, confirm.preset.displayNames)).join(", ")}</span></div>}
         </div>}
-        <FieldError passive side="top" align="end" id={errorId}>{error}</FieldError>
         <DialogFooter>
           <Button type="button" variant="outline" disabled={pending} onClick={close}>{t("Cancel")}</Button>
-          <Button type="submit" aria-describedby={error ? errorId : undefined} disabled={pending || !axis}>{t("Apply")}</Button>
+          <WithFieldError action error={error} align="end"><Button type="submit" disabled={pending || !axis}>{t("Apply")}</Button></WithFieldError>
         </DialogFooter>
       </form>
     </DialogContent>

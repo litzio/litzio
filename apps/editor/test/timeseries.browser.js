@@ -135,6 +135,7 @@ async (page, { expect, openFolderPicker }) => {
     await button("Apply").click();
     await expectSteadyLayout(page.locator(".series-end button:visible"), () => copy.click());
     await expect(button("Creating image…")).toBeVisible();
+    await expect(images).toHaveCount(0);
     await page.evaluate(() => window.releaseCopy());
     await expect.poll(dimensions).toEqual([901, 501]);
 

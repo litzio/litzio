@@ -1,9 +1,10 @@
+import { FieldError } from "../ui/primitives.tsx";
 import { Row } from "../components/ui/row.tsx";
 import { UiError } from "../ui-message.ts";
 import { useMessageState } from "../ui-message.ts";
 import { useTranslation } from "react-i18next";
 import { i18n } from "../i18n.ts";
-import { lazy, Suspense, useRef, useState, type ComponentProps } from "react";
+import { lazy, Suspense, useId, useRef, useState, type ComponentProps } from "react";
 import { Button } from "@/components/ui/button.tsx";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog.tsx";
 import type { RecoveryRecord } from "../recovery-storage.ts";
@@ -40,8 +41,10 @@ export function RecoveryPrompt({ record, reason, onRestore, onDelete, onClose }:
   const deleteButton = useRef<HTMLButtonElement>(null);
   const [copied, setCopied] = useMessageState("");
   const [problem, setProblem] = useMessageState("");
-  const run = async (action: () => Promise<void>) => {
-    setPending(true); setProblem("");
+  const errorId = useId();
+  const [anchor, setAnchor] = useState<HTMLElement | null>(null);
+  const run = async (control: HTMLElement | null, action: () => Promise<void>) => {
+    setAnchor(control); setPending(true); setProblem("");
     try { await action(); } catch (error) { setProblem(error instanceof Error ? error : String(error)); } finally { setPending(false); }
   };
   return <Dialog open={record !== null} onOpenChange={open => { if (!open && !pending) onClose(); }}>
@@ -58,19 +61,19 @@ export function RecoveryPrompt({ record, reason, onRestore, onDelete, onClose }:
       <details><summary>{i18n.t("Plaintext recovery copy")}</summary>
         <p>{i18n.t("Readable text only. This copy does not restore document structure or formatting.")}</p>
         <textarea className="recovery-text" aria-label={i18n.t("Plaintext recovery copy")} readOnly value={typeof record?.recoveryText === "string" ? record.recoveryText : i18n.t("No plaintext was found in this record.")} />
-        <Button variant="outline" size="sm" onClick={() => void run(async () => {
+        <Button pending={!!copied} pendingLabel={i18n.t("Copied")} variant="outline" size="sm" onClick={event => void run(event.currentTarget, async () => {
           if (!navigator.clipboard) throw new UiError({ key: "Clipboard access is unavailable. Select the plaintext and copy it manually." });
           await navigator.clipboard.writeText(record?.recoveryText ?? ""); setCopied({ key: "Copied" });
-        })}>{copied || i18n.t("Copy text")}</Button>
+        })}>{i18n.t("Copy text")}</Button>
       </details>
-      {problem ? <p role="alert">{problem}</p> : null}
+      <FieldError passive side="top" id={errorId} anchor={anchor}>{problem}</FieldError>
       <DialogFooter>
         <Button variant="outline" size="sm" disabled={pending} onClick={onClose} autoFocus>{i18n.t("Not now")}</Button>
         <Button variant="destructive" size="sm" disabled={pending} ref={deleteButton} onClick={() => setConfirmDelete(true)}>{i18n.t("Delete record")}</Button>
-        <Button size="sm" disabled={pending || Boolean(reason)} onClick={() => void run(onRestore)}>{i18n.t("Restore work")}</Button>
+        <Button size="sm" disabled={pending || Boolean(reason)} onClick={event => void run(event.currentTarget, onRestore)}>{i18n.t("Restore work")}</Button>
       </DialogFooter>
       <RecoveryDeleteDialog open={confirmDelete} pending={pending} finalFocus={deleteButton}
-        onCancel={() => setConfirmDelete(false)} onDelete={() => void run(async () => { try { await onDelete(); } finally { setConfirmDelete(false); } })}
+        onCancel={() => setConfirmDelete(false)} onDelete={() => void run(deleteButton.current, async () => { try { await onDelete(); } finally { setConfirmDelete(false); } })}
         path={typeof record?.path === "string" ? record.path : i18n.t("Unknown document")} />
     </DialogContent>
   </Dialog>;

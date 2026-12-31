@@ -99,8 +99,8 @@ export function DesktopDaemon({ desktop, hasUnsavedWork, children }: {
       actionLabel: i18n.t(busy ? "Reconnect" : "Troubleshoot…"), render: () => <>
         <p>{message}</p>
         {!busy && connection.used && <p>{i18n.t("You can keep editing. You can save once the problem is resolved.")}</p>}
-        <div className="mt-2"><Button className="notification-reveal" variant="outline" size="sm" disabled={busy}
-          onClick={showProblem}>{i18n.t(busy ? "Reconnect" : "Troubleshoot…")}</Button></div>
+        <div className="mt-2"><Button pending={busy} pendingLabel={i18n.t("Reconnect")} className="notification-reveal" variant="outline" size="sm" disabled={busy}
+          onClick={showProblem}>{i18n.t("Troubleshoot…")}</Button></div>
       </> }] : []),
     ...(connection.version && connection.version.productVersion !== connection.version.desktopVersion ? [{ id: "daemon-version", message: i18n.t("Daemon version differs. Restart the daemon with the CLI to switch versions."), severity: "warning" as const }] : []),
     ...(problem ? [{ id: "daemon-problem", message: problem, severity: "error" as const }] : []),

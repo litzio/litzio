@@ -1,5 +1,5 @@
 import { ChevronRight } from "lucide-react";
-import { useId, useState } from "react";
+import { useState } from "react";
 import { WORKFLOW_WEEKDAYS, type WorkflowSummary } from "../../shared/workflows.ts";
 import { Button } from "../components/ui/button.tsx";
 import { Row } from "../components/ui/row.tsx";
@@ -7,7 +7,7 @@ import { Switch } from "../components/ui/settings.tsx";
 import { Tooltip, TooltipContent, TooltipTrigger } from "../components/ui/tooltip.tsx";
 import { i18n } from "../i18n.ts";
 import { messageText, type UiMessage } from "../ui-message.ts";
-import { FieldError } from "../ui/primitives.tsx";
+import { WithFieldError } from "../ui/primitives.tsx";
 import { WorkflowRefusal } from "./workflow-requests.ts";
 import { formatDateTime } from "../format-time.ts";
 
@@ -55,7 +55,6 @@ export function WorkflowDefinitionRow({ workflow, runDisabled, switchDisabled, o
 }) {
   const [requested, setRequested] = useState<boolean>();
   const [issue, setIssue] = useState<UiMessage>();
-  const issueId = useId();
   const { name, triggers, nextRunAt } = workflow;
   const enabled = requested ?? workflow.enabled;
   const [first, ...others] = triggers;
@@ -89,12 +88,10 @@ export function WorkflowDefinitionRow({ workflow, runDisabled, switchDisabled, o
         <time dateTime={nextRunAt}>{i18n.t("Next run {{time}}", { time: formatDateTime(new Date(nextRunAt)) })}</time>
       </>}
     </div>}>
-      {first && <div className="workflow-actions type-helper">{i18n.t("Automatic start")}<Switch checked={enabled} disabled={switchDisabled || requested !== undefined}
-        aria-label={i18n.t("Automatic start for {{name}}", { name })} onCheckedChange={next => void toggle(next)}
-        aria-invalid={issue ? true : undefined} aria-describedby={issue ? issueId : undefined} /></div>}
+      {first && <div className="workflow-actions type-helper">{i18n.t("Automatic start")}<WithFieldError error={issue && messageText(issue)} align="end"><Switch checked={enabled} disabled={switchDisabled || requested !== undefined}
+        aria-label={i18n.t("Automatic start for {{name}}", { name })} onCheckedChange={next => void toggle(next)} /></WithFieldError></div>}
       <Button variant="outline" size="sm" aria-label={i18n.t("Run {{name}}", { name })}
         disabled={runDisabled} onClick={event => onRun(event.currentTarget)}>{i18n.t("Run")}</Button>
     </Row>
-    {issue && <FieldError passive side="top" align="end" id={issueId}>{messageText(issue)}</FieldError>}
   </section>;
 }

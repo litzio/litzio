@@ -204,6 +204,30 @@ export default function Screen({React, ui, invoke}) {
 `,
   "controls.md": `${controls}
 
+## Keep controls steady
+
+Use the feedback example in references/screens.md. For a short count and a loading state:
+~~~jsx
+const errorId = React.useId();
+return <>
+  <label>Limit<ui.Input value={value} onChange={e => setValue(e.target.value)}
+    aria-invalid={!!error} aria-describedby={error ? errorId : undefined} /></label>
+  <ui.FieldError id={errorId}>{error}</ui.FieldError>
+  <div style={{display:"grid",gridTemplateColumns:"8ch 10em auto",justifyContent:"start",alignItems:"center"}}>
+    <output>{count}</output><span role="status">{busy ? "Loading…" : "Ready"}</span>
+    <ui.Button disabled={busy || !!error} onClick={load}>
+      <span style={{display:"grid"}}>
+        <span style={{gridArea:"1/1",visibility:busy?"hidden":"visible"}} aria-hidden={busy}>Load</span>
+        <span style={{gridArea:"1/1",visibility:busy?"visible":"hidden"}} aria-hidden={!busy}>Loading…</span>
+      </span>
+    </ui.Button>
+  </div>
+  <div style={{height:"8em",overflow:"auto"}}>
+    {busy ? <ui.InPlaceStatus>Loading…</ui.InPlaceStatus> : results}
+  </div>
+</>;
+~~~
+
 ## Menus and compact edits
 
 With SDK 0.48.0+, set group on ui.ContextMenu actions to draw separators where the group value changes between adjacent visible actions. Set --min-sdk 0.48.0 or higher if the plugin requires these groups.

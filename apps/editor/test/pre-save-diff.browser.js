@@ -293,7 +293,16 @@ async (page, { openPath, reloadDocument, activeDocument, screenshots = false, re
   check((await read()).source.includes('External version.'), 'Comparison acknowledged external write');
   // Actual Core refusal keeps its structured location and gives no false empty diff.
   await editor().evaluate(node => { const e = node.editor; e.view.dispatch(e.state.tr.delete(1, e.state.doc.firstChild.nodeSize - 1)); });
-  await compare(); await dialog().getByRole('alert').waitFor();
+  held = undefined;
+  await page.route(url, hold);
+  try {
+    await compare();
+    await expect.poll(() => !!held).toBe(true);
+    await expectSteadyLayout(dialog(), async () => {
+      await held.continue();
+      await dialog().getByRole('alert').waitFor();
+    });
+  } finally { await page.unroute(url, hold); }
   check((await dialog().getByRole('alert').innerText()).includes('Block 1 (heading)'), 'Preview refusal lost Save location');
   check((await dialog().innerText()).includes('The file changed outside Litzio.'), 'Collection failure concealed external revision change');
   check(await dialog().getByRole('region', { name: 'Source differences' }).count() === 0, 'Refusal showed successful diff');

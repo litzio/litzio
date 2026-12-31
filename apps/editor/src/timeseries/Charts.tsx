@@ -1,6 +1,7 @@
 import { PanelScroll } from "../components/ui/scrollbar.tsx";
 import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Plus, X, Maximize2, Copy, Download, Image } from "lucide-react";
+import { WithFieldError } from "../ui/primitives.tsx";
 import { Button } from "../components/ui/button.tsx";
 import { i18n } from "../i18n.ts";
 import { query, displayName, fullName, presetNames, selectedNames, type Info, type Preset, type Source, type Trace, type Measurement } from "./api.ts";
@@ -294,11 +295,10 @@ export function Charts({ source, snapshot, header, preset, loading, correct, swi
             </Button>
           ))}
         </div>
-        {(!!removed.length || error) && <div className="series-notes">
-          {!!removed.length && <span role="status" title={removed.join(", ")}>{i18n.t("Removed signals: {{names}}", { names: removed.map(name => displayName(name, displayNames)).join(", ") })}</span>}
-          {error && <span role="alert">{error}</span>}
+        {!!removed.length && <div className="series-notes">
+          <span role="status" title={removed.join(", ")}>{i18n.t("Removed signals: {{names}}", { names: removed.map(name => displayName(name, displayNames)).join(", ") })}</span>
         </div>}
-        <div className="series-end">
+        <WithFieldError action side="bottom" align="end" error={error}><div className="series-end">
           <Presets
             source={source}
             revision={snapshot.receipt.revision}
@@ -324,12 +324,9 @@ export function Charts({ source, snapshot, header, preset, loading, correct, swi
             }}
           />
           <DropdownMenu>
-            <DropdownMenuTrigger render={<Button size="sm" variant="outline" />}>
-              <Image />
-              <span className="grid">
-                <span className="col-start-1 row-start-1" style={{ visibility: exporting ? "hidden" : "visible" }}>{i18n.t("Graph images")}</span>
-                <span className="col-start-1 row-start-1" style={{ visibility: exporting ? "visible" : "hidden" }}>{i18n.t("Creating image…")}</span>
-              </span>
+            <DropdownMenuTrigger render={<Button size="sm" variant="outline" pending={!!exporting}
+              pendingLabel={<><Image />{i18n.t("Creating image…")}</>} />}>
+              <Image />{i18n.t("Graph images")}
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end">
               <DropdownMenuItem disabled={exporting} onClick={() => exportImage("copy")}><Copy />{i18n.t("Copy all graphs as image")}</DropdownMenuItem>
@@ -338,7 +335,7 @@ export function Charts({ source, snapshot, header, preset, loading, correct, swi
             </DropdownMenuContent>
           </DropdownMenu>
           {custom && <ImageSizeDialog size={size} close={() => setCustom(false)} apply={rememberSize} />}
-        </div>
+        </div></WithFieldError>
       </div>
       <div className="series-main">
         <SignalPanel open={sidebar}>

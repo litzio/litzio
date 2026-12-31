@@ -3,6 +3,7 @@ import { useTranslation } from "react-i18next";
 import { PanelsTopLeft, Trash2 } from "lucide-react";
 import { Popover as BasePopover } from "@base-ui/react/popover";
 import { Popover, PopoverContent } from "../components/ui/popover.tsx";
+import { InPlaceStatus, WithFieldError } from "../ui/primitives.tsx";
 import { Button } from "../components/ui/button.tsx";
 import { Input } from "../components/ui/input.tsx";
 import { DangerConfirmation } from "../components/ui/danger-confirmation.tsx";
@@ -117,12 +118,15 @@ export function Presets({ source, revision, disabled, layout, apply, correct }: 
           if (list?.candidates.some(c => c.source === "user" && c.name === name)) confirm({ kind: "overwrite", name });
           else void run();
         }}>
-          <Input value={name} disabled={pending || !hasLayout} aria-label={t("Preset name")}
-            placeholder={t("Preset name")} onChange={e => setName(e.target.value)} />
+          <WithFieldError action error={list && !choice && error}>
+            <Input value={name} disabled={pending || !hasLayout} aria-label={t("Preset name")}
+              placeholder={t("Preset name")} onChange={e => setName(e.target.value)} />
+          </WithFieldError>
           <Button type="submit" size="sm" disabled={pending || !hasLayout || !name.trim()}>{t("Save")}</Button>
         </form>
-        {error && !choice && <span role="alert">{error}</span>}
-        {!list && !error && <span role="status">{t("Loading presets…")}</span>}
+        {!list && <InPlaceStatus className="h-[4lh] overflow-auto" tone={error && !choice ? "error" : "info"}>
+          {!choice && error || t("Loading presets…")}
+        </InPlaceStatus>}
         {list?.candidates.length === 0 && <span role="status">{t("No matching presets")}</span>}
         {list?.candidates.map(c => (
           <div key={c.name}>

@@ -292,6 +292,29 @@ Host actions: use pickPath instead of native file inputs, destructive buttons wi
 - Append to existing help IDs while invalid.
 - For custom/native dialogs pass the container as portalContainer.
 - ui.InPlaceStatus replaces loading, failed, empty or disconnected content in place. Keep recovery actions. FieldError and InPlaceStatus need SDK 0.35.0+. State it in manifest description and release instructions and publish with --min-sdk 0.35.0 or higher.
+- Size the count and status columns for the longest localized values. Overlay both button labels in one grid cell and hide the inactive label from assistive technology. Example inside Screen with existing input and load state:
+
+~~~jsx
+const errorId = React.useId();
+return <>
+  <label>Limit<ui.Input value={value} onChange={e => setValue(e.target.value)}
+    aria-invalid={!!error} aria-describedby={error ? errorId : undefined} /></label>
+  <ui.FieldError id={errorId}>{error}</ui.FieldError>
+  <div style={{display:"grid",gridTemplateColumns:"8ch 10em auto",justifyContent:"start",alignItems:"center"}}>
+    <output>{count}</output><span role="status">{busy ? "Loading…" : "Ready"}</span>
+    <ui.Button disabled={busy || !!error} onClick={load}>
+      <span style={{display:"grid"}}>
+        <span style={{gridArea:"1/1",visibility:busy?"hidden":"visible"}} aria-hidden={busy}>Load</span>
+        <span style={{gridArea:"1/1",visibility:busy?"visible":"hidden"}} aria-hidden={!busy}>Loading…</span>
+      </span>
+    </ui.Button>
+  </div>
+  <div style={{height:"8em",overflow:"auto"}}>
+    {busy ? <ui.InPlaceStatus>Loading…</ui.InPlaceStatus> : results}
+  </div>
+</>;
+~~~
+
 - Keep ui.Notifications in screen state for action results and background updates.
 - Reuse IDs only for the same cause, even after dismissal.
 - Remove resolved items.

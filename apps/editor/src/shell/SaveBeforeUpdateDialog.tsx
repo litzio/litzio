@@ -3,7 +3,7 @@ import { i18n } from "../i18n.ts";
 import { useRef, useState, type ComponentProps } from "react";
 import { Button } from "@/components/ui/button.tsx";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog.tsx";
-import { FieldError } from "../ui/primitives.tsx";
+import { WithFieldError } from "../ui/primitives.tsx";
 import { messageOf } from "../document-session.ts";
 
 export type UnsavedTab = {
@@ -117,16 +117,14 @@ export function SaveBeforeUpdateDialog({ returnFocus, unsavedTabs, onSaveFailed,
       </DialogHeader>
       <ul className="grid max-h-[40vh] gap-2 overflow-y-auto type-body [overflow-wrap:anywhere]">
         {tabs.map(tab => <li key={tab.id}>
-          <span aria-describedby={failure?.id === tab.id ? `save-before-update-${tab.id}` : undefined}>{tab.name}</span>
-          {tab.blocked ? <p className="type-helper">{tab.blocked}</p>
-            : <FieldError passive side="top" id={`save-before-update-${tab.id}`}>{failure?.id === tab.id ? failure.reason : null}</FieldError>}
+          <WithFieldError action error={!tab.blocked && failure?.id === tab.id && failure?.reason}><span>{tab.name}</span></WithFieldError>
+          {tab.blocked && <p className="type-helper">{tab.blocked}</p>}
         </li>)}
       </ul>
-      {!listed && <FieldError passive side="top" align="end" id="save-before-update-problem">{failure?.reason}</FieldError>}
       <DialogFooter>
         <Button variant="outline" size="sm" disabled={pending} onClick={() => onClose("")} autoFocus>{i18n.t(blocked ? "Close" : "Cancel")}</Button>
         {/* Keep the focus here while saving, so a location picker returns to it and a retry needs no Tab. */}
-        {!blocked && <Button size="sm" disabled={pending} focusableWhenDisabled aria-describedby={!listed && failure ? "save-before-update-problem" : undefined} onClick={() => void saveAll()}>{i18n.t("Save all and update")}</Button>}
+        {!blocked && <WithFieldError action align="end" error={!listed && failure?.reason}><Button size="sm" disabled={pending} focusableWhenDisabled onClick={() => void saveAll()}>{i18n.t("Save all and update")}</Button></WithFieldError>}
       </DialogFooter>
     </DialogContent>
   </Dialog>;

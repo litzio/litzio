@@ -1,3 +1,4 @@
+import { WithFieldError, InPlaceStatus } from "../ui/primitives.tsx";
 import { useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Button } from "../components/ui/button.tsx";
@@ -55,7 +56,7 @@ export default function Viewer({ client, path, initial, changeDefinition }: Sour
 
   const settings = (ready = false) => <>
     {opened?.reader ? <>
-      <span className="max-w-48 truncate" title={opened.readerTitle}>{opened.readerTitle}</span>
+      <WithFieldError action side="bottom" error={error}><span className="max-w-48 truncate" title={opened.readerTitle}>{opened.readerTitle}</span></WithFieldError>
       {opened.definition && <Popover>
         <BasePopover.Trigger render={<Button size="sm" variant="outline" title={opened.definition} />}>
           <span className="max-w-60 truncate">{splitDocumentPath(opened.definition).name}</span>
@@ -69,8 +70,9 @@ export default function Viewer({ client, path, initial, changeDefinition }: Sour
       </Popover>}
       {opened.remembered && !forgotten && <span>{t("Remembered file")}</span>}
       {opened.definitionWarning && <span role="status">{t("Damaged record · Cannot remember definition")}</span>}
-    </> : <Button size="sm" variant="outline" disabled={loading} onClick={() => run(() => showSettings())}>{t("Reading settings")}</Button>}
-    {error && <span role="alert">{error}</span>}
+    </> : <WithFieldError action side="bottom" error={!preview && error}>
+      <Button size="sm" variant="outline" disabled={loading} onClick={() => run(() => showSettings())}>{t("Reading settings")}</Button>
+    </WithFieldError>}
   </>;
   return <>
     {current ? <Session key={current.generation ?? 0}
@@ -108,7 +110,7 @@ function Session({ current, source, settings, change, apply, ...props }: {
   const { t } = useTranslation();
   const { snapshot, moved, error } = useProgress(source, current.initial);
   const { axis, signals } = snapshot.groups[0];
-  if (error) return <>{settings()}<div role="alert">{error}</div></>;
+  if (error) return <>{settings()}<InPlaceStatus tone="error">{error}</InPlaceStatus></>;
   return <Charts {...props} loading={props.loading || moved} source={source} snapshot={snapshot} preset={current.preset} switchAxis={apply}
     header={<>
       {snapshot.reader ? null : snapshot.csv?.axis ? <span>{t("Row number")}</span> : <label>

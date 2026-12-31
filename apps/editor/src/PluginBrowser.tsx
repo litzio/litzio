@@ -1,6 +1,7 @@
 import { PanelScroll } from "./components/ui/scrollbar.tsx";
 import { Fragment, useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode } from "react";
 import { ChevronDown, ChevronRight, Search } from "lucide-react";
+import { InPlaceStatus } from "./ui/primitives.tsx";
 import { Button } from "./components/ui/button.tsx";
 import { ContextMenu, type ContextMenuAction } from "./components/ui/context-menu.tsx";
 import { Input } from "./components/ui/input.tsx";
@@ -113,8 +114,10 @@ export function PluginBrowser({ groups, current, viewing, request, official, que
             </Button>
             {installed && !query && batch}
           </div>
-          {!folded && (problem ? <div role="alert">{problem} <Button size="sm" variant="outline" onClick={retry}>{i18n.t("Retry")}</Button></div>
-            : loading ? <Status variant="plain" tone="progress" label={i18n.t("Loading")} />
+          {!folded && (problem || loading ? <InPlaceStatus className="h-[5lh] overflow-auto" tone={problem ? "error" : "info"}>
+            {problem ? <>{problem} <Button size="sm" variant="outline" onClick={retry}>{i18n.t("Retry")}</Button></>
+              : <Status variant="plain" tone="progress" label={i18n.t("Loading")} />}
+          </InPlaceStatus>
             : !items.length ? <p className="type-helper">{i18n.t(installed ? "No plugins installed" : "All installed.")}</p>
             : items.map(item => {
               const key = itemKey(item);
