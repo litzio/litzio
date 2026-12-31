@@ -1,6 +1,8 @@
 import { cpSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { readFile, realpath } from "node:fs/promises";
 import path from "node:path";
+import { setTimeout as delay } from "node:timers/promises";
+import { renameRetryDelay } from "@litzio/file-commit";
 import type { AssistantSkills } from "../../shared/assistant.ts";
 import { isMap, parseDocument } from "yaml";
 import type { PluginManifest } from "@litzio/plugin-sdk";
@@ -128,15 +130,14 @@ export class PluginAssistantSkills {
     const wanted = plugin ? namespace(plugin) : prefix;
     return existsSync(this.directory) ? readdirSync(this.directory).filter(name => (process.platform === "win32" ? name.toLowerCase() : name).startsWith(wanted)) : [];
   }
-  install(directory: string, manifest: PluginManifest, commit: () => void = () => {}) {
-    const previous = this.names(manifest.id);
+  async install(directory: string, manifest: PluginManifest, commit: () => void = () => {}, signal?: AbortSignal) {
+    let previous = this.names(manifest.id);
     if (!previous.length && !manifest.contributes.skills.length) { commit(); return; }
     mkdirSync(this.directory, { recursive: true });
     // Stage outside the skill search path, on the same volume as the published directories.
     const parent = canonicalFilePath(path.dirname(this.directory));
     const stage = mkdtempSync(path.join(parent, stagingPrefix));
     const backup = path.join(stage, "previous");
-    const published: string[] = [], saved: string[] = [];
     let cleanup = true;
     try {
       const entries = manifest.contributes.skills.map(skill => skillEntry(directory, manifest, skill));
@@ -146,25 +147,46 @@ export class PluginAssistantSkills {
         writeFileSync(path.join(target, "SKILL.md"), entry.text);
       }
       mkdirSync(backup);
-      for (const name of previous) {
-        renameSync(path.join(this.directory, name), path.join(backup, name));
-        saved.push(name);
+      // A reader can run during a delay. Undo the entire swap before yielding and
+      // reuse the prepared files. Publication and recovery each share one budget.
+      let recoveryRetries = 0;
+      for (let retries = 0; ; retries++) {
+        const moves = [
+          ...previous.map(name => ({ from: path.join(this.directory, name), to: path.join(backup, name) })),
+          ...entries.map(({ name }) => ({ from: path.join(stage, name), to: path.join(this.directory, name) })),
+        ];
+        let moved = 0;
+        try {
+          for (const { from, to } of moves) {
+            renameSync(from, to);
+            moved++;
+          }
+          commit();
+          break;
+        } catch (error) {
+          // Never replay the registration write, even when it also failed with EPERM.
+          const wait = moved < moves.length ? renameRetryDelay(error, retries) : 0;
+          cleanup = false;
+          while (moved) {
+            const { from, to } = moves[moved - 1]!;
+            try { renameSync(to, from); moved--; }
+            catch (rollbackError) {
+              const retry = renameRetryDelay(rollbackError, recoveryRetries++);
+              if (!retry) throw rollbackError;
+              await delay(retry);
+            }
+          }
+          cleanup = true;
+          if (!wait) throw error;
+          await delay(wait);
+          signal?.throwIfAborted();
+          previous = this.names(manifest.id);
+        }
       }
-      for (const { name } of entries) {
-        renameSync(path.join(stage, name), path.join(this.directory, name));
-        published.push(name);
-      }
-      commit();
       for (const name of previous) this.labels.delete(path.resolve(this.directory, name, "SKILL.md"));
       for (const { id, name, displayName } of entries) {
         this.labels.set(path.resolve(this.directory, name, "SKILL.md"), { plugin: manifest.id, id, name, displayName });
       }
-    } catch (error) {
-      cleanup = false;
-      for (const name of published.reverse()) renameSync(path.join(this.directory, name), path.join(stage, name));
-      for (const name of saved) renameSync(path.join(backup, name), path.join(this.directory, name));
-      cleanup = true;
-      throw error;
     } finally {
       try { if (cleanup) removeOwned(parent, path.basename(stage)); }
       catch { this.warn("Unable to clean up staged plugin skills"); }

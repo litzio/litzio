@@ -606,6 +606,7 @@ export class PluginHost {
     if (attempt) attempt.stage = "secrets";
     const secrets = await this.runtimeSecrets(id, manifest);
     let candidate: PluginInstance | undefined;
+    let candidateFailed = false;
     let committed = false;
     // Candidate notifications become visible only when this activation is committed.
     let badge: PluginBadge | undefined;
@@ -652,6 +653,7 @@ export class PluginHost {
           screenSignals.post(serializeScreenChannelMessage(message));
         },
       }, exited => {
+        candidateFailed = true;
         if (!candidate || this.processes.get(id) !== candidate) return;
         screenSignals.clear();
         this.loaded.delete(id); this.errors.set(id, { error: "Plugin process failed; reload to recover" });
@@ -665,17 +667,20 @@ export class PluginHost {
       signal.throwIfAborted();
       const oldLive = this.loaded.get(id), oldProcess = this.processes.get(id);
       if (attempt) attempt.stage = "skills";
-      this.assistantSkills.install(directory, manifest, () => {
+      const instance = candidate;
+      await this.assistantSkills.install(directory, manifest, () => {
+        signal.throwIfAborted();
+        if (candidateFailed) throw new Error(PLUGIN_OPERATION_UNAVAILABLE);
         const current = this.installed.get(id)?.current;
         if (current !== previous) throw new Error(PLUGIN_REGISTRATION_CHANGED);
         this.setRecord(id, record);
-      });
-      this.redactionSecrets.set(id, new Map(Object.entries(secrets)));
-      this.processes.set(id, candidate);
-      this.loaded.set(id, { screenSchema: {}, appends, presets: artifact.presets, manifest, instance: candidate, pending: new Set(), screens, get badge() { return badge; }, notifications, screenSignals });
-      committed = true;
-      this.disabling.delete(id);
-      this.errors.delete(id);
+        this.redactionSecrets.set(id, new Map(Object.entries(secrets)));
+        this.processes.set(id, instance);
+        this.loaded.set(id, { screenSchema: {}, appends, presets: artifact.presets, manifest, instance, pending: new Set(), screens, get badge() { return badge; }, notifications, screenSignals });
+        committed = true;
+        this.disabling.delete(id);
+        this.errors.delete(id);
+      }, signal);
       // Remaining calls belong to the previous process even after routing switches.
       try { await this.drainAndDispose(oldLive, oldProcess); }
       catch { this.warn("Previous plugin process disposal failed after activation"); }
