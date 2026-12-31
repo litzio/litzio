@@ -36,12 +36,17 @@ export function ensureFrontMatter(document: MystDocument): void {
 }
 
 /** Shared YAML document for semantic metadata edits; preserves comments and unrelated settings. */
-export function metadata(document: MystDocument) {
+export function metadata(document: MystDocument, options?: { intAsBigInt: boolean }) {
   const node = document.children[0];
   if (node?.[FRONT_MATTER_FIELD] !== true) throw new DocumentDiagnosticError("native-metadata", "Native frontmatter is required");
-  const yaml = parseDocument(String(node.value ?? ""));
+  const yaml = parseDocument(String(node.value ?? ""), options);
   if (yaml.errors.length || !isMap(yaml.contents)) throw new DocumentDiagnosticError("native-metadata", "Invalid native frontmatter");
   return { node, yaml };
+}
+
+/** Keep exact integers for comparison. YAML's toJSON would round them back to numbers. */
+export function metadataForComparison(document: MystDocument): unknown {
+  return metadata(document, { intAsBigInt: true }).yaml.toJS();
 }
 
 /** The frontmatter fields Litzio interprets; others belong to other tools. */

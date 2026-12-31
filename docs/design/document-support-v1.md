@@ -1,7 +1,7 @@
 # Native document support v1
 
 - Status: Implemented
-- Last verified: 2026-12-18 — #2662의 사본·이동 참조와 텍스트 Markdown 사본 제한을 Core 링크 및 Host 파일 작업 시험으로 확인했다. 다른 절은 재검증하지 않았다.
+- Last verified: 2026-12-31 — Core 비교 시험으로 YAML 정수 정밀도, 숫자와 문자열의 구분, 같은 값의 다른 표기와 주석·키 순서 처리를 확인했다.
 - Scope: Core, CLI and shared Editor Hosts; [ADR-0006](../adr/0006-native-document-boundary.md) and [ADR-0002](../adr/0002-document-persistence-semantic-ownership.md).
 
 ## Text files in the Editor (#817)
@@ -497,7 +497,10 @@ are not changes in meaning. Moves remain removal plus addition; only same-positi
 replacement runs are paired, for equal block kinds whose fingerprints do not occur
 on the other side and whose payload text shares at least 50% of the longer payload
 (using jsdiff diffChars, 100ms timeout). Payload excludes schema/field names. Ambiguous replacement runs remain removed/added. Frontmatter YAML
-values compare separately (`documentChanged`); comments and key order do not count.
+values compare separately (`documentChanged`). Integer values retain their full
+precision, including in nested collections. Decimal and hexadecimal integers of
+the same value compare equal, as do `1` and `1.0`. A quoted numeric string differs
+from the number. Comments and key order do not count.
 Paths are valid only within their own input snapshot and never identify a persistent block.
 
 Bounds: at most 10000 blocks total, 2000000 UTF-16 fingerprint units, and a 500ms

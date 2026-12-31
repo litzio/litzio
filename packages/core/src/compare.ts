@@ -3,7 +3,7 @@ import type { NodePath } from "./document.ts";
 import { getEditableDocument } from "./editable.ts";
 import type { MystDocument } from "./myst/tree.ts";
 import { semanticFingerprint } from "./myst/fingerprint.ts";
-import { metadata } from "./myst/metadata.ts";
+import { metadataForComparison } from "./myst/metadata.ts";
 import type { EditableBlock } from "./editable.ts";
 
 export type BlockChange = { kind: "added" | "removed" | "changed"; before?: NodePath; after?: NodePath; details: string[] };
@@ -46,6 +46,15 @@ function similar(before: EditableBlock, after: EditableBlock): boolean {
     .reduce((length, part) => length + part.value.length, 0) / Math.max(a.length, b.length) >= 0.5;
 }
 
+function metadataKey(document: MystDocument) {
+  return JSON.stringify(semantic(metadataForComparison(document), false), (_, value: unknown) => {
+    // Tag strings too so no literal can imitate an integer. Keep 1 and 1.0 equivalent.
+    if (typeof value === "string") return `s:${value}`;
+    if (typeof value === "bigint" || typeof value === "number" && Number.isInteger(value)) return `i:${BigInt(value)}`;
+    return value;
+  });
+}
+
 /** Snapshot-relative paths; moves remain removal + addition. No source formatting diff. */
 export function compareDocuments(before: MystDocument, after: MystDocument): DocumentComparison {
   const a = getEditableDocument(before), b = getEditableDocument(after);
@@ -73,5 +82,5 @@ export function compareDocuments(before: MystDocument, after: MystDocument): Doc
     if (!group.added) old += count;
     if (!group.removed) next += count;
   }
-  return { changes, documentChanged: JSON.stringify(semantic(metadata(before).yaml.toJSON(), false)) !== JSON.stringify(semantic(metadata(after).yaml.toJSON(), false)) };
+  return { changes, documentChanged: metadataKey(before) !== metadataKey(after) };
 }
