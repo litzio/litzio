@@ -205,7 +205,9 @@ async (page, { closeSettingsDialog, screenshots = false, fullLayout = true, open
   const openLogs = recovery.getByRole('button', {name:'Open log folder'});
   await openLogs.click();
   await expect(openLogs).toBeDisabled();
-  await page.evaluate(() => window.__desktop.finishLogs());
+  await expectSteadyLayout(recovery, () => page.evaluate(() => { window.__desktop.failLogs = true; window.__desktop.finishLogs(); }));
+  await expect(openLogs).toHaveAccessibleDescription('Could not open the log folder.');
+  await page.evaluate(() => { window.__desktop.failLogs = false; });
   await expect(openLogs).toBeEnabled();
   await recovery.getByText('Details', {exact:true}).click();
   const bounds = await recovery.boundingBox();

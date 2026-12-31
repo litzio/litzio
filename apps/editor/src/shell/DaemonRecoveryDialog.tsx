@@ -79,7 +79,7 @@ export function DaemonRecoveryDialog({ desktop, failure, busy, hasUnsavedWork, c
           setOpeningLog(true);
           void desktop.openLogFolder().catch(() => setLogError(true)).finally(() => setOpeningLog(false));
         }}>{t("Open log folder")}</Button>
-        <FieldError id="daemon-log-error" inline>{logError ? t("Could not open the log folder.") : ""}</FieldError>
+        <FieldError id="daemon-log-error" passive side="top">{logError ? t("Could not open the log folder.") : ""}</FieldError>
       </details>
       <DialogFooter>
         <Button ref={dismiss} size="sm" variant="outline" onClick={close}>{t("Close")}</Button>

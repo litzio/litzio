@@ -393,7 +393,7 @@ function ImageFigureView({ node, editor, selected, getPos, view, documentPath: i
         </div>
         <NumberField editor={editor} getPos={getPos} testId="figure" draft={numberDraft} onChange={() => setError("")} disabled={validating} />
         </div>
-        {canRename ? <details key={String(editing)} open={filenameDraft || !!error || undefined}>
+        {canRename ? <details key={String(editing)} open={filenameDraft || errorField === "filename" || undefined}>
           <summary><ChevronRight aria-hidden="true" />{i18n.t("Advanced")}</summary>
           <div className="figure-image-field"><div className="form-field"><label className="form-label" htmlFor={`${formId}-filename`}>{i18n.t("File name")}</label>
             <Input id={`${formId}-filename`} aria-invalid={!!error && errorField === "filename" || undefined}

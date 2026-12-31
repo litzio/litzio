@@ -444,7 +444,7 @@ export function PluginSettings({ desktop, navigation, focus, detail, sources, sh
         {plugin && needsConnection(plugin) && <PluginState tone="warning" label={i18n.t("Connection details needed")} />}
       </div>
       <p>{about?.intro?.summary ?? current.description}</p>
-      <div className="plugin-actions">
+      <div className="plugin-actions" aria-describedby={problem?.id === current.id ? dialogError : undefined}>
         {progress && !progress.error ? <PluginApplySteps progress={progress} /> : applying ?
           <Status variant="plain" tone="progress" label={i18n.t(attempt.action === "install" ? "Installing" : "Updating")} /> :
           plugin ? canUpdate(plugin) && <Button size="sm" variant={screen ? "outline" : "default"} disabled={locked}
@@ -485,7 +485,7 @@ export function PluginSettings({ desktop, navigation, focus, detail, sources, sh
           </PopoverContent>}
         </Popover>
       </div>
-      {problem?.id === current.id && <FieldError inline id={dialogError}>{problem.message}</FieldError>}
+      {problem?.id === current.id && <FieldError passive side="top" id={dialogError}>{problem.message}</FieldError>}
       {progress?.error && <PluginApplySteps progress={progress} />}
       {plugin ? diagnostics(plugin) : current.entry && !current.entry.compatible && <p role="status">{compatibilityHint(current.entry)}</p>}
     </header>}
@@ -809,9 +809,9 @@ function ConnectionSettings({ plugin, change, busy, listRead }: { plugin: Plugin
     {Object.entries(plugin.settingsSchema?.properties ?? {}).map(([key, field]) => {
       const id = `${prefix}-${key}`, state = states[key];
       const common = { id, "aria-invalid": !!state?.error, "aria-describedby": state?.error ? `${id}-error` : state?.status ? `${id}-status` : undefined };
-      const feedback = state?.status ? <span id={`${id}-status`} role="status">{i18n.t(state.status)}</span> : undefined;
+      const feedback = <span className="block min-h-lh" id={`${id}-status`} role="status">{state?.status && i18n.t(state.status)}</span>;
       return <div key={key}>
-        <FieldError inline id={`${id}-error`}>{state?.error ? i18n.t("Save failed") + ": " + state.error : null}</FieldError>
+        <FieldError passive side="top" align="end" id={`${id}-error`}>{state?.error ? i18n.t("Save failed") + ": " + state.error : null}</FieldError>
         {field.type === "boolean" ? <SettingsSwitch label={<SettingLabel title={field.title ?? key} description={field.description} />} description={feedback} disabled={busy} checked={draft[key] === true}
           invalid={!!state?.error} describedBy={state?.error ? `${id}-error` : undefined} onChange={value => { dirty.current.add(key); edits.current[key] = (edits.current[key] ?? 0) + 1; setDraft(d => ({ ...d, [key]: value })); save(key, value); }} /> :
           ["string", "number", "integer"].includes(field.type ?? "") ? <Row label={<label htmlFor={id}><SettingLabel title={field.title ?? key} description={field.description} /></label>} description={feedback}>
@@ -863,7 +863,7 @@ function PluginSecrets({ plugin, busy, change, listRead }: { plugin?: Plugin; bu
             }</span>
             {!pending && secret.error ? <PluginDetail>{i18n.t("Unable to read this secret. Delete or replace it.")}</PluginDetail> : null}
           </div>
-          <FieldError inline id={`${id}-error`}>{problem}</FieldError>
+          <FieldError passive side="top" align="end" id={`${id}-error`}>{problem}</FieldError>
         </>}><Input id={id} type="password" aria-invalid={!!problem} aria-describedby={problem ? `${id}-status ${id}-error` : `${id}-status`} autoComplete="new-password" disabled={!supported || busy || saving} value={values[secret.id] ?? ""} onChange={e => setValues(v => ({ ...v, [secret.id]: e.target.value }))} /></Row>
         <div className="settings-actions"><Button type="submit" size="sm" disabled={!supported || busy || saving || !values[secret.id]}>{i18n.t("Save secret")}</Button>
         {(secret.configured || secret.error) && <Button type="button" size="sm" variant="destructive" disabled={!supported || busy || saving} onClick={event => { deleteButton.current = event.currentTarget; setDeleteProblem(""); setDeleting({ id: secret.id, title: secret.title }); }}>{i18n.t("Delete secret")}</Button>}</div>

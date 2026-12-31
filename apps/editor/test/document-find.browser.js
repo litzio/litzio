@@ -104,6 +104,8 @@ async (page, { closeSettingsDialog, openPath, reloadDocument, assertSavedSource,
   await expect(count).toHaveText('1 / 1');
   check(await active.evaluate(n => !!n.closest('td, th')), 'The match is not in the table cell');
   await shot('table-cell');
+  await expectSteadyLayout(bar.locator('input, button'), () => input.fill('Filler'));
+  await expect(count).toHaveText(/\d+ \/ 60/);
   await input.fill('endnoteword');
   await expect(count).toHaveText('1 / 1');
   check(await active.evaluate(n => !!n.closest('.footnote-definition-body')), 'The match is not in the endnote definition');

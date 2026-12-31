@@ -1,15 +1,16 @@
+import { FieldError } from "../ui/primitives.tsx";
 import { GroupBranch, ParentToggles, sections } from "./Parents.tsx";
 import { PanelScroll } from "../components/ui/scrollbar.tsx";
 import { useSignalPreference } from "./SignalPanel.tsx";
 import { GroupHeading, GroupPicker, groupId, parentOff, useHiddenGroups } from "./Groups.tsx";
-import { useMemo, useRef, useState } from "react";
+import { useMemo, useRef, useState, useId } from "react";
 import { Popover as BasePopover } from "@base-ui/react/popover";
 import { Popover, PopoverContent } from "../components/ui/popover.tsx";
 import { displayName, fullName, type Preset, type Source } from "./api.ts";
 import { groupTitle } from "./names.ts";
 import { NameText } from "./NameText.tsx";
 import { dashes, palette } from "./draw.ts";
-import { ArrowDownAZ, BetweenHorizontalStart, ListOrdered, Plus, X, Check, PanelBottomClose, PanelBottomOpen, PanelLeftClose, PanelLeftOpen } from "lucide-react";
+import { EyeOff, ArrowDownAZ, BetweenHorizontalStart, ListOrdered, Plus, X, Check, PanelBottomClose, PanelBottomOpen, PanelLeftClose, PanelLeftOpen } from "lucide-react";
 import { Button } from "../components/ui/button.tsx";
 import { Input } from "../components/ui/input.tsx";
 import { Dialog, DialogContent, DialogFooter, DialogTitle } from "../components/ui/dialog.tsx";
@@ -175,6 +176,7 @@ export function Fold({ side, open, toggle }: { side?: boolean; open: boolean; to
 
 export type AxisEdit = { graph?: number; bounds: Range };
 export function AxisDialog({ edit, apply, close }: { edit: AxisEdit; apply(range?: Range): void; close(): void }) {
+  const errorId = useId();
   const [error, setError] = useState(false);
   const horizontal = edit.graph === undefined;
   const labels = horizontal
@@ -210,15 +212,12 @@ export function AxisDialog({ edit, apply, close }: { edit: AxisEdit; apply(range
             {labels.map((label, i) => (
               <label className="grid gap-2" key={label}>
                 {label}
-                <Input autoFocus={!i} defaultValue={edit.bounds[i]} />
+                <Input autoFocus={!i} defaultValue={edit.bounds[i]} aria-invalid={error || undefined}
+                  aria-describedby={error ? errorId : undefined} onChange={() => setError(false)} />
               </label>
             ))}
           </div>
-          {error && (
-            <div role="alert" className="text-destructive">
-              {i18n.t("Enter a valid range in increasing order.")}
-            </div>
-          )}
+          <FieldError passive side="top" id={errorId}>{error && i18n.t("Enter a valid range in increasing order.")}</FieldError>
           <DialogFooter>
             {!horizontal && (
               <Button type="button" variant="outline" className="mr-auto" onClick={() => apply()}>
@@ -334,6 +333,7 @@ export function Signals({
   const empties = remaining(foldable.empty);
   const sort = i18n.t(alphabetical ? "Restore file order" : "Sort by signal name");
   const clear = i18n.t("Clear signal search");
+  const hiddenCount = i18n.t("In hidden groups: {{n}}", { n: hiddenMatches });
   // Reuse unchanged rows while narrowing a large list.
   const rows = useMemo(() => {
     const selected = new Set(chosen);
@@ -380,7 +380,7 @@ export function Signals({
         <div className="relative min-w-0 flex-1">
           <Input
             ref={input}
-            className={path && filter ? "pr-8" : ""}
+            className={path && filter ? "pr-[calc(35%+2.25rem)]" : ""}
             placeholder={i18n.t("Search signals")}
             aria-label={i18n.t("Search signals")}
             value={filter}
@@ -391,6 +391,13 @@ export function Signals({
             }}
             onChange={(e) => setFilter(e.target.value)}
           />
+          {search && path && <span className="type-helper absolute right-9 top-1/2 max-w-[35%] -translate-y-1/2 truncate text-right leading-tight" role="status">
+            {i18n.t("Found {{n}}", { n: matches.length })}
+            {hiddenMatches > 0 && <span className="flex items-center justify-end gap-1" title={hiddenCount}>
+              <span className="sr-only">{hiddenCount}</span>
+              <EyeOff className="size-[1em]" aria-hidden="true" /><span aria-hidden="true">{hiddenMatches}</span>
+            </span>}
+          </span>}
           {path && filter && <Tooltip>
             <TooltipTrigger render={<Button size="icon-sm" variant="ghost" aria-label={clear}
               className="absolute right-1 top-1/2 -translate-y-1/2"
@@ -408,8 +415,6 @@ export function Signals({
           <TooltipContent>{sort}</TooltipContent>
         </Tooltip>}
       </div>
-      {search && path && <span className="type-helper" role="status">{i18n.t("Found {{n}}", { n: matches.length })}
-        {hiddenMatches > 0 && <> · {i18n.t("In hidden groups: {{n}}", { n: hiddenMatches })}</>}</span>}
       <label className="series-constants">
         <input type="checkbox" checked={hide} onChange={(e) => setHide(e.target.checked)} />
         {hide && constants ? i18n.t("Hidden constants ({{n}})", { n: constants }) : i18n.t("Hide constant signals")}

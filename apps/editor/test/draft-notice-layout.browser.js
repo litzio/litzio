@@ -39,7 +39,7 @@ async (page, { openPath, expect, screenshots }) => {
     const original = await input.inputValue();
     const before = await geometry();
     await capture(`${width}-idle`);
-    await input.pressSequentially('x');
+    await expectSteadyLayout(row.locator('button:visible'), () => input.pressSequentially('x'));
     await notice.waitFor();
     await frame();
     const typed = await geometry();
@@ -59,8 +59,8 @@ async (page, { openPath, expect, screenshots }) => {
     const full = language === 'ko' ? '저장과 소스에는 적용된 내용만 포함됩니다. 편집 초안은 적용해야 저장됩니다.'
       : 'Save and Source include applied content only. Unapplied edit drafts stay unsaved until you apply them.';
     await expect(notice).toHaveAccessibleName(`${short}. ${full}`);
-    await expect(notice.locator('.draft-indicator-label')).toBeVisible({ visible: width === 1440 });
-    await expect(notice.locator('svg')).toBeVisible({ visible: width === 640 });
+    await expect(notice.locator('svg')).toBeVisible();
+    expect(bounds.width).toBe(28);
     await notice.hover();
     await expect(page.getByTestId('draft-indicator-description')).toBeVisible();
     await expect(page.getByTestId('draft-indicator-description')).toHaveText(full);

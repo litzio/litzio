@@ -9,8 +9,7 @@ import { i18n } from "../i18n.ts";
 import { childPath } from "../shell/document-path.ts";
 import { FolderDialog } from "../shell/FolderDialog.tsx";
 import { NewDialog } from "../shell/NewDialog.tsx";
-import { FieldError } from "../ui/primitives.tsx";
-import { WorkflowField, WorkflowValueInput } from "./WorkflowValueInput.tsx";
+import { useWorkflowError, WorkflowField, WorkflowValueInput } from "./WorkflowValueInput.tsx";
 import { outputStart, type Trigger, type ValueOption } from "./workflow-editor-model.ts";
 
 export const triggerLabel = (kind: Trigger["kind"]) => ({
@@ -25,6 +24,8 @@ export function WorkflowTriggerFields({ client, trigger, path, issue, onChange }
   const [picking, setPicking] = useState(false);
   const [extensions, setExtensions] = useState<string>();
   const daysErrorId = useId();
+  const daysError = issue(path + ".days");
+  const feedback = useWorkflowError(daysErrorId, daysError);
   const choose = useRef<HTMLButtonElement>(null);
   const formatter = new Intl.DateTimeFormat(i18n.language, { weekday: "short", timeZone: "UTC" });
 
@@ -53,12 +54,11 @@ export function WorkflowTriggerFields({ client, trigger, path, issue, onChange }
       onChange={event => onChange({ ...trigger, minutes: event.target.valueAsNumber })} />}
   </WorkflowField>;
   const days = trigger.days ?? WORKFLOW_WEEKDAYS;
-  const daysError = issue(path + ".days");
   return <>
     <WorkflowField label={i18n.t("Time")} path={path + ".time"} error={issue(path + ".time")}>
       {control => <Input {...control} type="time" value={trigger.time} onChange={event => onChange({ ...trigger, time: event.target.value })} />}
     </WorkflowField>
-    <fieldset className="workflow-days" data-workflow-field={path + ".days"} aria-invalid={!!daysError || undefined}
+    <fieldset {...feedback.events} className="workflow-days" data-workflow-field={path + ".days"} aria-invalid={!!daysError || undefined}
       aria-describedby={daysError ? daysErrorId : undefined}>
       <legend className="form-label">{i18n.t("Days")}</legend>
       {WORKFLOW_WEEKDAYS.map((day, index) => <Checkbox key={day} label={formatter.format(Date.UTC(2024, 0, 7 + index))}
@@ -66,7 +66,7 @@ export function WorkflowTriggerFields({ client, trigger, path, issue, onChange }
           const next = checked ? [...days, day] : days.filter(item => item !== day);
           onChange({ ...trigger, days: next.length === WORKFLOW_WEEKDAYS.length ? undefined : next });
         }} />)}
-      <FieldError inline id={daysErrorId}>{daysError}</FieldError>
+      {feedback.message}
     </fieldset>
   </>;
 }

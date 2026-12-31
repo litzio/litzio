@@ -1139,16 +1139,16 @@ async (page, { openFolderPicker, waitForActivePath, folderFixture, expect, scree
   }
   await item(screenshots ? '새 문서…' : 'New document…').click();
   await filename.fill('index.md');
-  await filename.press('Enter');
+  const nextRow = filename.locator('xpath=ancestor::li/following-sibling::li[1]');
+  await expectSteadyLayout(filename.or(nextRow), () => filename.press('Enter'));
   const collision = screenshots ? '이름이 같은 파일이 이미 있습니다.' : 'file already exists';
   await expect(filename).toHaveAccessibleDescription(collision);
   await expect(filename).toBeFocused();
-  const errorLine = sidebar.getByRole('alert').filter({hasText:collision});
+  const errorLine = page.getByRole('alert').filter({hasText:collision});
   await expect(errorLine).toBeVisible();
   const inputBounds = await filename.boundingBox(), errorBounds = await errorLine.boundingBox();
-  const nextBounds = await filename.locator('xpath=ancestor::li/following-sibling::li[1]').boundingBox();
-  assert(errorBounds.y >= inputBounds.y + inputBounds.height && errorBounds.y + errorBounds.height <= nextBounds.y,
-    'The message takes space below the input without covering the next row');
+  assert(errorBounds.y + errorBounds.height <= inputBounds.y || errorBounds.y >= inputBounds.y + inputBounds.height,
+    'The floating error must leave the current input visible');
   assert((await read(existingPath)).revision === beforeExisting.revision && await current() === 'added.md', 'Existing file and current document survive a rejected creation');
   await expect(filename).toHaveValue('index.md');
   if (screenshots) {

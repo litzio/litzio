@@ -738,8 +738,9 @@ async (page, { expect, screenshots, withBlockHover }) => {
   await filter.getByLabel('Minimum',{exact:true}).fill('99');
   const maximum = filter.getByLabel('Maximum',{exact:true});
   await maximum.fill('1');
-  await filter.getByRole('button',{name:'Apply',exact:true}).click();
-  await expect(table.locator('tbody').getByRole('alert')).toHaveText('Check the range.');
+  await expectSteadyLayout(table.locator('tbody'), () => filter.getByRole('button',{name:'Apply',exact:true}).click());
+  await expect(table.locator('tbody tr')).toHaveCount(50);
+  await expect(page.locator('.field-error-popover [role=alert]')).toHaveText('Check the range.');
   await expect(maximum).toHaveAccessibleDescription('Check the range.');
   await expect(table.getByRole('button',{name:'Filter score',exact:true})).toHaveAttribute('aria-pressed','false');
   await maximum.fill('');
@@ -750,24 +751,32 @@ async (page, { expect, screenshots, withBlockHover }) => {
   await expect(table.locator('tbody tr')).toHaveCount(50);
   await expect(table.locator('tbody tr').first()).toContainText('100');
 
+  await table.getByRole('button',{name:'Next',exact:true}).click();
+  const pageRows = table.locator('tbody tr');
+  await expect(pageRows).toHaveCount(11);
+  const secondPage = await pageRows.allTextContents();
   const tableViewport = page.viewportSize();
   await page.setViewportSize({width:640,height:1000});
-  await table.evaluate(node => { node.scrollLeft = node.scrollWidth; });
+  const scroller = table.locator('.view-table-scroll');
+  await scroller.evaluate(node => { node.scrollLeft = node.scrollWidth; });
   await table.getByRole('button',{name:'Filter date',exact:true}).click();
   await activeFilter.getByLabel('Minimum',{exact:true}).fill('2026-12-03T12:00');
   await activeFilter.getByLabel('Maximum',{exact:true}).fill('2026-12-01T12:00');
   await activeFilter.getByRole('button',{name:'Apply',exact:true}).click();
-  const rangeError = table.getByRole('alert');
+  const rangeError = page.locator('.field-error-popover [role=alert]');
   await expect(rangeError).toHaveText('Check the range.');
+  await expect(pageRows).toHaveText(secondPage);
+  await expect(table.getByRole('button',{name:'Next',exact:true})).toBeDisabled();
+  expect(await scroller.evaluate(node => node.scrollLeft)).toBeGreaterThan(0);
   expect(await rangeError.evaluate(node => {
-    const region = node.closest('.view-table-scroll');
-    const viewport = region.getBoundingClientRect();
+    const viewport = { left: 0, right: innerWidth };
     const text = document.createRange();
     text.selectNodeContents(node);
     const lines = [...text.getClientRects()].filter(rect => rect.width > 0);
-    return region.scrollLeft > 0 && lines.length > 0 && lines.every(rect => rect.left >= viewport.left && rect.right <= viewport.right);
+    return lines.length > 0 && lines.every(rect => rect.left >= viewport.left && rect.right <= viewport.right && rect.top >= 0 && rect.bottom <= innerHeight);
   }), 'The full range error is visible with the table scrolled right').toBe(true);
   await activeFilter.getByRole('button',{name:'Cancel',exact:true}).click();
+  await expect(rangeError).toHaveCount(0);
   await page.setViewportSize(tableViewport);
 
   await navigation.getByRole('button',{name:'Document view',exact:true}).click();

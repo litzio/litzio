@@ -79,12 +79,12 @@ async (page, { expect, openFolderPicker, openPath, pluginFixture, screenshots, b
     await expect(refused).not.toBeChecked();
     const refusal = page.waitForResponse(response => response.url() === origin + "/api/workflows" &&
       response.request().postDataJSON()?.action === "enable");
-    await refused.click();
+    await expectSteadyLayout(panel.locator("button:visible"), () => refused.click());
     const response = await refusal;
     expect(response.status()).toBe(400);
     expect(await response.json()).toMatchObject({ code: "duplicate_trigger_folder", receipt: { outcome: "refused" } });
     const reason = screenshots ? "이 흐름의 시작 조건이 같은 폴더를 가리킵니다." : "Multiple triggers in this workflow point to the same folder.";
-    await expect(row(arrival.name).getByRole("alert")).toHaveText(reason);
+    await expect(page.getByRole("alert").filter({ hasText: reason })).toHaveText(reason);
     await expect(refused).not.toBeChecked();
     await expect(refused).toHaveAccessibleDescription(reason);
     await capture("refusal-ko-1440-light", 1440, 900, "light", "workflows-2411");
@@ -218,6 +218,9 @@ async (page, { expect, openFolderPicker, openPath, pluginFixture, screenshots, b
   await page.getByRole("button", { name: "Draft notes", exact: true }).click();
   await expect(operationPicker).toBeFocused();
   await panel.getByRole("textbox", { name: "Draft location", exact: true }).fill("draft.md");
+  await folder.fill("in");
+  await expectSteadyLayout(panel.locator(".workflow-map-item"), () => folder.fill("가".repeat(160)));
+  await folder.fill(folderPath);
   if (screenshots) await folder.fill("C:/Automation/Meetings/Incoming recordings");
   await operationPicker.click();
   await page.getByRole("textbox", { name: "Search operations" }).fill("normalize");
@@ -280,6 +283,21 @@ async (page, { expect, openFolderPicker, openPath, pluginFixture, screenshots, b
     await startCard.press("Enter");
     await expect(folder).toBeVisible();
   }
+  const workflowName = panel.getByRole("textbox", { name: "Name", exact: true });
+  await folder.clear();
+  await workflowName.clear();
+  await panel.locator(".workflow-surface").evaluate(node => { node.scrollTop = 0; });
+  await expectSteadyLayout(panel.locator(".workflow-editor input:visible, .workflow-editor textarea:visible"), save);
+  await expect(workflowName).toBeFocused();
+  await expect(folder).toHaveAttribute("aria-invalid", "true");
+  await expect(folder).toHaveAccessibleDescription(/.+/);
+  const visibleError = page.locator(".field-error-popover [role=alert]:visible");
+  await expect(visibleError).toHaveCount(1);
+  await expect(workflowName).toHaveAccessibleDescription(await visibleError.innerText());
+  await folder.focus();
+  await expect(visibleError).toHaveAttribute("id", await folder.getAttribute("aria-describedby"));
+  await folder.fill(folderPath);
+  await workflowName.fill(buildName);
   await save();
   const approvalTitle = panel.getByRole("textbox", { name: "Approval title", exact: true });
   await expect(approvalTitle).toBeFocused();

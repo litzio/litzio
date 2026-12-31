@@ -24,4 +24,3 @@
 /* The notice does not contribute intrinsic width; the table determines the pair. */
 .data-table-content { display: grid; grid-template-columns: minmax(0, 1fr); width: max-content; max-width: 100%; }
 .data-table-content > .in-place-status { contain: inline-size; min-width: 0; overflow-wrap: anywhere; }
-.data-table-range-error { position: sticky; inset-inline-start: var(--space-3); max-inline-size: calc(100cqi - 2 * var(--space-3)); }
