@@ -1,7 +1,7 @@
 # Complete app reset (#1285)
 
 - Status: Implemented
-- Last verified: 2026-12-27 — [#2905](https://github.com/litzio/litzio/issues/2905)의 취소 대기 중 설치 요청, 부모 조기 종료와 취소 표시 조회 실패를 Windows에서 main·helper 대역으로 확인했다. 취소 파일과 재실행 실패는 임시 폴더의 helper로, 확인 화면은 브라우저 대역으로 검사했다. 실제 초기화와 Windows 대화상자의 시각 검증은 하지 않았다.
+- Last verified: 2026-12-31 — Windows에서 Desktop main과 창·helper 대역으로 분리 창의 작업 확인, 초기화 중 입력 차단, 취소 후 복원과 정상 종료를 확인했다. 실제 초기화와 Windows 대화상자의 시각 검증은 하지 않았다.
 - Scope: 로컬 Desktop profile과 Litzio 소유 Host 데이터 초기화. 외부 서비스·외부 브라우저·공급자 계정은 삭제하지 않는다.
 - Authority: [#1285](https://github.com/litzio/litzio/issues/1285)의 소유자 결정, [ADR-0015](../adr/0015-shared-host-operations.md), [ADR-0016](../adr/0016-shared-local-daemon-host.md). 관련 현재 계약은 [Desktop distribution](desktop-distribution-v1.md), [HTTP Host](http-host-v1.md), [Editing session and Save](editing-session-save-v1.md)다.
 
@@ -79,8 +79,8 @@ Vite도 문서·asset middleware가 수락한 promise를 SSR module loading부�
 Desktop 경로:
 
 1. 실제 경로 계획을 검토하고 삭제 범위와 외부 유지 데이터를 확인한다.
-2. 창 입력을 막고 기존 `askEditorToRestart`와 모든 탭의 pending-work 검사로 미저장 편집·초안·진행 작업을 거부한다. 기존 복구 삭제 동의와 새 미저장 작업 보호를 혼동하지 않는다.
-3. helper의 준비 응답을 받은 다음 창 닫기를 요청한다. 창이 닫혔다는 확인을 받은 뒤에만 별도 IPC로 삭제를 승인한다. 준비 실패, 늦은 `beforeunload` 거부, 닫기 시간 초과 등으로 취소하면 디스크 기록, IPC 통지, 소유한 helper 중지를 차례로 시도한다. 앞 단계의 실패가 다음 단계를 막지 않는다. 중지를 확인하지 못하면 시스템 언어에 따라 한국어 또는 영어로 기존 오류 대화상자에서 창을 닫지 말고 기다린 뒤 작업을 저장하도록 안내한다. 초기화 중에 들어온 업데이트 설치 요청은 거부한다. helper 종료가 확인된 뒤에만 임시 폴더를 정리하고 주 창의 입력을 다시 허용한다.
+2. 분리 창의 작업 상태를 확인하지 못했거나 남은 작업이 있으면 시작하지 않는다. 초기화를 시작하면 계획을 다시 읽기 전에 주 창과 열린 분리 창의 입력을 막고 새 분리 창을 열지 않는다. 기존 `askEditorToRestart`와 모든 탭의 pending-work 검사로 미저장 편집·초안·진행 작업을 거부한다. 기존 복구 삭제 동의와 새 미저장 작업 보호를 혼동하지 않는다.
+3. helper의 준비 응답을 받은 다음 창 닫기를 요청한다. 창이 닫혔다는 확인을 받은 뒤에만 별도 IPC로 삭제를 승인한다. 준비 실패, 늦은 `beforeunload` 거부, 닫기 시간 초과 등으로 취소하면 디스크 기록, IPC 통지, 소유한 helper 중지를 차례로 시도한다. 앞 단계의 실패가 다음 단계를 막지 않는다. 중지를 확인하지 못하면 시스템 언어에 따라 한국어 또는 영어로 기존 오류 대화상자에서 창을 닫지 말고 기다린 뒤 작업을 저장하도록 안내한다. 초기화 중에 들어온 업데이트 설치 요청은 거부한다. helper 종료가 확인된 뒤에만 임시 폴더를 정리한다. 취소가 끝나면 초기화가 입력을 막은 창 중 여전히 열려 있는 창만 다시 활성화한다.
 4. helper는 30초 대기 중 별도 승인을 받지 못하거나 취소 통지 또는 취소 파일이 있으면 삭제와 재실행을 모두 건너뛴다. 승인과 취소가 함께 오면 취소가 우선한다. 승인 후 부모가 종료됐을 때 취소 파일의 유무를 확인할 수 없으면 삭제하지 않고 6단계에서 실패 결과를 기록하고 앱을 다시 시작한다. 승인 뒤에도 정확한 부모 PID/생성 identity의 종료를 확인한 뒤 공용 apply를 호출한다. 기존 `window-all-closed` 경로가 업데이트 timer를 멈추고 자신이 시작한 daemon의 종료를 기다린다. 종료를 확인하지 못하면 marker로 삭제를 막는다. 다른 Desktop/Host/CLI actor 및 기존 discovery/work 기록의 live owner도 거부한다. CLI-owned daemon·다른 채널 writer는 강제로 종료하지 않는다.
 5. 경로 전체를 사전 검사하고 root·보호 위치·junction/symlink 대상/ancestor·종류 오류를 거부한다. 소유 디렉터리 내부 링크는 외부를 따라가지 않고 링크만 제거한다. 각 실제 삭제 뒤 잔존을 검사하며 실패를 성공으로 바꾸지 않는다. 외부 프로세스의 임의 경로 교체에 대한 OS sandbox를 주장하지 않는다.
 6. helper가 프로필 밖 임시 receipt를 남기고 앱을 다시 시작한다. 다음 시작은 실패/부분 실패를 실제 경로 결과와 함께 알린다. exclusive gate 해제 실패도 이미 얻은 삭제 receipt를 버리지 않고 uncertain으로 보고한다. receipt 쓰기 실패도 다시 시작해 누락 결과를 알린다. 읽기 시도 뒤에는 결과 파일과 비어 있는 임시 폴더를 정리한다. 재실행 프로세스를 띄우지 못하면 helper가 같은 정리를 한다. 작업을 강제 종료한 뒤에는 공용 임시 폴더를 스캔하지 않는다. atomic rollback이나 자동 retry는 없다.
