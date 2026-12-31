@@ -143,7 +143,8 @@ Viewport support and the 640px acceptance rule follow [DESIGN.md — Layout](../
   and respecting the minimum width. If the upper bound drops below the remembered width,
   the displayed width shrinks until there is room for the remembered width again.
   The document tab row also uses its compact actions when the measured document area
-  is narrower than 512px, so the docked panels leave room for file actions.
+  is narrower than 512px. Below that width, each tab row reduces spacing between
+  actions to leave room for the filename, change indicator and close button.
   Document panel bounds are 240–280px. Bounds live in Adjustable values. Settings
   category width uses its existing default token independently of Explorer resizing.
   See [Explorer at its maximum width beside the docked Assistant](assets/sidebar-width-2376/after-1440-assistant.png).

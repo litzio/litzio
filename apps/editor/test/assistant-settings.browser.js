@@ -82,6 +82,14 @@ async (page, { modelMenu, closeSettingsDialog, expect, openPath, assistantFixtur
   // The right panel used to cover the tab's file menu at this document width.
   await page.getByRole('button', { name: 'File actions', exact: true }).click();
   await expect(page.getByRole('menuitemcheckbox', { name: 'Wide document', exact: true })).toBeVisible();
+  const visibleTab = page.locator('.document-tab[data-selected=true]');
+  expect(await visibleTab.evaluate(tab => {
+    const list = tab.closest('.document-tabs').getBoundingClientRect();
+    const name = tab.querySelector('.document-tab-file').getBoundingClientRect();
+    const dirty = tab.querySelector('.document-tab-dirty').getBoundingClientRect();
+    const close = tab.querySelector('.document-tab-close').getBoundingClientRect();
+    return name.width > 0 && name.left >= list.left - 1 && name.right <= dirty.left + 1 && dirty.right <= close.left + 1 && close.right <= list.right + 1;
+  }), 'The active filename and close button fit beside the document actions').toBe(true);
   await page.keyboard.press('Escape');
   await assistantToggle.click();
   await expect(sidebarResize).toHaveAttribute('aria-valuenow', '648');

@@ -982,6 +982,7 @@ button {
 
 /* The active document's actions stay outside its horizontally scrolling tablist. */
 .document-tab-row {
+  container-type: inline-size;
   display: flex;
   align-items: center;
   min-width: 0;
@@ -3353,6 +3354,13 @@ body:has(.ui-portal [role="menu"]) :is(.app-titlebar, .top-bar) {
 /* Compact tab rows keep a readable filename and full close/Save targets beside
  * all three views and the draft icon. Match the navigation panel's segment inset. */
 .top-bar-actions[data-compact="true"] .view-toggle-option { padding-inline: var(--space-1); }
+/* Leave room for a tab and the overflow menu even at the minimum group width. */
+@container (width < 512px) {
+  .document-tab-file { min-width: 0; }
+  .top-bar-actions[data-compact="true"] { gap: 0; padding-inline: 0; }
+  .top-bar-actions[data-compact="true"] :is(.top-bar-group, .view-toggle) { gap: 0; }
+  .top-bar-actions[data-compact="true"] .top-bar-save { padding-inline: var(--space-1); }
+}
 
 /* Reserve the selected label's extent without adding accessible or copyable text. */
 .view-toggle-label,
