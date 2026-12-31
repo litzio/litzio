@@ -108,6 +108,7 @@ async function start(options: { args?: string[]; loginWriteFails?: boolean; back
     hide() { this.visible = false; }
     hookWindowMessage(message: number, callback: () => void) { this.hooks.set(message, callback); }
     enabled = true;
+    isEnabled() { return this.enabled; }
     setEnabled(enabled: boolean) { this.enabled = enabled; }
     close() {
       if (this.destroyed) return;
@@ -266,8 +267,8 @@ async function start(options: { args?: string[]; loginWriteFails?: boolean; back
   runInNewContext(source, context);
   await setImmediate();
   const window = windows[0]!;
-  const reportPendingWork = (pending: unknown, trusted = true) => {
-    const event = { sender: window.webContents, senderFrame: trusted ? window.webContents.mainFrame : {}, returnValue: undefined as unknown };
+  const reportPendingWork = (pending: unknown, trusted = true, source = window) => {
+    const event = { sender: source.webContents, senderFrame: trusted ? source.webContents.mainFrame : {}, returnValue: undefined as unknown };
     listeners.get("desktop:pending-work")!(event, pending);
     return event.returnValue;
   };
@@ -327,7 +328,13 @@ test("reset handoff requires a reviewed plan, trusted sender and clean work; lat
   assert.deepEqual(stale.resetCalls, []);
   assert.throws(() => stale.invoke("desktop:reset-app", [false, "reviewed-fixture"], false), /Untrusted/);
   const allowed = await start();
+  const detached = allowed.window.openPopup(`${DESKTOP_ENTRY}?detachedTab=de70e213-2bbe-4326-998a-af9d721b5b5f`)!.child;
+  assert.equal((await allowed.invoke("desktop:reset-app", [true, "reviewed-fixture"]) as any).ok, false);
+  assert.equal(allowed.resetCalls.length, 0);
+  assert.equal(detached.enabled, true);
+  assert.equal(allowed.reportPendingWork(false, true, detached), true);
   assert.equal((await allowed.invoke("desktop:reset-app", [true, "reviewed-fixture"]) as any).ok, true);
+  assert.equal(detached.destroyed, true);
   assert.equal(allowed.window.destroyed, true);
   assert.equal(allowed.resetCalls[1].parentStarted, "fixture-parent");
   assert.equal(allowed.resetCalls[1].removeFolders, true);
@@ -370,6 +377,26 @@ for (const failures of [["write"], ["startup", "write"], ["notify"], ["stop"], [
     assert.ok(h.resetCalls.some(call => call.cleanup));
   });
 }
+
+test("reset locks existing detached windows until the cancelled helper exits", async () => {
+  const h = await start({ resetFailures: ["startup", "stop"] });
+  const first = h.window.openPopup(`${DESKTOP_ENTRY}?detachedTab=de70e213-2bbe-4326-998a-af9d721b5b5f`)!.child;
+  const second = h.window.openPopup(`${DESKTOP_ENTRY}?detachedTab=51a6179b-118d-4cb0-92a4-fd417f4b8401`)!.child;
+  const disabled = h.window.openPopup(`${DESKTOP_ENTRY}?detachedTab=4b831182-cd60-4c38-9f31-939774e147fa`)!.child;
+  disabled.setEnabled(false);
+  for (const child of [first, second, disabled]) assert.equal(h.reportPendingWork(false, true, child), true);
+  const reset = h.invoke("desktop:reset-app", [false, "reviewed-fixture"]);
+  assert.deepEqual([h.window.enabled, first.enabled, second.enabled], [false, false, false]);
+  second.destroy();
+  await setImmediate();
+  await setImmediate();
+  assert.equal(h.alerts.length, 1);
+  assert.equal(first.enabled, false);
+  h.helper.emit("exit", 0);
+  assert.equal((await reset as any).ok, false);
+  assert.ok(!h.resetCalls.some(call => call.approve));
+  assert.deepEqual([h.window.enabled, first.enabled, second.enabled, disabled.enabled], [true, true, false, false]);
+});
 
 test("a late install request cannot enable the window before the cancelled reset helper exits", async () => {
   const h = await start({
