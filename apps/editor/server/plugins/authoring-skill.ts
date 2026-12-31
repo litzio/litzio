@@ -127,6 +127,8 @@ Summarize the document in three sentences.
 - Updates can change the path mid-conversation, so tell the assistant in the skill to reread SKILL.md if it cannot find the executable.
 `,
   "screens.md": `${screens}
+Check [Controls](controls.md) with 0–999, loading and ui.FieldError. Keep the next field still.
+
 ## Minimal screen (three UTF-8 files)
 
 litzio-plugin.json
@@ -203,30 +205,6 @@ export default function Screen({React, ui, invoke}) {
 - After edits run install again. Successful reload, disable or Host replacement can discard old screen state. Read file/location diagnostics in the failed install, validate or reload response. Keep error corrections inside the source artifact; do not search app/SDK source.
 `,
   "controls.md": `${controls}
-
-## Keep controls steady
-
-Use the feedback example in references/screens.md. For a short count and a loading state:
-~~~jsx
-const errorId = React.useId();
-return <>
-  <label>Limit<ui.Input value={value} onChange={e => setValue(e.target.value)}
-    aria-invalid={!!error} aria-describedby={error ? errorId : undefined} /></label>
-  <ui.FieldError id={errorId}>{error}</ui.FieldError>
-  <div style={{display:"grid",gridTemplateColumns:"8ch 10em auto",justifyContent:"start",alignItems:"center"}}>
-    <output>{count}</output><span role="status">{busy ? "Loading…" : "Ready"}</span>
-    <ui.Button disabled={busy || !!error} onClick={load}>
-      <span style={{display:"grid"}}>
-        <span style={{gridArea:"1/1",visibility:busy?"hidden":"visible"}} aria-hidden={busy}>Load</span>
-        <span style={{gridArea:"1/1",visibility:busy?"visible":"hidden"}} aria-hidden={!busy}>Loading…</span>
-      </span>
-    </ui.Button>
-  </div>
-  <div style={{height:"8em",overflow:"auto"}}>
-    {busy ? <ui.InPlaceStatus>Loading…</ui.InPlaceStatus> : results}
-  </div>
-</>;
-~~~
 
 ## Menus and compact edits
 
