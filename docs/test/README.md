@@ -10,7 +10,7 @@ Done 한 번의 클릭과 위치를 확인한다. 다섯 종류의 DOM/Tab 순�
 촬영은 별도 수동 [capture script](../design/assets/metadata-popover-1626/capture.browser.js)의
 `metadata-popover-capture --screenshots`로만 한다. 이 이름은 stable CI 목록에 들어가지 않는다.
 
-Last verified: 2026-10-29 (CI execution-policy/quality/scripts tests, browser fixture/shard unit checks, targeted Core parser/quote/patch tests and docs checks; no browser or Desktop execution).
+Last verified: 2026-12-31 (local recovery-reload scenario, capture pass and browser fixture registration).
 
 브랜드 기본값과 대체 브랜드 CI는 [패키저 안내](../guides/branding.md)를 따른다. #859 이전 공개 Beta는 옛 식별자이며 새 Litzio 빌드로의 업데이트·데이터 이전 대상이 아니다. 실제 GitHub 업데이트 검증에는 같은 새 브랜드의 공개 버전 두 개가 필요하다.
 
@@ -410,6 +410,8 @@ Use 1440px as the default comparison width under [ADR-0010](../adr/0010-supporte
 Success fixtures cover supported Markdown with and without frontmatter, including preservation of the existing `litzio` field. Core owns native admission. CLI tests cover exclusive create, failed text/JSON check and unchanged bytes. Host tests cover refused files and Save revalidation. `pnpm browser:test writeability-preflight` opens actual unsupported Markdown in a text tab with Read as the initial view. It also checks the modal Alert and focus return with an intercepted `native-*` HTTP failure, the top error for a permission failure, and preservation of the current document, selection, unsaved content and property drafts. `new-document`, `source-view`, `outline` and `property-drafts` retain their interface checks. Production HTTP and packaged Desktop use the same Core admission.
 
 ## Local recovery regression
+
+`pnpm browser:test recovery-reload` checks that a rejected quick save remains recoverable after a lost status request, Reload and Save, including a refusal to move the parent folder to Trash. Run `pnpm browser:test recovery-reload --screenshots` for the recovery notification and refusal in both themes at 1440 and 1920 pixels.
 
 `pnpm browser:test recovery-storage recovery recovery-structure` checks actual IndexedDB ordering/deletion barriers and the user recovery flow with real Vite files. `recovery-structure` adds New/title/Enter, Equation/Table/Figure content and captions, dirty Restore → Save → Reload, readable fallback and live Korean/English refusal reasons. `pnpm browser:test recovery --screenshots` combines those UI assertions with 1440/640px captures of empty/list/prompt/settings/clear/failure/incompatible states in `tmp/296/`; `pnpm browser:test recovery-structure --screenshots` captures the structured recovery/fallback in `tmp/331-*.png`. The snapshot initialization/Save replay semantics remain covered by `document-session` and Editor tests; they are not repeated as a Host semantic matrix.
 

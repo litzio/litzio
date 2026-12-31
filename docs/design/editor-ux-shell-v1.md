@@ -1,7 +1,7 @@
 # Editor UX Shell v1
 
 - Status: Implemented
-- Last verified: 2026-12-31 — 셸 단위 시험으로 POSIX·드라이브·UNC 폴더의 하위 경로 조합을 확인했다. 한국어 플러그인 상세의 설치본과 폴더 배포처, 좁은 폭과 넓은 폭, 그림 확대와 링크 동작을 확인했다.
+- Last verified: 2026-12-31 — #2896의 다시 불러오기 후 복구 알림과 폴더 삭제 거절 안내를 `recovery-reload`로 확인했다. 다른 절은 재검증하지 않았다.
 
 - Scope: existing Editor interactions. [Visual Language](editor-visual-language-v1.md) and [Layout Rules v1](editor-layout-rules-v1.md) define presentation and geometry.
 
@@ -536,7 +536,9 @@ A quick save awaiting confirmation or left unverified still protects the documen
 belonging to an open tab also protects it after Reload or a return from another window.
 Once the save is confirmed and the copy cleared, the clean document can move with its folder.
 The dialog names the affected files. It asks users to save documents or to save or discard
-changes when the folder contains a file opened in an unsaved screen.
+changes when the folder contains a file opened in an unsaved screen. For a recovery copy retained
+across Reload, it directs users to **Review recovery** in Notifications or to reopen the file.
+The [recovery flow](editing-session-save-v1.md#local-recovery-records) handles review and restoration.
 Once the affected tabs are clean, confirmation moves the entire folder once through the Host OS adapter.
 Confirmation carries a complete folder-state revision; a subsequent content/list change refuses
 and asks the user to check the folder and delete it again. Incomplete state inspection disables the
