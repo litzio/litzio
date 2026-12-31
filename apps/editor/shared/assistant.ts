@@ -55,7 +55,7 @@ export type AssistantSkills = { skills: AssistantSkill[]; errors: { path: string
 export type AssistantFileReference = { path: string; name: string; kind: string; pastedImage?: boolean; unavailable?: boolean };
 /** What the provider says an assistant text is. Absent when it does not tell. */
 export type AssistantMessagePhase = "commentary" | "partial_answer" | "final_answer";
-export type AssistantConversationItem = { id: string; submissionId?: string; userMessageSource?: "host" | "provider-live" | "provider-history"; kind: "user" | "assistant" | "reasoning" | "tool" | "plan" | "question"; text: string; phase?: AssistantMessagePhase; fileChanges?: string[]; work?: { kind: string; detail?: string; truncated?: boolean }; question?: AssistantQuestionRecord; questionAnswer?: { requestId: string | number; turnId: string; answers: AssistantUserInputAnswers }; references?: AssistantFileReference[]; status?: string; toolResult?: { success: boolean | null; contentItems: { type: string; text?: string }[] } };
+export type AssistantConversationItem = { id: string; submissionId?: string; userMessageSource?: "host" | "provider-live" | "provider-history"; kind: "compaction" | "user" | "assistant" | "reasoning" | "tool" | "plan" | "question"; text: string; phase?: AssistantMessagePhase; fileChanges?: string[]; work?: { kind: string; detail?: string; truncated?: boolean }; question?: AssistantQuestionRecord; questionAnswer?: { requestId: string | number; turnId: string; answers: AssistantUserInputAnswers }; references?: AssistantFileReference[]; status?: string; toolResult?: { success: boolean | null; contentItems: { type: string; text?: string }[] } };
 export type AssistantUserInput = { requestId: string | number; turnId: string; questions: {
   id: string; header: string; question: string; isOther: boolean; isSecret: boolean;
   options: { label: string; description: string }[] | null;
@@ -73,7 +73,20 @@ export type AssistantQuestionRecord = AssistantUserInput & {
 export type AssistantConversationTurn = { id: string; status: string; items: AssistantConversationItem[]; error?: string;
   /** The model of the turn's last answer, as the provider names it. Absent when the provider does not tell; never the `auto` choice. */
   model?: string };
-export type AssistantConversation = AssistantConversationInfo & { supportsSteering?: boolean; turns: AssistantConversationTurn[]; userInput?: AssistantUserInput; model: string; reasoningEffort: string;
+export function compactionOnly(turn: AssistantConversationTurn) {
+  return turn.items.length > 0 && turn.items.every(item => item.kind === "compaction");
+}
+export function compacting(conversation: AssistantConversation) {
+  // A manual turn can end before its last item update. Background summaries may outlive a reply.
+  return conversation.turns.some(turn => compactionOnly(turn) ? turn.status === "inProgress"
+    : turn.items.some(item => item.kind === "compaction" && item.status === "inProgress"));
+}
+export function canCompact(conversation: AssistantConversation) {
+  return conversation.supportsCompaction !== false && conversation.turns.some(turn =>
+    turn.status !== "inProgress" && turn.items.some(item => item.kind === "assistant" && item.text.trim()));
+}
+
+export type AssistantConversation = AssistantConversationInfo & { supportsSteering?: boolean; supportsCompaction?: boolean; turns: AssistantConversationTurn[]; userInput?: AssistantUserInput; model: string; reasoningEffort: string;
   /** Unavailable location hints from the last send, kept only in the live conversation. */
   skippedFolders?: string[];
   copilot?: AiCopilotOptions;

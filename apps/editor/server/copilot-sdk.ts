@@ -16,7 +16,7 @@ import { CLI_BROKEN, findExecutable, installedCli } from "./provider-executable.
 export type SdkLimits = { startMs?: number; controlMs?: number; stopMs?: number; graceMs?: number; silenceMs?: number };
 export type Hooks = { permission: PermissionHandler; question: UserInputHandler; event(event: SessionEvent): void; waiting(): boolean };
 export type OllamaSession = CopilotOllama & { effort: string };
-type Binding = { session: CopilotSession; ollama?: OllamaSession; first: boolean; cancelled: Set<string>; turn?: ReturnType<typeof runTurn> };
+type Binding = { compactEvent?: Hooks["event"]; session: CopilotSession; ollama?: OllamaSession; first: boolean; cancelled: Set<string>; turn?: ReturnType<typeof runTurn> };
 const signIn = () => Object.assign(new Error("Sign in to GitHub Copilot to start a conversation."), { providerCode: -32000 });
 const missing = (error: unknown) => /\bSession not found\b/i.test(String(error));
 
@@ -135,7 +135,10 @@ export class CopilotSdk extends EventEmitter {
     const client = this.client, child = this.child;
     this.client = this.child = undefined;
     this.account = this.usage = undefined;
-    for (const binding of this.sessions.values()) binding.turn?.fail(new Error("Copilot CLI disconnected."));
+    for (const binding of this.sessions.values()) {
+      binding.compactEvent = undefined;
+      binding.turn?.fail(new Error("Copilot CLI disconnected."));
+    }
     this.sessions.clear();
     try { await stopAgentProcess(child); } finally { await client?.forceStop(); }
   }
@@ -246,6 +249,7 @@ export class CopilotSdk extends EventEmitter {
       events: { streaming: true, onEvent: (event: SessionEvent) => {
         const turn = binding?.turn;
         if (!turn) {
+          if (event.type === "session.compaction_start" || event.type === "session.compaction_complete" || event.type === "session.usage_info") binding?.compactEvent?.(event);
           if (event.type === "user.message" && event.data.clientTurnId && binding?.cancelled.delete(event.data.clientTurnId)) {
             void binding.session.abort().catch(() => {});
           }
@@ -306,8 +310,22 @@ export class CopilotSdk extends EventEmitter {
     if (!binding) return;
     if (abandon) this.abandoned.add(id);
     binding.turn = undefined;
+    binding.compactEvent = undefined;
     this.sessions.delete(id);
     void binding.session.disconnect().catch(() => {});
+  }
+  async compact(id: string, event: Hooks["event"]) {
+    const binding = this.sessions.get(id);
+    if (!binding) throw new Error("Copilot CLI disconnected.");
+    binding.compactEvent = event;
+    try {
+      return await deadline(binding.session.rpc.history.compact(), this.limits.silenceMs ?? 15 * 60_000);
+    } finally { binding.compactEvent = undefined; }
+  }
+  async abortCompaction(id: string) {
+    const binding = this.sessions.get(id);
+    if (!binding) throw new Error("Copilot CLI disconnected.");
+    return this.call(binding.session.rpc.history.abortManualCompaction());
   }
   stop(id: string) { this.sessions.get(id)?.turn?.stop(); }
   steer(id: string, message: MessageOptions, dispatch: (read: Promise<boolean>) => void) {
@@ -320,6 +338,8 @@ export class CopilotSdk extends EventEmitter {
     if (!binding) throw new Error("Copilot CLI disconnected.");
     const timeout = binding.first ? this.startMs : this.limits.controlMs ?? 45_000;
     binding.first = false;
+    // Background compaction can finish after session.idle has settled the send.
+    binding.compactEvent = hooks.event;
     const turn = binding.turn = runTurn(binding, message, hooks, timeout, this.limits);
     try { return await turn.result; }
     catch (error) { if (turn.uncertain || missing(error)) this.release(id, true); throw error; }

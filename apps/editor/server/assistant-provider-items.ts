@@ -28,6 +28,7 @@ export function boundedWork(text: string) {
   return { detail: text.slice(0, 16_000), truncated: text.length > 16_000 };
 }
 export function itemFrom(item: any, userMessageSource: AssistantConversationItem["userMessageSource"] = "provider-live", turnId = ""): AssistantConversationItem | null {
+  if (item.type === "contextCompaction") return { id: item.id, kind: "compaction", text: "", status: "completed" };
   if (item.type === "userMessage") {
     const references: import("../shared/assistant.ts").AssistantFileReference[] = [];
     const text: string[] = [];

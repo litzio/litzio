@@ -17,12 +17,12 @@ process.stdin.on("end", () => process.exit());
 rpc.onRequest(async (method, params) => {
   const { sessionId, clientTurnId, prompt } = params ?? {};
   const message = prompt?.split("User message:\n")[1]?.split("\n")[0];
-  record({ method, sessionId, message, model: params?.model, modelId: params?.modelId, effort: params?.reasoningEffort,
+  record({ method, sessionId, message, attachments: params?.attachments, model: params?.model, modelId: params?.modelId, effort: params?.reasoningEffort,
     inference: params?.inference, capi: params?.github?.capi, allowed: params?.policy?.allowedModels, clientTurnId, mode: params?.mode,
     skills: params?.skills?.directories?.flatMap(directory => readdirSync(directory)), configDiscovery: params?.enableConfigDiscovery, pid: process.pid, result: params?.result, task: params?.id });
   function emit(type, data = {}) {
     const event = { id: randomUUID(), type, data, timestamp: new Date().toISOString(), parentId: null };
-    if (["user.message", "assistant.message"].includes(type)) record({ sessionId, event });
+    if (["user.message", "assistant.message", "session.compaction_complete"].includes(type)) record({ sessionId, event });
     void rpc.sendNotification("session.event", { sessionId, event });
   }
   const events = () => rows().filter(row => row.sessionId === sessionId && row.event).map(row => row.event);
@@ -46,7 +46,13 @@ rpc.onRequest(async (method, params) => {
       return { quotaSnapshots: existsSync(file) ? JSON.parse(readFileSync(file, "utf8")) : {} };
     }
     case "models.list": return { models: [{ id: "auto", name: "Auto" }] };
-    case "session.detach": return { success: true };
+    case "session.detach":
+      // The CLI finishes after the SDK has given up waiting for the stop.
+      if (pending.get(sessionId)?.message === "stuck summary") {
+        emit("session.compaction_complete", { success: true });
+        record({ method: "fixture.lateCompaction", sessionId });
+      }
+      return { success: true };
     case "session.create": models.set(sessionId, params.model); return { sessionId };
     case "session.resume":
       if (existsSync(log + ".slow")) await wait(490);
@@ -62,6 +68,22 @@ rpc.onRequest(async (method, params) => {
     case "session.permissions.setMode": return { mode: "manual" };
     case "session.mode.set": return { modeApplied: true };
     case "session.model.switchTo": return { status: "unchanged", modelId: models.get(sessionId), modelState: { reasoningEffort: params.reasoningEffort ?? undefined } };
+    case "session.history.abortManualCompaction":
+      pending.get(sessionId)?.();
+      return { aborted: true };
+    case "session.history.compact": {
+      if (existsSync(log + ".unsupported")) throw new ResponseError(-32601, "Method not found");
+      emit("session.compaction_start");
+      if (existsSync(log + ".hold-compact")) {
+        await new Promise(resolve => pending.set(sessionId, resolve));
+        pending.delete(sessionId);
+        emit("session.compaction_complete", { success: false, outcomeReason: "cancelled" });
+        return { success: false, tokensRemoved: 0, messagesRemoved: 0 };
+      }
+      const result = { success: true, tokensRemoved: 30, messagesRemoved: 1, contextWindow: { tokenLimit: 100, currentTokens: 20, messagesLength: 1 } };
+      emit("session.compaction_complete", result);
+      return result;
+    }
     case "session.send": {
       const user = delivery => emit("user.message", { content: prompt, clientTurnId, delivery });
       if (message === "reject steer") throw new ResponseError(-32603, "delivery lost");
@@ -95,6 +117,7 @@ rpc.onRequest(async (method, params) => {
             return { messageId: randomUUID() };
           }
           if (message === "hold") setTimeout(answer, 630, "still here");
+          else if (message === "stuck summary") emit("session.compaction_start");
           else if (message === "background") emit("assistant.idle");
           else if (message?.startsWith("permission")) emit("permission.requested", { requestId: randomUUID(), permissionRequest: { kind: "shell",
             managedApprovalRequired: message === "permission manual", requestSandboxBypass: message === "permission bypass", fullCommandText: "echo test", possiblePaths: [], commands: [] } });
@@ -119,7 +142,7 @@ rpc.onRequest(async (method, params) => {
       const turn = pending.get(sessionId);
       if (turn.reject) turn.reject(new ResponseError(-32603, "Plugin admission was canceled"));
       else if (turn.message === "early" && !turn.stopped) { turn.stopped = true; turn.user(); }
-      else if (turn.message === "stuck") return new Promise(() => {});
+      else if (turn.message === "stuck" || turn.message === "stuck summary") return new Promise(() => {});
       else if (turn.message !== "background") emit("session.idle", { aborted: true });
       return {};
     }

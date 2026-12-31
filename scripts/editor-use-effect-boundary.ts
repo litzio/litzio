@@ -111,7 +111,7 @@ const allowance: Record<string, number> = {
   // PluginSources에서 옮긴 카탈로그 조회는 배포처나 탭이 바뀔 때 이전 Host 요청을 취소한다.
   "plugin-source-registry.ts": 2,
   "plugin-state.ts": 2,
-  "shell/AssistantComposer.tsx": 2,
+  "shell/AssistantComposer.tsx": 1,
   "shell/AssistantConversationTab.tsx": 4,
   "shell/AssistantConversationView.tsx": 3,
   "shell/AssistantHistory.tsx": 1,
