@@ -948,9 +948,26 @@ async (page, { modelMenu, closeSettingsDialog, expect, openPath, openDocument, r
   // Target the transcript gutter; the center may hover a restored-message action
   // whose portalled tooltip becomes the native wheel target on Linux.
   await page.mouse.move(transcriptBox.x + 8, transcriptBox.y + transcriptBox.height / 2);
+  // Streaming can increase the distance from the end before the wheel has moved
+  // the viewport. Following can advance until the wheel event itself.
+  const wheel = await transcript.evaluateHandle(el => {
+    const position = { top: null };
+    el.addEventListener('wheel', () => {
+      const start = el.scrollTop;
+      const settled = () => {
+        if (el.scrollTop >= start) return;
+        position.top = el.scrollTop;
+        el.removeEventListener('scrollend', settled);
+      };
+      el.addEventListener('scrollend', settled);
+    }, { once: true });
+    return position;
+  });
   await page.mouse.wheel(0, -100);
+  await expect.poll(() => wheel.evaluate(position => position.top)).not.toBeNull();
+  const readingTop = await wheel.evaluate(position => position.top);
+  await wheel.dispose();
   await expect.poll(distanceFromEnd).toBeGreaterThan(30);
-  const readingTop = await transcript.evaluate(el => el.scrollTop);
   progressAnswer.text += 'New material.\n\n'.repeat(35);
   const jump = panel.getByRole('button', { name: 'New content · Jump to bottom', exact: true });
   await expect(jump).toBeVisible();
@@ -1434,8 +1451,17 @@ async (page, { modelMenu, closeSettingsDialog, expect, openPath, openDocument, r
     const stops = [];
     for (let step = 0; step < 40; step++) {
       await page.keyboard.press(key);
-      const stop = await page.evaluate(() => {
-        const element = document.activeElement;
+      // Tabbing through the transcript scrolls it. At the bottom the focused jump
+      // can disappear and hand focus to the composer before the next key.
+      const stop = await transcript.evaluate(async el => {
+        const frame = () => new Promise(resolve => requestAnimationFrame(resolve));
+        await frame();
+        let element, top;
+        do {
+          element = document.activeElement;
+          top = el.scrollTop;
+          await frame();
+        } while (element !== document.activeElement || top !== el.scrollTop);
         return { inside: !!element?.closest('[data-testid="assistant-panel"], .title-actions'), visible: !!element?.matches(':focus-visible'),
           name: (element?.getAttribute('aria-label') || element?.textContent?.trim() || '').slice(0, 40), tag: element?.tagName, composer: element?.tagName === 'TEXTAREA' };
       });
