@@ -29,7 +29,7 @@ import { inspectAppReset, localResetLocations, resetHostPaths } from "../../edit
 import { explorerSync, registerExplorerFiles } from "./explorer-files.ts";
 import { revealInExplorer } from "./explorer.ts";
 import { firstDocument, explorerArguments, isExplorerRequest } from "./first-document.ts";
-import { readPreferences, writePreferences, type Preferences } from "./preferences.ts";
+import { readPreferences, versionChange, writePreferences, type Preferences } from "./preferences.ts";
 import { parseChannel, releaseNotesUrl, RELEASE_REPOSITORY, RESTART_CHECK_TIMEOUT_MS } from "./update-policy.ts";
 import { UpdateController, type UpdaterPort } from "./updates.ts";
 import { verifyUpdateSignature } from "./signatures.ts";
@@ -41,6 +41,7 @@ import { checkInstallation, installationPort, INSTALLATION_CLOSE_MESSAGE } from 
 
 /** Set by the release build: an update must carry the publisher signature the installed app names. */
 declare const __LITZIO_REQUIRE_SIGNED_UPDATES__: boolean;
+declare const __LITZIO_CHANGES__: string;
 
 
 protocol.registerSchemesAsPrivileged([{ scheme: "litzio", privileges: { standard: true, secure: true, supportFetchAPI: true, corsEnabled: true } }]);
@@ -128,6 +129,7 @@ let cliIntegration: CliIntegration | undefined;
 let daemon: DesktopDaemon;
 let initialConnection: Promise<void>;
 let first: ReturnType<typeof firstDocument>;
+let rememberVersion: (() => void) | undefined;
 let explorerRequest = 0;
 /** Paths File Explorer asked to open. Each stays here until the ready Editor takes it, once. */
 const explorerQueue: ExplorerRequest[] = [];
@@ -513,7 +515,24 @@ function registerIpc(): void {
   };
   handle("desktop:capture-plugin-screen", bounds => capturePluginScreen(window!, bounds));
   handle("desktop:web", webTabs(() => window!, () => daemon.record && Number(new URL(daemon.record.url).port || 80)));
-  handle("desktop:startup", () => first);
+  const version = app.getVersion();
+  handle("desktop:startup", () => ({ ...first, changes: __LITZIO_CHANGES__ ? {
+    version, markdown: __LITZIO_CHANGES__, url: releaseNotesUrl(version), automatic: !!rememberVersion,
+  } : undefined }));
+  // The live Editor may finish restoration while login is still tray-only. A hidden
+  // quit must leave the update available for the next launch.
+  function rememberShownVersion() {
+    if (!rememberVersion || exiting || resetting || installing) return;
+    const remember = rememberVersion;
+    rememberVersion = undefined;
+    try { remember(); }
+    catch (error) { log(`Could not remember the installed version: ${error}`); }
+  }
+  handle("desktop:changes-handled", () => {
+    if (!rememberVersion || !window) return;
+    if (window.isVisible()) rememberShownVersion();
+    else window.once("show", rememberShownVersion);
+  });
   ipcMain.on("desktop:plugins-changed", event => {
     if (trusted(event) && daemonConnected) void refreshExplorer?.();
   });
@@ -885,6 +904,10 @@ if (login.removing) {
 } else if (!app.requestSingleInstanceLock({ requests: requestedPaths })) {
   app.quit();
 } else {
+  if (app.isPackaged && __LITZIO_CHANGES__) {
+    try { rememberVersion = versionChange(app.getPath("userData"), app.getVersion(), process.argv.includes("--updated")); }
+    catch (error) { log(`Could not check the installed version: ${error}`); }
+  }
   // No application menu: its Reload and DevTools shortcuts are not part of the Editor.
   Menu.setApplicationMenu(null);
   explorerQueue.push(...requestedPaths);

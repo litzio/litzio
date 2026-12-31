@@ -1,7 +1,7 @@
 import type { ViewTab } from "./views/view-page.ts";
 import { recordRecentDocument } from "./recent-documents.ts";
 import { useEffect, useReducer, useRef, useState, type Dispatch, type MutableRefObject, type SetStateAction } from "react";
-import type { DesktopBridge } from "../shared/desktop-bridge.ts";
+import type { DesktopBridge, InstalledChanges } from "../shared/desktop-bridge.ts";
 import type { DocumentStartResponse, EditorFileResponse } from "../shared/document-protocol.ts";
 import { desktopReady, getHostClient, type HostClient } from "./host-client.ts";
 import { openedTab, type EditorGroups, type GroupAction } from "./document-tabs.ts";
@@ -70,6 +70,7 @@ export function useHostTabRestore({ memory, desktop, addInitial, restoreWeb, det
   onRestored: () => void;
 }) {
   const { tabsRestored, setTabsRestored } = memory;
+  const [changes, setChanges] = useState<InstalledChanges>();
   useEffect(() => {
     // Tabs do not wait for opened folders: each document's read boundary is its own.
     if (detached || tabsRestored) return;
@@ -82,8 +83,14 @@ export function useHostTabRestore({ memory, desktop, addInitial, restoreWeb, det
       // Keep Host metadata and Desktop launch-file precedence. A browser default that
       // will not be used is optional; its failure cannot block the higher-priority route.
       let first: EditorFileResponse | DocumentStartResponse;
+      let automatic = false;
       try {
         const startup = await desktop?.startup?.();
+        if (!current) return;
+        if (startup?.changes && desktop?.web) {
+          setChanges(startup.changes);
+          automatic = startup.changes.automatic;
+        }
         // Start the read deadline only after Desktop has verified the first address.
         if (desktop) await desktopReady;
         if (!current) return;
@@ -150,7 +157,15 @@ export function useHostTabRestore({ memory, desktop, addInitial, restoreWeb, det
           if (item.active) active = id;
         }
       }
-      navigate({ type: "reset", tabs: order, active: active ?? order[0] ?? null });
+      active ??= order[0];
+      if (automatic && !explicit && records && !recovery && (order.length || !records.length)) {
+        // Close selects the next tab, then the previous one. Return to the restored selection.
+        const index = active ? order.indexOf(active) : -1;
+        order.splice(index >= 0 && index < order.length - 1 ? index : order.length, 0, "changes");
+        active = "changes";
+      }
+      navigate({ type: "reset", tabs: order, active: active ?? null });
+      if (automatic) void desktop!.changesHandled().catch(() => { /* Keep the current navigation. */ });
       // With no clean tabs, the existing start-screen list already offers every record.
       // If clean tabs hide that list, surface the newest matching record in its usual dialog.
       if (recovery && (explicit || !saved || order.length > 0)) reviewRecovery(recovery);
@@ -160,4 +175,5 @@ export function useHostTabRestore({ memory, desktop, addInitial, restoreWeb, det
     return () => { current = false; cancelReads(); };
   }, []);
 
+  return changes;
 }

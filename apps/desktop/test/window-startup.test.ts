@@ -17,6 +17,7 @@ import * as detachedWindows from "../src/detached-windows.ts";
 import { daemonPort } from "../../editor/server/daemon-state.ts";
 import * as daemonLog from "../../editor/server/daemon-log.ts";
 import { loginSettings } from "../src/login-settings.ts";
+import { releaseNotesUrl } from "../src/update-policy.ts";
 import { explorerArguments, isExplorerRequest } from "../src/first-document.ts";
 import { listFolder } from "../../editor/server/document-reader.ts";
 import { revealInExplorer } from "../src/explorer.ts";
@@ -41,6 +42,7 @@ async function start(options: { args?: string[]; loginWriteFails?: boolean; back
   resetFailures?: ("startup" | "write" | "notify" | "stop")[]; locale?: string;
   listFolder?: (root: string) => Promise<void>; pluginFolderInstance?: string } = {}) {
   const preferences: unknown[] = [];
+  const versions: string[] = [];
   const logs: string[] = [], errors: unknown[][] = [], alerts: string[] = [];
   const shown: string[] = [];
   const directories: string[] = [], opened: string[] = [], external: string[] = [];
@@ -101,7 +103,7 @@ async function start(options: { args?: string[]; loginWriteFails?: boolean; back
     isMinimized() { return this.minimized; }
     restore() { this.minimized = false; }
     focus() { this.focused = true; }
-    show() { this.visible = true; this.shows++; }
+    show() { this.visible = true; this.shows++; this.emit("show"); }
     isFocused() { return this.focused; }
     showInactive() { this.show(); }
     destroy() { this.destroyed = true; this.emit("closed"); }
@@ -238,7 +240,11 @@ async function start(options: { args?: string[]; loginWriteFails?: boolean; back
     "./web-tabs.ts": { webTabs: (primary: () => Window, connectedPort: () => number | undefined) =>
       (id: string, action: string) => ({ target: primary(), port: connectedPort(), id, action }) },
     "./first-document.ts": { firstDocument() {}, explorerArguments, isExplorerRequest },
-    "./preferences.ts": { readPreferences: () => ({ channel: "beta", backgroundNoticeShown: options.backgroundNoticeShown ?? false }), writePreferences: (_file: string, value: unknown) => preferences.push(JSON.parse(JSON.stringify(value))) },
+    "./preferences.ts": {
+      versionChange: (_directory: string, version: string, updated: boolean) => () => versions.push(updated ? `updated:${version}` : version),
+      readPreferences: () => ({ channel: "beta", backgroundNoticeShown: options.backgroundNoticeShown ?? false }),
+      writePreferences: (_file: string, value: unknown) => preferences.push(JSON.parse(JSON.stringify(value))),
+    },
     "./installation-lifecycle.ts": { INSTALLATION_CLOSE_MESSAGE, installationPort() {}, async checkInstallation() { if (options.installationError) throw new Error(options.installationError); } },
     "./updates.ts": { UpdateController: class { channel = "beta"; state = options.update ?? { phase: "idle" };
       constructor(_updater: unknown, config: { emit(state: UpdateState): void }) { emitUpdate = config.emit; }
@@ -248,9 +254,10 @@ async function start(options: { args?: string[]; loginWriteFails?: boolean; back
       cancelInstall() { daemonCalls.push("cancel-install"); }
       finishInstall() { daemonCalls.push("install"); }
     } },
-    "./update-policy.ts": {}, "./signatures.ts": {}, "./github-provider.ts": {}, "./cli-integration.ts": {}, "./windows-environment.ts": {}, "./signed-in-user.ts": { signedInUser: () => async () => null },
+    "./update-policy.ts": { releaseNotesUrl }, "./signatures.ts": {}, "./github-provider.ts": {}, "./cli-integration.ts": {}, "./windows-environment.ts": {}, "./signed-in-user.ts": { signedInUser: () => async () => null },
   };
   const context = {
+    __LITZIO_CHANGES__: "### Changes",
     require: (name: string) => {
       if (name in dependencies) return dependencies[name];
       if (name === "node:path" || name === "node:url") return require(name);
@@ -286,7 +293,7 @@ async function start(options: { args?: string[]; loginWriteFails?: boolean; back
     sender: source.webContents, senderFrame: trusted ? source.webContents.mainFrame : {},
   }, ...args);
   return { windows, finishConnection: () => finishConnection(), lockData, loginWrites, loginItems, applicationMenu, daemons, reportPendingWork, trays, menu, daemonCalls, resetCalls, helper, confirmations, app, mainProcess, directories, opened, external, shown, window, logs, errors, alerts, timers, appearance, timeout, preferences, invoke,
-    permissions, emitUpdate, exits: () => exits, quits: () => quits };
+    versions, permissions, emitUpdate, exits: () => exits, quits: () => quits };
 }
 
 test("Desktop grants only sanitized clipboard writes from its own top-level bundled UI", async () => {
@@ -455,6 +462,18 @@ test("Windows startup uses the current user's enabled registration and checks wr
   assert.equal(dev.window.visible, true);
 });
 
+test("only the visible primary Editor consumes the installed changes after startup", async () => {
+  const h = await start({ packaged: true, args: ["--updated"] });
+  const changes = () => (h.invoke("desktop:startup", []) as { changes: { automatic: boolean; url: string } }).changes;
+  assert.equal(changes().url, releaseNotesUrl("0.0.3-beta.1"));
+  h.appearance(); h.window.emit("ready-to-show");
+  assert.equal(changes().automatic, true);
+  assert.throws(() => h.invoke("desktop:changes-handled", [], false), /Untrusted/);
+  h.invoke("desktop:changes-handled", []);
+  assert.equal(changes().automatic, false);
+  assert.deepEqual(h.versions, ["updated:0.0.3-beta.1"]);
+});
+
 test("login keeps the live Editor hidden until an explicit open or quit", async () => {
   const login = { packaged: true, args: ["litzio-launch-at-login"] };
   const h = await start({ ...login, update: { phase: "downloaded", version: "0.3.0", prerelease: false } });
@@ -471,8 +490,11 @@ test("login keeps the live Editor hidden until an explicit open or quit", async 
   assert.equal(h.window.shows, 0);
   assert.equal(h.timers.size, 0);
   assert.deepEqual(h.daemonCalls, ["connect"]);
+  h.invoke("desktop:changes-handled", []);
+  assert.deepEqual(h.versions, []);
   h.app.emit("second-instance");
   assert.equal(h.window.visible, true);
+  assert.deepEqual(h.versions, ["0.0.3-beta.1"]);
   const failed = await start({ ...login, daemonError: "offline" });
   failed.timeout(15000);
   assert.equal(failed.window.shows, 0);

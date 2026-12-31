@@ -1,6 +1,28 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { renderPlainMarkdown } from "../src/plain-markdown.ts";
+import { renderChanges } from "../src/shell/ChangesTab.tsx";
+
+test("installed changes number only the outer headings and never load remote content", () => {
+  const html = renderChanges(`### 첫 변경
+
+#### 세부 사항
+
+1. 본문
+   - **목록**
+
+### 2. 두 번째
+
+### 마지막
+
+[참고](https://example.org) ![그림](https://example.org/image.png) <script>example</script>`);
+  assert.deepEqual(html.match(/data-heading-number="[^"]+"/g),
+    ['data-heading-number="1."', 'data-heading-number="2."', 'data-heading-number="3."']);
+  assert.match(html, /<h4 class="heading">세부 사항<\/h4>/);
+  assert.match(html, /<ol class="list">\s*<li>본문\s*<ul class="list">\s*<li><strong>목록<\/strong>/);
+  assert.match(html, />두 번째<\/h3>/);
+  assert.doesNotMatch(html, /<(?:a|img|script)\b|example\.org/);
+});
 
 test("untrusted Markdown cannot introduce active HTML or unsafe destinations", () => {
   const html = renderPlainMarkdown(`<script>alert(1)</script>

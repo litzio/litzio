@@ -40,3 +40,25 @@ function writeProfileFile(file: string, value: string): void {
   writeFileSync(temporary, `${value}\n`, "utf8");
   renameSync(temporary, file);
 }
+
+/** Keep the highest acknowledged version independent of the user's update settings.
+ * NSIS supplies --updated even when the previous installation had no version record. */
+export function versionChange(directory: string, version: string, updated: boolean) {
+  const file = path.join(directory, "last-version");
+  let previous: string | undefined;
+  try {
+    previous = readFileSync(file, "utf8").trim();
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
+  }
+  const remember = () => writeProfileFile(file, version);
+  if (previous === "pending") return remember;
+  if (previous && semver.valid(previous)) return semver.gt(version, previous) ? remember : undefined;
+  if (updated) {
+    // The previous release recorded nothing. Preserve the one-shot NSIS signal if
+    // boot is cancelled. Later upgrades already have a lower version to compare.
+    writeProfileFile(file, "pending");
+    return remember;
+  }
+  remember();
+}

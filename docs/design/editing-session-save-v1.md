@@ -974,6 +974,14 @@ development default. The Editor then applies explicit routing, navigation memory
 | Recovery storage cannot be read | Automatic remembered-tab restoration is deferred for this startup, preserving the existing recovery-unavailable message. Explicit opens remain available. This avoids treating unknown recovery state as clean work. |
 | No usable tab navigation preference and no explicit URL/launch document | Uses the Host fallback: HTTP/Desktop have no default document and show the start screen; Vite opens `apps/editor/document/technical-document.md`. This includes first run and missing, malformed or unavailable navigation storage. A matching recovery record is offered for an opened default, just as for an explicit URL/launch document; it does not suppress that document's opening. |
 
+On a [qualifying Desktop update](desktop-distribution-v1.md#installed-version-changes-3096),
+the primary window selects [Change history](editor-ux-shell-v1.md#installed-change-history-3096)
+after resolving this table. An explicit document, a pending recovery review, the recovery list
+on Start or unavailable recovery storage takes precedence. These routes also complete startup.
+Closing the automatic tab immediately returns to the restored selection, including a web tab,
+or Start if there was none. Restoration and this close never write `openTabs`. A request already
+superseded by user navigation cannot replace that navigation.
+
 The pathless Host read retains sample/allowed-root metadata when supplied and identifies a Desktop
 launch document. Its failure does not prevent an explicit URL request, or browser remembered-tab
 restoration (including an intentionally empty list): the unused development default is not a

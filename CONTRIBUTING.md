@@ -278,6 +278,10 @@ PR/전체 main push CI는 unsigned package 생성·release 자산 검증·packag
 
 실제 GitHub harness는 공개 Stable `0.0.6`에서 Beta 채널을 선택해 `0.0.7-beta.1`로 업데이트한다. 두 버전은 모두 공개됐다. 실제 GitHub 설치·업데이트는 **미실행·미검증**이다. [배포·검증 기록](docs/releases/v0.0.7-beta.1.md)
 
+버전을 바꾸는 준비 PR에서 태그를 붙이기 전에 `docs/releases/v<버전>.md`의 `## 한국어 Release 본문 초안`을 작성한다. 사용자가 체감할 변화와 사용법을 그 안에 한 번만 쓰고 앞뒤에 각각 `<!-- changes:start -->`와 `<!-- changes:end -->`를 한 줄씩 둔다. 구간 안의 소제목은 `###`부터 시작한다. 서명 경고·설치 전 안내·채널 전환 방법은 구간 밖에 두고 검증 기록은 별도 절에 둔다.
+
+[Desktop 빌드](apps/desktop/scripts/release-changes.ts)는 이 구간의 Markdown만 앱에 넣는다. 후보 빌드와 `pnpm test:unit:foundation`에서 파일 누락, 표지 누락·중복·역순, 본문 밖 구간과 빈 구간을 검사한다. [0.0.7-beta.1](docs/releases/v0.0.7-beta.1.md)은 첫 변경 소제목부터 채널 안내 직전까지가 예시다. 게시할 때 자동 생성 글을 태그에서 확정한 한국어 본문으로 교체하고 앱과 같은 변경 설명이 게시됐는지 대조한다. 게시 기록에서는 표지와 구간을 유지하고 절 이름을 `## 한국어 Release 본문` 또는 `## 게시한 한국어 Release 본문`으로 쓴다.
+
 다음 Stable/Beta 발행 순서: 버전 변경과 로컬 후보 검증 → 명시적 원격 승인 → 변경 push/CI/main 반영 → 실제 환경 보호 확인 → 검증된 main commit에 해당 버전 tag 게시 → main에서 해당 tag와 `unsigned` 또는 `signed`로 수동 실행 → 모든 빌드·테스트·자산 검증 성공 후 추가 environment 승인 없이 게시 → 공개 결과와 [실제 GitHub 업데이트 검증](docs/test/README.md#real-github-beta-update) 확인 → 한국어 Release 본문·릴리즈 기록 갱신. README에는 정확한 공개 버전이나 설치 파일 이름을 반복하지 않고 Releases 목록으로 안내한다. README는 제품 목적·지원 플랫폼·설치 절차·호환성 경계가 바뀔 때만 갱신한다. 게시 모드도 전체 검증을 실행하므로 동일 후보의 `verify`와 게시 빌드를 연속으로 반복할 필요는 없다. 게시 여부를 결정하기 전 산출물만 검토하려면 `verify`를 사용한다. 0.0.2-beta.1의 공개·철회 결과와 실제 GitHub 업데이트 미검증 범위는 [릴리즈 기록](docs/releases/v0.0.2-beta.1.md), 동작 계약은 [Desktop contract](docs/design/desktop-distribution-v1.md)를 참고한다. 이미 공개된 tag나 자산은 재작성하지 않는다.
 
 Unsigned Stable/Beta의 SHA-512/SHA-256은 무결성 검증이다. 악의적인 게시자가 파일과 manifest를 함께 바꾸는 경우에 대한 게시자 인증이 아니다. Unsigned 경로는 Authenticode 인증을 제공하지 않으며, Signed 경로의 인증서 검증을 해제하지 않는다.

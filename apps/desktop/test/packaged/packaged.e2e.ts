@@ -41,7 +41,7 @@ function profile(name: string): string {
   const folder = path.join(work, "profiles", name);
   resetProfiles.add(folder);
   mkdirSync(folder, { recursive: true });
-  for (const file of ["preferences.json", "logs/desktop.log", "logs/desktop.log.old", "samples-0.0.2-beta.6"]) {
+  for (const file of ["preferences.json", "last-version", "logs/desktop.log", "logs/desktop.log.old", "samples-0.0.2-beta.6"]) {
     rmSync(path.join(folder, file), { force: true, recursive: true });
   }
   return folder;

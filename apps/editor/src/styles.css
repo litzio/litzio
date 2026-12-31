@@ -3736,6 +3736,19 @@ body:has(.ui-portal [role="menu"]) :is(.app-titlebar, .top-bar) {
 /* The Table metadata is its object-selection surface; cells retain text editing. */
 :where(.document-editor) .table-block:is(:hover, :focus-within, [data-selected="true"], [data-editing="true"]) > .block-metadata { pointer-events: auto; }
 
+/* Reserve the longer restart explanation and keep progress in the row's bottom padding. */
+.settings-update { position: relative; }
+.settings-update .settings-label {
+  min-block-size: calc(var(--line-height-label) + var(--space-1) + 4 * var(--line-height-meta));
+  align-content: center;
+}
+.settings-update .settings-description {
+  line-height: var(--line-height-meta);
+  max-block-size: calc(4 * var(--line-height-meta));
+  overflow: auto;
+}
+.settings-update .settings-progress { position: absolute; bottom: var(--space-1); }
+
 /* Settings → Updates opened from the title-strip Update button after a failed download. */
 .settings-update-highlight {
   background: var(--id-color-surface-selected);

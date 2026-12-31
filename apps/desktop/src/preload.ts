@@ -28,6 +28,7 @@ const bridge: DesktopBridge = {
   reportPendingWork: pending => { ipcRenderer.sendSync("desktop:pending-work", pending); },
   hostConnection: () => ipcRenderer.invoke("desktop:host-connection"),
   startup: () => ipcRenderer.invoke("desktop:startup"),
+  changesHandled: () => ipcRenderer.invoke("desktop:changes-handled"),
   openInBrowser: () => ipcRenderer.invoke("desktop:browser"),
   daemonInfo: () => ipcRenderer.invoke("desktop:daemon-info"),
   stopDaemon: () => ipcRenderer.invoke("desktop:daemon-stop"),

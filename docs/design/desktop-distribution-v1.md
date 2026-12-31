@@ -918,11 +918,33 @@ for the last-successful-record and platform limits.
 - When tabs have unsaved work, updating opens a [save confirmation](#save-before-updating-770), above Settings when it was started there. The Editor completes it before calling the Desktop bridge. Without unsaved work the restart check starts immediately.
 - The restart check disables window input and asks the live Editor whether all tabs are safe, using the [session work-protection contract](editing-session-save-v1.md#save-shortcut-and-work-loss-protection-56). No user-input dialog is added inside the timed handshake.
 - Missing/malformed answers, renderer failure or a 5-second timeout refuse and re-enable the window. If sending the restart question fails, Desktop clears the pending question immediately, re-enables the open window and propagates the error to the caller. The existing `beforeunload` remains a second check. `quitAndInstall(false, true)` runs only after the agreed window close. A close veto returns to the downloaded state. Updates never discard or save user work implicitly.
-- The downloaded state tells the user that restarting closes the window, installs the update and reopens the app ([1440px Korean](assets/settings-about-updates-2795/updates-downloaded-1440-light.png)). The installer shows its own installing window without a wizard. The new version starts through `autoRunAppAfterInstall` (`--force-run`).
+- The downloaded state tells the user that restarting closes the window, installs the update and reopens the app. The installer shows its own installing window without a wizard. The new version starts through `autoRunAppAfterInstall` (`--force-run`).
 - If the running-app check fails, its error dialog is shown and the previous version stays. Once an update passes that check, `cli.nsh` sets the installer silent before the previous version is removed. The installing window stays, and later prompts take their silent default. A failed file placement therefore retries by itself ([Installer file placement](#installer-file-placement-2757)); its Cancel would leave no installed app. The previous version's uninstaller always runs with `/S`.
 - Each completed installation overwrites `userData/logs/install-timing.txt` with the version, `new install` or `update`, and the milliseconds of each installer stage. It contains no path or user name, and a write failure does not stop the installation.
 
 1440px Korean examples: ready ([light](assets/update-button-2810/ready-1440-light.png) / [dark](assets/update-button-2810/ready-1440-dark.png)), Tooltip ([light](assets/update-button-2810/tooltip-1440-light.png) / [dark](assets/update-button-2810/tooltip-1440-dark.png)), failed download ([light](assets/update-button-2810/failed-1440-light.png) / [dark](assets/update-button-2810/failed-1440-dark.png)), [tab full screen](assets/update-button-2810/fullscreen-1440-light.png) and the Assistant question ([light](assets/update-button-2810/assistant-1440-light.png) / [dark](assets/update-button-2810/assistant-1440-dark.png)). Ready at [1920px](assets/update-button-2810/ready-1920-light.png) and 640px ([light](assets/update-button-2810/ready-640-light.png) / [dark](assets/update-button-2810/ready-640-dark.png)).
+
+### Installed version changes (#3096)
+
+Desktop bundles the [prepared Korean Release section](../../CONTRIBUTING.md#windows-desktop-builds-and-releases)
+for its own version. The installed app reads it without a network request. Synthetic installer test
+versions that override the source version have no release body. They never stand in for a release build.
+
+The primary window receives the installed version, Markdown and exact branded GitHub tag URL at startup.
+NSIS passes `--updated` on update relaunch, including from releases with no version record. An ordinary
+first install records its version without opening a tab. A newer version also qualifies on a later
+manual launch if there is an earlier version on record. Manually installing over an untracked release
+without `--updated` is indistinguishable from a first install. The user can still open
+[Change history](editor-ux-shell-v1.md#installed-change-history-3096) in Settings → Updates.
+The profile's `last-version` records the highest handled version separately from channel
+preferences. When only the one-time NSIS argument identifies an upgrade, Desktop writes `pending`
+there after acquiring the single-instance lock so cancelling boot preserves the next opportunity.
+The same or an older version never opens automatically. Desktop acknowledges an update
+only after [startup navigation](editing-session-save-v1.md#tab-navigation-memory-383) has settled
+and the primary window has been shown. Launch documents and recovery take priority and count as
+handled at that point even when they suppress automatic display. A failed initial document request
+or quitting from a hidden login session leaves the update pending.
+Record failures are logged and do not block opening documents.
 
 ### Save before updating (#770)
 
