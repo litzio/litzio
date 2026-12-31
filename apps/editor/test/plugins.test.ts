@@ -2056,6 +2056,68 @@ test("scaffolded skills report actionable diagnostics and accept documented YAML
   } finally { await host.close(); rmSync(root, { recursive: true, force: true }); }
 });
 
+test("Windows skill publication retries a brief refusal without exposing a partial replacement", { skip: process.platform !== "win32" }, async t => {
+  const root = testDirectory(t, "litzio-skill-retry-");
+  const directory = lifecycleFixture(root, "fixture.retry");
+  const skills = ["first", "second"].map(id => ({ id, directory: id }));
+  const manifest = validateManifest({ ...JSON.parse(readFileSync(path.join(directory, "litzio-plugin.json"), "utf8")), skills });
+  const manager = new PluginAssistantSkills(root);
+  const agents = path.join(root, ".agents"), installed = path.join(agents, "skills");
+  const names = skills.map(({ id }) => `litzio-plugin-fixture--retry---${id}`);
+  const contents = () => fs.readdirSync(installed).sort().map(name => readFileSync(path.join(installed, name, "SKILL.md"), "utf8"));
+  for (const { id } of skills) {
+    mkdirSync(path.join(directory, id));
+    writeFileSync(path.join(directory, id, "SKILL.md"), `---\nname: ${id}\ndescription: Original\n---\nOld`);
+  }
+  await manager.install(directory, manifest);
+  const original = contents(), labels = manager.installed(manifest.id);
+  assert.equal(original.length, 2);
+  assert.equal(labels?.length, 2);
+  for (const { id } of skills) writeFileSync(path.join(directory, id, "SKILL.md"), `---\nname: New ${id}\ndescription: Changed\n---\nNew`);
+
+  const rename = fs.renameSync;
+  let failure = "", attempts = 0, commits = 0, restores = 0;
+  let betweenAttempts: string[] | undefined;
+  const mock = t.mock.method(fs, "renameSync", ((from, to) => {
+    if (failure === "EACCES" && path.basename(path.dirname(String(from))) === "previous" &&
+        to === path.join(installed, names[0]!) && ++restores === 1) {
+      throw Object.assign(new Error("Backup briefly locked"), { code: "EPERM" });
+    }
+    if (path.basename(path.dirname(String(from))).startsWith(".litzio-plugin-skills-") &&
+        to === path.join(installed, names[1]!)) {
+      attempts++;
+      if (failure || attempts === 1) {
+        if (!failure) queueMicrotask(() => { betweenAttempts = contents(); });
+        throw Object.assign(new Error("Skill folder locked"), { code: failure || "EPERM" });
+      }
+    }
+    return rename(from, to);
+  }) as typeof fs.renameSync);
+  syncBuiltinESMExports();
+  const install = () => manager.install(directory, manifest, () => { commits++; });
+  try {
+    for (failure of ["EACCES", "EPERM"]) {
+      attempts = 0;
+      await assert.rejects(install, { code: failure });
+      assert.equal(attempts, failure === "EACCES" ? 1 : 8);
+      assert.equal(commits, 0);
+      assert.deepEqual(contents(), original);
+      assert.deepEqual(manager.installed(manifest.id), labels);
+      assert.deepEqual(fs.readdirSync(agents), ["skills"]);
+    }
+    assert.equal(restores, 2);
+    failure = "";
+    attempts = 0;
+    await install();
+    assert.equal(attempts, 2);
+    assert.deepEqual(betweenAttempts, original);
+    assert.equal(commits, 1);
+    assert.deepEqual(fs.readdirSync(installed).sort(), names);
+    for (const text of contents()) assert.match(text, /\nNew$/);
+    assert.deepEqual(fs.readdirSync(agents), ["skills"]);
+  } finally { mock.mock.restore(); syncBuiltinESMExports(); }
+});
+
 test("skill validation is nonexecuting and plugin namespaces preserve other contributions", async () => {
   const root = mkdtempSync(path.join(os.tmpdir(), "litzio-plugin-skills-")), host = new PluginHost(path.join(root, "state.json"));
   try {
@@ -2071,17 +2133,17 @@ test("skill validation is nonexecuting and plugin namespaces preserve other cont
       writeFileSync(path.join(source, "SKILL.md"), "---\nname: review\ndescription: Review\n---\nProcedure");
       await host.invoke("register", { directory });
       const manager = new PluginAssistantSkills(path.join(root, "assistant"));
-      manager.install(directory, validateManifest(manifest));
+      await manager.install(directory, validateManifest(manifest));
       const copied = path.join(root, "assistant", ".agents", "skills", `litzio-plugin-${manifest.id.replaceAll(".", "--")}---review`, "SKILL.md");
       assert.equal(manager.displayName(copied), `${manifest.name} · review`);
       assert.match(readFileSync(copied, "utf8"), /name: litzio-plugin-/);
       manager.clear(manifest.id);
       assert.equal(manager.displayName(copied), undefined);
-      manager.install(directory, validateManifest(manifest));
+      await manager.install(directory, validateManifest(manifest));
       if (index === 1) {
         assert.ok(existsSync(path.join(root, "assistant", ".agents", "skills", "litzio-plugin-fixture--first---review", "SKILL.md")));
         const first = validateManifest(JSON.parse(readFileSync(path.join(directories[0]!, "litzio-plugin.json"), "utf8")));
-        first.contributes.skills = []; manager.install(directories[0]!, first);
+        first.contributes.skills = []; await manager.install(directories[0]!, first);
         assert.equal(existsSync(path.join(root, "assistant", ".agents", "skills", "litzio-plugin-fixture--first---review")), false);
         assert.equal(existsSync(path.join(root, "assistant", ".agents", "skills", "litzio-plugin-fixture--second---review", "SKILL.md")), true);
         if (process.platform === "win32") {
