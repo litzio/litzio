@@ -8,7 +8,7 @@ import { ArrowLeft, ArrowRight, ArrowUp, ChevronRight, File, FileText, Folder, F
 import { Button } from "@/components/ui/button.tsx";
 import { Input } from "@/components/ui/input.tsx";
 import type { FolderBrowseResponse, FolderEntry, FolderPlace } from "../../shared/document-protocol.ts";
-import { childPath, splitDocumentPath, unquotePath } from "./document-path.ts";
+import { childPath, isPosixPath, splitDocumentPath, unquotePath } from "./document-path.ts";
 import { FileImagePreview } from "./FilePreviewDialog.tsx";
 import { pluginFileIcon } from "./file-icon.ts";
 import { useHostScreens } from "../views/view-screens.ts";
@@ -52,11 +52,11 @@ type Listing = { directory: string; result?: FolderBrowseResponse; error?: strin
 const PLACE_ICONS = { home: House, documents: FileText, drive: HardDrive, root: Folder };
 
 const endsWithSeparator = (value: string) => /[\\/]$/.test(value);
-const separatorOf = (value: string) => (value.includes("\\") ? "\\" : "/");
 /** A folder path ready to list its contents: it ends with its separator. */
-const inside = (folder: string) => (endsWithSeparator(folder) ? folder : folder + separatorOf(folder));
+const inside = (folder: string) => childPath(folder, "");
 /** The folder itself: drive and file-system roots keep their separator. */
-export const folderPath = (folder: string) => (/^(?:[a-z]:)?[\\/]$/i.test(folder) ? folder : folder.replace(/(?<=.)[\\/]+$/, ""));
+export const folderPath = (folder: string) => /^(?:[a-z]:)?[\\/]$/i.test(folder) ? folder
+  : folder.replace(isPosixPath(folder) ? /(?<=.)\/+$/ : /(?<=.)[\\/]+$/, "");
 export const folderName = (folder: string) => splitDocumentPath(folder.replace(/(?<=.)[\\/]+$/, "")).name || folder;
 
 /**

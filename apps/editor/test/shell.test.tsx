@@ -29,7 +29,7 @@ import { createDocumentSessionLifetime } from "../src/document-session.ts";
 import { readCollapsedFolderSections, readOpenTabs, visibleRecentFolders, writeCollapsedFolderSections, writeOpenTabs } from "../src/preferences.ts";
 import { DocumentPanel } from "../src/shell/DocumentPanel.tsx";
 import { DocumentSettings } from "../src/shell/DocumentSettings.tsx";
-import { documentLocation, splitDocumentPath, unquotePath } from "../src/shell/document-path.ts";
+import { childPath, documentLocation, splitDocumentPath, unquotePath } from "../src/shell/document-path.ts";
 import { countsAsPress, webAddress, webUrl, forwardsWebKey } from "../shared/web-tab.ts";
 import { overlaps, watchWebArea } from "../src/shell/web-area.ts";
 
@@ -43,7 +43,7 @@ import { NotificationCenter } from "../src/components/ui/notification-center.tsx
 import { SaveDisplayError } from "../src/save-error.ts";
 import { SaveContentError } from "../shared/save-error.ts";
 import { NewDialog } from "../src/shell/NewDialog.tsx";
-import { useFolderBrowser, type FolderBrowserOptions } from "../src/shell/folder-browser.tsx";
+import { folderPath, useFolderBrowser, type FolderBrowserOptions } from "../src/shell/folder-browser.tsx";
 import { PickerFoldersContext, pickerFavorites, type PickerFolders } from "../src/shell/picker-folders.ts";
 import { RecoveryList } from "../src/shell/Recovery.tsx";
 import { Sidebar } from "../src/shell/Sidebar.tsx";
@@ -1256,6 +1256,20 @@ test("document path splits for display without changing the address", () => {
   assert.equal(unquotePath('  "C:\\문서\\가이드.md"  '), "C:\\문서\\가이드.md");
   assert.equal(unquotePath(" /tmp/my docs/ "), "/tmp/my docs/");
   assert.equal(unquotePath('"unfinished'), '"unfinished');
+});
+
+test("a child stays in the selected Host folder when its POSIX name contains a backslash", () => {
+  const file = "draft.md";
+  assert.equal(childPath("/work/docs/", file), "/work/docs/draft.md");
+  assert.equal(childPath("C:\\work", file), "C:\\work\\draft.md");
+  assert.equal(childPath("\\\\server\\share\\", file), "\\\\server\\share\\draft.md");
+  assert.equal(childPath("//server/share\\docs", file), "//server/share\\docs\\draft.md");
+  for (const folder of ["/work/run\\new", "/work/run\\"]) {
+    assert.equal(childPath(folder, file), folder + "/" + file);
+    assert.equal(childPath(folder, ""), folder + "/");
+    assert.equal(childPath(folder + "/", file), folder + "/" + file);
+    assert.equal(folderPath(folder + "/"), folder);
+  }
 });
 
 test("Activity order appends new screens and preserves disabled plugin slots across moves", () => {
