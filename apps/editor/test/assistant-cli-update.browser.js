@@ -3,6 +3,10 @@ async (page, { modelMenu, expect, screenshots, brand, closeSettingsDialog }) => 
   // #2415: the Copilot CLI line's next step: install it, sign in, then the usual update.
   // #2714: the Codex line's same steps: install it, sign in with the browser or its device code, the terminal after a failure.
   await page.evaluate(prefix => { localStorage.setItem(prefix + '.uiLanguage', 'ko'); localStorage.setItem(prefix + '.theme', 'light'); }, brand.storagePrefix);
+  const expectCliLabel = async (button, label) => {
+    await expect(button).toHaveText(label, { useInnerText: true });
+    await expect(button).toHaveAccessibleName(label);
+  };
   const settings = { provider: 'codex', model: 'gpt-6-luna', reasoningEffort: 'low', permissionMode: 'full-access', responseLanguage: 'ko', ollamaUrl: 'http://localhost:11434' };
   const model = { id: 'luna', model: 'gpt-6-luna', displayName: 'GPT Luna', description: '', defaultReasoningEffort: 'low', supportedReasoningEfforts: [{ reasoningEffort: 'low', description: '' }] };
   let version = { version: 'codex-cli 0.171.0', versionStatus: 'available', latestVersion: '0.172.0', latestCheckedAt: 1793590000000 }, reads = 0;
@@ -108,8 +112,8 @@ async (page, { modelMenu, expect, screenshots, brand, closeSettingsDialog }) => 
     await expect(row).toContainText('사용 가능');
     await shot('available', [[1440, 'light'], [1440, 'dark'], [640, 'dark']]);
 
-    await rowUpdate.click();
-    await expect(rowUpdate).toHaveText('업데이트 중…');
+    await expectSteadyLayout(row, () => rowUpdate.click());
+    await expectCliLabel(rowUpdate, '업데이트 중…');
     await expect(rowUpdate).toBeDisabled();
     await expect(line).toHaveText('0.171.0 → 0.172.0');
     await shot('running');
@@ -124,7 +128,7 @@ async (page, { modelMenu, expect, screenshots, brand, closeSettingsDialog }) => 
     await expect(settingsDialog.getByRole('button', { name: '알림', exact: true })).toHaveAttribute('aria-expanded', 'false');
     await shot('failed', [[1440, 'light'], [1440, 'dark'], [640, 'dark']]);
     await rowUpdate.click();
-    await expect(rowUpdate).toHaveText('업데이트 중…');
+    await expectCliLabel(rowUpdate, '업데이트 중…');
     version = { ...available, version: 'codex-cli 0.172.0', versionStatus: 'current' };
     update = { ...update, status: 'succeeded', exitCode: 0, finishedAt: 3 };
     await expect(line).toHaveText('0.172.0 · 최신 버전');
@@ -176,7 +180,7 @@ async (page, { modelMenu, expect, screenshots, brand, closeSettingsDialog }) => 
 
   // The run continues on the Host; the screen follows it and re-reads diagnostics once it ends.
   await button.click();
-  await expect(button).toHaveText('업데이트 중…');
+  await expectCliLabel(button, '업데이트 중…');
   await expect(button).toBeDisabled();
   await expect(page.getByTestId('assistant-cli-update-output')).toContainText('Resolved version: 0.172.0');
   await capture('running-1440-light-ko');
@@ -198,7 +202,7 @@ async (page, { modelMenu, expect, screenshots, brand, closeSettingsDialog }) => 
   await expect(page.getByTestId('assistant-cli-update-result')).toContainText('업데이트했습니다. 진행 중인 응답이 있으면 끝난 뒤 새 버전을 씁니다.');
   await expect(status).toHaveText('최신 버전');
   expect(reads).toBeGreaterThan(before);
-  await expect(button).toHaveText('업데이트');
+  await expectCliLabel(button, '업데이트');
   // Up to date: the screen does not offer the update (the Host operation and CLI still run it).
   await expect(button).toBeDisabled();
   // The pointer still rests where the enabled button was clicked; enter the trigger again as a person would.
@@ -212,7 +216,7 @@ async (page, { modelMenu, expect, screenshots, brand, closeSettingsDialog }) => 
   await expect(button).toBeEnabled();
   await button.click();
   // The Host must accept the run before it reports the failure, or the start resets it to running.
-  await expect(button).toHaveText('업데이트 중…');
+  await expectCliLabel(button, '업데이트 중…');
   update = { ...update, status: 'failed', exitCode: 1, finishedAt: 3, output: update.output + 'error: release download failed\n' };
   const result = page.getByTestId('assistant-cli-update-result');
   await expect(result).toContainText('업데이트하지 못했습니다(종료 코드 1).');
@@ -242,12 +246,12 @@ async (page, { modelMenu, expect, screenshots, brand, closeSettingsDialog }) => 
   await expect(page.getByTestId('assistant-cli-install')).toHaveCount(0);
   await page.getByRole('button', { name: 'Copilot 모델', exact: true }).click();
   await page.keyboard.press('Escape');
-  await expect(page.getByTestId('assistant-cli-install')).toHaveText('설치');
+  await expectCliLabel(page.getByTestId('assistant-cli-install'), '설치');
   await setup('list-missing-1440-light-ko');
   await page.getByTestId('settings-dialog').getByRole('button', { name: '진단', exact: true }).nth(1).click();
   await expect(page.getByRole('heading', { name: 'Copilot 진단', exact: true })).toBeVisible();
   const install = page.getByTestId('assistant-cli-install');
-  await expect(install).toHaveText('설치');
+  await expectCliLabel(install, '설치');
   await expect(page.getByTestId('assistant-cli-update')).toHaveCount(0);
   // A missing CLI has no version to compare.
   await expect(page.getByTestId('assistant-cli-version-status')).toHaveCount(0);
@@ -263,7 +267,7 @@ async (page, { modelMenu, expect, screenshots, brand, closeSettingsDialog }) => 
   }
   // Without winget the reason is reported and the command to run by hand can be copied.
   await install.click();
-  await expect(install).toHaveText('설치 중…');
+  await expectCliLabel(install, '설치 중…');
   await expect(install).toBeDisabled();
   await expect(page.getByTestId('assistant-cli-update-output')).toContainText('GitHub.Copilot');
   await setup('installing-1440-light-ko');
@@ -272,7 +276,7 @@ async (page, { modelMenu, expect, screenshots, brand, closeSettingsDialog }) => 
   await expect(page.getByTestId('assistant-cli-install-command')).toContainText('winget install --id GitHub.Copilot --exact --source winget');
   await setup('install-failed-1440-light-ko');
   await install.click();
-  await expect(install).toHaveText('설치 중…');
+  await expectCliLabel(install, '설치 중…');
   const installed = reads;
   copilot = { path: 'C:\\Example\\bin\\copilot.exe', version: '1.0.124', connected: false, account: null, terminalLogin: true, error: 'Authentication required', versionStatus: 'current', latestVersion: '1.0.124', latestCheckedAt: 1793590000000 };
   copilotRun = { ...copilotRun, status: 'succeeded', exitCode: 0, finishedAt: Date.now(), output: copilotRun.output + 'Successfully installed\n' };
@@ -355,7 +359,7 @@ async (page, { modelMenu, expect, screenshots, brand, closeSettingsDialog }) => 
   await expect(result).toContainText('GitHub Copilot에 로그인했습니다.');
   await expect(code).toHaveCount(0);
   await expect(login).toHaveCount(0);
-  await expect(page.getByTestId('assistant-cli-update')).toHaveText('업데이트');
+  await expectCliLabel(page.getByTestId('assistant-cli-update'), '업데이트');
   expect(copilotStarts).toEqual(['install', 'install', 'login', 'login', 'terminal', 'login']);
 
   // #2714 Codex: missing → [Install] → [Sign in] in the browser or with its device code → the terminal once that failed.
@@ -383,7 +387,7 @@ async (page, { modelMenu, expect, screenshots, brand, closeSettingsDialog }) => 
   await dialog.getByRole('button', { name: '진단', exact: true }).first().click();
   await expect(page.getByRole('heading', { name: 'Codex 진단', exact: true })).toBeVisible();
   await rerun();
-  await expect(install).toHaveText('설치');
+  await expectCliLabel(install, '설치');
   await expect(page.getByTestId('assistant-cli-update')).toHaveCount(0);
   await page.mouse.move(0, 999);
   await install.hover();
@@ -394,7 +398,7 @@ async (page, { modelMenu, expect, screenshots, brand, closeSettingsDialog }) => 
   await codexShot('diagnostics-missing');
   // The provider list offers the same first step on the Codex row.
   await page.getByRole('button', { name: '돌아가기: 비서', exact: true }).click();
-  await expect(install).toHaveText('설치');
+  await expectCliLabel(install, '설치');
   // The list shows the Copilot result and the failed Codex update above again; once read, the Codex steps start from an empty notification list.
   const bell = dialog.getByRole('button', { name: '알림', exact: true });
   if (await bell.getAttribute('aria-expanded') === 'false') await bell.click();
@@ -402,14 +406,14 @@ async (page, { modelMenu, expect, screenshots, brand, closeSettingsDialog }) => 
   await expect(result).toHaveCount(0);
   await codexShot('list-missing');
   await install.click();
-  await expect(install).toHaveText('설치 중…');
+  await expectCliLabel(install, '설치 중…');
   // winget passes a blocked connection's own code through (WinINet's cannot-connect here): shown the way people search for it.
   update = { ...update, status: 'failed', exitCode: 0x80072EFD, finishedAt: Date.now() };
   await expect(notice('설치하지 못했습니다(종료 코드 0x80072EFD). 네트워크가 winget이나 GitHub 연결을 막았을 수 있습니다. 계속 실패하면 네트워크 담당자에게 문의하세요.')).toHaveCount(1);
   await expect(page.getByTestId('assistant-cli-install-command')).toContainText('winget install --id OpenAI.Codex --exact --source winget');
   await codexShot('list-install-failed', everyWidth);
   await install.click();
-  await expect(install).toHaveText('설치 중…');
+  await expectCliLabel(install, '설치 중…');
   // Found without restarting: the re-read diagnostics ask for a sign-in.
   codex = { path: 'C:\\Example\\bin\\codex.exe', connected: true, account: null, terminalLogin: true };
   version = { version: 'codex-cli 0.179.0', versionStatus: 'current', latestVersion: '0.179.0', latestCheckedAt: 1793590000000 };
@@ -457,7 +461,7 @@ async (page, { modelMenu, expect, screenshots, brand, closeSettingsDialog }) => 
   codex = signedIn;
   await rerun();
   await expect(login).toHaveCount(0);
-  await expect(page.getByTestId('assistant-cli-update')).toHaveText('업데이트');
+  await expectCliLabel(page.getByTestId('assistant-cli-update'), '업데이트');
   expect(codexStarts).toEqual(['update', 'update', 'install', 'install', 'login', 'device', 'terminal']);
 
   // #2713: the panel line takes the same Codex steps: install, then sign in, then the terminal once that failed.
@@ -469,7 +473,7 @@ async (page, { modelMenu, expect, screenshots, brand, closeSettingsDialog }) => 
   const line = page.getByTestId('assistant-panel').getByTestId('assistant-provider-setup');
   await expect(line).toContainText('설치 필요');
   await line.getByTestId('assistant-cli-install').click();
-  await expect(line.getByTestId('assistant-cli-install')).toHaveText('설치 중…');
+  await expectCliLabel(line.getByTestId('assistant-cli-install'), '설치 중…');
   codex = { path: 'C:\\Example\\bin\\codex.exe', connected: true, account: null, terminalLogin: true };
   version = { version: 'codex-cli 0.179.0', versionStatus: 'current', latestVersion: '0.179.0', latestCheckedAt: 1793590000000 };
   update = { ...update, status: 'succeeded', exitCode: 0, finishedAt: Date.now() };
@@ -571,7 +575,7 @@ async (page, { modelMenu, expect, screenshots, brand, closeSettingsDialog }) => 
   answer(missing);
   await checkAgain();
   await line.getByTestId('assistant-cli-install').click();
-  await expect(line.getByTestId('assistant-cli-install')).toHaveText('설치 중…');
+  await expectCliLabel(line.getByTestId('assistant-cli-install'), '설치 중…');
   hold(); finish();
   await expect(line).toContainText('확인 중…');
   await expect(line.getByRole('button')).toHaveText(['진단']);
