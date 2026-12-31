@@ -46,6 +46,8 @@ test("frontmatter values compare semantically while comments are source-only", (
   const b = parse('---\ntitle: Old # comment\nlitzio: 1\n---\n\nText\n');
   assert.equal(compareDocuments(a, b).documentChanged, false);
   assert.equal(compareDocuments(a, parse('---\nlitzio: 1\ntitle: New\n---\n\nText\n')).documentChanged, true);
+  const dated = (day: string) => parse(`---\nx: !!timestamp 2026-01-${day}\n---\n\nText\n`);
+  assert.equal(compareDocuments(dated("01"), dated("02")).documentChanged, true);
 
   const external = (id: string) => parse(`---\nforeign: { ids: [${id}] }\n---\n\nText\n`);
   const large = external("9007199254740993");

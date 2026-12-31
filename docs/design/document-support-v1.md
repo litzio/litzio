@@ -1,7 +1,7 @@
 # Native document support v1
 
 - Status: Implemented
-- Last verified: 2026-12-31 — Core 비교 시험으로 YAML 정수 정밀도, 숫자와 문자열의 구분, 같은 값의 다른 표기와 주석·키 순서 처리를 확인했다.
+- Last verified: 2026-12-31 — Core 비교 시험으로 YAML 정수 정밀도, 숫자와 문자열의 구분, 날짜 변경, 같은 값의 다른 표기와 주석·키 순서 처리를 확인했다.
 - Scope: Core, CLI and shared Editor Hosts; [ADR-0006](../adr/0006-native-document-boundary.md) and [ADR-0002](../adr/0002-document-persistence-semantic-ownership.md).
 
 ## Text files in the Editor (#817)

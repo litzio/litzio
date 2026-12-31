@@ -44,9 +44,15 @@ export function metadata(document: MystDocument, options?: { intAsBigInt: boolea
   return { node, yaml };
 }
 
-/** Keep exact integers for comparison. YAML's toJSON would round them back to numbers. */
+/** Keep exact integers without losing the JSON representation of other YAML scalars. */
 export function metadataForComparison(document: MystDocument): unknown {
-  return metadata(document, { intAsBigInt: true }).yaml.toJS();
+  const { yaml } = metadata(document, { intAsBigInt: true });
+  // toJS preserves bigints but also leaves timestamps as Date objects. Convert
+  // non-integer scalars on this comparison-only tree before resolving aliases.
+  visit(yaml, { Scalar(_, node) {
+    if (typeof node.value !== "bigint") node.value = node.toJSON();
+  } });
+  return yaml.toJS();
 }
 
 /** The frontmatter fields Litzio interprets; others belong to other tools. */
