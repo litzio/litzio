@@ -3,7 +3,7 @@
 역할: 반복 UI의 현재 동작·기준 구현·사용처와 알려진 불일치를 관리한다. UI 원칙은 [DESIGN.md](../../DESIGN.md), 시각 표현은 [Visual Language](editor-visual-language-v1.md), 배치·치수는 [Layout Rules](editor-layout-rules-v1.md)를 따른다.
 
 - Status: Implemented
-- Last verified: 2026-11-16 — #1662 문서·현재 코드·연결 계약과 불일치 이슈 상태를 정적으로 대조했다. 제품·브라우저 실행 재검증 없음.
+- Last verified: 2026-12-31 — #2896의 P07 복구 알림과 폴더 삭제 오류, P12 복구 창 진입을 `recovery-reload`로 확인했다. 다른 사용처는 재검증하지 않았다.
 - Scope: Editor 반복 UI의 현재 기준과 사용처. 미구현 목표는 알려진 불일치에서 구분한다.
 - Authority: [AGENTS.md](../../AGENTS.md), [ADR-0001](../adr/0001-single-document-editor-architecture.md), [ADR-0010](../adr/0010-supported-viewport-and-input.md), [#777 소유자 결정][decision]. 기능별 세부 동작은 연결된 Implemented 계약이 소유한다.
 
@@ -97,6 +97,8 @@ placeholder는 예시·빈 값 표시이며 label·필수 조건을 대신하지
 펼치기·항목 추가처럼 직접 누른 결과와 검색 결과의 줄 수를 제외하고는 오류·안내·개수·결과·늦은 응답이 이미 보이는 칸·단추·목록의 위치와 창 크기를 바꾸지 않도록 하며, 잠시 가리는 것과 미는 것이 부딪치면 밀지 않는 쪽을 고른다.
 
 [업무 흐름의 여러 오류](assets/steady-layout-3073/after-workflow-1440-light.png)와 [표 필터의 범위 오류](assets/steady-layout-3073/after-filter-1440-dark.png)는 입력에 붙이고, [미적용 초안](assets/steady-layout-3073/after-draft-640-dark.png)과 [신호 검색 개수](assets/steady-layout-3073/after-signals-1440-light.png)는 기존 줄에서 표시한다.
+
+- **다시 불러온 문서의 복구 사본:** 미확정 편집의 사본이 남아 있으면 알림 센터에 파일명과 **복구 기록 확인**을 표시한다. 폴더 삭제 거절은 이동 단추에 붙는 `FieldError`에서 복구 사본을 확인할 곳을 알려 준다. [저장과 복구](editing-session-save-v1.md#빠른-저장-1983)를 따른다. `recovery-reload`가 두 상태의 위치와 복구 진입을 확인한다.
 
 - **웹 탭 위의 알림:** [웹 탭](editor-ux-shell-v1.md#web-tabs-3032)의 멈춘 화면을 누르면 자동 목록과 플러그인 정보 카드가 종으로 접힌다. 오류를 포함해 항목과 개수는 유지하며, 종을 눌러 다시 확인한다. ✕는 기존대로 항목을 닫는다.
 
@@ -236,6 +238,7 @@ ContextMenu 항목 실행 뒤 닫힐 때 focus가 메뉴 안이나 body에 남�
 
 - **닫힘 전환 중 포커스:** 글자 수·단축키·참고문헌 연결, 폴더 열기·이미지 선택·새 문서·새 폴더·플러그인용 새 파일, 문서 열기 거절·다시 불러오기·미저장 확인, 비서 모델 목록·파일 첨부, 복구 기록 삭제 확인과 플러그인 추가·배포처 대화상자는 닫히는 동안 바깥 클릭으로 옮긴 포커스를 유지한다. 바깥으로 포커스를 옮기지 않고 취소하면 각 창의 기존 복귀 위치로 돌아간다. 문서 생성이나 파일 선택 결과가 포커스를 넘기는 경우 각 작업의 인계 규칙을 따른다.
 
+- **복구 기록 확인:** 시작 화면과 문서를 다시 불러온 뒤의 알림에서 같은 [복구 확인 창](editing-session-save-v1.md#recovery-review-layout-contract)을 연다.
 - **목적·사용/비사용:** 파일·복구·파괴 작업은 대상과 결과를 확인한다. metadata의 Done/바깥 적용을 이식하거나 기기 설정을 문서 Save에 묶지 않는다.
 - **사용처:** U22 앱 설정, U23 파일/폴더 picker·새 이름, U24 미저장·삭제·저장/복구 비교, U25 미리보기·단축키·참고문헌 연결.
 - **CSV 열기 (U25)** [시계열 뷰어 계약과 캡처](timeseries-viewer-v1.md#열기와-수명)에 따라 해석기 선택과 파일 정보 Dialog에 거절 이유와 가능한 동작을 함께 둔다. `timeseries`와 `timeseries-readers`에서 머리 줄 후보에 따른 읽기 설정 진입을 확인한다.

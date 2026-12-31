@@ -1,7 +1,7 @@
 # Editor UX Shell v1
 
 - Status: Implemented
-- Last verified: 2026-12-31 — 셸 단위 시험으로 POSIX·드라이브·UNC 폴더의 하위 경로 조합을 확인했다. 한국어 플러그인 상세의 설치본과 폴더 배포처, 좁은 폭과 넓은 폭, 그림 확대와 링크 동작을 확인했다.
+- Last verified: 2026-12-31 — #2896의 다시 불러오기 후 복구 알림, 분리 창에서 작업 복원과 주 창 복귀, 폴더 삭제 거절 안내를 `recovery-reload`로 확인했다. 다른 절은 재검증하지 않았다.
 
 - Scope: existing Editor interactions. [Visual Language](editor-visual-language-v1.md) and [Layout Rules v1](editor-layout-rules-v1.md) define presentation and geometry.
 
@@ -251,6 +251,8 @@ In the main window, dropping a document or plugin screen tab outside the window 
 When both Web Locks and SharedWorker are unavailable, **Move to new window** is disabled. The tab context menu explains why on hover or keyboard focus. [Disabled menu item at 1440px](assets/detached-document-windows-2221/2222-move-unavailable-1440.png)
 
 Both directions hand off the applied content, saved baseline and path-based recovery record after the destination can accept it. Pending document operations and unapplied property drafts must finish first. The receiving editor starts its own selection and Undo history. Opening the same normalized document in the main window asks the detached window to come forward. Relative file links from the detached document use the main window's existing file-opening flow and the document's Host. Moving or deleting the document through Explorer requires returning its tab first.
+
+**Restore work** for the detached window’s own document uses the same [recovery checks](editing-session-save-v1.md#local-recovery-records) as the main window. Its own window lock does not redirect the action.
 
 Creating a document at a path owned by a detached window is refused and asks that window to come forward. The main window also checks the Host's normalized path before opening the created file. Explorer and Figure properties refuse to rename an image, and Explorer refuses to move one, when a document detached from that window has unsaved work in the checked [reference scope](filesystem-host-boundary-v1.md#file-deletion-and-rename-505--504-pr-a), whichever opened folder holds it. Every image rename first shows a DangerConfirmation (Cancel first) listing the other documents it rewrites, a select of the folder to check (the document's folder from Figure properties, the image's folder from Explorer, or a wider folder holding the image), that documents outside it keep the old name, and whether the check stopped early: [Korean, light theme, 1440px](assets/image-rename-scope-2662/review-1440-ko-light.png) · [dark theme](assets/image-rename-scope-2662/review-1440-ko-dark.png). Moving an image file in Explorer shows the same confirmation with the image's folder as the default and Move actions: [light](assets/image-rename-scope-2662/move-1440-ko-light.png) · [dark](assets/image-rename-scope-2662/move-1440-ko-dark.png). The Explorer name input shows the save or return guidance beneath the filename. [Figure properties](figure-authoring-v1.md) keeps the drafts and shows the guidance in the form.
 
@@ -536,7 +538,9 @@ A quick save awaiting confirmation or left unverified still protects the documen
 belonging to an open tab also protects it after Reload or a return from another window.
 Once the save is confirmed and the copy cleared, the clean document can move with its folder.
 The dialog names the affected files. It asks users to save documents or to save or discard
-changes when the folder contains a file opened in an unsaved screen.
+changes when the folder contains a file opened in an unsaved screen. For a recovery copy retained
+across Reload, it directs users to **Review recovery** in Notifications or to reopen the file.
+The [recovery flow](editing-session-save-v1.md#local-recovery-records) handles review and restoration.
 Once the affected tabs are clean, confirmation moves the entire folder once through the Host OS adapter.
 Confirmation carries a complete folder-state revision; a subsequent content/list change refuses
 and asks the user to check the folder and delete it again. Incomplete state inspection disables the

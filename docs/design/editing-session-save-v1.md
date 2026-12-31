@@ -3,7 +3,7 @@
 #1285의 [완전 초기화](app-reset-v1.md)는 기존 pending-work/restart 검사를 재사용하며 현재 미저장 편집·초안·진행 작업을 먼저 정리해야 한다. 사용자가 삭제 범위를 확인한 뒤 로컬 복구 기록도 제거하므로 기존 일반 닫기에서의 복구 보존과 구분한다. 늦은 `beforeunload` 거부는 종료 후 helper 취소로 연결하며, CLI가 살아 있는 편집 owner를 확인 flag로 우회하지 못한다.
 
 - Status: Implemented
-- Last verified: 2026-12-27 — #2912의 텍스트 저장 중 입력 보존, 복구 기록 전체 삭제와 다음 입력 후 기록 재개를 `text-mode` 브라우저 시나리오로 확인했다. 다른 절은 재검증하지 않았다.
+- Last verified: 2026-12-31 — #2896의 빠른 저장 거부 조회 실패, 다시 불러오기와 저장 후 사본 유지, 분리 창 복원·복귀, 폴더 삭제 거절을 `recovery-reload`로 확인했다. 다른 절은 재검증하지 않았다.
 
 - Boundaries: ADR-0001, ADR-0002, ADR-0003. Markdown remains the disk SSOT; Core operations and canonical validation remain the write path.
 
@@ -89,12 +89,13 @@ Folder Trash refuses while any descendant tab in this window has applied unsaved
 property drafts or an unconfirmed quick save, including when polling ended without verification.
 For restored tabs and tabs returned from another window, the live editor determines whether
 edits remain. Until the editor is available, the initialization snapshot protects the tab.
-An open tab also protects any recovery copy with its recovery ID in the folder snapshot,
-even if Reload or a new editor session has cleared the pending save. The same generation
+An open tab protects its current recovery ID and any outstanding IDs it retained across Reload,
+including after a window handoff. The same generation
 acknowledgement as in the recovery list excludes obsolete copies after Save or Undo.
 Both the tab path and the record path count if they differ.
-The confirmation names those documents and asks for Save first; it does
-not offer discard. When only the Host can tell that a path is inside, such as through a junction, a notification says so. Saved descendant tabs close only after a successful Host receipt. Local
+The confirmation names those documents and asks for Save first. For a retained copy from before Reload,
+it directs the user to review recovery in Notifications or reopen the file. The same guidance applies
+when only the Host can identify a descendant, such as through a junction. Saved descendant tabs close only after a successful Host receipt. Local
 recovery cleanup captures record/writer generations and asks the Host to verify their actual
 filesystem membership before moving. It deletes only captured unchanged records and writers
 whose exact locators are in the successful Host receipt. Native realpath plus directory dev/ino
@@ -314,6 +315,14 @@ Host는 확인 성공을 표시하지 않고 조회를 끝낸다. 전체 쓰기�
 따른다. 다시 열 때의 미리보기는 #1986의 확인 완료 건수에 포함하지 않는다.
 [ADR-0006](../adr/0006-native-document-boundary.md#amendment-국소-정규-저장-1983)에
 따라 확인 전 Host 종료가 남기는 틈은 다음 열기의 네이티브 검사로 확인한다.
+
+빠른 저장이 미확정인 문서 탭에서 **다시 불러오기**가 성공하면 새 편집기는 새 복구 ID를 쓴다.
+이전 기록만 위의 다시 열기 기준으로 확인한다. 거부되었거나 확인할 수 없는 편집은 이전 사본에 남는다.
+탭은 그 ID를 사본이 남아 있는 동안 기억한다. 알림의 **복구 기록 확인**으로 기존 복구 창을 열 수 있다.
+알림을 닫아도 사본은 남으며 문서를 닫았다 다시 열어 확인할 수 있다. 새 편집기의 입력, 저장, 실행 취소,
+다시 불러오기와 탭 닫기는 새 ID의 기록만 바꾸거나 지운다. 다시 불러오기 자체는 사본을 복제하지 않는다.
+[복구 알림](../reviews/assets/recovery-reload-2896/after-reload-1440-light.png)과
+[폴더 삭제 거절](../reviews/assets/recovery-reload-2896/after-folder-1440-dark.png)은 같은 탭의 예다.
 문서 보기의 [교정 전](assets/fast-save-1983/before-1440.png)과
 [교정 알림](assets/fast-save-1983/corrected-1440.png)은 같은 화면의 합성 문서다.
 
@@ -500,8 +509,8 @@ newest first. Each row shows the document name and path, unsaved changes, record
 **Review recovery**. A read failure shows storage guidance even when there are no rows and does
 not hide available records. A successful empty list renders no recovery section.
 
-The start list and the Settings recovery count follow changes in other windows sharing the same
-storage. After a successful record mutation, the recovery BroadcastChannel sends only a change
+The start list, the Settings recovery count and recovery notifications after Reload follow changes in
+other windows sharing the same storage. After a successful record mutation, the recovery BroadcastChannel sends only a change
 signal, without document data or identifiers. Visible consumers reread the local list, coalescing
 signals received during a read into one follow-up read. Window focus still refreshes the list
 when the channel is unavailable. There is no polling. The signal does not authorize deletion or
@@ -513,9 +522,11 @@ an automatic offer arrives, it keeps its current target. The other record remain
 start screen. **Not now** keeps the record. **Restore work**
 preflights the existing PR1 schema initializer, then moves the selected record transactionally to a
 new session identifier before mounting it as unsaved work. A changed/deleted record must be reviewed again;
-a dirty or busy open tab cannot be silently replaced. Another live window retains its own session
-identity and its next edit may record again. No automatic merge occurs. A Save only deletes its own
-session identifier, never another window's record. The restored acknowledged revision still governs Save,
+a dirty or busy open tab cannot be silently replaced. A detached window restores its own document under
+the same checks. If another detached window owns the document, that window receives focus instead.
+Another live window retains its own session identity and its next edit may record again. No automatic
+merge occurs. A Save only deletes its own session identifier, never another window's record.
+The restored acknowledged revision still governs Save,
 so external edits conflict through the existing Host path.
 
 An incompatible format, malformed checkpoint or unsupported editor schema displays its reason.
@@ -653,6 +664,10 @@ unknown deletions, readable fallback and live reason-language changes. `--screen
 recovery dialog/fallback in `tmp/331-*.png`. The original Linux #331 record was not obtained;
 Windows reproduction establishes the current producer defect and an equivalent record, not the
 cause of every historical Save-disabled report or a repair of previously flattened disk text.
+`recovery-reload` restores an edit, loses the first quick-save status request and verifies the Host rollback.
+It checks the same record after Reload and Save with and without a refused folder move. It restores
+the edit in a detached window and returns it to the main window for Save, or reopens the file for recovery.
+Its `--screenshots` pass covers both themes at 1440×900 and 1920×1080.
 Those Vite checks are distinct from the Host process-lifetime checks below.
 
 Historical structured-recovery captures: [Structured recovery evidence](../reviews/editing-session-save-history-2026-11.md#structured-recovery-evidence-331).

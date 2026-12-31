@@ -652,7 +652,8 @@ export async function activate(context){
       if (!screenReview) {
         symlinkSync(target, folderAliasRoot, process.platform === "win32" ? "junction" : "dir");
         mkdirSync(recoveryTarget);
-        for (const file of ["restored.md", "returned.md"]) copyFileSync(path.join(target, "inside.md"), path.join(recoveryTarget, file));
+        const files = name === "recovery-reload" ? ["lost-save.md", "lost-folder.md"] : ["restored.md", "returned.md"];
+        for (const file of files) copyFileSync(path.join(target, "inside.md"), path.join(recoveryTarget, file));
       }
       await page.route("**/api/host-capabilities", async route => {
         const response = await route.fetch({ headers: { Connection: "close" } });

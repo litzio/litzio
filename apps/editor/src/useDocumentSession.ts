@@ -8,7 +8,7 @@ import { i18n } from "./i18n.ts";
 import { type Operation } from "./operation.ts";
 import { createRecoveryRecorder } from "./recovery-storage.ts";
 import type { EditorSnapshot } from "./editor-snapshot.ts";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
 import type { EditableDocument } from "@litzio/core";
 import type { DocumentFileResponse, EditorFileResponse, SaveRequest, SupportedEdits } from "../shared/document-protocol.ts";
 import type { DocumentEditorHandle } from "./DocumentEditor.tsx";
@@ -39,7 +39,7 @@ export type DocumentSessionSnapshot = {
 };
 
 /** One document's state and operations. The shell owns the shared work-loss confirmation. */
-export function useDocumentSession(initial: DocumentFileResponse, restored?: Pick<DocumentSessionSnapshot, "editor" | "savedEdits">, recoveryId?: string, onAssetChange?: (documentPath: string, assetPath: string) => void, renameImage?: ImageRenamer, replaceFile?: (file: EditorFileResponse) => void, locked = false) {
+export function useDocumentSession(initial: DocumentFileResponse, restored?: Pick<DocumentSessionSnapshot, "editor" | "savedEdits">, recovery?: { id: string; retain(): void }, onAssetChange?: (documentPath: string, assetPath: string) => void, renameImage?: ImageRenamer, replaceFile?: (file: EditorFileResponse) => void, locked = false) {
   const client = useHostClient();
 
   const { requestBibliography, requestDocument, requestSave, requestSource, validateFigure, cancelReads } = useMemo(() => createDocumentRequests(client), [client]);
@@ -56,9 +56,10 @@ export function useDocumentSession(initial: DocumentFileResponse, restored?: Pic
   const captureRef = useRef<() => DocumentSessionSnapshot | null>(() => null);
   const [openedPath, setOpenedPath] = useState(initial.path);
   const openedPathRef = useRef(openedPath);
-  const [recorder] = useState(() => recoveryId ? createRecoveryRecorder(recoveryId, () => openedPathRef.current, () => captureRef.current(),
+  const recoveryId = recovery?.id;
+  const recorder = useMemo(() => recoveryId ? createRecoveryRecorder(recoveryId, () => openedPathRef.current, () => captureRef.current(),
     cause => setRecoveryError({ key: "Local recovery is unavailable: {{reason}}. Keep this window open and save or copy your work. Changes after the last record may be lost.", values: { reason: messageOf(cause) } }),
-    () => setRecoveryError("")) : undefined);
+    () => setRecoveryError("")) : undefined, [recoveryId]);
   const [document, setDocument] = useState<EditableDocument>(initial.document);
   const sourceRevision = useRef(initial.revision);
   const [externalRevision, setExternalRevision] = useState<string | null>();
@@ -116,12 +117,14 @@ export function useDocumentSession(initial: DocumentFileResponse, restored?: Pic
   const imageChoiceRef = useRef(imageChoice);
   const imageReturnFocus = useRef<HTMLElement | null>(null);
 
+  // Reload cancels the outgoing recorder. Unmount must cancel the one now in use.
+  const cancelRecording = useEffectEvent(() => recorder?.cancel());
   useEffect(() => {
     // StrictMode's effect cleanup/setup must not revive callbacks from the first setup.
     setEditorGeneration(lifetime.activate());
     if (restored) recorder?.edit();
     return () => {
-      recorder?.cancel();
+      cancelRecording();
       lifetime.dispose(); cancelReads();
       imageChoiceRef.current?.resolve(undefined);
       imageChoiceRef.current = null;
@@ -158,7 +161,7 @@ export function useDocumentSession(initial: DocumentFileResponse, restored?: Pic
         if (isCurrent()) setNotice(reason ?? { key: "This change cannot preserve the supported document structure. Your document is unchanged." });
       },
     };
-  }, [isCurrent, outlineStore]);
+  }, [isCurrent, outlineStore, recorder]);
   // A pending Source preview belongs to the open document, so it blocks document switches too.
   const busy = status === "loading" || status === "opening" || status === "creating" || status === "saving" ||
     sourcePending || assetPending;
@@ -243,7 +246,12 @@ export function useDocumentSession(initial: DocumentFileResponse, restored?: Pic
         return i18n.t("Changes applied on disk. Save or close your local edits before reloading the document.");
       }
       const accept = () => {
-        if (!pendingSave.current) void recorder?.discard();
+        if (pendingSave.current) {
+          // The replacement has no claim on the previous editor's unconfirmed work.
+          // Stop queued captures before the new editor can appear clean or accept input.
+          recorder?.cancel();
+          recovery?.retain();
+        } else void recorder?.discard();
         if (next.kind === "text") replaceFile?.(next);
         else acceptDocument(next);
       };

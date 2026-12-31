@@ -187,6 +187,11 @@ const EXPECTED_CONSOLE_ERRORS: Record<string, ExpectedConsoleErrorRule[]> = {
   "save-error": [
     {status:400, pathname:"/api/document", search: "", minimum:5, description:"Core refuses unpreservable table-cell inline math at the current submitted location"},
   ],
+  "recovery-reload": [
+    { networkError: "net::ERR_CONNECTION_RESET", pathname: "/api/local-write-status", minimum: 2,
+      search: /^\?path=[^&]+trash-recovery%(?:5C|2F)lost-(?:save|folder)\.md&revision=[a-f0-9]{64}$/,
+      description: "the first verification request is reset once per rejected quick save" },
+  ],
   "file-actions": [
     { status:500, pathname:"/api/file", search: "", minimum:1, description:"failed deletion preserves its tab and recovery without replay" },
     { status:400, pathname:"/api/folder-trash", search:"", minimum:1, maximum:3, description:"changed contents, unsaved work under an alias and one held deletion fail" },

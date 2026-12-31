@@ -11,7 +11,7 @@ if (isMainThread) {
     if (message.kind === "verify-local-write") {
       const { save } = message;
       const file = basename(save.path);
-      if (file === "local-write-closed.md" || file === "local-write-rejected.md") {
+      if (["local-write-closed.md", "local-write-rejected.md", "lost-save.md", "lost-folder.md"].includes(file)) {
         if (file === "local-write-rejected.md") retry.add(save.path);
         message = { ...message, save: { ...save, request: reject(save.request) } };
       }
