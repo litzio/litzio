@@ -1,4 +1,4 @@
-import { useEffect, useReducer, useRef } from "react";
+import { useCallback, useRef, useState } from "react";
 import { readWebLibrary, writeWebLibrary, type WebEntry, type WebLibrary } from "../preferences.ts";
 import { webUrl, withoutCredentials, type WebPage } from "../../shared/web-tab.ts";
 
@@ -56,13 +56,18 @@ export function webSuggestions(library: WebLibrary, query: string) {
 }
 
 export function useWebLibrary(enabled: boolean) {
-  const [library, dispatch] = useReducer(updateWebLibrary, enabled, active =>
-    active ? readWebLibrary() : { favorites: [], recent: [], icons: {} });
-  const previous = useRef(library);
-  useEffect(() => {
-    if (enabled && previous.current !== library) writeWebLibrary(library);
-    previous.current = library;
-  }, [enabled, library]);
+  const [library, setLibrary] = useState<WebLibrary>(() =>
+    enabled ? readWebLibrary() : { favorites: [], recent: [], icons: {} });
+  // Native visits and toolbar actions can arrive before the next render.
+  const latest = useRef(library);
+  const dispatch = useCallback((action: Action) => {
+    if (!enabled) return;
+    const next = updateWebLibrary(latest.current, action);
+    if (next === latest.current) return;
+    latest.current = next;
+    writeWebLibrary(next);
+    setLibrary(next);
+  }, [enabled]);
   return { library, dispatch };
 }
 export type WebLists = ReturnType<typeof useWebLibrary>;
