@@ -1,10 +1,11 @@
 import { Fragment, useLayoutEffect, useMemo, useRef, useState, type RefObject } from "react";
 import { Combobox } from "@base-ui/react/combobox";
-import { Globe, Search } from "lucide-react";
+import { Clock, Globe, Search, Star } from "lucide-react";
 import { webAddress, withoutCredentials } from "../../shared/web-tab.ts";
 import { useTranslation } from "react-i18next";
 import { i18n } from "../i18n.ts";
-import { recentCommands, rememberCommand } from "../preferences.ts";
+import { webRows } from "./web-library.ts";
+import { recentCommands, rememberCommand, type WebLibrary } from "../preferences.ts";
 import { Input } from "@/components/ui/input.tsx";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog.tsx";
 import { commandCenterResults, type CommandCenterItem } from "./command-center.ts";
@@ -17,12 +18,13 @@ type Props = {
   mode: CommandCenterMode | null;
   items: CommandCenterItem[];
   openWeb?(address?: string): void;
+  library?: WebLibrary;
   webDisabled?: boolean;
   returnFocus: RefObject<HTMLElement | null>;
   onClose(): void;
 };
 
-export function CommandCenter({ fullscreen, mode, items, returnFocus, onClose, openWeb, webDisabled }: Props) {
+export function CommandCenter({ fullscreen, mode, items, returnFocus, onClose, openWeb, library, webDisabled }: Props) {
   useTranslation();
   const open = mode !== null;
   const [search, setSearch] = useState({ mode: "all" as CommandCenterMode, open: false, query: "" });
@@ -51,12 +53,26 @@ export function CommandCenter({ fullscreen, mode, items, returnFocus, onClose, o
     const command: CommandCenterItem = { id: "open-web", kind: "command", label: i18n.t("Open web page"),
       keywords: ["브라우저", "주소", "인터넷", "web", "url", "browser"], icon: Globe,
       disabled: webDisabled, takesFocus: true, run: () => openWeb() };
+    const pages: CommandCenterItem[] = [];
+    const opened = items.filter(item => item.kind === "web" && item.webUrl);
+    const existing = opened.find(item => address.kind === "url" && item.webUrl === address.url);
+    if (library && query.trim() && !query.trimStart().startsWith(">")) {
+      const { favorites, recent } = webRows(library);
+      const tabs = new Map(opened.map(item => [item.webUrl, item]));
+      for (const group of [favorites, recent]) for (const entry of group) {
+        if (address.kind === "url" && entry.url === address.url) continue;
+        const tab = tabs.get(entry.url);
+        pages.push(tab ? { ...tab, keywords: [entry.title, entry.url] }
+          : { disabled: webDisabled, takesFocus: true, id: "page:" + entry.url, kind: "web", label: entry.title,
+              detail: entry.url, icon: group === favorites ? Star : Clock, run: () => openWeb(entry.url) });
+      }
+    }
     if (address.kind === "url") {
       const web: CommandCenterItem = { ...command, kind: "web", detail: address.url, run: () => openWeb(address.url) };
-      return commandCenterResults(items, query, { ...options, address: web });
+      return commandCenterResults(items, query, { ...options, address: existing ?? web, pages });
     }
-    return commandCenterResults([...items, command], query, options);
-  }, [items, query, open, assistantOnly, fullscreen, recent, openWeb, webDisabled]);
+    return commandCenterResults([...items, command], query, { ...options, pages });
+  }, [items, query, open, assistantOnly, fullscreen, recent, openWeb, library, webDisabled]);
   // The combobox tracks highlight by index. Keep the displayed conversation order during a search
   // while refreshing each row's content. Re-rank for the next query or opening.
   const previousOrder = useRef<{ mode: typeof mode; query: string; ids: string[] }>(undefined);

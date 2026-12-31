@@ -85,7 +85,9 @@ const saved = (page: Page) => page.waitForFunction(() => document.querySelector(
 test("packaged HTML preview keeps script execution outside the Desktop bridge", { timeout: 90_000 }, async () => {
   const capture = process.env.LITZIO_HTML_PREVIEW_SCREENSHOT === "1";
   const fixture = writeHtmlPreviewFixture(path.join(work, "html-preview"), capture);
-  const { app, page } = await launch(profile("html-preview"));
+  const userData = profile("html-preview");
+  const { app, page } = await launch(userData);
+  let favorite: string;
   try {
     await openFolderPicker(page);
     await page.getByTestId("folder-path").fill(fixture.folder);
@@ -119,8 +121,18 @@ test("packaged HTML preview keeps script execution outside the Desktop bridge", 
       await page.mouse.move(1080, 50);
       await page.screenshot({ path: path.join(repo, "tmp", "2115-html-preview", "desktop-unpacked.png") });
     }
-    await verifyWebTab(app, page);
+    favorite = await verifyWebTab(app, page);
   } finally { await closeApp(app); }
+  const restarted = await launch(userData);
+  try {
+    await restarted.page.locator(".command-center-trigger").click();
+    await restarted.page.locator(".command-center-search input").fill("> Open web page");
+    await restarted.page.getByRole("option", { name: "Open web page" }).click();
+    const entry = restarted.page.locator(`.web-start [title="${favorite}"]`);
+    await expect(entry).toContainText("Fixture");
+    await entry.click({ button: "right" });
+    await expect(restarted.page.getByRole("menuitem", { name: "Remove from favorites" })).toBeVisible();
+  } finally { await closeApp(restarted.app); }
 });
 
 // Reuse the packaged preview window. Only a real native child exercises the separate session,
@@ -184,7 +196,20 @@ async function verifyWebTab(app: ElectronApplication, page: Page) {
       view.webContents.reload();
     }));
     await expect(tab).toBeVisible();
-    const field = page.getByRole("textbox", { name: "Search or enter a web address" });
+    const field = page.getByRole("combobox", { name: "Search or enter a web address" });
+    const favorite = `http://127.0.0.1:${address.port}/`;
+    const star = page.locator(".web-toolbar [aria-pressed]");
+    await expect(star).toBeEnabled();
+    if (await star.getAttribute("aria-pressed") === "false") await star.click();
+    await expect(star).toHaveAccessibleName("Remove from favorites");
+    await field.fill(String(address.port));
+    await expect(page.getByRole("option", { name: new RegExp("Fixture.*" + address.port) })).toBeVisible();
+    await expect.poll(visible).toBe(false);
+    await expect.poll(() => page.locator(".web-area canvas").evaluate(canvas => (canvas as HTMLCanvasElement).width)).toBeGreaterThan(0);
+    await field.press("Escape");
+    await expect.poll(visible).toBe(true);
+    await expect(field).toBeFocused();
+    await expect(field).toHaveValue(String(address.port));
     await field.fill("");
     // This short menu ends above the native page. The shell never receives its outside press.
     await page.getByRole("button", { name: "Tab actions", exact: true }).click();
@@ -275,6 +300,7 @@ async function verifyWebTab(app: ElectronApplication, page: Page) {
     await page.mouse.click(close.x + close.width / 2, close.y + close.height / 2);
     await expect.poll(count).toBe(before);
     await expect.poll(popups).toEqual([]);
+    return favorite;
   } finally {
     server.closeAllConnections();
     await new Promise<void>(resolve => server.close(() => resolve()));

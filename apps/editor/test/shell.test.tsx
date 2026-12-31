@@ -61,6 +61,69 @@ import { labelError, targetLabelError } from "@litzio/core/label";
 import { fieldErrorText } from "../src/ui/primitives.tsx";
 import { en, ko } from "../src/locales.ts";
 
+import { readWebLibrary, writeWebLibrary, type WebLibrary } from "../src/preferences.ts";
+import { updateWebLibrary, webRows, webSuggestions } from "../src/shell/web-library.ts";
+
+test("web tabs share normalized favorites and the last 100 displayed pages", async t => {
+  const storage = Object.getOwnPropertyDescriptor(globalThis, "localStorage");
+  let saved = "{";
+  Object.defineProperty(globalThis, "localStorage", { configurable: true, value: {
+    getItem: () => saved, setItem: (_key: string, value: string) => { saved = value; },
+  } });
+  t.after(() => {
+    if (storage) Object.defineProperty(globalThis, "localStorage", storage);
+    else Reflect.deleteProperty(globalThis, "localStorage");
+  });
+  let library: WebLibrary = readWebLibrary();
+  assert.deepEqual(library, { favorites: [], recent: [], icons: {} });
+  const page = { url: "https://user:secret@EXAMPLE.org:443/1", title: "Guide", icon: "data:image/png;base64,AAAA",
+    shown: true, loading: false, back: false, forward: false };
+  for (const patch of [{ loading: true }, { shown: false }, { error: "connection" as const }]) {
+    assert.equal(updateWebLibrary(library, { type: "visit", page: { ...page, ...patch }, refresh: false }), library);
+  }
+  for (let i = 0; i <= 100; i++) {
+    library = updateWebLibrary(library, { type: "visit", page: { ...page, url: "https://example.org/" + i }, refresh: false });
+  }
+  library = updateWebLibrary(library, { type: "visit", page, refresh: false });
+  library = updateWebLibrary(library, { type: "add", entry: page });
+  library = updateWebLibrary(library, { type: "rename", url: "https://example.org/1", title: "My guide" });
+  writeWebLibrary(library);
+  assert.doesNotMatch(saved, /secret/);
+  assert.equal(saved.split("base64").length, 2);
+  assert.deepEqual(readWebLibrary(), library);
+  assert.equal(library.recent.length, 100);
+  assert.equal(library.recent.at(-1)?.url, "https://example.org/2");
+  const rows = webRows(library, "GUIDE");
+  assert.equal(rows.favorites[0]?.title, "My guide");
+  assert.equal(rows.recent.length, 99);
+  assert.equal(rows.recent[0]?.url, "https://example.org/100");
+  assert.equal(webRows(library, "org/100").recent.length, 1);
+  assert.deepEqual(webSuggestions(library, "guide"), [...rows.favorites, ...rows.recent.slice(0, 5)]);
+  assert.deepEqual(webSuggestions(library, " "), []);
+  assert.deepEqual(webSuggestions(library, "missing"), []);
+  saved = JSON.stringify({ favorites: [null, page, { ...page, url: "file:///bad" }, page], recent: "bad" });
+  assert.deepEqual(readWebLibrary().favorites, [{ title: "Guide", url: "https://example.org/1" }]);
+
+  const hooks = registerHooks({ load: (url, context, next) => url.endsWith(".css")
+    ? { format: "module", source: "", shortCircuit: true } : next(url, context) });
+  t.after(() => hooks.deregister());
+  const { WebViewer } = await import("../src/shell/WebViewer.tsx");
+  const render = (loaded: boolean) => renderToStaticMarkup(<TooltipProvider>
+    <WebViewer id="web" active visible lists={{ library, dispatch() {} }} onChange={() => {}} onFocus={() => {}}
+      web={{ async clearData() {}, async run() {}, subscribe: () => () => {} }}
+      tab={{ initial: "", page: loaded ? { ...page, url: "https://example.org/1" } : undefined }} />
+  </TooltipProvider>);
+  assert.equal(render(false).match(/class="web-entry"/g)?.length, 9);
+  assert.match(render(true), /aria-pressed="true"/);
+  library = updateWebLibrary(library, { type: "forget" });
+  library = updateWebLibrary(library, { type: "visit", page, refresh: true });
+  assert.equal(library.recent.length, 0);
+  assert.match(render(false), /My guide/);
+  library = updateWebLibrary(library, { type: "remove", url: "https://example.org/1" });
+  assert.match(render(true), /aria-pressed="false"/);
+  assert.doesNotMatch(render(false), /class="web-entry"/);
+});
+
 test("explicit web addresses, local paths and queries stay distinct", () => {
   for (const [value, url] of [
     ["parts.example.com/data", "https://parts.example.com/data"],
@@ -883,6 +946,12 @@ test("command center searches document paths and translated commands, with an ex
     { id: "copy", kind: "command", label: "Copy path", keywords: ["경로 복사"], icon: FileText, run() {} },
   ];
   const ids = (query: string) => visibleItems(items, query).map(item => item.id);
+  const pages: CommandCenterItem[] = [{ id: "guide", kind: "web", label: "저장", icon: FileText, run() {} }];
+  const withPages = (query: string) => commandCenterResults(items, query, { pages }).groups.flatMap(g => g.items.map(item => item.id));
+  assert.deepEqual(withPages(""), ids(""));
+  assert.deepEqual(withPages("> 저장"), ["save"]);
+  assert.deepEqual(withPages("wjwkd"), ["save", "guide"]);
+  assert.deepEqual(withPages("저자"), ["save", "guide"]);
   assert.deepEqual(ids("SAVE"), ["document", "save"]);
   assert.deepEqual(ids("> SAVE"), ["save"]);
   assert.deepEqual(ids("저장"), ["save"]);

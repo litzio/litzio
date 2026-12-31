@@ -9,7 +9,7 @@ export function overlaps(a: ScreenBounds, b: ScreenBounds) {
 let captureSequence = 0;
 // Measure painted surfaces, not the portal's full-window focus guards or transparent positioners.
 const surfaces = [
-  '.ui-portal [data-slot$="-content"]', '[data-slot="dialog-overlay"]', ".command-menu",
+  '.ui-portal [data-slot$="-content"]', '[data-slot="dialog-overlay"]', ".command-menu", ".web-suggestions",
   ".notification-auto", ".editor-tab-drop-indicator", ".sidebar--overlay", ".document-panel--overlay",
   ".assistant-panel--overlay", ".document-find", ".selection-toolbar",
 ].join(",");

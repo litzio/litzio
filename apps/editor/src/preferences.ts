@@ -370,3 +370,37 @@ export function rememberDeviceHighlightImport(target: string): void {
     globalThis.localStorage?.setItem(`${HIGHLIGHT_SETS_KEY}.imported:${target}`, "yes");
   } catch { /* The current window still remembers its confirmed import. */ }
 }
+
+export type WebEntry = { url: string; title: string };
+export type WebLibrary = { favorites: WebEntry[]; recent: WebEntry[]; icons: Record<string, string> };
+const WEB_LIBRARY_KEY = `${brand.storagePrefix}.webLibrary.v1`;
+
+export function readWebLibrary(): WebLibrary {
+  const empty = { favorites: [], recent: [], icons: {} };
+  try {
+    const value = JSON.parse(globalThis.localStorage?.getItem(WEB_LIBRARY_KEY) ?? "null");
+    const icons: Record<string, string> = {};
+    const entries = (items: unknown, limit = Infinity) => {
+      const rows = new Map<string, WebEntry>();
+      if (Array.isArray(items)) for (const item of items) {
+        const url = webUrl(item?.url);
+        if (!url || typeof item.title !== "string" || rows.has(url.href)) continue;
+        rows.set(url.href, { url: url.href, title: withoutCredentials(item.title.trim()) || url.host });
+        const icon = value.icons?.[url.origin];
+        if (typeof icon === "string" && /^data:image\/png;base64,[A-Za-z0-9+/]+=*$/.test(icon)) icons[url.origin] = icon;
+        if (rows.size === limit) break;
+      }
+      return [...rows.values()];
+    };
+    return { favorites: entries(value?.favorites), recent: entries(value?.recent, 100), icons };
+  } catch { return empty; }
+}
+
+export function writeWebLibrary(library: WebLibrary) {
+  try { globalThis.localStorage?.setItem(WEB_LIBRARY_KEY, JSON.stringify(library)); }
+  catch {
+    // Prefer retaining the lists if the profile has no space for site images.
+    try { globalThis.localStorage?.setItem(WEB_LIBRARY_KEY, JSON.stringify({ ...library, icons: {} })); }
+    catch { /* Storage unavailable. Keep the window's list. */ }
+  }
+}

@@ -1,13 +1,15 @@
-import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
-import { ArrowLeft, ArrowRight, Globe, LoaderCircle, Monitor, RotateCw, X } from "lucide-react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { ArrowLeft, ArrowRight, Globe, LoaderCircle, Monitor, RotateCw, Star, X } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button.tsx";
-import { Input } from "@/components/ui/input.tsx";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip.tsx";
-import { webAddress, webNavigation, withoutCredentials, type WebBridge, type WebPage } from "../../shared/web-tab.ts";
-import { FieldError, InPlaceStatus } from "../ui/primitives.tsx";
+import { webNavigation, type WebBridge, type WebPage } from "../../shared/web-tab.ts";
+import { InPlaceStatus } from "../ui/primitives.tsx";
 import type { ViewTab } from "../views/view-page.ts";
 import { modalOpen } from "./useShellShortcuts.ts";
+import { WebAddress } from "./WebAddress.tsx";
+import { WebStart } from "./WebStart.tsx";
+import type { WebLists } from "./web-library.ts";
 import { WebFindBar } from "./WebFindBar.tsx";
 import { watchWebArea } from "./web-area.ts";
 import "./web-viewer.css";
@@ -32,17 +34,13 @@ export function useWebWindows(web: WebBridge | undefined, open: (id: string, ope
   }), [web]);
 }
 
-export function WebViewer({ id, web, tab, active, visible, onChange, onFocus }: {
-  id: string; web: WebBridge; tab: NonNullable<ViewTab["web"]>; active: boolean; visible: boolean;
+export function WebViewer({ lists, id, web, tab, active, visible, onChange, onFocus }: {
+  lists: WebLists; id: string; web: WebBridge; tab: NonNullable<ViewTab["web"]>; active: boolean; visible: boolean;
   onChange(page: WebPage): void; onFocus(): void;
 }) {
   const { t } = useTranslation();
   const input = useRef<HTMLInputElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
-  const errorId = useId();
-  const [draft, setDraft] = useState<string>();
-  const discardEmptyDraft = () => setDraft(value => value?.trim() ? value : undefined);
-  const [invalid, setInvalid] = useState<"file" | "invalid">();
   const [unavailable, setUnavailable] = useState(false);
   const { initial, page } = tab;
   const [started, setStarted] = useState(!tab.deferred || visible);
@@ -50,11 +48,14 @@ export function WebViewer({ id, web, tab, active, visible, onChange, onFocus }: 
   const url = page?.url ?? initial;
   const site = URL.parse(url)?.host ?? "";
   const ready = !!page?.shown && !page.error && !unavailable;
+  const favorite = lists.library.favorites.some(entry => entry.url === url);
+  const starLabel = t(favorite ? "Remove from favorites" : "Add to favorites");
   const returning = useRef(false);
   const opening = useRef(!!tab.opener);
   const run = (action: Parameters<WebBridge["run"]>[1], value?: string) => {
     void web.run(id, action, value).catch(() => setUnavailable(true));
   };
+  const navigate = (target: string) => run("navigate", target);
   const latest = useRef({ onChange, onFocus });
   latest.current = { onChange, onFocus };
   useLayoutEffect(() => {
@@ -62,10 +63,11 @@ export function WebViewer({ id, web, tab, active, visible, onChange, onFocus }: 
     const unsubscribe = web.subscribe(event => {
       if (event.id !== id) return;
       if ("page" in event) latest.current.onChange(event.page);
+      else if ("visit" in event) lists.dispatch({ type: "visit", page: event.visit, refresh: event.refresh });
       else if ("focused" in event) {
         // Native focus can leave the address field without a DOM blur. Base UI dismisses
         // menus on an outside press and popovers on an outside click.
-        discardEmptyDraft();
+        input.current?.blur();
         latest.current.onFocus();
         if (document.querySelector('.ui-portal [data-slot$="menu-content"], .ui-portal [data-slot="popover-content"]')) {
           canvas.current?.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, pointerType: "mouse" }));
@@ -87,7 +89,7 @@ export function WebViewer({ id, web, tab, active, visible, onChange, onFocus }: 
     else if (!tab.opener) input.current?.focus();
     else if (visible) canvas.current?.focus();
     return () => { unsubscribe(); void web.run(id, "close").catch(() => {}); };
-  }, [id, web, initial, started]);
+  }, [id, web, initial, started, lists.dispatch]);
   useLayoutEffect(() => {
     if (!visible || !ready) return;
     const stop = watchWebArea(web, id, canvas.current!);
@@ -118,29 +120,18 @@ export function WebViewer({ id, web, tab, active, visible, onChange, onFocus }: 
       {control("back", t("Back"), ArrowLeft, !page?.back)}
       {control("forward", t("Forward"), ArrowRight, !page?.forward)}
       {page?.loading ? control("stop", t("Stop loading"), X, false) : control("reload", t("Reload"), RotateCw, !url)}
-      <Input ref={input} aria-label={t("Search or enter a web address")} placeholder={t("Search Google or enter a web address")}
-        autoComplete="off" spellCheck={false} value={draft ?? url} onFocus={event => event.currentTarget.select()}
-        onBlur={discardEmptyDraft}
-        aria-invalid={!!invalid} aria-describedby={invalid ? errorId : undefined}
-        onChange={event => { setDraft(withoutCredentials(event.target.value)); setInvalid(undefined); }}
-        onKeyDown={event => {
-          if (event.nativeEvent.isComposing || event.keyCode === 229) return;
-          if (event.key === "Escape") { setDraft(undefined); setInvalid(undefined); return; }
-          if (event.key !== "Enter") return;
-          event.preventDefault();
-          const target = webAddress(event.currentTarget.value);
-          if (target.kind === "empty") return;
-          if (!("url" in target)) { setInvalid(target.kind); return; }
-          setDraft(undefined);
-          setInvalid(undefined);
-          run("navigate", target.url);
-        }} />
-      {invalid && <FieldError id={errorId} side="top">{t(invalid === "file"
-        ? "Local paths cannot be opened or searched in a web tab." : "This address cannot be opened.")}</FieldError>}
+      <WebAddress input={input} url={url} library={lists.library} navigate={navigate} />
+      <Tooltip><TooltipTrigger render={<Button type="button" variant="ghost" size="icon-sm"
+        aria-label={starLabel} aria-pressed={favorite} disabled={!ready || !url || page?.loading}
+        onClick={() => lists.dispatch(favorite ? { type: "remove", url }
+          : { type: "add", entry: { url, title: page?.title || site } })} />}>
+        <Star fill={favorite ? "currentColor" : "none"} />
+      </TooltipTrigger><TooltipContent side="top">{starLabel}</TooltipContent></Tooltip>
       {control("external", t("Open in browser"), Monitor, !url || page?.error === "blocked")}
     </div>
     <WebFindBar web={web} id={id} active={active} available={ready} onClose={() => canvas.current?.focus()} />
-    <div className="web-area">
+    {!url && !ready && !page?.error && !unavailable && !tab.opener
+      ? <WebStart lists={lists} navigate={navigate} /> : <div className="web-area">
       <canvas ref={canvas} id={`snapshot-${id}`} width={0} height={0} tabIndex={ready ? 0 : -1}
         aria-label={t("Web page")} onFocus={() => { if (!returning.current && !canvas.current?.dataset.capture) run("focus"); }} />
       {page?.error || unavailable ? <InPlaceStatus tone="error">{page?.error === "blocked" ? t("This address cannot be opened.")
@@ -148,6 +139,6 @@ export function WebViewer({ id, web, tab, active, visible, onChange, onFocus }: 
         : page?.error === "certificate" ? t("The certificate for {{site}} is invalid. The page was not opened.", { site })
         : t("Could not connect to {{site}}. Check the address and your internet connection.", { site })}</InPlaceStatus>
         : url && !ready ? <InPlaceStatus>{t("Loading…")}</InPlaceStatus> : null}
-    </div>
+    </div>}
   </div>;
 }

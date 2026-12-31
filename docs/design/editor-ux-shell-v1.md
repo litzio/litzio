@@ -1159,6 +1159,7 @@ opens a search dialog near the top center. Type `>` to list commands only.
 Ctrl/Cmd+P and Ctrl/Cmd+Shift+P are no longer intercepted: browser printing retains its default behavior.
 The shortcut uses the character with a guarded opaque-IME fallback, exact modifiers and no active IME composition; other modal dialogs
 still block opening the center and Save behind them.
+The main Desktop window also searches [saved web pages](#web-tabs-3032) for nonempty general queries.
 The input searches opened tab names/paths, Markdown documents already listed in the sidebar,
 Assistant conversation names and existing shell command names, including command aliases in Korean and English. It does not search document
 contents. The bounded listing scope is defined below (#384); #363's no-index/no-scan boundary remains.
@@ -2508,8 +2509,11 @@ Upstream viewer CSS is scoped to the PDF viewer to avoid changing the app shell.
 
 In the main Desktop window the general command center lists HTTP(S) URLs with a scheme first.
 An address without a scheme follows existing matches. When there are none, Enter opens it directly.
-**Open web page** / **웹 페이지 열기** opens a blank tab with focus in
-the address field. Existing document and command results keep their relative order. The center
+**Open web page** / **웹 페이지 열기** opens a new tab with focus in the address field.
+A nonempty general query also matches favorite and recent titles and URLs in **Web page**.
+These use the same word and Korean keyboard matching, with their own fallback so they do not
+displace existing document or command matches. An open tab takes precedence over a saved
+result for the same full URL, including when searching by the favorite’s custom name. The center
 never offers a Google search. The browser Editor and detached windows have no web tabs.
 
 The address field and command center share address recognition. HTTP(S) URLs keep their scheme.
@@ -2518,7 +2522,24 @@ supported text file extension, .hwp or .hwpx are not bare domains. Only the addr
 submits other words, including ambiguous filenames and versions, to Google. Windows paths, file
 URLs and unsupported schemes stay in the field with a local explanation. URL credentials are
 stripped. Navigation preserves a nonblank address draft. Leaving a blank field or pressing Escape
-restores the current address. Enter during composition does nothing.
+restores the current address. Typing, including during composition, suggests up to six
+title or URL matches, favorites first and then recent visits. Focus alone and queries without
+matches show no list. The initial selection keeps the ordinary navigation or Google search.
+Use Up/Down and Enter or click a result. Escape dismisses suggestions before reverting the
+address. Enter and arrow keys belong to the IME during composition.
+
+The star between the address and **Open in browser** toggles a favorite across tabs without
+confirmation. It is disabled on empty, loading and failed pages. The new tab lists all favorites
+in insertion order and then the eight newest non-favorite visits. Each row opens in place and
+shows the site icon or globe, title and host. Tab reaches the list from the address. The lists
+scroll together under the toolbar. With no favorites a hint explains the star. An empty recent
+section is hidden. The row menu and right-click offer Rename or Remove for favorites, and Add
+to favorites or Remove for visits. Clear all removes visits immediately and keeps favorites.
+
+The [local lists](editing-session-save-v1.md) identify pages by normalized full HTTP(S) URL
+without credentials. Only completed, displayed pages enter the latest 100 distinct visits.
+Redirects contribute their final URL. Same-document address changes count by URL and later
+title or icon changes update the row without restoring cleared visits. Popups are excluded.
 
 The tab shows the page title or host, site icon or globe, and a spinner while loading. Reloading
 keeps an unchanged page title and site icon once loading finishes, also after a failed load. The toolbar
@@ -2554,6 +2575,7 @@ from the page itself leaves the ten-entry close history alone.
 
 In **Saving & recovery**, **Web tab sign-in data** / **웹 탭 로그인 정보** offers **Clear all…**.
 After confirmation the app signs out of all web sites, closes popups and reloads open pages.
+Favorites and recent visits remain in the Editor profile.
 The confirmation stays open with an error if removal cannot be confirmed.
 
 | Korean Desktop, 1440 × 900 | Light | Dark |
@@ -2573,6 +2595,15 @@ the shell gives the still image time to paint before hiding the page. Tab drags 
 the shell the drop area. The full-screen bell
 has room beside the page. See [Desktop isolation](desktop-distribution-v1.md#web-tab-isolation-3032).
 
+| Korean Desktop (#3069) | Light | Dark |
+| --- | --- | --- |
+| New tab, 1440 × 900 | [Favorites and recent visits](assets/web-favorites-3069/light.png) | [Favorites and recent visits](assets/web-favorites-3069/dark.png) |
+| New tab, 640 × 900 | [Light](assets/web-favorites-3069/small.png) | [Dark](assets/web-favorites-3069/small-dark.png) |
+
+[Star](assets/web-favorites-3069/star.png) · [Suggestions](assets/web-favorites-3069/suggest.png) ·
+[Command center](assets/web-favorites-3069/center.png) · [Split](assets/web-favorites-3069/split.png) ·
+[1920 × 1080](assets/web-favorites-3069/wide.png)
+
 | Desktop | Light | Dark |
 | --- | --- | --- |
 | 1440 × 900 | [Document](assets/web-tabs-3032/before.png) · [Web](assets/web-tabs-3032/normal.png) · [Split](assets/web-tabs-3032/split.png) · [Find](assets/web-tabs-3032/find.png) · [Find in split](assets/web-tabs-3032/find-split.png) | [Web](assets/web-tabs-3032/normal-dark.png) · [Split](assets/web-tabs-3032/split-dark.png) · [Find](assets/web-tabs-3032/find-dark.png) · [Find in split](assets/web-tabs-3032/find-split-dark.png) |
@@ -2581,7 +2612,7 @@ has room beside the page. See [Desktop isolation](desktop-distribution-v1.md#web
 
 [Tab menu](assets/web-tabs-3032/menu.png) · [Command center](assets/web-tabs-3032/center.png) ·
 [Alert](assets/web-tabs-3032/error.png) · [Connection failure](assets/web-tabs-3032/failed.png) ·
-[Blank tab](assets/web-tabs-3032/blank.png) · [No matches](assets/web-tabs-3032/find-none.png) ·
+[Empty favorites](assets/web-tabs-3032/blank.png) · [No matches](assets/web-tabs-3032/find-none.png) ·
 [Sign-in popup](assets/web-tabs-3032/popup.png)
 
 ## Read-only HTML tabs (#2115)
