@@ -289,7 +289,7 @@ Implementation record: [UI language #256 plan and verification](design/ui-langua
 - [v0.0.5-beta.13 배포·검증 기록](releases/v0.0.5-beta.13.md) — Historical. 공개 당시 직전 Beta 0.0.5-beta.12. 공개 워크플로·자산 해시·한국어 Release 본문, 큰 파일 기록 중 멈춤 측정과 소유자 확인 항목. 실제 GitHub 설치·업데이트는 미실행·미검증.
 - [v0.0.5-beta.14 배포·검증 기록](releases/v0.0.5-beta.14.md) — Historical. 공개 당시 직전 Beta 0.0.5-beta.13, Stable/Latest 0.0.4. 공개 워크플로·자산 해시·한국어 Release 본문, 파일 교체 재시도 측정과 소유자 확인 항목. 실제 GitHub 설치·업데이트는 미실행·미검증.
 
-- [v0.0.5 Stable 배포·검증 기록](releases/v0.0.5.md) — Historical. 최신 공개 Stable/Latest 0.0.5. 0.0.4 이후 사용자 변경, 처음 공개한 플러그인 SDK 0.59.0~0.62.0, 공개 워크플로, 자산 해시, 게시한 한국어 Release 본문과 수동 확인 항목. 실제 GitHub 설치·업데이트는 미실행·미검증.
+- [v0.0.5 Stable 배포·검증 기록](releases/v0.0.5.md) — Historical. 공개 당시 Stable/Latest 0.0.5. 0.0.4 이후 사용자 변경, 처음 공개한 플러그인 SDK 0.59.0~0.62.0, 공개 워크플로, 자산 해시, 게시한 한국어 Release 본문과 수동 확인 항목. 실제 GitHub 설치·업데이트는 미실행·미검증.
 
 - [v0.0.6-beta.1 배포·검증 기록](releases/v0.0.6-beta.1.md) — Historical. 공개 당시 직전 Beta 0.0.5-beta.14, Stable/Latest 0.0.5. 0.0.5 Stable 이후 변경, 공개 워크플로·자산 해시·한국어 Release 본문과 소유자 확인 항목. 실제 GitHub 설치·업데이트는 미실행·미검증.
 
@@ -301,7 +301,7 @@ Implementation record: [UI language #256 plan and verification](design/ui-langua
 
 - [v0.0.6-beta.5 배포·검증 기록](releases/v0.0.6-beta.5.md) — Historical. 공개 당시 직전 Beta 0.0.6-beta.4, Stable/Latest 0.0.5. 작업 막대의 사용자 버튼과 옮겨진 연결 상태·Desktop 메뉴, 설정의 업데이트·정보 분리, 탐색기 아이콘 색과 열린 파일 강조, 좌우 패널의 움직임과 긴 문서의 반응, 공개 워크플로·자산 해시·한국어 Release 본문과 소유자 확인 항목. 실제 GitHub 설치·업데이트는 미실행·미검증.
 
-- [v0.0.6 Stable 게시 준비·검증 기록](releases/v0.0.6.md) — Draft. Windows x64 Stable 게시 대기. 0.0.5 이후 사용자 변경과 업데이트 순서, 플러그인 SDK 0.63.0~0.66.0, 한국어 Release 본문 초안과 소유자 확인 항목.
+- [v0.0.6 Stable 배포·검증 기록](releases/v0.0.6.md) — Historical. 최신 공개 Stable/Latest 0.0.6, 직전 Stable 0.0.5. 사용자 변경과 업데이트 순서, 플러그인 SDK 0.63.0~0.66.0, 공개 워크플로와 자산 해시, 게시한 한국어 Release 본문. 실제 GitHub 설치·업데이트는 미실행·미검증.
 
 - [v0.0.6-beta.11 배포·검증 기록](releases/v0.0.6-beta.11.md) — Historical. 최신 공개 Beta 0.0.6-beta.11, 직전 Beta 0.0.6-beta.10, 공개 당시 Stable/Latest 0.0.5. 웹 탭과 문서 링크, 비서 대화와 설정, 플러그인 제거 시 저장값 삭제, 공개 워크플로·자산 해시·한국어 Release 본문과 소유자 확인 항목. 실제 GitHub 설치·업데이트는 미실행·미검증.
 
