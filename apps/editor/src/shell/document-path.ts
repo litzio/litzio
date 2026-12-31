@@ -10,8 +10,14 @@ export function unquotePath(value: string): string {
   return trimmed.length >= 2 && trimmed.startsWith('"') && trimmed.endsWith('"') ? trimmed.slice(1, -1).trim() : trimmed;
 }
 
+/** A leading slash denotes POSIX unless the path starts with a UNC server name. */
+export function isPosixPath(path: string): boolean {
+  return path.startsWith("/") && !/^[\\/]{2}[^\\/]/.test(path);
+}
+
 /** One name appended to a Host folder path; the Host still resolves and validates the address. */
 export function childPath(directory: string, name: string): string {
+  if (isPosixPath(directory)) return directory + (directory.endsWith("/") ? "" : "/") + name;
   const separator = directory.includes("\\") ? "\\" : "/";
   return directory + (/[\\/]$/.test(directory) ? "" : separator) + name;
 }

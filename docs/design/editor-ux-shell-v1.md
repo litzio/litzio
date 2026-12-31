@@ -1,7 +1,7 @@
 # Editor UX Shell v1
 
 - Status: Implemented
-- Last verified: 2026-12-31 — 한국어 플러그인 상세의 설치본과 폴더 배포처, 좁은 폭과 넓은 폭, 그림 확대와 링크 동작을 확인했다.
+- Last verified: 2026-12-31 — 셸 단위 시험으로 POSIX·드라이브·UNC 폴더의 하위 경로 조합을 확인했다. 한국어 플러그인 상세의 설치본과 폴더 배포처, 좁은 폭과 넓은 폭, 그림 확대와 링크 동작을 확인했다.
 
 - Scope: existing Editor interactions. [Visual Language](editor-visual-language-v1.md) and [Layout Rules v1](editor-layout-rules-v1.md) define presentation and geometry.
 
@@ -844,6 +844,11 @@ folder when it is inside a favorite, otherwise in the first favorite, or at Host
 with no favorite. Choosing a location leaves Explorer and recent folders unchanged.
 Creation requires a location and name. Errors leave the window open for correction.
 Cancelling returns focus to its invoking control.
+
+When the Editor appends a name to a selected Host folder, only `/` separates
+POSIX path components. A backslash belongs to the folder name, even at the end.
+This also applies to [Save as](#save-as-775) and workflow output paths.
+Drive and UNC paths accept both separators.
 
 The window is titled **New document / 새 문서**; its accessible description explains
 the `.md` suffix. All entries reuse Host/Core creation and the existing tab/focus protections;
