@@ -48,17 +48,24 @@ export function preflightFileCommit(filePath: string, text: string, revision: st
   return { target, mode };
 }
 
+/** Milliseconds before retrying a Windows rename, or zero to propagate the error. */
+export function renameRetryDelay(error: unknown, retries: number): number {
+  return process.platform === "win32" && (error as NodeJS.ErrnoException)?.code === "EPERM" && retries < 7
+    ? 2 ** retries : 0;
+}
+
 /**
  * Rename a completed sibling over a file. Windows can refuse this for a few milliseconds while
  * another process, such as a scanner, holds the previous file; a lasting refusal still fails.
  * `check` runs before every attempt, so waiting never widens a caller's last check.
  */
 export function replaceFile(temporary: string, target: string, check: () => void = () => {}): void {
-  for (let wait = 1; ; wait *= 2) {
+  for (let retries = 0; ; retries++) {
     check();
     try { return fs.renameSync(temporary, target); }
     catch (error) {
-      if (process.platform !== "win32" || (error as NodeJS.ErrnoException).code !== "EPERM" || wait > 64) throw error;
+      const wait = renameRetryDelay(error, retries);
+      if (!wait) throw error;
       Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, wait);
     }
   }
