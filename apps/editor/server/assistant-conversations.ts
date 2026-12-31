@@ -1048,6 +1048,7 @@ export class AssistantConversations {
       }).finally(() => {
 
         if (sdk && !sdk.has(sessionId) && this.sessionId(id) === sessionId) {
+          this.failCompactions(conversation!, "The provider did not return a summary.");
           this.loaded.delete(id);
           this.mcp.revoke(lease);
         }

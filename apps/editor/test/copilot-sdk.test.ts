@@ -82,6 +82,26 @@ test("SDK isolates a late resume from a concurrent response on the same process"
   assert.throws(() => host.chat.current(a.id), /Resume/);
 });
 
+test("SDK releases an automatic compaction after an unconfirmed stop and replays its late completion once", async t => {
+  const f = fixture(t, { stopMs: 250 }), host = f.open(), c = await host.send("first");
+  await settled(c);
+  await host.send("stuck summary", c.id);
+  const interrupted = c.turns.at(-1)!;
+  await until(() => interrupted.items.some(item => item.kind === "compaction" && item.status === "inProgress"), "automatic compaction");
+  await host.chat.interrupt(c.id);
+  await assert.rejects(host.send("while stopping", c.id), /Wait for conversation summarization to finish\./);
+  await settled(c);
+  assert.match(interrupted.error!, /confirm the stop/);
+  await until(() => f.rows("fixture.lateCompaction").some(row => row.sessionId === c.id), "late completion");
+  assert.equal(interrupted.items.find(item => item.kind === "compaction")?.status, "failed");
+  const next = await host.send("again", c.id);
+  await settled(next);
+  assert.equal(next.turns.at(-1)?.status, "completed");
+  await host.close();
+  const restored = await f.open().chat.resume(c.id, settings);
+  assert.deepEqual(restored.turns.flatMap(turn => turn.items.filter(item => item.kind === "compaction").map(item => item.status)), ["completed"]);
+});
+
 test("SDK unconfirmed stop rotates the session, reads history without resuming old work and rolls back to the last ACP id", async t => {
   const f = fixture(t, { stopMs: 250 }), host = f.open(), c = await host.send("stuck");
   await until(() => f.rows("session.send").length, "message");

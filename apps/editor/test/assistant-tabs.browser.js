@@ -13,7 +13,7 @@ async (page, { expect, openPath, assistantFixture, screenshots, brand }) => {
   }));
   store.set('review', { ...info, id: 'review', title: '검토 기록', turns: outlineTurns });
   const activity = value => {
-    const turn = value.turns.at(-1);
+    const turn = value.turns.findLast(turn => !turn.items.length || turn.items.some(item => item.kind !== 'compaction'));
     if (value.userInput) return { status: 'waitingForUser', summary: value.userInput.questions[0].question, userInput: value.userInput };
     return turn.status === 'inProgress' ? { status: 'inProgress', summary: '' } : { status: turn.status, turnId: turn.id, summary: '' };
   };
@@ -147,10 +147,13 @@ async (page, { expect, openPath, assistantFixture, screenshots, brand }) => {
   await expect(panel.getByRole('button', { name: '응답 중단', exact: true })).toBeEnabled();
   await box.press('Enter');
   expect(sends).toHaveLength(0);
+  const reviewMark = row('검토 기록').locator('.assistant-history-mark');
+  await expect(reviewMark).not.toHaveAttribute('data-state', 'working');
   if (screenshots) await shotSlash('running');
   const marker = outlineTurns.at(-1);
   marker.items[0].status = marker.status = 'completed';
   await expect(panel.getByText('이전 대화를 정리함')).toHaveCount(1);
+  await expect(reviewMark).not.toHaveAttribute('data-state', 'working');
   if (screenshots) await shotSlash('completed');
   await box.fill('/compact');
   await box.press('Escape');

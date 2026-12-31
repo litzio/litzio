@@ -46,7 +46,13 @@ rpc.onRequest(async (method, params) => {
       return { quotaSnapshots: existsSync(file) ? JSON.parse(readFileSync(file, "utf8")) : {} };
     }
     case "models.list": return { models: [{ id: "auto", name: "Auto" }] };
-    case "session.detach": return { success: true };
+    case "session.detach":
+      // The CLI finishes after the SDK has given up waiting for the stop.
+      if (pending.get(sessionId)?.message === "stuck summary") {
+        emit("session.compaction_complete", { success: true });
+        record({ method: "fixture.lateCompaction", sessionId });
+      }
+      return { success: true };
     case "session.create": models.set(sessionId, params.model); return { sessionId };
     case "session.resume":
       if (existsSync(log + ".slow")) await wait(490);
@@ -111,6 +117,7 @@ rpc.onRequest(async (method, params) => {
             return { messageId: randomUUID() };
           }
           if (message === "hold") setTimeout(answer, 630, "still here");
+          else if (message === "stuck summary") emit("session.compaction_start");
           else if (message === "background") emit("assistant.idle");
           else if (message?.startsWith("permission")) emit("permission.requested", { requestId: randomUUID(), permissionRequest: { kind: "shell",
             managedApprovalRequired: message === "permission manual", requestSandboxBypass: message === "permission bypass", fullCommandText: "echo test", possiblePaths: [], commands: [] } });
@@ -135,7 +142,7 @@ rpc.onRequest(async (method, params) => {
       const turn = pending.get(sessionId);
       if (turn.reject) turn.reject(new ResponseError(-32603, "Plugin admission was canceled"));
       else if (turn.message === "early" && !turn.stopped) { turn.stopped = true; turn.user(); }
-      else if (turn.message === "stuck") return new Promise(() => {});
+      else if (turn.message === "stuck" || turn.message === "stuck summary") return new Promise(() => {});
       else if (turn.message !== "background") emit("session.idle", { aborted: true });
       return {};
     }
