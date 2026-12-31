@@ -306,6 +306,7 @@ body:has(.assistant-panel--overlay:not([hidden])) .notification-center { visibil
 .assistant-image-upload { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--space-1); text-align: center; line-height: 1.3; }
 .assistant-image-upload > svg { width: var(--size-icon-slot); height: var(--size-icon-slot); }
 .assistant-slash { position: absolute; inset-inline: calc(-1 * var(--border-width)); bottom: calc(100% + var(--space-2)); z-index: 2; display: flex; flex-direction: column; background: var(--id-color-surface); border: var(--border-width) solid var(--id-color-border); border-radius: var(--id-radius-md); box-shadow: var(--shadow-overlay); }
+.assistant-slash .assistant-reference-options { min-height: calc(var(--size-control-compact) + 2 * var(--space-1)); }
 .assistant-reference-options { max-height: 14rem; overflow: auto; padding: var(--space-1); }
 .assistant-reference-options button { display: flex; justify-content: space-between; gap: var(--space-3); height: var(--size-control-compact); white-space: nowrap; width: 100%; padding-inline: var(--space-2); }
 .assistant-reference-options button[aria-selected="true"], .assistant-reference-options button:hover { background: var(--id-color-surface-hover); }

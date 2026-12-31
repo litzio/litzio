@@ -95,6 +95,6 @@ export function WorkflowDefinitionRow({ workflow, runDisabled, switchDisabled, o
       <Button variant="outline" size="sm" aria-label={i18n.t("Run {{name}}", { name })}
         disabled={runDisabled} onClick={event => onRun(event.currentTarget)}>{i18n.t("Run")}</Button>
     </Row>
-    {issue && <FieldError inline id={issueId}>{messageText(issue)}</FieldError>}
+    {issue && <FieldError passive side="top" align="end" id={issueId}>{messageText(issue)}</FieldError>}
   </section>;
 }

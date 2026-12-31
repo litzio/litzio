@@ -495,7 +495,8 @@ async (page, { modelMenu, closeSettingsDialog, expect, openPath, openDocument, r
   await page.keyboard.press('Control+Shift+Y');
   await expect(message).toBeEnabled();
 
-  await message.click(); await page.keyboard.type('/문서');
+  await message.click(); await message.fill('/zzz');
+  await expectSteadyLayout(panel.locator('.assistant-slash'), () => message.fill('/문서'));
   const skillOptions = panel.getByRole('listbox', { name: 'Commands and skills' });
   await expect(skillOptions.getByRole('option')).toContainText('/' + skill.name);
   await expect(panel.locator('.assistant-slash-description')).toHaveText(skill.description);

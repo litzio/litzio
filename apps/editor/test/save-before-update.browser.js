@@ -330,19 +330,20 @@ async (page, { expect, brand, assistantFixture, openPath, clickAndWaitForPageClo
     await page.route('**/api/document', refuseSave);
     await askToUpdate();
     await capture('confirm');
-    await saveAll.click();
-    await expect(rows.filter({hasText:'report.md'}).getByRole('alert')).toContainText('The disk is full.');
+    await expectSteadyLayout(review, () => saveAll.click());
+    await expect(rows.getByText('report.md', {exact:true})).toHaveAccessibleDescription(/The disk is full\./);
     await expect(saveAll).toBeFocused();
     expect(await saved()).toEqual({documents:1, screens:0});
     await capture('failed', async () => {
       await review.getByRole('button', {name:'모두 저장하고 업데이트', exact:true}).click();
-      await review.getByRole('alert').waitFor();
+      await page.locator('.field-error-popover [role=alert]').waitFor();
     });
     await page.unroute('**/api/document', refuseSave);
     // Retrying saves the document; a rejected screen Save keeps its own reason.
     documentSaves = 0;
     await saveAll.click();
-    await expect(rows).toHaveText([/^Measurements\s*Measurement could not be saved\.$/]);
+    await expect(rows).toHaveText(['Measurements']);
+    await expect(rows.getByText('Measurements', {exact:true})).toHaveAccessibleDescription('Measurement could not be saved.');
     expect(await saved()).toEqual({documents:1, screens:1});
     await leaveReview('Cancel');
     await expect(page.getByRole('tab', {name:'report.md', exact:true})).toBeVisible();
@@ -352,7 +353,7 @@ async (page, { expect, brand, assistantFixture, openPath, clickAndWaitForPageClo
     await setScreenMode('edited');
     await askToUpdate();
     await saveAll.click();
-    await expect(review.getByRole('alert')).toHaveText('Save or discard changes in open plugin screens before continuing.');
+    await expect(saveAll).toHaveAccessibleDescription('Save or discard changes in open plugin screens before continuing.');
     expect(await installs()).toEqual([false]);
     await leaveReview('Cancel');
 
@@ -368,7 +369,8 @@ async (page, { expect, brand, assistantFixture, openPath, clickAndWaitForPageClo
     await page.keyboard.press('Escape');
     await picker.waitFor({state:'detached'});
     await expect(dialog).toBeVisible();
-    await expect(rows).toHaveText([/^Measurements\s*Saving did not finish\. Check the tab\.$/]);
+    await expect(rows).toHaveText(['Measurements']);
+    await expect(rows.getByText('Measurements', {exact:true})).toHaveAccessibleDescription('Saving did not finish. Check the tab.');
     await expect(saveAll).toBeFocused();
     expect(await installs()).toEqual([false]);
     await page.keyboard.press('Enter');

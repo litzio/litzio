@@ -571,7 +571,10 @@ async (page, { expect, openFolderPicker, screenshots, pluginFixture }) => {
     await hideLast();
     await button("Remove Sensor 200").click();
     await search.fill("200 sensor");
-    await expect(page.getByText("In hidden groups: 1")).toBeVisible();
+    const hiddenCount = page.getByTitle("In hidden groups: 1", { exact: true });
+    await expect(hiddenCount).toBeVisible();
+    await expect(hiddenCount.getByText("1", { exact: true })).toBeVisible();
+    await expect(hiddenCount).toContainText("In hidden groups: 1");
     await expect(last).toHaveCount(0);
     await search.press("Enter");
     await search.fill("");

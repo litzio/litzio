@@ -36,7 +36,7 @@
 | 플러그인 화면에서 경로 선택·기존 문서 열기 (#1592) | 기존 FolderDialog·일반 문서 탭 | FolderDialog의 일반 파일/PDF/폴더/.md 선택·기존 openFile·Button/Input | 고정 client·즐겨찾기 또는 Host 시작 위치에서 Host 허용 범위 탐색·명시한 문서와 저장 위치는 Host 범위·취소·미저장 보호, 생성 receipt와 opening 결과 구분 | UI gallery → Screen parts → Screen path selection; [화면 계약](plugin-screens-v1.md#파일폴더-선택과-문서-열기) | 새 색/대화/창 상태 API 없음. 폴더 열기와 선택 분리 |
 | 파일에서 플러그인 화면을 연다 (#2018) | 탐색기 파일 메뉴·문서/PDF 탭 줄 파일 메뉴·후보 선택 모달 | ContextMenu·DropdownMenu·Dialog·Button·기존 아이콘 | 단일 클릭과 Enter/Space에 동일한 기본 열기 순서 적용. 복수 후보는 파일명과 실행 버튼으로 고르고 취소 시 행에 focus 복귀 | [탐색기와 탭의 파일 동작](editor-ux-shell-v1.md#plugin-file-actions-2018) | 직접 누른 메뉴 버튼이 없는 복수 후보 선택에 Dialog를 사용한다. |
 | 탐색기에서 파일을 옮긴다 (#2201) | 탐색기 폴더 행·열린 폴더 머리·빈 공간 | 기존 문서 드래그의 포인트 색·공용 알림 센터 | 이동 가능 위치는 드래그 중에만 강조하며 행 크기를 유지한다. 결과는 알림 센터에서 확인한다. | [탐색기 파일 이동](editor-ux-shell-v1.md#explorer-file-move-2201) | — |
-| 탐색기에서 문서·폴더를 만들거나 파일 이름을 바꾼다 (#2409) | 탐색기 트리 행 | 공용 compact Input·FieldError·기존 탐색기 아이콘과 행 토큰 | 만든 대상과 바꿀 파일의 자리에서 이름 입력·Enter 확정·Esc와 바깥 이동 취소 | [탐색기 이름 입력](editor-ux-shell-v1.md#explorer-name-input-2409) | 오류가 다음 행을 가리지 않도록 FieldError를 입력 바로 아래에 배치한다. |
+| 탐색기에서 문서·폴더를 만들거나 파일 이름을 바꾼다 (#2409) | 탐색기 트리 행 | 공용 compact Input·FieldError·기존 탐색기 아이콘과 행 토큰 | 만든 대상과 바꿀 파일의 자리에서 이름 입력·Enter 확정·Esc와 바깥 이동 취소 | [탐색기 이름 입력](editor-ux-shell-v1.md#explorer-name-input-2409) | 다음 행을 밀지 않도록 입력에 FieldError를 띄운다. |
 | 탐색기에서 파일을 같은 폴더에 복제한다 (#2237) | 탐색기 파일 행의 ContextMenu | ContextMenu 항목의 Tooltip·사본 행의 Input·복제 실패 알림 | 복제는 이름 바꾸기·삭제 묶음 맨 앞에 두고, 저장본으로 만든다는 안내는 Tooltip으로만 보인다. 만든 사본에 focus를 두고 이름 바꾸기 입력을 연다. | [탐색기 복제](editor-ux-shell-v1.md#explorer-duplicate-2237) | 사용 가능한 메뉴 항목의 안내 Tooltip은 비활성 이유와 같은 부품을 쓰고 옆 항목을 가리지 않도록 오른쪽에 둔다. |
 | 탐색기에서 지우는 중인 파일·폴더를 알아본다 (#2811) | 탐색기 행, 그 파일의 열린 탭 | 흐린 행·LoaderCircle·문서 상태 “삭제 중…”·삭제 실패 알림 | 확인 뒤 창을 막지 않고 행을 끝날 때까지 남긴다. 완료는 알리지 않고, 실패만 이름과 이유로 알린다. | [기다리지 않는 삭제](editor-ux-shell-v1.md#deleting-without-waiting-2811) | 행의 문구는 늘리지 않고 접근성 설명과 title로 준다. |
 | 플러그인 코드 화면의 그래프·구간·요약 (#1592 2-3) | 기존 플러그인 작업 탭 | Chart(Recharts), Slider(Base UI), Toolbar, SummaryCard, ScreenLayout, 기존 Button/Input/Select(SelectControl)/DataTable(행 선택), DangerConfirmation(confirm) | 토큰 색·전체 폭 그래프·hover/키보드 값·단일/구간 선택 | UI gallery → Screen parts; [화면 계약](plugin-screens-v1.md#화면-부품) | 자체 화면 코드 허용, 디자인 강제 없음. 기존 부품이 없어 그래프·슬라이더 wrapper와 작은 배치 부품 추가 |
@@ -53,7 +53,7 @@
 | 답변을 만든 모델을 확인한다 (#3026) | 답변 아래 동작 줄의 복사 단추 옆 | 흐린 type-helper 글자·`title`의 전체 이름 | 끝난 답변에만 표시, 모르면 비움 | [대화와 표시](main-agent-v1.md#대화와-표시) | 누르는 요소가 아니다 |
 | Desktop 새 버전을 설치한다 (#2810) | 제목 줄 오른쪽 묶음의 맨 앞 | 공용 sm Button(준비됨 default, 받지 못함 outline)·Lucide RefreshCw·Tooltip | 준비되면 설치할 때까지 유지하고 누르면 바로 업데이트를 시작. 받지 못했으면 설정의 업데이트를 열어 이유와 다시 받기를 표시. 응답을 기다리는 동안 누를 수 없음 | [업데이트 계약](desktop-distribution-v1.md#update-lifecycle-and-work-protection) | 내려받는 중에는 표시하지 않음. 알림 센터·설정 버튼에 중복 표시하지 않음 |
 | 비서가 작업 중일 때 업데이트할지 확인한다 (#2810) | 창 또는 설정 위 모달 | 공용 Dialog·outline/default sm Button | [취소]에 먼저 초점, 취소하면 누른 버튼으로 복귀. 저장 확인보다 먼저 표시 | [업데이트 계약](desktop-distribution-v1.md#update-lifecycle-and-work-protection) | 지우는 것이 없고 대화가 남으므로 DangerConfirmation과 빨간 버튼을 쓰지 않음 |
-| 업데이트 전에 미저장 탭을 모두 저장한다 (#770) | 창 또는 설정 위 모달 | 공용 Dialog·outline/default sm Button·인라인 FieldError·`type-body`/`type-helper` | 미저장 탭 이름 목록 → [모두 저장하고 업데이트] 또는 [취소]. 저장할 수 없는 탭과 실패한 탭의 이유는 그 이름 아래 표시 | [업데이트 전 저장](desktop-distribution-v1.md#save-before-updating-770) | 말풍선이 목록을 가리지 않도록 오류를 해당 탭 아래에 둔다. |
+| 업데이트 전에 미저장 탭을 모두 저장한다 (#770) | 창 또는 설정 위 모달 | 공용 Dialog·outline/default sm Button·FieldError·`type-body`/`type-helper` | 미저장 탭 이름 목록 → [모두 저장하고 업데이트] 또는 [취소]. 저장할 수 없는 탭의 이유는 이름 아래 표시 | [업데이트 전 저장](desktop-distribution-v1.md#save-before-updating-770) | 실패한 탭 이름에 오류를 띄우고 목록에 없으면 저장 단추에 띄운다. |
 
 | Desktop 시작을 기다린다 (#2970) | 별도 부팅 창 | 격리한 Electron 창·브랜드 로고·공용 토큰·기본 button | 실제 단계와 경과 시간, 오래 걸리면 시작 취소. 동작 줄이기는 고정 점과 즉시 전환 | [시작 계약](desktop-distribution-v1.md#boot-window-2970) | Editor보다 먼저 표시하기 위해 시스템 글꼴과 전용 preload만 사용한다. 파일 탭은 기존 InPlaceStatus와 Status progress를 쓴다. |
 | Desktop 창을 숨기거나 완전 종료한다 (#1448) | Windows 트레이 | Electron Tray/Menu + 기존 brand icon·native dialog | 열기·종료, 최초 백그라운드 안내·설정 보존, 종료 시 작업 중단 안내와 기존 미저장 보호 | [Desktop 트레이 계약](desktop-distribution-v1.md#close-to-tray-1448) | 소유자가 승인한 OS 표면으로 renderer 공통 부품 밖이다. 창은 같은 편집 세션을 유지하며 실제 native 시각·패키지 수락은 미확인 |
@@ -98,7 +98,7 @@ UI 원칙과 화면 종류별 바탕·여백은 [DESIGN.md](../../DESIGN.md)를 
 - Dialog에 `DialogTitle`을 둔다. 시각적으로 숨길 때는 `sr-only`를 사용한다([현재 Dialog 구성](../../apps/editor/src/components/ui/dialog.tsx), [단축키 제목](../../apps/editor/src/shell/KeyboardShortcutsDialog.tsx)).
 - 작업 결과와 백그라운드 소식은 창의 알림 센터를 사용한다. 심각도 아이콘과 접근성 이름이 종류를 표시하며, 이동 동작은 보조 버튼이다.
 - 입력 오류와 대화상자 실패는 [FieldError](../../apps/editor/src/ui/primitives.tsx) 말풍선을 컨트롤에 붙인다. 거절한 입력은 `aria-invalid`와 `aria-describedby`를 사용한다.
-- 불러오는 중·렌더 실패·연결 불가·표 조건 오류는 기존 내용 자리에 `InPlaceStatus` 또는 `Status`를 사용한다. [P07](ui-patterns-v1.md#p07-입력-오류와-알림-센터)을 따른다.
+- 표 조건 오류는 필터 입력에 `FieldError`를 띄운다. 불러오는 중·렌더 실패·연결 불가는 기존 내용 자리에 `InPlaceStatus` 또는 `Status`를 사용한다. [P07](ui-patterns-v1.md#p07-입력-오류와-알림-센터)을 따른다.
 - 새 flex/grid 형제 배치는 `space-x/y-*` 대신 토큰에 맞는 `gap-*`를 쓴다([DialogHeader/Footer](../../apps/editor/src/components/ui/dialog.tsx)).
 - Tailwind로 같은 폭·높이를 지정할 때 `size-*`를 사용한다. 컨트롤 크기는 새 수치 대신 기존 size variant·토큰을 고른다([Button](../../apps/editor/src/components/ui/button.tsx)).
 

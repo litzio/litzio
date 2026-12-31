@@ -146,12 +146,12 @@ export function DocumentActions({
           {normalizationReceipt ? <TooltipContent side="bottom">{normalizationReceipt}</TooltipContent> : null}
         </Tooltip>
         {draftNotice ? <Tooltip>
-          <TooltipTrigger render={<span tabIndex={0} role="img" className="draft-indicator" data-compact={compact || undefined}
+          <TooltipTrigger render={<span tabIndex={0} role="img" className="draft-indicator"
             data-testid="draft-indicator" aria-label={`${i18n.t("Unapplied draft")}. ${draftNotice}`} />}>
-            <FilePenLine aria-hidden="true" /><span className="draft-indicator-label" aria-hidden="true">{i18n.t("Unapplied draft")}</span>
+            <FilePenLine aria-hidden="true" />
           </TooltipTrigger>
           <TooltipContent side="bottom" data-testid="draft-indicator-description">{draftNotice}</TooltipContent>
-        </Tooltip> : null}
+        </Tooltip> : <span className="draft-indicator" aria-hidden="true" />}
         {normalizationPending && onCompare ? <Tooltip>
           <TooltipTrigger render={<Button type="button" variant="ghost" size="icon-sm"
             aria-label={`${normalizationNotice} ${i18n.t("Changes before saving")}`}
@@ -159,7 +159,7 @@ export function DocumentActions({
             <FileDiff aria-hidden="true" />
           </TooltipTrigger>
           <TooltipContent side="bottom">{normalizationNotice}{normalizationDetail ? ` ${normalizationDetail}` : ""}</TooltipContent>
-        </Tooltip> : null}
+        </Tooltip> : onCompare ? <span className="draft-indicator" aria-hidden="true" /> : null}
           <Button type="button" variant={saveVariant} className="top-bar-save" data-save-state={saveState}
             aria-busy={saving || undefined} onClick={onSave} disabled={saveDisabled} data-testid="save"
             title={i18n.t("Save ({{shortcut}})", { shortcut: SAVE_SHORTCUT.label })} aria-keyshortcuts={SAVE_SHORTCUT.aria}>

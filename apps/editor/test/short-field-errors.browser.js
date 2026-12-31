@@ -74,7 +74,7 @@ async (page, { openPath, expect, screenshots }) => {
     const figure = active.locator('[data-block="figure"]').first();
     await openEditor(figure, figure.locator('.object-tools > button:first-child'));
     await page.getByTestId('figure-label').fill(' bad-label');
-    await page.getByTestId('figure-apply').click();
+    await expectSteadyLayout(page.getByTestId('figure-properties').locator('input:visible, button:visible'), () => page.getByTestId('figure-apply').click());
     await capture(`${tag}-figure`);
     await checkError('figure-label', ' bad-label', labelError);
     await page.getByTestId('figure-label').fill('fig-one');

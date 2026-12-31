@@ -325,7 +325,11 @@ export function Charts({ source, snapshot, header, preset, loading, correct, swi
           />
           <DropdownMenu>
             <DropdownMenuTrigger render={<Button size="sm" variant="outline" />}>
-              <Image />{exporting ? i18n.t("Creating image…") : i18n.t("Graph images")}
+              <Image />
+              <span className="grid">
+                <span className="col-start-1 row-start-1" style={{ visibility: exporting ? "hidden" : "visible" }}>{i18n.t("Graph images")}</span>
+                <span className="col-start-1 row-start-1" style={{ visibility: exporting ? "visible" : "hidden" }}>{i18n.t("Creating image…")}</span>
+              </span>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end">
               <DropdownMenuItem disabled={exporting} onClick={() => exportImage("copy")}><Copy />{i18n.t("Copy all graphs as image")}</DropdownMenuItem>

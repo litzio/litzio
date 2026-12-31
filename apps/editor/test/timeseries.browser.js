@@ -19,7 +19,11 @@ async (page, { expect, openFolderPicker }) => {
   const range = page.getByRole("dialog", { name: "Range.csv" });
   await expect(range.getByText("Cannot read as a regular CSV. 3행 시간축 열 'Elapsed'의 값이 안전한 수 범위를 넘습니다.", { exact: true })).toBeVisible();
   await button("Reading settings").click();
-  await expect(page.getByRole("dialog", { name: "Reading settings" })).toContainText("1e20");
+  const reading = page.getByRole("dialog", { name: "Reading settings" });
+  await expect(reading).toContainText("1e20");
+  await reading.getByLabel("Horizontal axis").selectOption({ label: "Elapsed" });
+  await expectSteadyLayout(reading, () => button("Apply").click());
+  await expect(page.getByRole("alert")).toContainText("Elapsed");
   await page.keyboard.press("Escape");
   await tree("Test.csv").click();
   const canvas = page.getByLabel("Graph 1", { exact: true }).filter({ visible: true });
@@ -27,7 +31,7 @@ async (page, { expect, openFolderPicker }) => {
   const row = page.getByRole("row", { name: /Voltage/ });
   await expect(row.getByRole("cell")).toHaveText(["1.2", "2.6", "1.4", "2", "2", "2", "2"]);
   const search = page.getByRole("textbox", { name: "Search signals" });
-  await search.fill("Voltage");
+  await expectSteadyLayout(page.locator(".series-constants:visible"), () => search.fill("Voltage"));
   await search.press("Enter");
   const color = (locator) => locator.evaluate((el) => getComputedStyle(el).color);
   const peak = button("Remove VoltagePeak");
@@ -102,7 +106,12 @@ async (page, { expect, openFolderPicker }) => {
   await search.clear();
   // Decode the actual clipboard payload without touching the shared OS clipboard.
   await page.evaluate(() => {
+    let first = true;
     navigator.clipboard.write = async ([item]) => {
+      if (first) {
+        first = false;
+        await new Promise(resolve => { window.releaseCopy = resolve; });
+      }
       const bitmap = await createImageBitmap(await item.getType("image/png"));
       window.graphSize = [bitmap.width, bitmap.height];
       bitmap.close();
@@ -124,7 +133,9 @@ async (page, { expect, openFolderPicker }) => {
     await expect(button("Apply")).toBeDisabled();
     await page.getByLabel("Height (px)").fill("501");
     await button("Apply").click();
-    await copy.click();
+    await expectSteadyLayout(page.locator(".series-end button:visible"), () => copy.click());
+    await expect(button("Creating image…")).toBeVisible();
+    await page.evaluate(() => window.releaseCopy());
     await expect.poll(dimensions).toEqual([901, 501]);
 
     await images.click();
@@ -232,6 +243,9 @@ async (page, { expect, openFolderPicker }) => {
   await page.mouse.up();
   expect((await pan).postDataJSON().start).toBeLessThan(before.start);
   await timeAxis.dblclick();
+  await page.getByLabel("Start time").fill("x");
+  await expectSteadyLayout(page.getByRole("dialog"), () => page.getByLabel("Start time").press("Enter"));
+  await expect(page.getByRole("alert")).toContainText("increasing order");
   await page.getByLabel("Start time").fill("200u");
   await page.getByLabel("End time").fill("3");
   const change = request();

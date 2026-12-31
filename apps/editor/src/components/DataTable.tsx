@@ -8,7 +8,7 @@ import { Popover, PopoverContent } from "./ui/popover.tsx";
 import { Button } from "./ui/button.tsx";
 import { Tooltip, TooltipTrigger, TooltipContent } from "./ui/tooltip.tsx";
 import { Input } from "./ui/input.tsx";
-import { InPlaceStatus } from "../ui/primitives.tsx";
+import { FieldError, InPlaceStatus } from "../ui/primitives.tsx";
 import { i18n } from "../i18n.ts";
 import type { TableRow } from "./data-table-model.ts";
 import {
@@ -172,9 +172,7 @@ export function DataTable({
               </tr>
             </thead>
             <tbody>
-              {invalidRange ? <tr><td colSpan={columns.length}>
-                <InPlaceStatus id={rangeErrorId} className="data-table-range-error" tone="error">{i18n.t("Check the range.")}</InPlaceStatus>
-              </td></tr> : shown.slice(current * 50, current * 50 + 50).map((r, n) => (
+              {shown.slice(current * 50, current * 50 + 50).map((r, n) => (
                 <tr key={rowKey && (typeof r[rowKey] === "string" || typeof r[rowKey] === "number") ? String(r[rowKey]) : n}
                   tabIndex={onSelectRow ? 0 : undefined} aria-selected={onSelectRow ? !!rowKey && selectedKey !== undefined && r[rowKey] === selectedKey : undefined}
                   onClick={onSelectRow ? event => { if (!(event.target as Element).closest("a,button,input,select,textarea")) onSelectRow(r); } : undefined}
@@ -189,7 +187,7 @@ export function DataTable({
               ))}
             </tbody>
           </table>
-          {!invalidRange && !shown.length ? <InPlaceStatus>{i18n.t("No matching rows.")}</InPlaceStatus> : null}
+          {!shown.length ? <InPlaceStatus>{i18n.t("No matching rows.")}</InPlaceStatus> : null}
         </div>
       </div>
       {pages > 1 ? (
@@ -354,6 +352,7 @@ function ColumnFilter({
             </>
           ) : rangeField ? (
             <>
+              {rangeErrorId && <FieldError passive side="top" align="end" id={rangeErrorId}>{i18n.t("Check the range.")}</FieldError>}
               {(["min", "max"] as const).map((key) => (
                 <label key={key} className="grid gap-1">
                   {i18n.t(key === "min" ? "Minimum" : "Maximum")}

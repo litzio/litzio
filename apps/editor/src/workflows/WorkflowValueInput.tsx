@@ -9,14 +9,25 @@ import { valueChipColors, type ValueOption } from "./workflow-editor-model.ts";
 
 type FieldControl = { id: string; "aria-invalid"?: true; "aria-describedby"?: string };
 
+export function useWorkflowError(id: string, error?: string) {
+  const [focused, setFocused] = useState(false);
+  return {
+    events: { onFocus: () => setFocused(true), onBlur: () => setFocused(false) },
+    message: !error ? null : focused
+      ? <FieldError passive side="top" align="end" id={id}>{error}</FieldError>
+      : <span className="sr-only" id={id}>{error}</span>,
+  };
+}
+
 export function WorkflowField({ label, path, error, children }: {
   label: string; path: string; error?: string; children(control: FieldControl): ReactNode;
 }) {
   const id = useId();
-  return <div className="workflow-input" data-workflow-field={path}>
+  const feedback = useWorkflowError(id + "-error", error);
+  return <div {...feedback.events} className="workflow-input" data-workflow-field={path}>
     <label className="form-label" htmlFor={id}>{label}</label>
     {children({ id, "aria-invalid": error ? true : undefined, "aria-describedby": error ? id + "-error" : undefined })}
-    <FieldError inline id={id + "-error"}>{error}</FieldError>
+    {feedback.message}
   </div>;
 }
 

@@ -176,7 +176,7 @@ export function AssistantComposer({ draft, compact, previews, uploading, disable
         {!skillCatalog && !skillProblem ? <p role="status">{i18n.t("Loading skills…")}</p> : null}
         {!matches.length && skillCatalog ? <p>{i18n.t("No matching skills.")}</p> : null}
       </div>
-      {selected ? <div className="assistant-slash-description type-helper" aria-live="polite" title={selected.description}>{selected.description}</div> : null}
+      <div className="assistant-slash-description type-helper" aria-live="polite" title={selected?.description}>{selected?.description}</div>
     </div> : null}
     <textarea onPaste={event => {
       const images = Array.from(event.clipboardData.items).filter(item => item.kind === "file" && item.type.startsWith("image/"))

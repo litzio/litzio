@@ -73,7 +73,7 @@ const missingFolderSearch = "?" + new URLSearchParams({
 const pluginFolder = path.join(REPOSITORY_ROOT, "tmp", "http-host-a", "fixture");
 const EXPECTED_CONSOLE_ERRORS: Record<string, ExpectedConsoleErrorRule[]> = {
   "timeseries-presets": [{ status: 400, pathname: "/api/timeseries", minimum: 3, maximum: 3, description: "two ambiguous opens and one explicit reading preview return settings" }],
-  "timeseries": [{ status: 400, pathname: "/api/timeseries", minimum: 4, maximum: 4, description: "missing headers, unsafe time, its settings preview and a partial measurement" }],
+  "timeseries": [{ status: 400, pathname: "/api/timeseries", minimum: 5, maximum: 5, description: "missing headers, unsafe time, rejected axis, its settings preview and a partial measurement" }],
   "timeseries-readers": [{ status: 400, pathname: "/api/timeseries", minimum: 3, maximum: 3, description: "missing headers, unsafe time and its settings preview with a matching reader" }],
   "html-preview": [
     { text: "The frame attempting navigation of the top-level window is sandboxed", pathname: "", minimum: 0, maximum: 1, description: "preview navigation cannot move the app" },
@@ -108,7 +108,7 @@ const EXPECTED_CONSOLE_ERRORS: Record<string, ExpectedConsoleErrorRule[]> = {
     { status: 403, pathname: "/api/folder-version", minimum: 1, maximum: Infinity, pathsInclude: path.join(REPOSITORY_ROOT, "package.json"),
       description: "the Host refuses to observe a screen file outside its --root" }],
   "http-plugins": [{ status: 400, pathname: "/api/plugins", minimum: 5, maximum: 5, description: "Rejected enable after artifact change, child exit or secret store failure, list-wide update check and reinstall" }],
-  "workflows": [{ status: 400, pathname: "/api/workflows", minimum: 2, maximum: 2, description: "Enable refuses duplicate folders and registration refuses a blank approval title" }],
+  "workflows": [{ status: 400, pathname: "/api/workflows", minimum: 3, maximum: 3, description: "Enable refuses duplicate folders and registration refuses empty fields then a blank approval title" }],
   "assistant-cli-update": [
     // Panel and diagnostics for each of three CLI states, then the install, login, first-run and recheck reads.
     { status: 503, pathname: "/api/assistant/models", search: "?provider=copilot&cache=prefer", minimum: 3, maximum: 14,

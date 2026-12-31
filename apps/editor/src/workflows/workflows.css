@@ -167,6 +167,7 @@
   border-radius: var(--id-radius-md);
   background: var(--id-color-surface);
 }
+.workflow-editor .workflow-map-node:first-child .workflow-map-item { width: 16rem; }
 .workflow-map-item[data-highlighted] {
   border-color: var(--workflow-chip-color);
   box-shadow: inset 0 0 0 var(--border-width) var(--workflow-chip-color);
@@ -263,6 +264,8 @@
   border-block-start: var(--border-width) solid var(--id-color-border-subtle);
 }
 .workflow-trigger-fields > .workflow-card-heading { padding: 0; }
+.workflow-days[aria-invalid="true"] { outline: var(--border-width) solid var(--id-color-danger); }
+.workflow-input [aria-invalid="true"] { border-color: var(--id-color-danger); }
 .workflow-days {
   display: flex;
   flex-wrap: wrap;

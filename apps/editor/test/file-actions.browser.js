@@ -550,8 +550,10 @@ async (page, { expectChildErrors, changeFolderContents, folderAliasRoot, openDoc
   await page.getByRole('combobox').fill('> This document’s tables');
   await page.getByRole('option',{name:'This document’s tables: wrap long text',exact:true}).click();
   page.on('request', track); await context('a.md','Rename…');
-  await fileName.fill('a/b');
-  await fileName.press('Enter');
+  await expectSteadyLayout(page.getByTestId('sidebar').getByRole('treeitem'), async () => {
+    await fileName.fill('a/b');
+    await fileName.press('Enter');
+  });
   await expect(fileName).toHaveAccessibleDescription('Enter a valid file name without an extension or directory path.');
   await expect(fileName).toHaveValue('a/b');
   await fileName.fill('b');

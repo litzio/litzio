@@ -610,7 +610,7 @@ async (page, { modelMenu, expect, pluginFixture, screenshots, openFolderPicker, 
   await limit.press("Tab");
   await expect(limit).toHaveAccessibleDescription("Saved");
   await limit.fill("2");
-  await limit.press("Tab");
+  await expectSteadyLayout(dialog.locator("input:visible"), () => limit.press("Tab"));
   await expect.poll(() => saves.at(-1)?.limit).toBe(2);
   await leaveBeta();
   await external.getByRole("button", { name: "Vite fixture", exact: true }).click();
@@ -643,7 +643,7 @@ async (page, { modelMenu, expect, pluginFixture, screenshots, openFolderPicker, 
     if (data?.action === "settings") return route.fulfill({ status: 400, json: { error: "Fixture save rejected" } });
     await route.continue();
   });
-  await serviceUrl.press("Tab");
+  await expectSteadyLayout(dialog.locator("input:visible, [role=switch]:visible"), () => serviceUrl.press("Tab"));
   await expect(serviceUrl).toHaveAttribute("aria-invalid", "true");
   await expect(serviceUrl).toHaveValue("https://fixture.example.test/service");
   await expect(serviceUrl).toHaveAccessibleDescription("Save failed: Could not save settings. Check the values and try again.");

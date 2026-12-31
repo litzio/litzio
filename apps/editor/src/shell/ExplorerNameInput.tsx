@@ -108,6 +108,6 @@ export function ExplorerNameInput({ edit, disabled, submit, finish, cancel }: {
           if (!submitting.current) cancel();
         } else if (event.key === "Enter") { event.preventDefault(); void confirm(); }
       }} />
-    <FieldError id={errorId} inline>{error}</FieldError>
+    <FieldError id={errorId} passive side="top">{error}</FieldError>
   </div>;
 }
