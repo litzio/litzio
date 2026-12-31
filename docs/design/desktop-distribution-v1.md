@@ -943,7 +943,9 @@ The same or an older version never opens automatically. Desktop acknowledges an 
 only after [startup navigation](editing-session-save-v1.md#tab-navigation-memory-383) has settled
 and the primary window has been shown. Launch documents and recovery take priority and count as
 handled at that point even when they suppress automatic display. A failed initial document request
-or quitting from a hidden login session leaves the update pending.
+or a hidden login session that ends without ever showing the window leaves the update pending;
+tray **Quit** shows the primary window with its confirmation dialog, so it counts as handled once
+startup has settled.
 Record failures are logged and do not block opening documents.
 
 ### Save before updating (#770)

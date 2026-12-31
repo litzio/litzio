@@ -519,8 +519,8 @@ function registerIpc(): void {
   handle("desktop:startup", () => ({ ...first, changes: __LITZIO_CHANGES__ ? {
     version, markdown: __LITZIO_CHANGES__, url: releaseNotesUrl(version), automatic: !!rememberVersion,
   } : undefined }));
-  // The live Editor may finish restoration while login is still tray-only. A hidden
-  // quit must leave the update available for the next launch.
+  // The live Editor may finish restoration while login is still tray-only. A session that ends
+  // without showing the window leaves the update pending; tray Quit shows the window to confirm.
   function rememberShownVersion() {
     if (!rememberVersion || exiting || resetting || installing) return;
     const remember = rememberVersion;
