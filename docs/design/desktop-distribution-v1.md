@@ -5,7 +5,7 @@
 AI는 daemon 공식 기능이며 [비서 계약](main-agent-v1.md)을 따른다. Host 클라이언트와 Desktop 번들 UI는 [HTTP 계약](http-host-v1.md#desktop-bundled-origin-1150-⑤)을 따른다.
 
 - Status: Implemented
-- Last verified: 2026-12-31 — verified the public Stable 0.0.6 tag, workflow, asset hashes and Korean Release body. Desktop main tests with Electron doubles covered a failed restart request and an immediate second attempt. #2957 was checked on 2026-12-30 with isolated Explorer tests and instrumented NSIS removals on disposable Windows runners. No local installation, removal or release update run.
+- Last verified: 2027-01-01 — verified the public Beta 0.0.7-beta.1 tag, workflow, asset hashes and Korean Release body. Desktop main tests with Electron doubles covered a failed restart request and an immediate second attempt. #2957 was checked on 2026-12-30 with isolated Explorer tests and instrumented NSIS removals on disposable Windows runners. No local installation, removal or release update run.
 - Log-folder access: 2026-10-29 (#712; [Host-only diagnostics](#log-folder-and-process-diagnostics-712)).
 - Authority: [ADR-0004](../adr/0004-desktop-host-distribution.md); document semantics and Save remain owned by [ADR-0002](../adr/0002-document-persistence-semantic-ownership.md), [Filesystem Host](filesystem-host-boundary-v1.md) and [Editing session](editing-session-save-v1.md).
 - Scope: Windows x64 per-user Electron/NSIS app, Stable/Beta updates and local/CI packaging. Publication requires an owner-authorized release and manual workflow dispatch from main; no separate environment approval is required after validation succeeds.
@@ -282,7 +282,7 @@ Stable includes the lifecycle helper and Desktop-owned daemon. The test checks i
 Stable selection, selects Beta through Settings and verifies that choice is persisted before
 the candidate installation. A local candidate feed remains available for its automatic checks.
 The candidate uses the Beta daemon namespace determined by its build version, independently
-of the saved updater channel. For the pending Beta this case builds `0.0.7-beta.1` locally
+of the saved updater channel. For the `0.0.7-beta.1` release this case builds the candidate locally
 to exercise the Beta daemon and `beta.yml`.
 Both daemon namespaces must be absent after cleanup. This case proves public-installer-to-candidate
 updates and preservation, not the original helperless first update.
@@ -862,11 +862,11 @@ logging. No alternate userData location or speculative filesystem repair is intr
 
 ## Channels and versions
 
-The current source is `0.0.7-beta.1`, [pending publication](../releases/v0.0.7-beta.1.md). The latest public Stable/Latest is [`0.0.6`](../releases/v0.0.6.md). The previous Stable is [`0.0.5`](../releases/v0.0.5.md), and the latest public Beta is [`0.0.6-beta.11`](../releases/v0.0.6-beta.11.md). Actual GitHub installation/update and SmartScreen behavior remain unverified.
+The current source and latest public Beta are [`0.0.7-beta.1`](../releases/v0.0.7-beta.1.md). The latest public Stable/Latest is [`0.0.6`](../releases/v0.0.6.md), and the previous Stable is [`0.0.5`](../releases/v0.0.5.md). Actual GitHub installation/update and SmartScreen behavior remain unverified.
 
 Earlier evidence is preserved in the [0.0.2-beta.10 record](../releases/v0.0.2-beta.10.md), [beta.9 record](../releases/v0.0.2-beta.9.md), [beta.8 record](../releases/v0.0.2-beta.8.md), [beta.7 record](../releases/v0.0.2-beta.7.md), [beta.6 record](../releases/v0.0.2-beta.6.md) and [beta.5 record](../releases/v0.0.2-beta.5.md). The public beta.4 was shipped as IeumDoc. The IeumDoc → Litzio rename changes app ID, installation and data paths: IeumDoc beta.4 cannot automatically update to Litzio. A fresh installation is required; old data, settings and recovery records are not migrated, per the [branding guide](../guides/branding.md).
 
-The opt-in real GitHub harness starts on public Stable `0.0.6` and selects Beta to update to `0.0.7-beta.1` after publication. It checks `latest.yml` for the starting release and `beta.yml` for the target. Actual GitHub installation/update remains **unverified**. CI local-feed results cover the fixture updates.
+The opt-in real GitHub harness starts on public Stable `0.0.6` and selects Beta to update to public `0.0.7-beta.1`. It checks `latest.yml` for the starting release and `beta.yml` for the target. Actual GitHub installation/update remains **unverified**. CI local-feed results cover the fixture updates.
 
 An earlier public distribution was `0.0.2-beta.4`; Stable publication was deferred at that time. The 2026-11-12 owner decision permits unsigned Stable publication; version preparation, tagging and publication are separate work. See the [#758 release record](../releases/v0.0.2-beta.4.md) for the successful first release-workflow attempt, public assets and Korean Release body. Actual GitHub `0.0.2-beta.3 → 0.0.2-beta.4` installation/update is **not run and unverified** because this PC’s installed state must remain unchanged. Local-feed CI is separate evidence.
 
