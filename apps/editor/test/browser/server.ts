@@ -20,7 +20,7 @@ if (log) for (const stream of [process.stdout, process.stderr]) {
 // an unrelated listener while the owned child is starting.
 const ready = (url: string) => console.log(`Browser server: ${url} (port ${new URL(url).port}, owner ${process.pid})`);
 const scenarios: string[] = JSON.parse(process.env.LITZIO_BROWSER_SCENARIOS ?? "[]");
-const rejectionFixture = scenarios.some(name => name === "save-session" || name === "document-view-editing")
+const rejectionFixture = scenarios.some(name => name === "save-session" || name === "document-view-editing" || name === "recovery-reload")
   ? pathToFileURL(path.join(REPOSITORY_ROOT, "apps/editor/test/browser/local-write-rejection.mjs")).href : undefined;
 
 const officialCatalogFixture = pathToFileURL(path.join(REPOSITORY_ROOT, "apps/editor/test/browser/official-catalog.mjs")).href;
