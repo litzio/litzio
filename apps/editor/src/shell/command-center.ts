@@ -9,6 +9,7 @@ export type CommandCenterItem = {
   keywords?: string[];
   detail?: string;
   openTab?: boolean;
+  webUrl?: string;
   /** A disambiguating parent in the tab label belongs to the path grade. */
   fileName?: string;
   shortcut?: string;
@@ -25,7 +26,7 @@ const labels = {
   tab: "Open tabs", path: "Folder name matches", recent: "Recent commands",
 } as const;
 type Group = keyof typeof labels;
-type Options = { fullscreen?: boolean; assistantOnly?: boolean; recent?: string[]; address?: CommandCenterItem };
+type Options = { fullscreen?: boolean; assistantOnly?: boolean; recent?: string[]; address?: CommandCenterItem; pages?: CommandCenterItem[] };
 
 export function commandCenterResults(items: readonly CommandCenterItem[], query: string, options: Options = {}) {
   const trimmed = query.trim();
@@ -46,7 +47,7 @@ export function commandCenterResults(items: readonly CommandCenterItem[], query:
 
   const candidates = items.filter(item => commandsOnly ? !options.assistantOnly && item.kind === "command"
     : !options.assistantOnly || item.kind === "conversation");
-  const search = (words: string[], text: (value: string) => string) => {
+  const search = (source: readonly CommandCenterItem[], words: string[], text: (value: string) => string) => {
     const phrase = words.join(" ");
     const contains = (value: string) => words.every(word => value.includes(word));
     const matches: { item: CommandCenterItem; grade: number; kind: Group }[] = [];
@@ -62,7 +63,7 @@ export function commandCenterResults(items: readonly CommandCenterItem[], query:
       if (item.keywords && contains(aliases)) return 3;
       return item.detail && contains(aliases + " " + text(item.detail)) ? 4 : -1;
     }
-    for (const item of candidates) {
+    for (const item of source) {
       const grade = matchGrade(item);
       if (grade < 0) continue;
       const path = grade === 4 && (item.kind === "document" || item.kind === "file");
@@ -71,20 +72,30 @@ export function commandCenterResults(items: readonly CommandCenterItem[], query:
     return matches;
   };
   const typed = input.normalize("NFKC").toLocaleLowerCase().split(/\s+/).filter(Boolean);
-  let matches = search(typed, value => value.normalize("NFKC").toLocaleLowerCase());
-  // Retry only a complete miss. Keep compatibility jamo intact during width normalization.
-  if (!matches.length && input) {
-    const keepJamo = (value: string) => value.replace(/[^\u3131-\u318E]+/g, part => part.normalize("NFKC"));
-    const words = keepJamo(input).split(/\s+/).filter(Boolean);
-    const jamo = words.map(searchJamo).filter(word => word !== undefined);
-    if (jamo.length === words.length) matches = search(jamo, value => hangulJamo(keepJamo(value).toLocaleLowerCase()));
+  function find(source: readonly CommandCenterItem[]) {
+    let matches = search(source, typed, value => value.normalize("NFKC").toLocaleLowerCase());
+    // Retry only a complete miss. Keep compatibility jamo intact during width normalization.
+    if (!matches.length && input) {
+      const keepJamo = (value: string) => value.replace(/[^\u3131-\u318E]+/g, part => part.normalize("NFKC"));
+      const words = keepJamo(input).split(/\s+/).filter(Boolean);
+      const jamo = words.map(searchJamo).filter(word => word !== undefined);
+      if (jamo.length === words.length) matches = search(source, jamo, value => hangulJamo(keepJamo(value).toLocaleLowerCase()));
+    }
+    return matches;
+  }
+  // Saved pages must not suppress a keyboard-layout fallback or displace the first existing result.
+  const matches = find(candidates.filter(item => item !== options.address));
+  if (!commandsOnly && options.pages?.length) {
+    const seen = new Set(matches.map(match => match.item.id));
+    for (const match of find(options.pages)) if (!seen.has(match.item.id)) matches.push({ ...match, grade: 7 });
   }
   if (options.address) matches.push({ item: options.address, kind: "web", grade: /^https?:\/\//i.test(trimmed) ? -1 : 5 });
   matches.sort((a, b) => a.grade - b.grade || Number(!!b.item.openTab) - Number(!!a.item.openTab));
   const order: Group[] = ["document", "file", "conversation", "command", "web", "tab", "path"];
+  const rank = (kind: Group, grade: number) => kind === "path" ? 6 : grade;
   const ranked = order.map(kind => ({ kind, rows: matches.filter(match => match.kind === kind) }))
     .filter(g => g.rows.length)
-    .sort((a, b) => Number(a.kind === "path") - Number(b.kind === "path") || a.rows[0]!.grade - b.rows[0]!.grade);
+    .sort((a, b) => rank(a.kind, a.rows[0]!.grade) - rank(b.kind, b.rows[0]!.grade));
   let remaining = options.assistantOnly ? matches.length : 50;
   const groups = ranked.map(({ kind, rows }) => {
     const visible = rows.slice(0, remaining);

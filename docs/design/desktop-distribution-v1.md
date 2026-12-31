@@ -634,6 +634,10 @@ worker registrations and caches) and clears the HTTP authentication cache. Only 
 of all steps confirms removal. Surviving tabs get new views at their current addresses,
 including after a failure.
 Other partitions, including the Editor's own storage and recovery, are untouched.
+The Editor stores favorites and recent visits separately from the web partition. Main reports a
+visit only after successful main-frame completion, loading has stopped and the native view is
+visible. Recreating a view for sign-out does not add a visit to the same address. Popups never
+report visits. Site icons come from the existing decoded PNGs, without Editor network requests.
 If a page's `keepalive` fetch or `sendBeacon` request is in flight during clearing and no service worker handles it, a late response can restore a cookie.
 
 This partition has no app protocol handler. Pages have sandbox, context isolation and

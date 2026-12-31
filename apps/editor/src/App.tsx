@@ -20,6 +20,7 @@ import { isHtmlPreviewFile } from "../shared/html-preview.ts";
 import { isEditorFile, PLAIN_TEXT_EXTENSIONS } from "../shared/text-files.ts";
 import type { OpenFileDelivery } from "../shared/open-file.ts";
 import { HtmlViewer, type HtmlViewerHandle } from "./shell/HtmlViewer.tsx";
+import { useWebLibrary } from "./shell/web-library.ts";
 import { useWebWindows, WebViewer, WebIcon, webTitle } from "./shell/WebViewer.tsx";
 import { DropdownMenuItem } from "@/components/ui/dropdown-menu.tsx";
 import { fileActionMatchDepth, matchesFileAction } from "../shared/plugin-file-actions.ts";
@@ -292,6 +293,7 @@ function EditorApp() {
   const htmlViewers = useRef(new Map<string, HtmlViewerHandle>());
   const [viewTabs, setViewTabs] = useState<ViewTab[]>([]);
   const web = !detached && desktop?.web;
+  const webLists = useWebLibrary(!!web);
   function addWeb(initial: string, deferred = false) {
     const id = `web-${++nextId.current}`;
     setViewTabs(previous => [...previous, { id, client: getHostClient(), root: "", web: { initial, deferred } }]);
@@ -2651,6 +2653,7 @@ function EditorApp() {
       return [{
         id: `tab:${tab.id}`, openTab: true, label: tab.title, icon: FileText,
         kind: view?.web ? "web" as const : path ? "file" as const : "tab" as const,
+        webUrl: view?.web && (view.web.page?.url ?? view.web.initial),
         detail: [i18n.t("Open tab status"), path].filter(Boolean).join(" · "),
         disabled: busy || Boolean(continuation), run: () => {
           activateTab(tab.id);
@@ -3038,7 +3041,7 @@ function EditorApp() {
               hidden={!visible} inert={!visible || Boolean(tab.fileTarget && deletions.holds(tab.fileTarget.path))} data-document-tab={tab.id} data-active={activeId === tab.id ? "true" : "false"}
               data-group-index={groupIndex}
               onFocusCapture={event => focusViewTab(tab.id, event)} onPointerDownCapture={() => focusDocument(tab.id)}>
-              {tab.web && web ? <WebViewer web={web} id={tab.id} tab={tab.web} visible={visible} active={activeId === tab.id}
+              {tab.web && web ? <WebViewer lists={webLists} web={web} id={tab.id} tab={tab.web} visible={visible} active={activeId === tab.id}
                 onFocus={() => focusDocument(tab.id)} onChange={page => {
                   if (page.url !== (tab.web!.page?.url ?? tab.web!.initial)) rememberTabs();
                   setViewTabs(previous => previous.map(current =>
@@ -3157,7 +3160,7 @@ function EditorApp() {
       <NotificationSource items={themeProblem && !settingsOpen ? [{ id: "theme-storage", severity: "error", message: i18n.t("Theme could not be saved. This choice applies until you close this page.") }] : []} />
       <DocumentCharacterCountDialog ref={characterCountDialog} />
       <CommandCenter fullscreen={fullscreen} mode={commandMode} items={commandItems}
-        openWeb={openWeb} webDisabled={busy || Boolean(continuation)}
+        library={webLists.library} openWeb={openWeb} webDisabled={busy || Boolean(continuation)}
         returnFocus={commandReturnFocus} onClose={() => setCommandMode(null)} />
       <KeyboardShortcutsDialog open={shortcutsOpen} assistantAvailable={assistantAvailable}
         returnFocus={shortcutsReturnFocus} onClose={() => setShortcutsOpen(false)} />

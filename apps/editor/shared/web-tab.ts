@@ -16,7 +16,7 @@ export type WebAction = "create" | "close" | "navigate" | "back" | "forward" | "
   | "focus" | "show" | "hide" | "capture" | "find";
 /** `step` continues the same search in that direction. Empty text ends it. */
 export type WebSearch = { text: string; matchCase: boolean; step?: 1 | -1 };
-export type WebEvent = { id: string } & ({ page: WebPage } | { focused: true } | { shortcut: KeyboardEventInit }
+export type WebEvent = { id: string } & ({ page: WebPage } | { visit: WebPage; refresh: boolean } | { focused: true } | { shortcut: KeyboardEventInit }
   /** No counts while a new page loads. `current` starts at 1. */
   | { found: { current: number; total: number } | null }
   /** Main already holds this new tab's page. */

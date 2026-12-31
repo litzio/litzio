@@ -63,10 +63,26 @@ function createTab(win: BrowserWindow, id: string, ses: Session, blocked: (url: 
   const send = (event: WebEvent) => {
     if (!disposed && !win.isDestroyed() && !win.webContents.isDestroyed()) win.webContents.send("desktop:web-event", event);
   };
+  // A committed page can still fail or be stopped. Wait for completion and a real
+  // presentation, in either order. Hidden tabs and overlays defer the visit.
+  let finished = false;
+  let recorded: WebPage | undefined;
+  let restoring: string | undefined;
+  const visit = () => {
+    if (disposed || !finished || !page.shown || !page.url || page.error || page.loading ||
+        !view.getVisible() || win.isDestroyed() || !win.isVisible() || win.isMinimized()) return;
+    if (restoring === page.url) return;
+    restoring = undefined;
+    const refresh = recorded?.url === page.url;
+    if (refresh && recorded?.title === page.title && recorded.icon === page.icon) return;
+    recorded = page;
+    send({ id, visit: page, refresh });
+  };
   const update = (patch: Partial<WebPage>) => {
     if (disposed || contents.isDestroyed()) return;
     page = { ...page, ...patch, back: history.canGoBack(), forward: history.canGoForward() };
     send({ id, page });
+    visit();
   };
   const external = (address: string) => {
     const url = webUrl(address);
@@ -103,6 +119,9 @@ function createTab(win: BrowserWindow, id: string, ses: Session, blocked: (url: 
     if (!event.isMainFrame || event.isSameDocument) return;
     const target = webUrl(event.url);
     if (!target) return;
+    if (page.url) restoring = undefined;
+    finished = false;
+    recorded = undefined;
     update({ url: target.href, loading: true, shown: page.shown && !page.error, title: "", icon: retainedIcon(target), error: undefined });
   });
   const find = (step?: WebSearch["step"]) => {
@@ -131,6 +150,10 @@ function createTab(win: BrowserWindow, id: string, ses: Session, blocked: (url: 
       : code <= -200 && code > -300 ? "certificate" : "connection";
     view.setVisible(false);
     update({ error, shown: false, loading: false, url: url?.href ?? page.url, title: "", icon: url && retainedIcon(url) });
+  });
+  contents.on("did-finish-load", () => {
+    finished = true;
+    visit();
   });
   contents.on("did-stop-loading", () => {
     if (disposed || page.error) return;
@@ -186,7 +209,12 @@ function createTab(win: BrowserWindow, id: string, ses: Session, blocked: (url: 
     void contents.loadURL(url.href).catch(() => { /* did-fail-load owns the localized error. */ });
   };
   return {
-    closePopups,
+    closePopups, visit,
+    // Recreating the view to clear sign-in data is not a new visit.
+    restore(address: string) {
+      restoring = address;
+      navigate(address);
+    },
     get address() { return page.url; },
     get query() { return search; },
     async suspend() {
@@ -225,6 +253,7 @@ function createTab(win: BrowserWindow, id: string, ses: Session, blocked: (url: 
             fullscreen = flag;
             view.setBounds(bounds);
             view.setVisible(true);
+            visit();
             // A replacement view has no layout for findInPage until its first show.
             if (searchId === undefined && !page.loading) find();
           } catch { view.setVisible(false); }
@@ -297,7 +326,7 @@ export function webTabs(primary: () => BrowserWindow, connectedPort: () => numbe
         if (tabs.get(id) !== tab || win.isDestroyed()) continue;
         const next = add(win, id, target);
         if (tab.query) await next.run("find", tab.query);
-        if (tab.address) await next.run("navigate", tab.address);
+        if (tab.address) next.restore(tab.address);
         else await next.run("create", undefined);
       }
     }
@@ -319,6 +348,9 @@ export function webTabs(primary: () => BrowserWindow, connectedPort: () => numbe
         win.webContents.on("render-process-gone", clear);
         win.once("closed", clear);
         // Closing to the tray only hides the main window. Windows leaves its owned windows visible.
+        const resume = () => { for (const tab of tabs.values()) tab.visit(); };
+        win.on("show", resume);
+        win.on("restore", resume);
         win.on("hide", () => { for (const tab of tabs.values()) tab.closePopups(); });
       }
       add(win, id, webPartition());
