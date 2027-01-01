@@ -62,6 +62,7 @@ function resolveRequest(base: string, value: unknown) {
 /** One user-owned Jira account per Host. Serialize publication, never queue a plugin fetch behind another fetch. */
 export class AccountConnections {
   private tail = Promise.resolve();
+  private cachedToken?: { revision: string; pat: Promise<string> };
   constructor(private file: string, private secrets: PluginSecretStore = new WindowsPluginSecretStore(file + ".secrets"),
     private send: typeof fetch = fetch) {}
 
@@ -94,9 +95,18 @@ export class AccountConnections {
   }
 
   private async token(row: Stored) {
-    const pat = await this.secrets.read("jira", row.revision);
-    if (!pat) throw unavailable();
-    return pat;
+    if (this.cachedToken?.revision === row.revision) return this.cachedToken.pat;
+    // Share a single DPAPI read across simultaneous requests, without retaining failures.
+    const pat = this.secrets.read("jira", row.revision).then(value => {
+      if (!value) throw unavailable();
+      return value;
+    });
+    this.cachedToken = { revision: row.revision, pat };
+    try { return await pat; }
+    catch (error) {
+      if (this.cachedToken?.pat === pat) this.cachedToken = undefined;
+      throw error;
+    }
   }
 
   private async myself(base: string, pat: string) {
@@ -124,6 +134,16 @@ export class AccountConnections {
     } catch { /* Remote revocation is best effort. Local deletion is required. */ }
   }
 
+  private async removeToken(row: Stored) {
+    try {
+      await this.revoke(row);
+      await this.secrets.delete("jira", row.revision);
+    } finally {
+      // A fetch may already be using the newly published connection.
+      if (this.cachedToken?.revision === row.revision) this.cachedToken = undefined;
+    }
+  }
+
   async execute(value: unknown) {
     const parsed = command.safeParse(value);
     const operation = "connections." + (parsed.success ? parsed.data.action : "invalid");
@@ -149,14 +169,13 @@ export class AccountConnections {
           try { await this.save(next); }
           catch (error) { await this.secrets.delete("jira", next.revision); throw error; }
           writing = true;
-          if (old) await this.secrets.delete("jira", old.revision);
+          if (old) await this.removeToken(old);
           return next;
         }
         if (!old) throw invalid();
         if (input.action === "disconnect") {
           writing = true;
-          await this.revoke(old);
-          await this.secrets.delete("jira", old.revision);
+          await this.removeToken(old);
           await rm(this.file);
           return;
         }

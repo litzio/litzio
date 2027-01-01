@@ -293,7 +293,7 @@ Jira Server / Data Center 한 계정을 Host 사용자가 소유한다. 설정�
 
 공용 작업은 `POST /api/connections`에 `{action, ...}`을 보내고 Host 범위의 `connections.<action>` v1 receipt와 공개 상태 `connection`을 받는다. `status`는 현재 revision(미연결은 null)을 포함한다. `register`는 revision·baseUrl·pat와 자동 발급 시 tokenId·accountId, `check`와 `disconnect`는 revision을 받는다. 다른 세대에 대한 교체·삭제는 거절한다. CLI는 `connections status|register <server>|check|disconnect --host <origin> --json`이며 교체·확인·해제에는 `--if-revision <revision>`을 붙인다. 등록 시 사용자가 대화형 터미널에서 숨김 입력한다. 비서 도구·명령행 인자·일반 설정에는 PAT를 담지 않는다. 저장 결과가 불확실하면 status로 다시 확인한다.
 
-Desktop은 웹 탭과 같은 보호된 세션으로 `GET /rest/api/2/myself`를 확인하고 필요할 때만 로그인 창을 연다. 동의 후 같은 계정인지 확인하고 `POST /rest/pat/latest/tokens`로 이름과 90·180·365일 중 선택한 기간을 보내 발급한다. Desktop이 직접 로컬 daemon으로 전송하며 화면에는 계정만 전달한다. 브라우저는 PAT 직접 입력만 제공한다. 등록과 연결 확인은 PAT로 myself를 조회한다. Host는 connections.json에 메타데이터를, 별도 .secrets 저장소에 Windows DPAPI로 보호한 토큰을 둔다. 해제할 때 자동 발급 tokenId가 있으면 Jira에 DELETE를 시도한다. 원격 폐기 실패와 무관하게 로컬 토큰과 메타데이터를 지운다. 웹 탭의 로그인 정보는 별도로 관리한다.
+Desktop은 웹 탭과 같은 보호된 세션으로 `GET /rest/api/2/myself`를 확인하고 필요할 때만 로그인 창을 연다. SSO 이동으로 첫 화면 로드가 중단되거나 로그인 확인 요청이 일시적으로 실패해도 창을 유지하고 취소 또는 로그인 완료까지 다시 확인한다. 동의 후 같은 계정인지 확인하고 `POST /rest/pat/latest/tokens`로 이름과 90·180·365일 중 선택한 기간을 보내 발급한다. Desktop이 직접 로컬 daemon으로 전송하며 화면에는 계정만 전달한다. 브라우저는 PAT 직접 입력만 제공한다. 등록과 연결 확인은 PAT로 myself를 조회한다. Host는 connections.json에 메타데이터를, 별도 .secrets 저장소에 Windows DPAPI로 보호한 토큰을 둔다. Host는 현재 revision의 PAT 한 건만 메모리에 캐시하며 복호화 실패는 캐시하지 않는다. 새 연결 저장에 성공해 이전 연결을 교체하거나 연결을 해제할 때 이전 토큰에 자동 발급 tokenId가 있으면 Jira에 DELETE를 시도한다. 원격 폐기 실패와 무관하게 이전 로컬 토큰과 캐시를 지우며, 해제 시 메타데이터도 지운다. 웹 탭의 로그인 정보는 별도로 관리한다.
 
 ## 플러그인 저장소
 

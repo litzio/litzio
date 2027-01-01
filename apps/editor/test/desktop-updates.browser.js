@@ -997,7 +997,7 @@ async (page, { closeSettingsDialog, screenshots = false, fullLayout = true, open
         'Settings offers the removed document settings entry');
       for (const [category, name] of language === 'en'
         ? [['appearance','Appearance & language'],['recovery','Saving & recovery'],['updates','Updates'],['about','About']]
-        : [['appearance','화면 및 언어'],['recovery','저장 및 복구'],['updates','업데이트'],['about','정보']]) {
+        : [['appearance','표시·언어'],['recovery','저장·복구'],['updates','업데이트'],['about','정보']]) {
         const entry = dialog.getByRole('button',{name,exact:true});
         await entry.click();
         check(await entry.getAttribute('aria-current') === 'page', 'Current category has no accessible cue');

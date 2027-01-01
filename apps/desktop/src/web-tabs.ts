@@ -324,7 +324,10 @@ export function webTabs(primary: () => BrowserWindow, connectedPort: () => numbe
       const close = () => { if (!popup.isDestroyed()) popup.destroy(); };
       parent.once("hide", close);
       const closed = new Promise<void>(resolve => popup.once("closed", () => { parent.off("hide", close); resolve(); }));
-      void popup.loadURL(baseUrl).catch(close);
+      void popup.loadURL(baseUrl).catch((error: NodeJS.ErrnoException) => {
+        // A script, form or link can start SSO navigation before the first load finishes.
+        if (error?.errno !== -3 && error?.code !== "ERR_ABORTED") close();
+      });
       return { close, closed };
     }, save);
   const clearData = async () => {

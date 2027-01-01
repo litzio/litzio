@@ -197,7 +197,7 @@ async (page, { expect, screenshots }) => {
     await theme.selectOption('light');
     await capture('ko-640-light', 640, 720);
     await capture('ko-1920-light', 1920, 1080);
-    await settings.getByRole('button', { name: '저장 및 복구', exact: true }).click();
+    await settings.getByRole('button', { name: '저장·복구', exact: true }).click();
     await settings.getByRole('button', { name: '모두 지우기…', exact: true }).click();
     await expect(page.getByRole('dialog', { name: '모든 복구 기록을 삭제할까요?', exact: true })).toBeVisible();
     await capture('ko-1440-confirm', 1440, 900);
@@ -256,7 +256,7 @@ async (page, { expect, screenshots }) => {
   await button('연결 확인').click();
   await expect(settings).toContainText('재인증 필요');
   await captureAccount('expired');
-  await button('화면 및 언어').click();
+  await button('표시·언어').click();
   await settings.getByTestId('theme').selectOption('dark');
   await button('계정 연결').click();
   await button('상세').click();

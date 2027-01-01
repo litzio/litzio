@@ -1,6 +1,6 @@
 # Desktop distribution and updates v1
 
-#1285: 설정 → 저장 및 복구에서 [완전 초기화](app-reset-v1.md)를 제공한다. 현재 제거기의 사용자 데이터 보존 정책과 별개로 Desktop profile·로컬 Host 사용자 데이터·secret·sample·cache를 전부 비우며, 빈 대상 폴더 자체의 제거만 선택한다. 기존 pending-work/restart 보호 후 앱을 닫고 별도 helper가 정확한 부모 종료와 계정 공용 writer gate를 확인해 삭제·receipt·재실행한다. 다른 채널/CLI-owned daemon을 강제 종료하지 않는다. 외부 브라우저 profile·원격 서비스·별도 문서·계정은 유지하며 실행 전 표시한다. 로컬 fixture/main/helper 및 Chrome stand-in UI 검증과 실제 packaged CI의 경계는 연결한 계약을 따른다.
+#1285: 설정 → 저장·복구에서 [완전 초기화](app-reset-v1.md)를 제공한다. 현재 제거기의 사용자 데이터 보존 정책과 별개로 Desktop profile·로컬 Host 사용자 데이터·secret·sample·cache를 전부 비우며, 빈 대상 폴더 자체의 제거만 선택한다. 기존 pending-work/restart 보호 후 앱을 닫고 별도 helper가 정확한 부모 종료와 계정 공용 writer gate를 확인해 삭제·receipt·재실행한다. 다른 채널/CLI-owned daemon을 강제 종료하지 않는다. 외부 브라우저 profile·원격 서비스·별도 문서·계정은 유지하며 실행 전 표시한다. 로컬 fixture/main/helper 및 Chrome stand-in UI 검증과 실제 packaged CI의 경계는 연결한 계약을 따른다.
 
 AI는 daemon 공식 기능이며 [비서 계약](main-agent-v1.md)을 따른다. Host 클라이언트와 Desktop 번들 UI는 [HTTP 계약](http-host-v1.md#desktop-bundled-origin-1150-⑤)을 따른다.
 

@@ -23,9 +23,14 @@ export function jiraConnection(send: typeof fetch, open: (baseUrl: string) => Lo
       if (!baseUrl) return;
       const abort = login = new AbortController();
       const { signal } = abort;
+      // Electron can reject manual redirects during SSO. Keep polling until signed in or cancelled.
+      const probe = () => myself(baseUrl, signal).catch(() => {
+        signal.throwIfAborted();
+        return undefined;
+      });
       let window: LoginWindow | undefined;
       try {
-        let account = await myself(baseUrl, signal);
+        let account = await probe();
         signal.throwIfAborted();
         if (!account) {
           window = open(baseUrl);
@@ -33,7 +38,7 @@ export function jiraConnection(send: typeof fetch, open: (baseUrl: string) => Lo
           while (!account) {
             await new Promise<void>(resolve => setTimeout(resolve, 1000));
             signal.throwIfAborted();
-            account = await myself(baseUrl, signal);
+            account = await probe();
           }
         }
         signal.throwIfAborted();

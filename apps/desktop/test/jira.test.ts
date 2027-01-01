@@ -42,3 +42,23 @@ test("Jira opens a login window only until myself succeeds", async () => {
   assert.equal((await jira.login("https://jira.example.test"))?.accountName, "Sam");
   assert.ok(closed);
 });
+
+test("Jira keeps the login window through an SSO redirect and a transient polling failure", async () => {
+  const baseUrl = "https://jira.example.test";
+  let probes = 0, opened = 0, closed = 0, issued = 0;
+  const jira = jiraConnection(async (_, init) => {
+    if (init?.method === "POST") { issued++; return new Response(null, { status: 401 }); }
+    probes++;
+    if (probes === 1) throw Error("Redirect was cancelled");
+    if (probes === 2 || probes === 4) throw Error("network interrupted");
+    return Response.json({ name: "Sam" });
+  }, () => {
+    opened++;
+    return { closed: new Promise(() => {}), close() { closed++; } };
+  }, async () => assert.fail());
+  assert.deepEqual(await jira.login(baseUrl), { baseUrl, accountName: "Sam" });
+  assert.deepEqual({ probes, opened, closed }, { probes: 3, opened: 1, closed: 1 });
+  assert.equal(await jira.issue({ baseUrl, name: "Fixture", expirationDuration: 90, revision: null }), undefined);
+  assert.equal(probes, 4);
+  assert.equal(issued, 0);
+});

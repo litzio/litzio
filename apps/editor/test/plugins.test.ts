@@ -1796,7 +1796,11 @@ test("a running plugin uses the current Jira connection without receiving creden
   const root = testDirectory(t, "litzio-jira-"), directory = path.join(root, "source");
   const id = "fixture.jira", file = path.join(root, "connections.json"), baseUrl = "https://jira.example.test/work";
   const tokens = new Map<string, string>();
-  const store = { supported: true, async read(_: string, name: string) { return tokens.get(name); },
+  let reads = 0;
+  const store = { supported: true, async read(_: string, name: string) {
+      if (++reads === 1) throw Error("temporary decryption failure");
+      return tokens.get(name);
+    },
     async set(_: string, name: string, value: string) { tokens.set(name, value); },
     async delete(_: string, name?: string) { tokens.delete(name!); },
     async status(_: string, name: string) { return tokens.has(name); } };
@@ -1838,6 +1842,8 @@ test("a running plugin uses the current Jira connection without receiving creden
     assert.equal((await invoke(target)).code, "connection_invalid_request");
   }
   assert.equal(calls.length, 1);
+  assert.equal((await invoke("/rest")).code, "connection_unavailable");
+  await Promise.all([1, 2].map(() => connections.plugin("fetch", { path: "/rest" })));
   const result = (await invoke("/rest/api/2/search?maxResults=1")).result;
   assert.equal(result.status, 403);
   assert.equal(result.headers["set-cookie"], undefined);
@@ -1859,6 +1865,11 @@ test("a running plugin uses the current Jira connection without receiving creden
   assert.equal((await invoke()).result.status, "needs_reauth");
   tokens.set(revision, original);
   const next = await connections.execute({ ...input, revision, pat: "second-private", tokenId: "456" });
+  assert.equal(next.receipt.outcome, "success");
+  const revoked = calls.filter(call => call.init?.method === "DELETE");
+  assert.deepEqual({ reads, urls: revoked.map(call => call.url) }, { reads: 2, urls: [baseUrl + "/rest/pat/latest/tokens/123"] });
+  assert.equal(revoked[0]?.headers.get("authorization"), "Bearer " + pat);
+  assert.equal(tokens.has(revision), false);
   assert.equal((await connections.execute({ action: "disconnect", revision })).code, "connection_invalid_request");
   status = 200;
   assert.equal((await invoke("/rest")).result.ok, true);
@@ -1869,6 +1880,7 @@ test("a running plugin uses the current Jira connection without receiving creden
   assert.equal((await connections.execute({ action: "status" })).connection?.status, "connected");
   assert.equal((await connections.execute({ action: "disconnect", revision: next.connection!.revision })).connection?.configured, false);
   assert.equal(calls.at(-1)?.url, baseUrl + "/rest/pat/latest/tokens/456");
+  assert.equal(reads, 3);
   assert.equal(tokens.size, 0);
   assert.ok(!existsSync(file));
 });

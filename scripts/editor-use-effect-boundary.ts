@@ -129,7 +129,7 @@ const allowance: Record<string, number> = {
   "shell/AccountSettings.tsx": 1, // Read the Host account on entry and cancel Desktop login on exit.
   "shell/SettingsDialog.tsx": 3,
   "shell/SourceCompare.tsx": 1,
-  // 설정의 저장 및 복구를 열 때 Host의 시계열 캐시 사용량을 한 번 읽는다. 외부 Host 조회라 렌더 중에 할 수 없고, 다시 읽기는 [비우기] 처리기에서 한다.
+  // 설정의 저장·복구를 열 때 Host의 시계열 캐시 사용량을 한 번 읽는다. 외부 Host 조회라 렌더 중에 할 수 없고, 다시 읽기는 [비우기] 처리기에서 한다.
   "shell/TimeseriesCacheSettings.tsx": 1,
   "shell/VisualCompare.tsx": 2,
   // 목록 조회·시작 위치 다시 읽기·경로 조각 스크롤·경로 입력 포커스: FolderDialog와 저장 창이 함께 쓰는 폴더 목록.

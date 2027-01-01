@@ -2299,7 +2299,7 @@ Settings opens only through an explicit entry in the current window. Errors from
 operations use the shared notification controls within the modal focus boundary.
 
 Korean reference captures:
-[1440 light](assets/account-connections-3098/after.png),
+[1440 light](assets/settings-3004/after-appearance-light.png),
 [1440 dark](assets/settings-3004/after-appearance-dark.png),
 [1920 light](assets/settings-modal-2410/ko-1920-light.png),
 [640 light](assets/settings-modal-2410/ko-640-light.png),

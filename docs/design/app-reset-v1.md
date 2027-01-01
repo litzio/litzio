@@ -15,7 +15,7 @@
 
 ## 진입점과 공용 작업
 
-Desktop 설정 → 저장 및 복구 → 앱 초기화에서 확인 화면을 연다. 상시 화면에는 진입 버튼만 두고 삭제/유지 범위, 실제 경로와 폴더 옵션은 확인 화면에 둔다. [Settings](../../apps/editor/src/shell/SettingsDialog.tsx)와 [DangerConfirmation](../../apps/editor/src/components/ui/danger-confirmation.tsx)을 재사용하며 Cancel 초기 focus·초점 복귀를 유지한다. 공통 모달에 내용 slot만 추가하며 새 표면·색·상호작용 예외는 없다.
+Desktop 설정 → 저장·복구 → 앱 초기화에서 확인 화면을 연다. 상시 화면에는 진입 버튼만 두고 삭제/유지 범위, 실제 경로와 폴더 옵션은 확인 화면에 둔다. [Settings](../../apps/editor/src/shell/SettingsDialog.tsx)와 [DangerConfirmation](../../apps/editor/src/components/ui/danger-confirmation.tsx)을 재사용하며 Cancel 초기 focus·초점 복귀를 유지한다. 공통 모달에 내용 slot만 추가하며 새 표면·색·상호작용 예외는 없다.
 
 [공용 작업](../../apps/editor/server/app-reset.ts)을 CLI와 Desktop의 종료 후 helper가 재사용한다. 이 로컬 작업을 원격 daemon의 삭제 HTTP API로 노출하지 않는다. Host의 읽기 전용 `GET /api/app-reset/paths`는 실행 중 runtime이 고정한 절대 경로만 반환한다. Desktop은 자신의 환경에서 계산한 경로와 대조한다. 다른 shell/cwd의 override로 서로 다르면 초기화를 거부하며 matching 환경에서 CLI로 확인하도록 안내한다.
 
