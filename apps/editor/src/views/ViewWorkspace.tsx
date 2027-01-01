@@ -17,7 +17,7 @@ import { matchesFileAction } from "../../shared/plugin-file-actions.ts";
 import { SCREEN_OPEN_WITHOUT_ACTION } from "./view-page.ts";
 
 /** Plugin manifest screens; definitions are supplied by the active plugin, never saved view files. */
-export function ViewWorkspace({ windowScreens, check, roots = [], id, root, owner, screen, tabTitle = screen.title, fileOpen, notificationOpen, currentFileRevision, onOpenDocument, onOpenScreen, onCurrentFile, onUnsaved, client, newFileDirectory, visible, onReveal, onInitialDisplay }: {
+export function ViewWorkspace({ windowScreens, check, roots = [], id, root, owner, screen, tabTitle = screen.title, fileOpen, notificationOpen, currentFileRevision, onOpenDocument, onOpenScreen, onOpenAccountConnections, onCurrentFile, onUnsaved, client, newFileDirectory, visible, onReveal, onInitialDisplay }: {
   windowScreens?: ScreenCatalog;
   check?: PendingScreenCheck;
   roots?: string[]; visible: boolean; client: HostClient; id: string; root: string; owner: string; screen: ViewScreen;
@@ -28,6 +28,7 @@ export function ViewWorkspace({ windowScreens, check, roots = [], id, root, owne
   newFileDirectory?: string;
   onOpenDocument?(path: string, signal: AbortSignal): Promise<ScreenOpenDocumentResult>;
   onOpenScreen: ScreenOpenScreen;
+  onOpenAccountConnections?: ComponentProps<typeof PluginScreenCode>["onOpenAccountConnections"];
   onReveal(id: string): void;
   onInitialDisplay(id: string): void;
   onCurrentFile?(path: string | null): void;
@@ -135,7 +136,7 @@ export function ViewWorkspace({ windowScreens, check, roots = [], id, root, owne
           <NotificationScope value={{ name: tabTitle, plugin: owner, openScreen: () => onReveal(id), reveal: action => action() }}>
             <PluginScreenCode diagnostics={diagnostics} key={`local:${owner}:${screen.id}:${contribution?.codeRevision}`} code={code} codeRevision={contribution?.codeRevision} owner={owner}
               client={client} roots={roots} fileOpen={selection} notificationOpen={notificationOpen} currentFileRevision={currentFileRevision} onOpen={onOpenDocument}
-              onOpenScreen={onOpenScreen} onCurrentFile={onCurrentFile} onUnsaved={onUnsaved} newFileDirectory={newFileDirectory} onInitialDisplay={finishDisplay} />
+              onOpenAccountConnections={onOpenAccountConnections} onOpenScreen={onOpenScreen} onCurrentFile={onCurrentFile} onUnsaved={onUnsaved} newFileDirectory={newFileDirectory} onInitialDisplay={finishDisplay} />
           </NotificationScope>
         </ScreenVisibility.Provider> :
           loading ? <ScreenLoading fileOpen={fileOpen} /> :

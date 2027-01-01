@@ -247,6 +247,7 @@ function EditorApp() {
   const characterCountDialog = useRef<DocumentCharacterCountHandle>(null);
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [accountTarget, setAccountTarget] = useState<{ connect?: boolean }>();
   const [settingsCategory, setSettingsCategory] = useState<SettingsCategory>("appearance");
   const [assistantSettingsProvider, setAssistantSettingsProvider] = useState<AiProvider>();
   const [pluginDetail, setPluginDetail] = useState<HTMLDivElement | null>(null);
@@ -1814,9 +1815,10 @@ function EditorApp() {
   const updateReturnFocus = useRef<HTMLElement | null>(null);
   const settingsReturnFocus = useRef<HTMLElement | null>(null);
   /** `assistantProvider` opens Assistant settings on that provider's diagnostics, without checking the other providers. */
-  function openSettings(category: SettingsCategory, returnFocus: HTMLElement | null, options?: { highlightUpdate?: boolean; assistantProvider?: AiProvider }): void {
+  function openSettings(category: SettingsCategory, returnFocus: HTMLElement | null, options?: { highlightUpdate?: boolean; assistantProvider?: AiProvider; account?: { connect?: boolean } }): void {
     if (operationRef.current || settingsDisabled) return;
     if (!settingsOpen) settingsReturnFocus.current = returnFocus;
+    setAccountTarget(options?.account);
     setSettingsCategory(category);
     setHighlightUpdate(options?.highlightUpdate ?? false);
     setAssistantSettingsProvider(options?.assistantProvider);
@@ -3079,6 +3081,10 @@ function EditorApp() {
                     ? mainWindow()?.litzioMainWindow?.openDocument(detachedToken, window, hostConnection.screenScope(tab.client), path, signal)
                       ?? Promise.resolve({ status: "refused", path, message: i18n.t("Unavailable") })
                     : openViewDocument(path, tab.client, signal, "screen")}
+                  onOpenAccountConnections={detached ? undefined : options => {
+                    if (tab.client === hostConnection.getScreenClient())
+                      openSettings("connections", globalThis.document.activeElement as HTMLElement, { account: { connect: options?.connect === true } });
+                  }}
                   onOpenScreen={(id, options) => openSiblingScreen(tab, id, options)}
                   onUnsaved={(unsaved, lifetime, options) => reportScreenUnsaved(tab.id, unsaved, lifetime, options)}
                   onCurrentFile={path => setViewTabs(previous => previous.map(current =>
@@ -3140,9 +3146,14 @@ function EditorApp() {
         finalFocus={() => shellReturnFocus(settingsReturnFocus.current)}
         onAssistantSaved={assistant.settingsSaved} assistantProviderRevision={settingsOpen ? assistant.providerRevision : undefined} assistantProvider={assistantSettingsProvider}
         theme={theme} themeProblem={themeProblem} onThemeChange={changeTheme}
+        accountTarget={accountTarget} onAccountConnected={() => setSettingsOpen(false)}
+        onOpenAccountPlugin={id => {
+          const screen = mainScreens.find(item => item.plugin === id);
+          if (screen && openScreen(screen)) setSettingsOpen(false);
+        }}
         category={settingsCategory}
         highlightUpdate={highlightUpdate}
-        onCategoryChange={category => { setSettingsCategory(category); setHighlightUpdate(false); setAssistantSettingsProvider(undefined); viewSettingsCategory(category); }}
+        onCategoryChange={category => { setAccountTarget(undefined); setSettingsCategory(category); setHighlightUpdate(false); setAssistantSettingsProvider(undefined); viewSettingsCategory(category); }}
         recoveryCount={recoveryRecords.length}
         recoveryProblem={recoveryProblem}
         onClearRecovery={() => deleteRecovery()}

@@ -18,7 +18,7 @@ export function localResetLocations(userData?: string, updaterCache?: string, ru
 }
 
 export const resetHostPaths = (paths: ResetStorageLocations["host"] = hostPaths()) => ({ plugins: path.resolve(paths.plugins), assistant: path.resolve(paths.assistant),
-  assistantSettings: path.resolve(paths.settingsFile("assistant")), pluginSettings: path.resolve(paths.settingsFile("plugins")) });
+  connections: path.resolve(paths.settingsFile("connections")), assistantSettings: path.resolve(paths.settingsFile("assistant")), pluginSettings: path.resolve(paths.settingsFile("plugins")) });
 
 export function inspectAppReset(locations: ResetStorageLocations) {
   const targets = resetStorageTargets(locations);

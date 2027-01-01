@@ -6,6 +6,15 @@ import { join } from 'node:path';
 import {validateManifest,compileOperationInputSchema,authoredDocumentRequestSchema} from '../src/index.ts';
 import { readTimeseriesPresets, readDocument, writeDocument } from '@litzio/plugin-sdk/node';
 const card={id:'fixture.code',name:'Code',entry:'host.mjs',screen:'screen.jsx'};
+test("Jira connection declarations are normalized and uniquely named", () => {
+  const item = { id: "issues", service: "jira" };
+  const parse = (...connections: unknown[]) => validateManifest({ ...card, connections }).contributes.connections;
+  assert.deepEqual(parse(item), [{ ...item, required: false }]);
+  assert.deepEqual(parse({ ...item, required: true }), [{ ...item, required: true }]);
+  for (const value of [[item, item], [{ ...item, service: "unknown" }], [{ ...item, required: 1 }], [{ ...item, pat: "no" }]])
+    assert.throws(() => parse(...value));
+});
+
 test("time series declarations validate relative files and the shared layout", () => {
   const item = { id: "start", label: " Start ", file: "start.json" };
   const parse = (file: string) => validateManifest({ ...card, timeseriesPresets: [{ ...item, file }] });

@@ -1,3 +1,4 @@
+import { AccountConnections } from "./account-connections.ts";
 import { createSeriesCache } from "./timeseries-cache.ts";
 import { hostPaths } from "./host-paths.ts";
 import { createAssistantHost } from "./assistant-host.ts";
@@ -12,6 +13,7 @@ import { createOpenFileOperation } from "./open-file.ts";
 import { createWorkflowService, workflowPlugins } from "./workflows/service.ts";
 
 export type HostServices = {
+  connections?: AccountConnections;
   timeseries?: ReturnType<typeof createSeriesCache>;
   timeseriesPresets?: string;
   documents?: DocumentThread;
@@ -26,7 +28,8 @@ export type HostServices = {
 /** Compose once per Host. Assistant initialization cannot block plugin/view requests. */
 export function createHostServices(access: FileAccess = LOCAL_FILE_ACCESS, options?: PluginHostLogging & { origin(): string | undefined; productVersion?: string }) {
   const paths = hostPaths(undefined, { ...process.env });
-  const plugins = createPluginService(access, paths.settingsFile("plugins"), paths.assistant, options, paths.pluginStorage, paths.pluginData, options?.productVersion);
+  const connections = new AccountConnections(paths.settingsFile("connections"));
+  const plugins = createPluginService(access, paths.settingsFile("plugins"), paths.assistant, options, paths.pluginStorage, paths.pluginData, options?.productVersion, connections);
   const openFile = createOpenFileOperation(access);
   const views = createViewService(access, plugins, openFile, id => getAssistant().submissionWindow(id), () => closed);
   const timeseries = createSeriesCache(paths.timeseriesCache);
@@ -43,7 +46,7 @@ export function createHostServices(access: FileAccess = LOCAL_FILE_ACCESS, optio
   return {
     resetPaths: resetHostPaths(paths),
     timeseries, timeseriesPresets: paths.timeseriesPresets, documents, highlights, openFile, workflows,
-    plugins, views,
+    connections, plugins, views,
     get assistant() { return getAssistant(); },
     close() {
       closed = true;

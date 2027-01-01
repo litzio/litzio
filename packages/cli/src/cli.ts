@@ -149,6 +149,9 @@ const COMMANDS: CommandSpec[] = [
   { name: "local-write-statistics", readOnly: true, group: "Serve", summary: "Read a Host's fast Save verification counters",
     usage: `${brand.cliCommand} local-write-statistics --host <origin> --json`,
     details: ["Temporary verify-local-write counters for #1986. Returns sums and unique document counts without paths or document contents."] },
+  { name: "connections", readOnly: args => args[1] === "status", group: "Serve", summary: "Manage the Host Jira connection",
+    usage: `${brand.cliCommand} connections <status|register <server>|check|disconnect> --host <origin> --json [--if-revision <revision>]`,
+    details: ["Register prompts for the PAT in a terminal. For check, disconnect and replacement, pass the revision returned by status."] },
   { name: "plugins", readOnly: args => {
       const tokens = pluginCommandTokens(args);
       const [, command, action] = tokens;
@@ -1230,7 +1233,7 @@ function topLevelHelp(): string {
 function commandHelp(name: string): string {
   const spec = findCommand(name);
   if (!spec) return topLevelHelp();
-  if (name === "assistant" || name === "app-reset" || name === "plugins" || name === "move") return ["Usage:", `  ${spec.usage}`, "", ...spec.details, ""].join("\n");
+  if (name === "assistant" || name === "app-reset" || name === "connections" || name === "plugins" || name === "move") return ["Usage:", `  ${spec.usage}`, "", ...spec.details, ""].join("\n");
   const editing = isEditCommand(name);
   const addressed = /--(?:at|path|from) <(?:index|heading index|table)/.test(spec.usage);
   return ["Usage:", `  ${spec.usage}${editing ? " [--if-revision <revision>] [--dry-run] [--format <text|json>]" : ""}`, "", ...spec.details,
@@ -1695,6 +1698,7 @@ export async function runCliAsync(args: string[]): Promise<number> {
   }
   if (args[0] === "app-reset" && !args.includes("--version") && !isCommandHelpRequest(args.slice(1))) return (await import("./app-reset.ts")).appResetCli(args.slice(1));
   if (args[0] === "highlight-sets" && !args.includes("--version") && !isCommandHelpRequest(args.slice(1))) return highlightSetsCli(args.slice(1));
+  if (args[0] === "connections" && !args.includes("--version") && !isCommandHelpRequest(args.slice(1))) return (await import("./connections.ts")).connectionsCli(args.slice(1));
   if (args[0] === "workflows" && !args.includes("--version") && !isCommandHelpRequest(args.slice(1))) return workflowsCli(args.slice(1));
   if (["plugins", "operation"].includes(args[0]) && !args.includes("--version") && !isCommandHelpRequest(args.slice(1))) return (await import("./plugins.ts")).pluginCli(args);
   if (args[0] !== "assistant" || args.includes("--version") || isCommandHelpRequest(args.slice(1))) return runCli(args);

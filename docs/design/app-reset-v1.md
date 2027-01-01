@@ -41,6 +41,7 @@ Windows에서 profile·cache를 생략하면 공식 기본 위치를 사용한�
 | Host 전체 저장소 | `LITZIO_DATA_DIR` 또는 설치본 `~/.litzio`, 개발 실행 checkout의 `.litzio-dev` | 알려진 항목만 보존 예외로 거르지 않고 전체 내용 제거; 중단된 쓰기와 추가 사용자 데이터도 포함 |
 | AI 설정 | `<Host base>/assistant.json` 또는 `LITZIO_ASSISTANT_SETTINGS_FILE` | 파일과 UUID 임시 sibling 제거 |
 | 플러그인 등록·신뢰·설정 | `<Host base>/plugins.json` 또는 `LITZIO_PLUGINS_SETTINGS_FILE` | 파일과 UUID 임시 sibling 제거 |
+| 계정 연결 | Host의 connections 설정 파일과 임시 파일, 옆의 `.secrets` | 메타데이터와 DPAPI 암호문을 복호화 없이 지운다. 오프라인 초기화는 Jira 서버의 PAT를 폐기하지 않는다. |
 | secret | 실제 plugins 설정 파일 경로 + `.secrets` | DPAPI 암호문 전체 제거; 복호화/값 출력 없음 |
 | 비서 cwd | 기본 `%APPDATA%/litzio/assistant`, `LITZIO_ASSISTANT_CWD` 우선 | 로컬 대화 목록·파일·instructions·사용자 스킬 전체 제거; 기본 가이드는 정상 환경 생성 시 다시 제공 |
 | daemon 데이터 | `<LITZIO_DAEMON_DIR 또는 ~/.litzio/daemon>` | 모든 채널의 discovery·lock·log 포함 전체 내용; 살아 있는 owner가 있으면 삭제 전에 거부 |

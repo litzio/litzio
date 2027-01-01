@@ -24,7 +24,7 @@ export { mergeParagraphWithPrevious, splitParagraph, updateHeadingLevel, machine
   updateTableCellBlocks, tableCellAtPath, type TableCellBlock, type ComplexTableInput, type ComplexTableCellInput, type EditableComplexTableCell,
   ADMONITION_VARIANTS, type AdmonitionVariant } from "@litzio/core";
 
-export const SDK_VERSION = "0.66.0";
+export const SDK_VERSION = "0.67.0";
 const id = z.string().regex(/^[a-z][a-z0-9]*(?:[.-][a-z0-9]+)*$/);
 const schema = z.record(z.string(), z.unknown());
 const nonEmptyLine = (value: string) => value.trim().length > 0 && !/[\r\n\v\f\u0085\u2028\u2029]/u.test(value);
@@ -67,6 +67,7 @@ function checkOperationPairs(operations: z.infer<typeof operation>[], ctx: z.Ref
   });
 }
 const skill = z.strictObject({id:z.string().regex(/^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$/),directory:z.string().min(1).refine(v=>!/[\\:\x00?#]/.test(v)&&v.split("/").every(p=>!!p&&p!=="."&&p!==".."),"Skill directory must stay inside package")});
+const connection = z.strictObject({id, service:z.literal("jira"), required:z.boolean().default(false)});
 const secret = z.strictObject({id,title:z.string().min(1),description:z.string().optional(),scope:z.literal("connection"),required:z.boolean().default(false)});
 /** Icon names that Hosts with an SDK before 0.63.0 also accept. */
 export const SCREEN_ICONS = ["LayoutDashboard","Table","ChartColumn","FileText","Folder"] as const;
@@ -143,7 +144,7 @@ const additionalScreen = z.strictObject({
   icon: iconName.default("LayoutDashboard"),
   entry: z.string().min(1),
 });
-const cardSchema = z.strictObject({id,name:z.string().min(1),version:manifestVersion.optional(),repository:githubSource.optional(),description:z.string().optional(),icon:z.string().min(1).default("LayoutDashboard"),entry:z.string().min(1),screen:z.string().min(1).optional(),screens:z.array(additionalScreen).default([]),operations:z.array(operation).default([]),settingsSchema:schema.default({type:"object",additionalProperties:false}),secrets:z.array(secret).default([]),skills:z.array(skill).default([]),healthCheck:id.optional(),timeseriesReaders:z.array(timeseriesReader).default([]),timeseriesPresets:z.array(timeseriesPreset).default([]),fileActions:z.array(fileAction).default([])}).superRefine((card, ctx) => {
+const cardSchema = z.strictObject({id,name:z.string().min(1),version:manifestVersion.optional(),repository:githubSource.optional(),description:z.string().optional(),icon:z.string().min(1).default("LayoutDashboard"),entry:z.string().min(1),screen:z.string().min(1).optional(),screens:z.array(additionalScreen).default([]),operations:z.array(operation).default([]),settingsSchema:schema.default({type:"object",additionalProperties:false}),connections:z.array(connection).default([]),secrets:z.array(secret).default([]),skills:z.array(skill).default([]),healthCheck:id.optional(),timeseriesReaders:z.array(timeseriesReader).default([]),timeseriesPresets:z.array(timeseriesPreset).default([]),fileActions:z.array(fileAction).default([])}).superRefine((card, ctx) => {
   checkOperationPairs(card.operations, ctx);
   const readers = new Set<string>();
   card.timeseriesReaders.forEach(({ operation, definitionExtension }, index) => {
@@ -203,7 +204,7 @@ export function validateManifest(input:unknown) {
   ...card.screens.map(screen => ({...screen, primary:false})),
  ] : [];
  for(const file of [card.entry,...screens.map(screen=>screen.entry)]) if(/^(?:[a-z]+:|[/\\])/i.test(file)||file.split(/[/\\]/).includes(".."))throw new Error("Entry must stay inside package");
- for(const values of [card.operations,card.secrets,card.skills,card.fileActions,card.timeseriesPresets,screens])if(new Set(values.map(v=>v.id)).size!==values.length)throw new Error("Duplicate identity");
+ for(const values of [card.operations,card.connections,card.secrets,card.skills,card.fileActions,card.timeseriesPresets,screens])if(new Set(values.map(v=>v.id)).size!==values.length)throw new Error("Duplicate identity");
  screenEntries(screens, card.entry);
  for (const action of card.fileActions) {
    if (!screens.some(screen => screen.id === action.screenId)) {
@@ -217,7 +218,7 @@ export function validateManifest(input:unknown) {
  for(const op of card.operations){compileOperationInputSchema(op.inputSchema);compileSchema(op.outputSchema);}
  if(card.healthCheck){const op=card.operations.find(op=>op.id===card.healthCheck);if(!op||op.effect!=="read"||op.scope!=="host"||!compileOperationInputSchema(op.inputSchema)({}))throw new Error("Health check must be a host read accepting empty input");}
  return {id:card.id,name:card.name,version:card.version,repository:card.repository,description:card.description,entry:card.entry,icon:iconName?undefined:card.icon,iconName,settingsSchema:card.settingsSchema,secrets:card.secrets,
- contributes:{operations:card.operations,healthCheck:card.healthCheck,skills:card.skills,fileActions:card.fileActions,timeseriesReaders:card.timeseriesReaders,timeseriesPresets:card.timeseriesPresets,screens}};
+ contributes:{connections:card.connections,operations:card.operations,healthCheck:card.healthCheck,skills:card.skills,fileActions:card.fileActions,timeseriesReaders:card.timeseriesReaders,timeseriesPresets:card.timeseriesPresets,screens}};
 }
 export type PluginManifest=ReturnType<typeof validateManifest>;
 export type OperationDefinition=z.infer<typeof operation>;
@@ -235,7 +236,17 @@ export type PluginStatus={available:boolean;message:string};
 export const statusSchema=z.strictObject({available:z.boolean(),message:z.string()});
 /** Shell-free launch descriptor for this Host's official CLI. Append command arguments. */
 export type PluginCli = Readonly<{ bin: string; args: readonly string[] }>;
-export type PluginContext={cli?:PluginCli;secrets?:Readonly<Record<string,string>>;settings:Readonly<Record<string,unknown>>;storage:PluginStorage;
+export type ConnectionStatus = {
+  configured: boolean; status: "connected" | "needs_reauth" | "disconnected";
+  service: "jira"; baseUrl?: string; accountName?: string;
+};
+export type ConnectionRequest = { method?: string; headers?: Record<string, string>; body?: string; timeoutMs?: number };
+export type ConnectionResponse = { ok: boolean; status: number; statusText: string; headers: Record<string, string>; body: string };
+export type PluginConnections = {
+  status(connectionId: string): Promise<ConnectionStatus>;
+  fetch(connectionId: string, path: string, init?: ConnectionRequest): Promise<ConnectionResponse>;
+};
+export type PluginContext={connections:PluginConnections;cli?:PluginCli;secrets?:Readonly<Record<string,string>>;settings:Readonly<Record<string,unknown>>;storage:PluginStorage;
  /** Await each batch before sending the next. Host SDK 0.54.0+. */
  appendTimeseries(id: string, batch: TimeseriesBatch): Promise<void>;
  /** Set the activity icon dot or count for this activation. Clear with null or count zero. */
@@ -303,7 +314,7 @@ export { validatePluginSource } from "./authoring.ts";
 export { SCREEN_UI, SCREEN_UI_GUIDANCE } from "./screen-ui.ts";
 export type { ScreenContextMenuAction, ScreenDialogProps, ScreenNotification, ScreenPopoverCloseReason, ScreenPopoverProps } from "./screen-ui.ts";
 export type { ScreenConfirmInput, ScreenPickPathInput, ScreenPickedPath, ScreenOpenDocumentResult } from "./screen-actions.ts";
-export type { ScreenOpenScreen, ScreenChannel, ScreenSetCurrentFile, ScreenFileRevision, ScreenSetUnsaved, ScreenLanguage } from "./screen-actions.ts";
+export type { ScreenOpenAccountConnections, ScreenOpenScreen, ScreenChannel, ScreenSetCurrentFile, ScreenFileRevision, ScreenSetUnsaved, ScreenLanguage } from "./screen-actions.ts";
 export type { ScreenChartProps, ScreenSelectProps, ScreenSliderProps, ScreenSummaryProps, ScreenDocumentViewProps, ScreenDocumentViewLayout, ScreenDocumentViewState, ScreenDocumentEditState, ScreenDocumentSavedBlock, ScreenDocumentViewApply, ScreenDocumentApplyState } from "./screen-ui.ts";
 export { documentViewChange, type ScreenDocumentViewChange } from "./document-view-change.ts";
 export type { ScreenLinkedDocumentItem, ScreenLinkedDocumentViewProps } from "./screen-ui.ts";

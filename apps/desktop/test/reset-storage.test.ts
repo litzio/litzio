@@ -21,6 +21,7 @@ function fixture(t: TestContext) {
   const host = hostPaths({ packaged: true }, {
     LITZIO_DATA_DIR: file("shared"), LITZIO_ASSISTANT_CWD: file("assistant-override"),
     LITZIO_ASSISTANT_SETTINGS_FILE: file("settings-override", "assistant.json"),
+    LITZIO_CONNECTIONS_SETTINGS_FILE: file("settings-override", "connections.json"),
     LITZIO_PLUGINS_SETTINGS_FILE: file("settings-override", "plugins.json"),
   });
   const locations = { userData: file("profile"), host,
@@ -31,6 +32,9 @@ function fixture(t: TestContext) {
 test("offline storage cleanup removes all inventoried data with overrides and matches a fresh preferences read", t => {
   const f = fixture(t);
   for (const target of f.targets) f.write(target.kind === "file" ? target.path : path.join(target.path, "nested", "payload"));
+  const account = f.locations.host.settingsFile("connections");
+  f.write(account);
+  f.write(path.join(account + ".secrets", "jira", "encrypted"));
   f.write(f.file("profile", "preferences.json"), JSON.stringify({ channel: "stable", seenUpdate: "0.0.2-beta.7" }));
   f.write(f.file("profile", "samples-old", "edited.md"));
   f.write(f.file("assistant-override", ".agents", "skills", "custom", "SKILL.md"));
@@ -41,6 +45,7 @@ test("offline storage cleanup removes all inventoried data with overrides and ma
   assert.equal(readPreferences(f.file("profile", "preferences.json"), "0.0.2-beta.8").channel, "stable");
   const receipt = clearOfflineResetStorage(f.targets, { removeFolders: true, protectedPaths: [f.root, external, artifact] });
   assert.equal(receipt.status, "cleared");
+  assert.ok(!fs.existsSync(account) && !fs.existsSync(account + ".secrets"));
   assert.equal(receipt.scope, "offline-storage-only");
   assert.ok(receipt.results.length < f.targets.length, "nested owned data is deleted once through its containing directory");
   for (const target of f.targets) assert.equal(fs.existsSync(target.path), false, target.contents);

@@ -401,6 +401,42 @@ test("HTTP Host isolates unreadable plugin registrations from document requests"
   });
 });
 
+test("Jira HTTP management protects rejected inputs and checks the stored credential with the CLI", async t => {
+  const logs: string[] = [];
+  const { url, send } = await fixture(t, undefined, true, undefined, undefined, line => logs.push(line));
+  const pat = "fixture-only-jira-pat";
+  const malformed = await fetch(url + "/api/connections", { method: "POST", headers: { Origin: url, "Content-Type": "application/json" },
+    body: '{"action":"register","pat":' + pat + '}' });
+  assert.equal(malformed.status, 400);
+  assert.ok(!(await malformed.text()).includes(pat));
+  const run = async (input: unknown) => (await send("/api/connections", "POST", input)).json();
+  assert.equal((await run({ action: "status" })).connection.configured, false);
+  assert.equal((await run({ action: "status", pat })).code, "connection_invalid_request");
+  const jira = createServer((req, res) => {
+    if (req.headers.authorization !== "Bearer " + pat || req.url !== "/jira/rest/api/2/myself") res.writeHead(401);
+    res.end(JSON.stringify({ name: "fixture", displayName: "Sample" }));
+  });
+  t.after(() => { jira.close(); jira.closeAllConnections(); });
+  await listenForFetch(jira);
+  const address = jira.address();
+  assert.ok(address && typeof address !== "string");
+  const baseUrl = "http://127.0.0.1:" + address.port + "/jira";
+  const reply = await run({ action: "register", revision: null, baseUrl, pat });
+  assert.ok(!JSON.stringify(reply).includes(pat));
+  if (process.platform !== "win32") {
+    assert.equal(reply.code, "connection_unavailable");
+    assert.equal((await run({ action: "status" })).connection.configured, false);
+    return;
+  }
+  assert.equal(reply.connection.accountName, "Sample");
+  const { connectionsCli } = await import("../../../packages/cli/src/connections.ts");
+  const args = ["--host", url, "--json", "--if-revision", reply.connection.revision];
+  assert.equal(await connectionsCli(["check", ...args]), 0);
+  assert.equal(await connectionsCli(["disconnect", ...args]), 0);
+  assert.ok(!JSON.stringify(logs).includes(pat));
+  assert.equal((await run({ action: "status" })).connection.configured, false);
+});
+
 test("reset inspection pins Host paths and its lifetime gate refuses offline deletion while serving", async t => {
   const lines: string[] = [];
   const { send, host } = await fixture(t, undefined, false, undefined, undefined, line => lines.push(line));

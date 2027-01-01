@@ -7,7 +7,7 @@ import { hostPaths } from "./host-paths.ts";
 import { brand } from "../../../brand.ts";
 
 /** Host-owned plugin lifetime and management API, independent of AI providers. */
-export function createPluginService(access: FileAccess = LOCAL_FILE_ACCESS, settingsFile = hostPaths().settingsFile("plugins"), assistantDirectory = hostPaths().assistant, logging?: PluginHostLogging, storageDirectory = hostPaths().pluginStorage, dataDirectory = hostPaths().pluginData, productVersion?: string) {
+export function createPluginService(access: FileAccess = LOCAL_FILE_ACCESS, settingsFile = hostPaths().settingsFile("plugins"), assistantDirectory = hostPaths().assistant, logging?: PluginHostLogging, storageDirectory = hostPaths().pluginStorage, dataDirectory = hostPaths().pluginData, productVersion?: string, connections?: import("./account-connections.ts").AccountConnections) {
   let host: PluginHost | undefined, registrationError: PluginRegistrationReadError | undefined;
   const isolateRegistrationFailure = (error: unknown) => {
     if (!(error instanceof PluginRegistrationReadError)) throw error;
@@ -18,7 +18,7 @@ export function createPluginService(access: FileAccess = LOCAL_FILE_ACCESS, sett
     (logging?.warn ?? console.warn)(error.message);
   };
   try {
-    host = new PluginHost(settingsFile, { access, assistantDirectory, storageDirectory, dataDirectory, productVersion,
+    host = new PluginHost(settingsFile, { connections, access, assistantDirectory, storageDirectory, dataDirectory, productVersion,
       defaultPluginSource: brand.defaultPluginSource, log: logging?.log, warn: logging?.warn });
   } catch (error) { isolateRegistrationFailure(error); }
   let ready: Promise<void> | undefined, closing: Promise<void> | undefined;

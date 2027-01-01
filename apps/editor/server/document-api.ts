@@ -1,4 +1,5 @@
 import { executeTimeseries } from "./timeseries.ts";
+import { CONNECTIONS_API } from "../shared/account-connections.ts";
 import { PluginSettingsError } from "../shared/plugin-settings-error.ts";
 import { PluginArtifactChangedError } from "../shared/plugin-artifact-error.ts";
 // Use the published ESM entry: its UMD factory leaves dynamic relative require calls in CLI bundles.
@@ -330,6 +331,15 @@ export async function handleDocumentRequest(
   try { query = requestQuery(req.url ?? ""); }
   catch (error) { failure(error); return; }
   const url = new URL(req.url ?? "", "http://localhost").pathname;
+  if (url === CONNECTIONS_API && services?.connections) {
+    if (req.method !== "POST") { res.statusCode = 405; res.end(); return; }
+    // JSON parser diagnostics can quote the submitted PAT.
+    try {
+      const input = JSON.parse(decodeUtf8(await readRequestBody(req, Math.min(bodyLimit, 64 * 1024))));
+      sendJson(res, 200, await services.connections.execute(input));
+    } catch { sendJson(res, 400, { code: "connection_invalid_request" }); }
+    return;
+  }
   if (url === HIGHLIGHT_API && services?.highlights) {
     try {
       if (req.method === "GET") {

@@ -1791,6 +1791,100 @@ test("Windows DPAPI uses an isolated Host/account namespace, persists ciphertext
   } finally { rmSync(root, { recursive: true, force: true }); }
 });
 
+test("a running plugin uses the current Jira connection without receiving credentials", async t => {
+  const { AccountConnections } = await import("../server/account-connections.ts");
+  const root = testDirectory(t, "litzio-jira-"), directory = path.join(root, "source");
+  const id = "fixture.jira", file = path.join(root, "connections.json"), baseUrl = "https://jira.example.test/work";
+  const tokens = new Map<string, string>();
+  let reads = 0;
+  const store = { supported: true, async read(_: string, name: string) {
+      if (++reads === 1) throw Error("temporary decryption failure");
+      return tokens.get(name);
+    },
+    async set(_: string, name: string, value: string) { tokens.set(name, value); },
+    async delete(_: string, name?: string) { tokens.delete(name!); },
+    async status(_: string, name: string) { return tokens.has(name); } };
+  const calls: { url: string; headers: Headers; init?: RequestInit }[] = [];
+  const pat = "private-fixture-pat";
+  let status = 403;
+  const connections = new AccountConnections(file, store, async (url, init) => {
+    calls.push({ url: String(url), headers: new Headers(init?.headers), init });
+    if (String(url).endsWith("/myself")) return Response.json({ name: "tester", displayName: "Sam" });
+    if (init?.method === "DELETE") throw Error(pat);
+    return new Response("body " + pat, { status, headers: { "Set-Cookie": "private", "X-Echo": pat } });
+  });
+  const logs: string[] = [];
+  const host = new PluginHost(path.join(root, "plugins.json"), { connections, log: text => logs.push(text) });
+  t.after(() => host.close());
+  mkdirSync(directory);
+  writeCodePluginManifest(directory, { id, name: "Fixture", entry: "host.mjs", screen: "screen.jsx", connections: [{ id: "issues", service: "jira", required: true }],
+    operations: [{ id: "read", version: 1, effect: "read", scope: "host", inputSchema: {}, outputSchema: {} }] });
+  writeFileSync(path.join(directory, "host.mjs"), `export function activate({ connections }) {
+    return { status: () => ({ available: true, message: "ready" }), dispose() {}, operations: {
+      read: ({ path, key = "issues" }) => path ? connections.fetch(key, path, { headers: { Cookie: "forged", AUTHORIZATION: "forged", "X-Test": "ok" } })
+        : connections.status(key) } };
+  }`);
+  await host.invoke("register", { directory });
+  const [plugin] = await host.list();
+  assert.equal(plugin!.connections?.[0]?.service, "jira");
+  await host.invoke("trust", { id, registrationId: plugin!.registrationId });
+  await host.invoke("enable", { id });
+  const invoke = (path?: string, key?: string) => host.invokeOperation(id + ".read", { path, key }) as Promise<any>;
+  assert.equal((await invoke()).result.status, "disconnected");
+  assert.equal((await invoke("/rest")).code, "connection_not_configured");
+  const input = { action: "register", revision: null, baseUrl, pat, tokenId: "123" };
+  assert.equal((await connections.execute({ ...input, extra: false })).code, "connection_invalid_request");
+  const registered = await connections.execute(input);
+  assert.equal(registered.connection?.accountName, "Sam");
+  assert.equal((await invoke()).result.status, "connected");
+  assert.equal((await invoke("/rest", "other")).code, "connection_invalid_request");
+  for (const target of ["//other", "https://other", "/../other", "/\\other", "/rest/%70at/latest/tokens"]) {
+    assert.equal((await invoke(target)).code, "connection_invalid_request");
+  }
+  assert.equal(calls.length, 1);
+  assert.equal((await invoke("/rest")).code, "connection_unavailable");
+  await Promise.all([1, 2].map(() => connections.plugin("fetch", { path: "/rest" })));
+  const result = (await invoke("/rest/api/2/search?maxResults=1")).result;
+  assert.equal(result.status, 403);
+  assert.equal(result.headers["set-cookie"], undefined);
+  assert.equal(result.headers["x-echo"], "[secret]");
+  const last = calls.at(-1)!;
+  assert.equal(last.url, baseUrl + "/rest/api/2/search?maxResults=1");
+  assert.equal(last.init?.redirect, "manual");
+  assert.equal(last.headers.get("authorization"), "Bearer " + pat);
+  assert.equal(last.headers.get("cookie"), null);
+  assert.equal(last.headers.get("x-test"), "ok");
+  status = 401;
+  assert.equal((await invoke("/rest")).code, "connection_expired");
+  assert.equal((await invoke()).result.status, "needs_reauth");
+  const revision = registered.connection!.revision;
+  assert.ok(revision);
+  assert.equal((await connections.execute({ action: "check", revision })).connection?.status, "connected");
+  const original = tokens.get(revision)!;
+  tokens.delete(revision);
+  assert.equal((await invoke()).result.status, "needs_reauth");
+  tokens.set(revision, original);
+  const next = await connections.execute({ ...input, revision, pat: "second-private", tokenId: "456" });
+  assert.equal(next.receipt.outcome, "success");
+  const revoked = calls.filter(call => call.init?.method === "DELETE");
+  assert.deepEqual({ reads, urls: revoked.map(call => call.url) }, { reads: 2, urls: [baseUrl + "/rest/pat/latest/tokens/123"] });
+  assert.equal(revoked[0]?.headers.get("authorization"), "Bearer " + pat);
+  assert.equal(tokens.has(revision), false);
+  assert.equal((await connections.execute({ action: "disconnect", revision })).code, "connection_invalid_request");
+  status = 200;
+  assert.equal((await invoke("/rest")).result.ok, true);
+  assert.equal(calls.at(-1)?.headers.get("authorization"), "Bearer second-private");
+  assert.equal(JSON.stringify([result, logs, registered, readFileSync(file, "utf8")]).includes(pat), false);
+  await host.invoke("unregister", { id });
+  assert.equal((await host.list()).length, 0);
+  assert.equal((await connections.execute({ action: "status" })).connection?.status, "connected");
+  assert.equal((await connections.execute({ action: "disconnect", revision: next.connection!.revision })).connection?.configured, false);
+  assert.equal(calls.at(-1)?.url, baseUrl + "/rest/pat/latest/tokens/456");
+  assert.equal(reads, 3);
+  assert.equal(tokens.size, 0);
+  assert.ok(!existsSync(file));
+});
+
 test("secret admission, runtime plugin scope, non-disclosure and unregister cleanup", async () => {
   const { safePluginValue } = await import("../server/plugins/secret-redaction.ts");
   const root = mkdtempSync(path.join(os.tmpdir(), "litzio-secret-host-"));
@@ -2187,7 +2281,7 @@ test("a Host stall does not time out a plugin that answered; a silent plugin sti
   writeFileSync(entry, `export function activate(){return {operations:{answer:()=>Date.now(),silent:()=>new Promise(()=>{})},status:()=>({}),dispose(){}}}`);
   let exited: Promise<{ signal: NodeJS.Signals | null } | undefined> | undefined;
   const plugin = await startPluginProcess(entry, { contributes: { operations: [{ id: "answer" }, { id: "silent" }] } } as unknown as PluginManifest, root, {}, {},
-    { storage() {}, notification() {}, screen_channel() {}, timeseries() {} }, result => { exited = result; }, undefined, undefined, undefined, timeoutMs);
+    { connection() {}, storage() {}, notification() {}, screen_channel() {}, timeseries() {} }, result => { exited = result; }, undefined, undefined, undefined, timeoutMs);
   try {
     // Block between event loop polls: the deadline timer then runs before the waiting reply is read.
     const answer = plugin.operations.answer!({});

@@ -3,6 +3,7 @@ import type { JsonValue } from "./plugin-storage.ts";
 /** The current Litzio display language of the window rendering the screen. */
 export type ScreenLanguage = "ko" | "en";
 export type ScreenConfirmInput = { title: string; message?: string; confirmLabel: string };
+export type ScreenOpenAccountConnections = (options?: { service?: "jira"; connect?: boolean }) => void;
 /** Opens or activates a screen tab. With ifAbsent, an existing tab is left alone and the call returns true.
  * With preserveFocus, opens a new tab only in another group and keeps the caller's tab and focus. */
 export type ScreenOpenScreen = (id: string, options?: { beside?: boolean; file?: string; ifAbsent?: boolean; preserveFocus?: boolean }) => boolean;

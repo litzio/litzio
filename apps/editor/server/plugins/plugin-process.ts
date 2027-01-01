@@ -38,7 +38,7 @@ async function contextRequest(resource, action, key, value) {
     process.send({contextRequest: resource, id, action, key, value}, error => {
       if (!error) return;
       contextCalls.delete(id);
-      const label = {storage:"storage", notification:"notification", timeseries:"timeseries", screen_channel:"screen channel"}[resource];
+      const label = {connection:"connection", storage:"storage", notification:"notification", timeseries:"timeseries", screen_channel:"screen channel"}[resource];
       reject(new PublicError(resource + "_unavailable", "Plugin " + label + " connection is unavailable."));
     });
   });
@@ -84,6 +84,21 @@ const appendTimeseries = async (id, batch) => {
   return contextRequest("timeseries", "append", id, valid ? batch : null);
 };
 const postScreenSignal = async message => contextRequest("screen_channel", "post", undefined, serializeScreenSignal(message));
+const connections = Object.freeze({
+  status: key => contextRequest("connection", "status", key),
+  async fetch(key, path, init) {
+    // JSON IPC silently drops functions and undefined properties. Validate before sending a write.
+    const record = value => value && typeof value === "object" && [null, Object.prototype].includes(Object.getPrototypeOf(value));
+    if (typeof key !== "string" || typeof path !== "string" || init !== undefined &&
+        (!record(init) || Reflect.ownKeys(init).some(name => !["method", "headers", "body", "timeoutMs"].includes(name)) ||
+         init.method !== undefined && typeof init.method !== "string" || init.body !== undefined && typeof init.body !== "string" ||
+         init.timeoutMs !== undefined && !Number.isSafeInteger(init.timeoutMs) ||
+         init.headers !== undefined && (!record(init.headers) || Object.values(init.headers).some(value => typeof value !== "string")))) {
+      throw new PublicError("connection_invalid_request", "Invalid connection request.");
+    }
+    return contextRequest("connection", "fetch", key, {path, init});
+  },
+});
 const storage = Object.freeze({
   get: key => storageRequest("get", key),
   set: (key, value) => storageRequest("set", key, value),
@@ -132,7 +147,7 @@ process.on('message', async ({id, method, args, contextReply, result: contextRes
       prepareStorageValue = sdk.preparePluginStorageValue;
       serializeScreenSignal = sdk.serializeScreenChannelMessage;
       const module = await import(pathToFileURL(args.entry).href);
-      instance = await module.activate({...(args.cli ? {cli: Object.freeze({bin: args.cli.bin, args: Object.freeze(args.cli.args)})} : {}), secrets: Object.freeze(args.secrets), settings: args.settings, storage, appendTimeseries, notify, clearNotification, setBadge, postScreenSignal, dataDirectory: args.dataDirectory, platform: process.platform, env: {...process.env}, isDirectory(file) {try {return statSync(file).isDirectory()} catch {return false}}});
+      instance = await module.activate({...(args.cli ? {cli: Object.freeze({bin: args.cli.bin, args: Object.freeze(args.cli.args)})} : {}), secrets: Object.freeze(args.secrets), settings: args.settings, connections, storage, appendTimeseries, notify, clearNotification, setBadge, postScreenSignal, dataDirectory: args.dataDirectory, platform: process.platform, env: {...process.env}, isDirectory(file) {try {return statSync(file).isDirectory()} catch {return false}}});
       if (!instance || typeof instance.status !== 'function' || typeof instance.dispose !== 'function' || !instance.operations || args.operations.some(key => typeof instance.operations[key] !== 'function' || !Object.hasOwn(instance.operations, key)) || Object.keys(instance.operations).some(key => typeof instance.operations[key] !== 'function' || !args.codeScreen && !args.operations.includes(key))) throw new Error('Invalid handlers');
       result = Object.keys(instance.operations);
     } else if (method === 'status') result = await instance.status();
@@ -173,8 +188,9 @@ type PluginProcessExit = { code: number | null; signal: NodeJS.Signals | null };
 export type PluginProcessActivationFailure = { kind: "processExit" } & PluginProcessExit;
 
 type ContextRequest = (action: unknown, key: unknown, value: unknown) => unknown;
-type ContextRequests = Record<"timeseries" | "storage" | "notification" | "screen_channel", ContextRequest>;
+type ContextRequests = Record<"connection" | "timeseries" | "storage" | "notification" | "screen_channel", ContextRequest>;
 const contextFailures = {
+  connection: { code: "connection_unavailable", message: "Account connection unavailable." },
   timeseries: { code: "timeseries_invalid", message: "Timeseries conversion unavailable or batch invalid." },
   storage: { code: "storage_io", message: "Plugin storage could not be accessed." },
   notification: { code: "notification_unavailable", message: "Plugin notifications are unavailable." },
@@ -210,7 +226,7 @@ export async function startPluginProcess(entry: string, manifest: PluginManifest
   });
   child.on("message", (message: any) => {
     const resource: unknown = message?.contextRequest;
-    if (resource === "timeseries" || resource === "storage" || resource === "notification" || resource === "screen_channel") {
+    if (resource === "connection" || resource === "timeseries" || resource === "storage" || resource === "notification" || resource === "screen_channel") {
       if (dead || stopped || !Number.isSafeInteger(message.id)) return;
       const handler = contextRequests[resource];
       const reply = (data: { result?: unknown; error?: { code: string; message: string } }) => {
