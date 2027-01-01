@@ -14,6 +14,7 @@ import { Row, Section, SectionCard } from "../components/ui/row.tsx";
 import { Status } from "../components/ui/status.tsx";
 import { DangerConfirmation } from "../components/ui/danger-confirmation.tsx";
 import { WithFieldError } from "../ui/primitives.tsx";
+import jiraLogo from "./jira-logo.svg";
 import { SettingsCategoryHeader } from "./SettingsCategoryHeader.tsx";
 
 type Page = "list" | "login" | "consent" | "pat" | "detail";
@@ -106,6 +107,7 @@ export function AccountSettings({ jira, target, onConnected, onOpenPlugin, tip }
     return () => { ++sequence.current; jira?.cancel(); };
   }, [client, jira]);
 
+  const logo = <img src={jiraLogo} width={20} height={20} className="shrink-0" alt="" aria-hidden="true" />;
   const badge = <Status variant="plain" tone={expired ? "warning" : linked ? "ok" : "neutral"}
     label={expired ? t("Reauthentication required") : linked ? t("Connected") : t("Not connected")} />;
   const login = jira && <Button disabled={busy} variant={expired ? "default" : "outline"} onClick={() => go("login")}>{t("Sign in again")}</Button>;
@@ -124,13 +126,14 @@ export function AccountSettings({ jira, target, onConnected, onOpenPlugin, tip }
       </WithFieldError>
     </Row>;
   return <>
-    <SettingsCategoryHeader category="connections" title={title} details={page === "list" && tip(t("Account connection details"), note)}
+    <SettingsCategoryHeader category="connections" title={page === "list" ? title : <span className="flex items-center gap-2">{logo}{title}</span>}
+      details={page === "list" && tip(t("Account connection details"), note)}
       back={page !== "list" ? { disabled: busy && page !== "login", label: consent ? t("Connect Jira") : back === "detail" ? "Jira" : t("Account connections"), onBack: () => { if (!consent) setServer(connection?.baseUrl ?? ""); go(back); } } : undefined} />
     <div className="account-settings">
       {!connection ? problem ? <WithFieldError action error={problem.message}><Button variant="outline" onClick={() => void run("status")}>{t("Retry")}</Button></WithFieldError>
         : <Status variant="plain" tone="progress" label={t("Loading…")} />
       : page === "list" ? <SectionCard>
-        <Row label={<span className="flex items-center gap-2">Jira {badge}</span>}
+        <Row label={<span className="flex items-center gap-2">{logo}Jira {badge}</span>}
           description={linked ? connection.baseUrl + " · " + connection.accountName : "Server / Data Center"}>
           {expired && <>{login}{change}</>}
           {linked ? <Button variant="ghost" onClick={() => go("detail")}>{t("Account details")}<ChevronRight /></Button>

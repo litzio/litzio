@@ -112,7 +112,11 @@ async (page, { expect, screenshots }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await opener.click();
   await button('Account connections').click();
+  const logo = settings.locator('.account-settings img[aria-hidden="true"]');
+  await expect(logo).toBeVisible();
+  await expect.poll(() => logo.evaluate(image => image.naturalWidth)).toBeGreaterThan(0);
   await button('Connect').click();
+  await expect(settings.getByRole('heading', { name: 'Connect Jira' }).locator('img[alt=""]')).toBeVisible();
   const server = settings.getByLabel('Server address');
   const pat = settings.getByLabel('Personal access token (PAT)');
   await expect(button('Sign in to connect')).toHaveCount(0);
