@@ -2286,6 +2286,7 @@ native input Undo/Redo within the active modal. Assistant and Host work keep run
 
 Theme, page style, language, accent and [Activity bar labels](#activity-bar-671--1817)
 apply immediately through the [profile-local preference paths](editor-visual-language-v1.md#adjustable-values-and-preferences).
+[Account connections](plugin-stage1-v1.md#계정-연결) follows Assistant in both browser and Desktop Settings. A plugin screen can open it directly.
 Saving & recovery groups recovery records, the Host [time series cache](timeseries-v1.md#캐시-관리)
 and, on Desktop, [app reset](app-reset-v1.md) in one untitled card. The first row shows the local
 record count and 10-day retention period. Clear all requires confirmation. Individual records
@@ -2298,7 +2299,7 @@ Settings opens only through an explicit entry in the current window. Errors from
 operations use the shared notification controls within the modal focus boundary.
 
 Korean reference captures:
-[1440 light](assets/settings-3004/after-appearance-light.png),
+[1440 light](assets/account-connections-3098/after.png),
 [1440 dark](assets/settings-3004/after-appearance-dark.png),
 [1920 light](assets/settings-modal-2410/ko-1920-light.png),
 [640 light](assets/settings-modal-2410/ko-640-light.png),

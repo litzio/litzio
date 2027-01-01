@@ -33,13 +33,13 @@ async (page, { expect, assistantFixture, openPath }) => {
     }, {language, theme});
     const settings = page.getByRole('button',{name:language==='ko'?'설정':'Settings',exact:true});
     await settings.click();
-    await page.getByRole('button',{name:language==='ko'?'저장·복구':'Saving & recovery',exact:true}).click();
+    await page.getByRole('button',{name:language==='ko'?'저장 및 복구':'Saving & recovery',exact:true}).click();
     await page.evaluate(() => document.fonts.ready);
     await page.screenshot({path: captureRoot + '/before-' + width + '.png'});
     await page.keyboard.press('Escape');
     await page.evaluate(() => { window.litzioDesktop.resetPlan=window.__savedResetPlan; window.litzioDesktop.resetApp=window.__savedResetApp; });
     await settings.click();
-    await page.getByRole('button',{name:language==='ko'?'저장·복구':'Saving & recovery',exact:true}).click();
+    await page.getByRole('button',{name:language==='ko'?'저장 및 복구':'Saving & recovery',exact:true}).click();
     await page.getByRole('button',{name:language==='ko'?'초기화 항목 확인…':'Review app reset…',exact:true}).scrollIntoViewIfNeeded();
     await page.screenshot({path: captureRoot + '/after-' + width + '.png'});
     await page.getByRole('button',{name:language==='ko'?'초기화 항목 확인…':'Review app reset…',exact:true}).click();

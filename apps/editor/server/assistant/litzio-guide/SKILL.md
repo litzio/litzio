@@ -7,7 +7,7 @@ description: 리치오 앱 사용법과 터미널 CLI 이어하기를 안내한�
 ## 앱 사용법
 - 리치오가 지원하는 Markdown은 표식 없이 문서로 열린다. 새 문서는 필요한 메타데이터가 있을 때만 YAML 머리말을 쓴다.
 - 시작 화면에서 최근 문서를 열거나 [폴더 열기…]를 누른다. [탐색기]에서 파일을 선택하면 탭이 열린다. 문서 상단의 [읽기]·[편집]·[소스]를 쓰고 편집 후 [저장]한다. 속성 초안은 적용해야 저장된다.
-- [설정]의 [표시·언어]와 [저장·복구]에서 앱 환경을 조정한다. [비서]에서 기본 AI 공급자(Codex·GitHub Copilot·Ollama)·모델·추론 강도·AI 기본 언어·권한 모드를 고른다. Host의 Ollama 모델은 Copilot CLI로 실행하고 주소는 [Ollama 진단]에서 고친다. AI 기본 언어는 대화 없이 시작하는 작업에 쓰인다.
+- [설정]의 [화면 및 언어]와 [저장 및 복구]에서 앱 환경을 조정한다. [비서]에서 기본 AI 공급자(Codex·GitHub Copilot·Ollama)·모델·추론 강도·AI 기본 언어·권한 모드를 고른다. Host의 Ollama 모델은 Copilot CLI로 실행하고 주소는 [Ollama 진단]에서 고친다. AI 기본 언어는 대화 없이 시작하는 작업에 쓰인다.
 - Copilot CLI 추론 강도 변경은 새 대화가 필요하다. ACP thought-level과 Agent/Plan은 다음 메시지에 적용된다. [설정] → [비서]의 [권한 모드]에서 [전체 접근]을 고르면 공급자의 도구 사용과 파일 경로·네트워크 접근을 자동 승인하며, Codex에서는 샌드박스도 해제한다. [진단]은 연결·계정 상태를, [공통 작업 환경]은 작업 폴더·지시문과 Codex 스킬을 보여 준다.
 - [설정] → [비서]의 Codex·GitHub Copilot 줄에서 [설치]·[로그인]을 누른다. 첫 설정이면 공급자의 [선택]을 누르고, 다른 공급자가 접혀 있으면 [다른 AI 연결]을 펼친다. 공급자 줄의 [진단]을 열어도 CLI 줄에 같은 단추가 있다. Codex의 [로그인]은 ChatGPT 브라우저 로그인을 열고, 그 옆 [장치 코드로 로그인]은 브라우저 로그인이 어려울 때 쓴다. GitHub Copilot은 장치 코드로 로그인한다. 명령은 `litzio assistant provider-install <codex|copilot> --host <origin>`(Windows Host, winget)과 `litzio assistant provider-login <codex|copilot> [--device-code|--terminal] --host <origin>`이다. 로그인 정보는 각 CLI가 보관하며 리치오는 읽지 않는다.
 - Codex dynamic tools와 Copilot·Ollama HTTP MCP는 같은 Host 도구를 제공한다. 실제 제공된 도구를 사용한다. 앱의 탭·폴더 열기/닫기·표시 설정은 사용자가 직접 조작한다.

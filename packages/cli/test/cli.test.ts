@@ -142,6 +142,8 @@ test("the reset guard distinguishes Host queries from writes after parsing optio
   assert.ok(!isReadOnlyCommand(["plugins", "--unknown", "list", ...host]));
   assert.ok(isReadOnlyCommand(["workflows", ...host, "list"]));
   assert.ok(!isReadOnlyCommand(["workflows", ...host, "start", "list"]));
+  assert.ok(isReadOnlyCommand(["connections", "status", ...host]));
+  assert.ok(!isReadOnlyCommand(["connections", "disconnect", ...host]));
   assert.ok(isReadOnlyCommand(["highlight-sets", ...host, "export", "sample"]));
   assert.ok(!isReadOnlyCommand(["highlight-sets", "--out=copy.json", ...host, "export", "sample"]));
   assert.ok(!isReadOnlyCommand(["highlight-sets", ...host, "unknown"]));
@@ -1540,7 +1542,7 @@ test("litzio help exits successfully", () => {
       "Edit — tables": ["insert-table", "insert-table-row", "insert-table-column", "remove-table-row", "remove-table-column", "move-table-row", "move-table-column", "update-table-alignment", "update-table-caption", "insert-table-note", "update-table-note", "remove-table-note", "move-table-note", "update-table-cell"],
       "Edit — labels, footnotes and numbering": ["insert-citation", "insert-footnote", "insert-target", "remove-citation", "remove-footnote", "update-bibliography", "update-citation", "update-endnote-numbering", "update-enumerator", "update-footnote", "update-heading-numbering", "update-label", "update-numbering-mode", "update-reference-templates", "update-status", "update-title"],
       "Format": ["format"],
-      "Serve": ["app-reset", "assistant", "daemon", "highlight-sets", "local-write-statistics", "open", "operation", "plugins", "timeseries", "workflows"],
+      "Serve": ["app-reset", "assistant", "connections", "daemon", "highlight-sets", "local-write-statistics", "open", "operation", "plugins", "timeseries", "workflows"],
     };
     const expectedCommands = Object.values(expectedGroups).flat();
     const listed: string[] = [];

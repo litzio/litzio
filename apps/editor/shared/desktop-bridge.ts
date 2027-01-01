@@ -81,6 +81,11 @@ export type SignedInUser = {
 export type ExplorerRequest = string | { plugin: string; actionId: string; path: string };
 
 export type DesktopBridge = {
+  jira?: {
+    login(baseUrl: string): Promise<{ baseUrl: string; accountName: string } | undefined>;
+    issue(input: { baseUrl: string; name: string; expirationDuration: number; revision: string | null }): Promise<import("./account-connections.ts").AccountConnection | undefined>;
+    cancel(): void;
+  };
   web?: import("./web-tab.ts").WebBridge;
   capturePluginScreen?(bounds: ScreenBounds): Promise<import("./screen-check.ts").ScreenImage>;
   resetPlan?(): Promise<import("./app-reset.ts").AppResetPlan>;

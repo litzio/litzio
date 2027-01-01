@@ -20,6 +20,11 @@ ipcRenderer.on("desktop:restart-check", (_event, id: number) => {
 window.addEventListener("plugins-changed", () => ipcRenderer.send("desktop:plugins-changed"));
 
 const bridge: DesktopBridge = {
+  jira: {
+    login: baseUrl => ipcRenderer.invoke("desktop:jira-login", baseUrl),
+    issue: input => ipcRenderer.invoke("desktop:jira-issue", input),
+    cancel: () => { void ipcRenderer.invoke("desktop:jira-cancel"); },
+  },
   web: webBridge,
   capturePluginScreen: bounds => ipcRenderer.invoke("desktop:capture-plugin-screen", bounds),
   resetPlan: () => ipcRenderer.invoke("desktop:reset-plan"),

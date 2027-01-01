@@ -19,6 +19,7 @@ type ScreenProps = { React: typeof React; ui: typeof ui; invoke(operation: strin
   storage: PluginStorage;
   channel: ScreenChannel;
   openScreen: ScreenOpenScreen;
+  openAccountConnections?: import("@litzio/plugin-sdk").ScreenOpenAccountConnections;
   setCurrentFile: ScreenSetCurrentFile;
   currentFileRevision?: ScreenFileRevision;
   setUnsaved: ScreenSetUnsaved;
@@ -64,8 +65,9 @@ export function ScreenLoading({ fileOpen }: { fileOpen?: ScreenFileOpen }) {
   return <InPlaceStatus>{fileOpen ? <Status variant="plain" tone="progress" label={label} /> : label}</InPlaceStatus>;
 }
 
-export function PluginScreenCode({ diagnostics, code, codeRevision, owner, client, roots, fileOpen, notificationOpen, currentFileRevision, onOpen, onOpenScreen, onCurrentFile, onUnsaved, newFileDirectory, onInitialDisplay }: {
+export function PluginScreenCode({ diagnostics, code, codeRevision, owner, client, roots, fileOpen, notificationOpen, currentFileRevision, onOpen, onOpenScreen, onOpenAccountConnections, onCurrentFile, onUnsaved, newFileDirectory, onInitialDisplay }: {
   diagnostics: ScreenDiagnostics; code: string; codeRevision?: string; owner: string; client: HostClient; roots: string[]; fileOpen?: ScreenFileOpen; notificationOpen?: ScreenNotificationOpen;
+  onOpenAccountConnections?: ScreenProps["openAccountConnections"];
   onOpen?(path: string, signal: AbortSignal): Promise<ScreenOpenDocumentResult>; onOpenScreen: ScreenOpenScreen; onCurrentFile?(path: string | null): void; newFileDirectory?: string;
   onUnsaved?(unsaved: boolean, lifetime: AbortSignal, options?: Parameters<ScreenSetUnsaved>[1]): void;
   onInitialDisplay?(): void;
@@ -75,12 +77,13 @@ export function PluginScreenCode({ diagnostics, code, codeRevision, owner, clien
   const lifetime = React.useRef<AbortController | null>(null);
   const latestOpen = React.useRef(onOpen); latestOpen.current = onOpen;
   const latestOpenScreen = React.useRef(onOpenScreen); latestOpenScreen.current = onOpenScreen;
+  const latestAccount = React.useRef(onOpenAccountConnections); latestAccount.current = onOpenAccountConnections;
   const latestCurrentFile = React.useRef(onCurrentFile); latestCurrentFile.current = onCurrentFile;
   const latestUnsaved = React.useRef(onUnsaved); latestUnsaved.current = onUnsaved;
   const latestRoots = React.useRef(roots); latestRoots.current = roots;
   const { confirm, dialog: confirmation } = useScreenConfirmation(client, lifetime);
   const { pickPath, dialog } = useScreenPathPicker(client, roots, lifetime, newFileDirectory);
-  const [loaded, setLoaded] = React.useState<Pick<ScreenProps, "channel" | "openScreen" | "setCurrentFile" | "setUnsaved"> & {
+  const [loaded, setLoaded] = React.useState<Pick<ScreenProps, "channel" | "openAccountConnections" | "openScreen" | "setCurrentFile" | "setUnsaved"> & {
     Screen: React.ComponentType<ScreenProps>;
   }>();
   const [error, setError] = React.useState("");
@@ -103,6 +106,11 @@ export function PluginScreenCode({ diagnostics, code, codeRevision, owner, clien
       if (!disposed) setLoaded({
         Screen: Component,
         channel: createScreenChannel(owner, client, controller.signal, codeRevision),
+        openAccountConnections: latestAccount.current && (options => {
+          if (controller.signal.aborted) return;
+          try { client.assertCurrent(); } catch { return; }
+          latestAccount.current?.(options);
+        }),
         openScreen: (id, options) => !controller.signal.aborted && latestOpenScreen.current(id, options),
         setCurrentFile: path => {
           if (controller.signal.aborted) return;
@@ -173,7 +181,7 @@ export function PluginScreenCode({ diagnostics, code, codeRevision, owner, clien
   return error ? <InPlaceStatus tone="error"><pre style={{ whiteSpace: "pre-wrap" }}>{error}</pre></InPlaceStatus> : loaded ? <DocumentViewScope.Provider value={{ client }}>
     <loaded.Screen React={React} ui={ui} language={language} invoke={invoke} storage={storage} saveDocument={saveDocument} confirm={confirm} pickPath={pickPath}
       openDocument={openDocument} fileOpen={fileOpen} notificationOpen={notificationOpen} channel={loaded.channel} currentFileRevision={currentFileRevision}
-      openScreen={loaded.openScreen} setCurrentFile={loaded.setCurrentFile} setUnsaved={loaded.setUnsaved} />
+      openAccountConnections={loaded.openAccountConnections} openScreen={loaded.openScreen} setCurrentFile={loaded.setCurrentFile} setUnsaved={loaded.setUnsaved} />
     {dialog}{confirmation}
   </DocumentViewScope.Provider> : <ScreenLoading fileOpen={fileOpen} />;
 }

@@ -15,11 +15,14 @@ export type ResetStorageLocations = {
  * Registered plugin artifact paths and document paths are deliberately never traversed.
  */
 export function resetStorageTargets(locations: ResetStorageLocations): ResetStorageTarget[] {
+  const connections = locations.host.settingsFile("connections");
   const plugins = locations.host.settingsFile("plugins");
   return [
     { path: locations.userData, kind: "directory", contents: "Desktop preferences, browser storage/recovery, logs and edited samples" },
     { path: locations.host.assistant, kind: "directory", contents: "Local conversations, assistant files and skills" },
     { path: locations.host.settingsFile("assistant"), kind: "file", contents: "Assistant settings" },
+    { path: connections, kind: "file", contents: "Account connections" },
+    { path: `${connections}.secrets`, kind: "directory", contents: "Account tokens" },
     { path: plugins, kind: "file", contents: "Plugin registrations, trust and settings" },
     { path: `${plugins}.sources`, kind: "file", contents: "Saved plugin sources" },
     { path: `${plugins}.secrets`, kind: "directory", contents: "Plugin secrets" },
@@ -28,7 +31,7 @@ export function resetStorageTargets(locations: ResetStorageLocations): ResetStor
     { path: locations.updaterCache, kind: "directory", contents: "Downloaded update cache" },
     { path: path.dirname(locations.host.plugins), kind: "directory", contents: "All Host-owned data, including interrupted settings writes" },
     ...Array.from(new Set(locations.daemonDirectories.map(directory => path.dirname(directory)))).map(directory => ({ path: directory, kind: "directory" as const, contents: "All daemon channel data" })),
-    ...[locations.host.settingsFile("assistant"), plugins, `${plugins}.sources`].flatMap(file => {
+    ...[connections, locations.host.settingsFile("assistant"), plugins, `${plugins}.sources`].flatMap(file => {
       const parent = path.dirname(file);
       if (!fs.existsSync(parent)) return [];
       return fs.readdirSync(parent).sort().filter(name => name.startsWith(path.basename(file) + ".") && /^[0-9a-f-]{36}\.tmp$/i.test(name.slice(path.basename(file).length + 1)))

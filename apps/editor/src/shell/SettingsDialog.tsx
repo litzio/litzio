@@ -6,6 +6,7 @@ import { DangerConfirmation } from "@/components/ui/danger-confirmation.tsx";
 import { ResetSettings } from "./ResetSettings.tsx";
 import { SettingsCategoryHeader, settingsCategoryTitleId } from "./SettingsCategoryHeader.tsx";
 import { TimeseriesCacheSettings } from "./TimeseriesCacheSettings.tsx";
+import { AccountSettings } from "./AccountSettings.tsx";
 import { AssistantSettings } from "../AssistantSettings.tsx";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog.tsx";
 import { DaemonStatus } from "./DesktopDaemon.tsx";
@@ -16,7 +17,7 @@ import { useMessageState } from "../ui-message.ts";
 import { useTranslation } from "react-i18next";
 import { i18n } from "../i18n.ts";
 import { useEffect, useId, useRef, useState, useSyncExternalStore, type ComponentProps, type ReactNode } from "react";
-import { FileText, Highlighter, Info, Palette, History, RefreshCw } from "lucide-react";
+import { FileText, Highlighter, Info, Link2, Palette, History, RefreshCw } from "lucide-react";
 import { HighlightSetSettings } from "./HighlightSetSettings.tsx";
 import { SettingsRow, SettingsSelect, SettingsProgress } from "@/components/ui/settings.tsx";
 import { ColorSwatches } from "@/components/ui/color-swatches.tsx";
@@ -86,7 +87,7 @@ function updateStatusLabel(state: UpdateState): string | undefined {
   }
 }
 
-export type SettingsCategory = "appearance" | "highlights" | "recovery" | "assistant" | "updates" | "about";
+export type SettingsCategory = "appearance" | "highlights" | "recovery" | "assistant" | "connections" | "updates" | "about";
 
 function UserFacts({ user, children }: { user: SignedInUser; children: ReactNode }) {
   const facts = [[i18n.t("Name"), user.name], [i18n.t("Department"), user.department], [i18n.t("Job title"), user.title], [i18n.t("Email"), user.email]]
@@ -204,6 +205,9 @@ type SettingsDialogProps = {
   highlightUpdate?: boolean;
   changesDisabled?: boolean;
   onShowChanges?(): void;
+  accountTarget?: { connect?: boolean };
+  onAccountConnected?(): void;
+  onOpenAccountPlugin?(id: string): void;
   category: SettingsCategory;
   onCategoryChange(category: SettingsCategory): void;
   desktop?: DesktopBridge;
@@ -242,7 +246,7 @@ export function SettingsDialog({ open, onClose, finalFocus, ...settings }: Setti
 }
 
 /** Shared local recovery settings; Updates and About require the Desktop bridge. */
-function SettingsBody({ categoryControl, onAssistantSaved, assistantProviderRevision, assistantProvider, theme, themeProblem, onThemeChange, highlightUpdate = false, changesDisabled, onShowChanges, category, onCategoryChange, desktop, info, user: userStore = NO_USER, onInfo, onInstall, updateReview, recoveryCount = 0, recoveryProblem: storageProblem, onClearRecovery }: SettingsDialogProps & { categoryControl: React.RefObject<HTMLButtonElement | null> }) {
+function SettingsBody({ accountTarget, onAccountConnected, onOpenAccountPlugin, categoryControl, onAssistantSaved, assistantProviderRevision, assistantProvider, theme, themeProblem, onThemeChange, highlightUpdate = false, changesDisabled, onShowChanges, category, onCategoryChange, desktop, info, user: userStore = NO_USER, onInfo, onInstall, updateReview, recoveryCount = 0, recoveryProblem: storageProblem, onClearRecovery }: SettingsDialogProps & { categoryControl: React.RefObject<HTMLButtonElement | null> }) {
   useTranslation();
   const [clearConfirm, setClearConfirm] = useState(false);
   const clearButton = useRef<HTMLButtonElement>(null);
@@ -306,6 +310,7 @@ function SettingsBody({ categoryControl, onAssistantSaved, assistantProviderRevi
     { id: "highlights", label: i18n.t("Highlight sets"), icon: Highlighter },
     { id: "recovery", label: i18n.t("Saving & recovery"), icon: History },
     { id: "assistant", label: i18n.t("Assistant"), icon: FileText },
+    { id: "connections", label: i18n.t("Account connections"), icon: Link2 },
     ...(desktop ? [
       { id: "updates" as const, label: i18n.t("Updates"), icon: RefreshCw },
       { id: "about" as const, label: i18n.t("Settings about"), icon: Info },
@@ -324,8 +329,9 @@ function SettingsBody({ categoryControl, onAssistantSaved, assistantProviderRevi
       </PanelScroll>
       <PanelScroll key={category} viewport={<section className="settings-content" tabIndex={0} aria-labelledby={settingsCategoryTitleId(category)} />}>
         <div className="settings-content-inner">
-          {/* The assistant category draws its own: its diagnostics are one step in. */}
-          {category === "assistant" ? null : <SettingsCategoryHeader category={category} title={categories.find(item => item.id === category)?.label} />}
+          {category === "connections" && <AccountSettings jira={desktop?.jira} target={accountTarget}
+            onConnected={onAccountConnected} onOpenPlugin={onOpenAccountPlugin} tip={(label, text) => <DetailsTip label={label}>{text}</DetailsTip>} />}
+          {category === "assistant" || category === "connections" ? null : <SettingsCategoryHeader category={category} title={categories.find(item => item.id === category)?.label} />}
           {category === "highlights" ? <HighlightSetSettings /> : null}
           {category === "assistant" ? <AssistantSettings onSaved={onAssistantSaved} providerReadRevision={assistantProviderRevision} provider={assistantProvider} /> : null}
           {category === "appearance" ? <SectionCard>

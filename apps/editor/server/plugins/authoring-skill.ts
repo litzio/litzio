@@ -60,7 +60,10 @@ export function activate(context) {
 - With SDK 0.50.0+, screen is optional. Without a UI, omit screen, screens, fileActions and screen.jsx, keep entry and provide at least one public operation, skill or timeseries preset.
 - Declare every screenless handler in operations. Publish with --min-sdk 0.50.0 or higher. Scaffold templates include a screen.
 - No package.json, d.ts or jsconfig is needed.
-- Optional settingsSchema, secrets, skills, healthCheck and public operations belong on the identity card.
+- For Jira Server / Data Center (SDK 0.67.0+, publish --min-sdk 0.67.0), declare connections:[{id:"issues",service:"jira",required:true}].
+- Use await context.connections.status("issues") and await context.connections.fetch("issues","/rest/api/2/myself", {method:"GET"}) in Node. Read the string body. The Host adds credentials. Never ask for a PAT or cookie.
+- Handle connection_not_configured and connection_expired with a screen button calling openAccountConnections?.({service:"jira",connect:true}). Recheck on return. Handle connection_unavailable and connection_invalid_request separately. A 403 is an HTTP result.
+- Optional settingsSchema, secrets, connections, skills, healthCheck and public operations belong on the identity card.
 - The activate context provides settings, secrets, storage, platform, env, isDirectory and optional cli:{bin,args}.
 - Only public SDK imports @litzio/plugin-sdk and @litzio/plugin-sdk/node (Node processing only) are supported; no checkout/private imports.
 - Secrets belong in user-operated plugin settings; never read, embed or log them. Context supplies immutable secrets/settings. Public PluginOperationError kinds are auth/forbidden/not_found/unavailable/timeout/failed. No private Host imports or custom document/editor engine.

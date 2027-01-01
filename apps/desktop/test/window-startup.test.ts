@@ -238,7 +238,7 @@ async function start(options: { args?: string[]; loginWriteFails?: boolean; back
     "./explorer.ts": { revealInExplorer },
     "./screen-capture.ts": { capturePluginScreen: (target: Window, bounds: unknown) => ({ target, bounds }) },
     "./web-tabs.ts": { webTabs: (primary: () => Window, connectedPort: () => number | undefined) =>
-      (id: string, action: string) => ({ target: primary(), port: connectedPort(), id, action }) },
+      Object.assign((id: string, action: string) => ({ target: primary(), port: connectedPort(), id, action }), { jira: () => ({}) }) },
     "./first-document.ts": { firstDocument() {}, explorerArguments, isExplorerRequest },
     "./preferences.ts": {
       versionChange: (_directory: string, version: string, updated: boolean) => () => versions.push(updated ? `updated:${version}` : version),

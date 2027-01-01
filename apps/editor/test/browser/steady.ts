@@ -16,6 +16,7 @@ export async function expectSteadyLayout(region: Locator, action: () => Promise<
     const before = await measure();
     if (!before.some(Boolean)) throw Error(`No visible targets in ${region}`);
     const failures: string[] = [];
+    let maximum = 0;
     await action();
     for (const delay of [0, 700]) {
       if (delay) await page.waitForTimeout(delay);
@@ -24,12 +25,14 @@ export async function expectSteadyLayout(region: Locator, action: () => Promise<
         const end = after[index];
         if (!start || !end) return;
         const delta = start.rect.map((v, k) => end.rect[k] - v);
+        maximum = Math.max(maximum, ...delta.map(Math.abs));
         if (delta.some(d => Math.abs(d) > 1)) {
           failures.push(`+${delay}ms ${start.name} [x,y,w,h] ${delta.join(",")}px`);
         }
       });
     }
     if (failures.length) throw Error(`${region} shifted\n${failures.join("\n")}`);
+    return maximum;
   } finally {
     await Promise.all(elements.map(element => element.dispose()));
   }

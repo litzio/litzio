@@ -1,4 +1,5 @@
-import { WebContentsView, nativeImage, session, shell, type BrowserWindow, type Session, type WebContents } from "electron";
+import { jiraConnection } from "./jira.ts";
+import { WebContentsView, nativeImage, session, shell, BrowserWindow, type Session, type WebContents } from "electron";
 import { forwardsWebKey, webUrl, type WebEvent, type WebPage, type WebSearch } from "../../editor/shared/web-tab.ts";
 import { captureBounds } from "./screen-capture.ts";
 import { protectWebSession } from "./web-session.ts";
@@ -310,6 +311,22 @@ export function webTabs(primary: () => BrowserWindow, connectedPort: () => numbe
     return partition;
   };
   let clearing: Promise<void> | undefined;
+  const jira = (save: (input: unknown) => Promise<unknown>) => jiraConnection(
+    (url, init) => webPartition().session.fetch(String(url), init),
+    baseUrl => {
+      const { session } = webPartition();
+      const parent = primary();
+      const popup = new BrowserWindow({ parent, modal: true, width: 900, height: 760,
+        autoHideMenuBar: true, title: new URL(baseUrl).origin, webPreferences: webPreferences(session) });
+      popup.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
+      popup.on("page-title-updated", event => event.preventDefault());
+      popup.webContents.on("did-navigate", (_, url) => popup.setTitle(new URL(url).origin));
+      const close = () => { if (!popup.isDestroyed()) popup.destroy(); };
+      parent.once("hide", close);
+      const closed = new Promise<void>(resolve => popup.once("closed", () => { parent.off("hide", close); resolve(); }));
+      void popup.loadURL(baseUrl).catch(close);
+      return { close, closed };
+    }, save);
   const clearData = async () => {
     const win = primary();
     const target = webPartition();
@@ -331,7 +348,7 @@ export function webTabs(primary: () => BrowserWindow, connectedPort: () => numbe
       }
     }
   };
-  return async (id: unknown, action: unknown, value: unknown) => {
+  const run = async (id: unknown, action: unknown, value: unknown) => {
     if (id === null && action === "clear-data" && value === undefined) {
       if (!clearing) clearing = clearData().finally(() => { clearing = undefined; });
       await clearing;
@@ -367,4 +384,5 @@ export function webTabs(primary: () => BrowserWindow, connectedPort: () => numbe
     tabs.delete(id);
     tab?.close();
   };
+  return Object.assign(run, { jira });
 }

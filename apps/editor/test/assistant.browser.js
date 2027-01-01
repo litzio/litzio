@@ -55,7 +55,7 @@ async (page, { modelMenu, closeSettingsDialog, expect, openPath, openDocument, r
   const editor = page.locator('.document-scroll[data-active=true] .ProseMirror');
   await editor.locator('p').first().click(); await page.keyboard.press('End'); await page.keyboard.type(' preserved AI draft still editable');
   await page.getByRole('button', { name: '설정', exact: true }).click();
-  await page.getByRole('button', { name: '표시·언어', exact: true }).click();
+  await page.getByRole('button', { name: '화면 및 언어', exact: true }).click();
   await page.getByTestId('ui-language').selectOption('en'); await page.getByTestId('theme').selectOption('light');
   await closeSettingsDialog(page);
   await page.setViewportSize({ width: 1440, height: 1000 });

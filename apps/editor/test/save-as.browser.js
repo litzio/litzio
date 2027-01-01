@@ -61,7 +61,7 @@ async (page, { activeDocument, closeSettingsDialog, expect, fileActionsRoot, ope
       await form.waitFor({ state: "hidden" });
     }
     await page.getByRole("button", { name: "설정", exact: true }).click();
-    await page.getByRole("button", { name: "표시·언어", exact: true }).click();
+    await page.getByRole("button", { name: "화면 및 언어", exact: true }).click();
     await page.getByTestId("ui-language").selectOption("en");
     await closeSettingsDialog(page);
   }

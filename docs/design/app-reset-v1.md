@@ -15,7 +15,7 @@
 
 ## 진입점과 공용 작업
 
-Desktop 설정 → 저장·복구 → 앱 초기화에서 확인 화면을 연다. 상시 화면에는 진입 버튼만 두고 삭제/유지 범위, 실제 경로와 폴더 옵션은 확인 화면에 둔다. [Settings](../../apps/editor/src/shell/SettingsDialog.tsx)와 [DangerConfirmation](../../apps/editor/src/components/ui/danger-confirmation.tsx)을 재사용하며 Cancel 초기 focus·초점 복귀를 유지한다. 공통 모달에 내용 slot만 추가하며 새 표면·색·상호작용 예외는 없다.
+Desktop 설정 → 저장 및 복구 → 앱 초기화에서 확인 화면을 연다. 상시 화면에는 진입 버튼만 두고 삭제/유지 범위, 실제 경로와 폴더 옵션은 확인 화면에 둔다. [Settings](../../apps/editor/src/shell/SettingsDialog.tsx)와 [DangerConfirmation](../../apps/editor/src/components/ui/danger-confirmation.tsx)을 재사용하며 Cancel 초기 focus·초점 복귀를 유지한다. 공통 모달에 내용 slot만 추가하며 새 표면·색·상호작용 예외는 없다.
 
 [공용 작업](../../apps/editor/server/app-reset.ts)을 CLI와 Desktop의 종료 후 helper가 재사용한다. 이 로컬 작업을 원격 daemon의 삭제 HTTP API로 노출하지 않는다. Host의 읽기 전용 `GET /api/app-reset/paths`는 실행 중 runtime이 고정한 절대 경로만 반환한다. Desktop은 자신의 환경에서 계산한 경로와 대조한다. 다른 shell/cwd의 override로 서로 다르면 초기화를 거부하며 matching 환경에서 CLI로 확인하도록 안내한다.
 
@@ -41,6 +41,7 @@ Windows에서 profile·cache를 생략하면 공식 기본 위치를 사용한�
 | Host 전체 저장소 | `LITZIO_DATA_DIR` 또는 설치본 `~/.litzio`, 개발 실행 checkout의 `.litzio-dev` | 알려진 항목만 보존 예외로 거르지 않고 전체 내용 제거; 중단된 쓰기와 추가 사용자 데이터도 포함 |
 | AI 설정 | `<Host base>/assistant.json` 또는 `LITZIO_ASSISTANT_SETTINGS_FILE` | 파일과 UUID 임시 sibling 제거 |
 | 플러그인 등록·신뢰·설정 | `<Host base>/plugins.json` 또는 `LITZIO_PLUGINS_SETTINGS_FILE` | 파일과 UUID 임시 sibling 제거 |
+| 계정 연결 | Host의 connections 설정 파일과 임시 파일, 옆의 `.secrets` | 메타데이터와 DPAPI 암호문을 복호화 없이 지운다. 오프라인 초기화는 Jira 서버의 PAT를 폐기하지 않는다. |
 | secret | 실제 plugins 설정 파일 경로 + `.secrets` | DPAPI 암호문 전체 제거; 복호화/값 출력 없음 |
 | 비서 cwd | 기본 `%APPDATA%/litzio/assistant`, `LITZIO_ASSISTANT_CWD` 우선 | 로컬 대화 목록·파일·instructions·사용자 스킬 전체 제거; 기본 가이드는 정상 환경 생성 시 다시 제공 |
 | daemon 데이터 | `<LITZIO_DAEMON_DIR 또는 ~/.litzio/daemon>` | 모든 채널의 discovery·lock·log 포함 전체 내용; 살아 있는 owner가 있으면 삭제 전에 거부 |

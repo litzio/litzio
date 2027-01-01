@@ -55,6 +55,7 @@
 | 시계열 프리셋의 신호 색 | 0.53.0 | 배치에 `colors`를 담으면 `--min-sdk 0.53.0` 이상으로 게시한다. |
 | 시계열 프리셋의 CSV 설정 | 0.51.0 | 배치에 `csv`를 담으면 `--min-sdk 0.51.0` 이상으로 게시한다. |
 | 시계열 해석기 | 0.54.0 | `timeseriesReaders`와 `context.appendTimeseries`를 쓰면 `--min-sdk 0.54.0` 이상으로 게시한다. |
+| Jira 계정 연결 | 0.67.0 | `connections` 또는 `openAccountConnections`를 쓰면 `--min-sdk 0.67.0` 이상으로 게시한다. |
 | 시계열 상위 묶음 | 0.66.0 | `TimeseriesGroup.parent`를 보내면 `--min-sdk 0.66.0` 이상으로 게시한다. 이전 Host는 모르는 항목이 든 묶음 설명을 거절해 파일을 열 수 없다. |
 | 시계열 묶음 이름 | 0.55.0 | `TimeseriesGroup.name`을 보내면 `--min-sdk 0.55.0` 이상으로 게시한다. |
 | 화면 우클릭 메뉴의 하위 메뉴와 체크 항목 | 0.56.0 | `ui.ContextMenu`의 `children`·`checked`가 필요하면 `--min-sdk 0.56.0` 이상으로 게시한다. [화면 부품](plugin-screens-v1.md#화면-부품)을 따른다. |
@@ -94,7 +95,7 @@
 
 선택 `repository`는 공개 GitHub 주소다. 저장소 주소(`https://github.com/<owner>/<repo>`)나 하위 폴더 주소(`https://github.com/<owner>/<repo>/tree/<ref>/<폴더>`)만 받으며 SDK가 형식을 검증한다. 업데이트 출처는 추가할 때 선택한 폴더·GitHub 주소·배포처로 정한다. 이 칸은 출처를 바꾸지 않는다.
 
-선택 선언에는 `description`, `operations`, `settingsSchema`, `secrets`, `skills`, `healthCheck`와 [추가 화면 `screens`](plugin-screens-v1.md#화면을-나란히-열기-2208)가 있다. 공개 작업은 id·version·title·description·effect(read/write)·scope·assistant·workflow·inputSchema·outputSchema·status·cancel을 선언한다. 생략 기본값은 version 1, title·description 없음, read, host, assistant false, workflow false, 빈 schema, 짝 없음이다. title·description·workflow·status·cancel은 [업무 흐름 단계](#업무-흐름-단계-2379)를 따른다. 흐름 편집기는 [플러그인 목록의 공개 작업](#플러그인-저장소)으로 입력칸과 이전 단계의 결과 값 목록을 구성한다. Host는 활성 플러그인의 작업 입력·출력 검사기를 스키마별로 재사용하며 화면 전용 handler는 빈 스키마 검사기를 공유한다. 화면 전용 handler는 공개 작업 선언 없이 자기 화면의 invoke로 호출한다. 비서의 전용 도구 `invoke_plugin_operation`은 assistant:true 읽기와 healthCheck만 호출한다. 외부 CLI의 공개 invoke와 같은 입력·출력 검증 및 receipt를 사용한다. [업무 흐름](workflows-v1.md) 실행기는 비서와 별개인 공개 작업의 호출자이며 `workflow: true` 작업을 쓰기 작업까지 같은 경로로 부른다.
+선택 선언에는 `description`, `operations`, `settingsSchema`, `secrets`, `connections`, `skills`, `healthCheck`와 [추가 화면 `screens`](plugin-screens-v1.md#화면을-나란히-열기-2208)가 있다. 공개 작업은 id·version·title·description·effect(read/write)·scope·assistant·workflow·inputSchema·outputSchema·status·cancel을 선언한다. 생략 기본값은 version 1, title·description 없음, read, host, assistant false, workflow false, 빈 schema, 짝 없음이다. title·description·workflow·status·cancel은 [업무 흐름 단계](#업무-흐름-단계-2379)를 따른다. 흐름 편집기는 [플러그인 목록의 공개 작업](#플러그인-저장소)으로 입력칸과 이전 단계의 결과 값 목록을 구성한다. Host는 활성 플러그인의 작업 입력·출력 검사기를 스키마별로 재사용하며 화면 전용 handler는 빈 스키마 검사기를 공유한다. 화면 전용 handler는 공개 작업 선언 없이 자기 화면의 invoke로 호출한다. 비서의 전용 도구 `invoke_plugin_operation`은 assistant:true 읽기와 healthCheck만 호출한다. 외부 CLI의 공개 invoke와 같은 입력·출력 검증 및 receipt를 사용한다. [업무 흐름](workflows-v1.md) 실행기는 비서와 별개인 공개 작업의 호출자이며 `workflow: true` 작업을 쓰기 작업까지 같은 경로로 부른다.
 
 SDK와 Host는 공개 작업의 `inputSchema`를 선언·검증·설치·호출할 때 Core의 `compileOperationInputSchema`로 검사한다. `format: "date"`인 문자열은 실제로 존재하는 `YYYY-MM-DD` 날짜여야 한다. 연결 확인도 같은 기준으로 빈 객체를 받을 수 있어야 한다.
 
@@ -278,6 +279,21 @@ Host는 비밀값 하나를 보호하거나 복호화할 때마다 PowerShell을
 Host는 선언한 스킬 폴더 전체를 복사하고, 설치하는 SKILL.md 본문에서 `{{pluginDirectory}}`와 정확히 일치하는 모든 부분을 해당 플러그인 설치 폴더의 절대 경로로 바꾼다. YAML frontmatter와 다른 파일에는 이 치환을 적용하지 않는다. 실행 파일을 한 곳에 두려면 스킬 폴더 밖에 넣고 본문에서 `{{pluginDirectory}}/bin/tool.exe`처럼 가리킨다. 대화 중 플러그인을 업데이트하면 설치 경로가 바뀌므로 실행 파일을 찾지 못하면 SKILL.md를 다시 읽도록 스킬에 적는다.
 
 Windows에서 스킬 폴더 이동이 `EPERM`으로 거절되면 Host는 이전 배치를 복구한 뒤 비동기로 잠시 기다려 다시 교체한다. 교체와 복구는 각각 스킬 수와 무관하게 최대 7번 재시도하며, 각 단계에서 요청하는 대기 시간의 합은 최대 127ms다. 계속 거절되면 오류를 반환한다. 이 재시도는 플러그인 기동이나 등록 저장을 반복하지 않는다.
+
+### 계정 연결
+
+Jira Server / Data Center 한 계정을 Host 사용자가 소유한다. 설정의 **계정 연결**은 설치 전에도 있고 등록을 제거해도 유지된다. 신분증 최상위 `connections: [{id: "issues", service: "jira", required: true}]`는 `contributes.connections`로 정규화한다. ID 중복과 다른 서비스는 거절하며 `required`의 기본값은 false다. 필수 여부는 플러그인이 미연결 화면을 구성할 때 쓰는 정보다. 신뢰·활성화된 플러그인은 추가 승인 없이 사용하며, 연결 전에도 실행할 수 있다. 목록의 `connections`는 설치본의 선언이다. 배포처에는 이 선언이 없으므로 상세에는 설치한 플러그인만 표시하고 활성 기본 화면이 있으면 연다.
+
+- 처리 코드의 `await context.connections.status("issues")`는 `{service:"jira", configured, status, baseUrl?, accountName?}`를 반환한다. 상태는 `disconnected`, `connected`, `needs_reauth`다. 연결과 PAT는 활성화 때 고정하지 않는다.
+- `await context.connections.fetch("issues", "/rest/api/2/myself", {method, headers, body, timeoutMs})`의 세 번째 인자와 각 항목은 선택이다. 메서드는 GET(기본)·HEAD·POST·PUT·PATCH·DELETE·OPTIONS, 헤더는 문자열 사전, 본문은 문자열, 요청 제한은 양의 정수 밀리초(기본 8000)다. 기존 작업 응답 기한도 적용된다. 결과는 `{ok,status,statusText,headers,body}`이며 body는 문자열이다.
+- Host가 서버의 컨텍스트 경로 뒤에 단일 /로 시작하는 경로를 붙인다. 다른 출처·상위 경로·토큰 관리 API는 거부하며 리디렉션을 따라가지 않는다. 요청의 인증·쿠키·Host 헤더를 버리고 Bearer PAT를 붙인다. 응답 쿠키를 제거하고 헤더와 본문에 반사된 PAT를 가린다. 이는 신뢰된 코드에 제공하는 API의 범위다. 프로세스 격리를 보장하지 않는다.
+- 공개 오류는 미연결 `connection_not_configured`, 401 또는 재인증 필요 `connection_expired`, 저장소·네트워크 실패 `connection_unavailable`, 미선언 ID나 잘못된 요청 `connection_invalid_request`다. 401이면 해당 연결만 재인증 필요로 기록한다. 403은 일반 응답으로 전달한다. [화면의 설정 진입](plugin-screens-v1.md#화면-실행)으로 사용자에게 연결을 맡긴다.
+
+합성 계정으로 확인한 화면은 [PAT 직접 입력](assets/account-connections-3098/manual.png), [발급 동의](assets/account-connections-3098/consent.png), [1920px 발급 동의](assets/account-connections-3098/consent-wide.png), [재인증 필요](assets/account-connections-3098/dark.png), [640px 상세](assets/account-connections-3098/narrow.png)다.
+
+공용 작업은 `POST /api/connections`에 `{action, ...}`을 보내고 Host 범위의 `connections.<action>` v1 receipt와 공개 상태 `connection`을 받는다. `status`는 현재 revision(미연결은 null)을 포함한다. `register`는 revision·baseUrl·pat와 자동 발급 시 tokenId·accountId, `check`와 `disconnect`는 revision을 받는다. 다른 세대에 대한 교체·삭제는 거절한다. CLI는 `connections status|register <server>|check|disconnect --host <origin> --json`이며 교체·확인·해제에는 `--if-revision <revision>`을 붙인다. 등록 시 사용자가 대화형 터미널에서 숨김 입력한다. 비서 도구·명령행 인자·일반 설정에는 PAT를 담지 않는다. 저장 결과가 불확실하면 status로 다시 확인한다.
+
+Desktop은 웹 탭과 같은 보호된 세션으로 `GET /rest/api/2/myself`를 확인하고 필요할 때만 로그인 창을 연다. 동의 후 같은 계정인지 확인하고 `POST /rest/pat/latest/tokens`로 이름과 90·180·365일 중 선택한 기간을 보내 발급한다. Desktop이 직접 로컬 daemon으로 전송하며 화면에는 계정만 전달한다. 브라우저는 PAT 직접 입력만 제공한다. 등록과 연결 확인은 PAT로 myself를 조회한다. Host는 connections.json에 메타데이터를, 별도 .secrets 저장소에 Windows DPAPI로 보호한 토큰을 둔다. 해제할 때 자동 발급 tokenId가 있으면 Jira에 DELETE를 시도한다. 원격 폐기 실패와 무관하게 로컬 토큰과 메타데이터를 지운다. 웹 탭의 로그인 정보는 별도로 관리한다.
 
 ## 플러그인 저장소
 

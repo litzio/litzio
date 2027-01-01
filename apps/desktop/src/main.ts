@@ -514,7 +514,15 @@ function registerIpc(): void {
     });
   };
   handle("desktop:capture-plugin-screen", bounds => capturePluginScreen(window!, bounds));
-  handle("desktop:web", webTabs(() => window!, () => daemon.record && Number(new URL(daemon.record.url).port || 80)));
+  const web = webTabs(() => window!, () => daemon.record && Number(new URL(daemon.record.url).port || 80));
+  handle("desktop:web", web);
+  const jira = web.jira(input => {
+    const record = daemon.record;
+    return daemonRpc(record, "/api/connections", input, { instanceId: record.instanceId });
+  });
+  handle("desktop:jira-login", url => typeof url === "string" ? jira.login(url) : undefined);
+  handle("desktop:jira-issue", input => jira.issue(input as Parameters<typeof jira.issue>[0]));
+  handle("desktop:jira-cancel", () => jira.cancel());
   const version = app.getVersion();
   handle("desktop:startup", () => ({ ...first, changes: __LITZIO_CHANGES__ ? {
     version, markdown: __LITZIO_CHANGES__, url: releaseNotesUrl(version), automatic: !!rememberVersion,

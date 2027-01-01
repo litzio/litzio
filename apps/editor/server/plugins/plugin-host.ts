@@ -256,6 +256,7 @@ export class PluginHost {
   private closed = false;
   private restarting = false;
   private disabling = new Set<string>();
+  private connections?: import("../account-connections.ts").AccountConnections;
   private secrets: PluginSecretStore;
   private readonly storage: PluginStorageStore;
   private readonly dataRoot: string;
@@ -278,7 +279,7 @@ export class PluginHost {
   private slowActivationMs?: number;
   private readonly log?: PluginHostLogging["log"];
   private readonly warn: NonNullable<PluginHostLogging["warn"]>;
-  constructor(private file = hostPaths().settingsFile("plugins"), options: PluginHostLogging & { access?: FileAccess; authoringDirectory?: string; assistantDirectory?: string; storageDirectory?: string; dataDirectory?: string; secrets?: PluginSecretStore; cli?: PluginCli | null; github?: GitHubSource; slowActivationMs?: number; productVersion?: string; defaultPluginSource?: string } = {}) {
+  constructor(private file = hostPaths().settingsFile("plugins"), options: PluginHostLogging & { connections?: import("../account-connections.ts").AccountConnections; access?: FileAccess; authoringDirectory?: string; assistantDirectory?: string; storageDirectory?: string; dataDirectory?: string; secrets?: PluginSecretStore; cli?: PluginCli | null; github?: GitHubSource; slowActivationMs?: number; productVersion?: string; defaultPluginSource?: string } = {}) {
     this.log = options.log;
     this.warn = options.warn ?? console.warn;
     this.slowActivationMs = options.slowActivationMs;
@@ -291,6 +292,7 @@ export class PluginHost {
     this.assistantSkills = new PluginAssistantSkills(options.assistantDirectory ?? path.join(path.dirname(file), "assistant"), this.warn);
     this.authoringDirectory = options.authoringDirectory ?? hostPaths().plugins;
     this.access = options.access ?? LOCAL_FILE_ACCESS;
+    this.connections = options.connections;
     this.secrets = options.secrets ?? new WindowsPluginSecretStore(`${file}.secrets`, process.platform, this.warn);
     this.storage = new PluginStorageStore(options.storageDirectory ?? hostPaths().pluginStorage);
     this.dataRoot = path.resolve(options.dataDirectory ?? hostPaths().pluginData);
@@ -514,7 +516,7 @@ export class PluginHost {
         const activation = running ? undefined : this.activation(id)?.state;
         const failure = activation ? undefined : this.errors.get(id);
         return { id, registrationId: r.registrationId, name: m.name, description: m.description, version: m.version ?? null, installed: true, trusted, enabled, running,
-          installedSkills: this.assistantSkills.installed(id), operations: m.contributes.operations.map(op => publicOperation(id, op)), extensions: pluginExtensions(m.contributes),
+          connections: m.contributes.connections, installedSkills: this.assistantSkills.installed(id), operations: m.contributes.operations.map(op => publicOperation(id, op)), extensions: pluginExtensions(m.contributes),
           iconDigest: m.icon && trusted ? digest : undefined, iconName: m.iconName, healthCheck: m.contributes.healthCheck, secrets, settings, settingsSchema: m.settingsSchema, status: running ? observed : null,
           activation, error: failure?.error, activationFailure: failure?.activationFailure, activationFailedAtStartup: failure?.activationFailedAtStartup, digest, update, source: sourceSummary(r), hasRepository: r.sourceDirectory && m.repository ? true : undefined, catalogSha256: r.catalog?.entry.sha256, installationId: r.installationId };
       } catch (e) {
@@ -617,6 +619,14 @@ export class PluginHost {
     try {
       if (attempt) attempt.stage = "process";
       candidate = await startPluginProcess(artifact.entry, manifest, this.prepareDataDirectory(id), structuredClone(record.settings), secrets, {
+        connection: (method, key, value) => {
+          if (!manifest.contributes.connections.some(item => item.id === key))
+            throw new PluginPublicError("connection_invalid_request", "Declare this connection in the plugin manifest.");
+          if (!this.connections || this.closed || signal.aborted || (committed &&
+              (this.disabling.has(id) || this.loaded.get(id)?.instance !== candidate)))
+            throw new PluginPublicError("connection_unavailable", "Account connection unavailable.");
+          return this.connections.plugin(method, value);
+        },
         storage: (method, key, value) => {
           if (method !== "get" && !committed) throw new PluginPublicError("storage_unavailable", "Storage writes require an active plugin.");
           return this.storageEntry(id, method, key, value);
