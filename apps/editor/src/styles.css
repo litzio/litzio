@@ -1325,7 +1325,8 @@ body:has(.ui-portal [role="menu"]) :is(.app-titlebar, .top-bar) {
 .settings-content-inner { max-width: var(--layout-settings-content-width); margin-inline: auto; }
 .account-settings { word-break: keep-all; overflow-wrap: anywhere; }
 .account-settings .account-result { min-height: 4em; padding-top: var(--space-2); text-align: end; color: var(--id-color-text-muted); }
-.account-settings .settings-row-control { justify-content: flex-end; }
+.account-settings [data-kind="item"] .settings-row-control { justify-content: flex-end; }
+.account-expiring { color: var(--id-color-warning); }
 @container (width < 40rem) {
   .account-settings .shared-row .settings-row-control > input,
   .account-settings .settings-field-control, .account-settings .settings-field-control > .settings-select { width: 100%; }

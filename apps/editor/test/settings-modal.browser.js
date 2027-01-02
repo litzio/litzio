@@ -84,6 +84,11 @@ async (page, { expect, screenshots }) => {
   let release, expire = false;
   const url = 'https://jira.example.com';
   const connected = { service: 'jira', configured: true, status: 'connected', baseUrl: url, accountName: 'Sam Rivera', revision: 'fixture' };
+  const inDays = days => Date.now() + days * 86_400_000;
+  const person = { login: 'sam.rivera', email: 'sam.rivera@example.com' };
+  const manual = { issued: false, ...person, checkedAt: inDays(-1) };
+  const issued = { issued: true, ...person, tokenName: 'Litzio', expiresAt: inDays(89), checkedAt: inDays(0) };
+  connected.details = manual;
   await page.route('**/api/connections', async route => {
     const { action, pat, baseUrl, revision } = route.request().postDataJSON();
     const receipt = { requestId: 'fixture', version: 1, scope: 'host', operation: 'connections.' + action, outcome: 'success' };
@@ -92,8 +97,9 @@ async (page, { expect, screenshots }) => {
       connection = connected;
     }
     if (action === 'check') {
-      if (expire) connection = { ...connected, status: 'needs_reauth' };
-      else await new Promise(resolve => { release = resolve; });
+      const details = { ...connection.details, checkedAt: inDays(0) };
+      if (!expire) await new Promise(resolve => { release = resolve; });
+      connection = { ...connection, details, status: expire ? 'needs_reauth' : 'connected' };
     }
     if (action === 'disconnect' && revision === connection.revision) connection = { configured: false, status: 'disconnected', service: 'jira', revision: null };
     await route.fulfill({ json: { receipt, connection } });
@@ -138,20 +144,68 @@ async (page, { expect, screenshots }) => {
   await pat.fill('fixture');
   await button('Connect').click();
   await expect(settings).toContainText('Sam Rivera');
+  // Reload the same connection through the existing category navigation.
+  const reopen = async (categories, next) => {
+    connection = next;
+    for (const category of categories) await button(category).click();
+  };
+  const show = details => reopen(['Appearance & language', 'Account connections'], { ...connected, details });
+  const fact = label => settings.locator('dl').filter({ has: page.locator('dt', { hasText: label }) }).locator('dd');
+  const check = async state => {
+    release = undefined;
+    await stable(state + ' pending', async () => {
+      await button('Check connection').click();
+      await expect(settings).toContainText('Checking Jira connection');
+      await expect.poll(() => typeof release).toBe('function');
+    });
+    await stable(state + ' verified', async () => {
+      release();
+      await expect(settings).not.toContainText('Checking Jira connection');
+    });
+  };
   await button('Details').click();
-  await stable('pending', async () => {
-    await button('Check connection').click();
-    await expect(settings).toContainText('Checking Jira connection');
-    await expect.poll(() => typeof release).toBe('function');
-  });
-  await stable('verified', async () => {
-    release();
-    await expect(settings).toContainText('Jira connection verified.');
-  });
+  await expect(fact('Account')).toHaveText('sam.rivera · sam.rivera@example.com');
+  await expect(fact('Token expiration')).toHaveText('Unable to check');
+  await expect(fact('Connection method')).toHaveText('PAT entered manually');
+  const earlier = await fact('Last checked').textContent();
+  await check('manual');
+  await expect(settings).toContainText('Jira connection verified.');
+  await expect(fact('Last checked')).not.toHaveText(earlier);
+
+  // A connection saved before these details existed has only its token ID.
+  await show({ issued: true });
+  await button('Details').click();
+  await expect(fact('Account')).toHaveText('Unable to check');
+  await expect(fact('Connection method')).toHaveText('Issued at sign-in');
+  await expect(fact('Last checked')).toHaveText('Unable to check');
+  await check('earlier connection');
+  await show({ ...issued, email: undefined });
+  await button('Details').click();
+  await expect(fact('Account')).toHaveText('sam.rivera');
+  await check('no email');
+  await show({ ...issued, email: 'long.'.repeat(30) + '@example.com', tokenName: 'x'.repeat(200) });
+  await button('Details').click();
+  await check('long');
+  for (const [days, text, expiration] of [
+    [15, 'Connected', /\(15 days left\)$/], [14, 'Expires in 14 days', /\(14 days left\)$/],
+    [0, 'Expires today', /\(expires today\)$/], [-1, 'Reauthentication required', /^Expired /],
+  ]) {
+    await show({ ...issued, expiresAt: inDays(days) });
+    const row = settings.locator('.shared-row').filter({ has: page.getByRole('button', { name: 'Details', exact: true }) });
+    await expect(row.locator('.screen-status')).toHaveText(text);
+    await button('Details').click();
+    await expect(fact('Token expiration')).toHaveText(expiration);
+    await expect(settings.locator('.account-expiring')).toHaveCount(days <= 14 ? 1 : 0);
+    await expect(settings.locator('.account-settings .screen-status')).toHaveText(days < 0 ? 'Reauthentication required' : 'Connected');
+  }
+  await expect(settings).toContainText('The PAT expired. Replace it with a new PAT.');
+  await check('expired');
+  await show(issued);
+  await button('Details').click();
   expire = true;
-  await stable('expired', async () => {
+  await stable('refused', async () => {
     await button('Check connection').click();
-    await expect(settings).toContainText('Reauthentication required');
+    await expect(settings).toContainText('The PAT expired or Jira rejected authentication.');
   });
   await button('Change PAT').click();
   await expect(pat).toHaveValue('');
@@ -210,6 +264,7 @@ async (page, { expect, screenshots }) => {
   connection = { configured: false, status: 'disconnected', service: 'jira', revision: null };
   const protocolVersion = await page.evaluate(async () => (await import('/shared/daemon-version.ts')).DAEMON_PROTOCOL);
   await page.route('**/daemon/health', route => route.fulfill({ json: { protocolVersion, productVersion: '0.2.0' } }));
+  const desktopConnection = { ...connected, details: issued };
   await page.addInitScript(connected => {
     const info = { version: '0.2.0', channel: 'stable', updatesSupported: true, update: { phase: 'idle' } };
     window.litzioDesktop = {
@@ -221,7 +276,7 @@ async (page, { expect, screenshots }) => {
       info: async () => info, setWindowBackground: async () => {}, launchAtLogin: async () => 'off',
       cliIntegration: async () => ({ status: 'off' }), changesHandled: async () => {},
     };
-  }, connected);
+  }, desktopConnection);
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.reload();
   // The earlier recovery case intentionally left this draft for the next visit.
@@ -256,9 +311,31 @@ async (page, { expect, screenshots }) => {
   await captureAccount('connected');
   await button('상세').click();
   await expect(settings).toContainText(plugin.name);
+  await expect(fact('연결 방식')).toHaveText('로그인으로 발급 · 토큰 이름 Litzio');
   await captureAccount('detail');
-  await button('연결 확인').click();
-  await expect(settings).toContainText('재인증 필요');
+  await captureAccount('detail-wide', 1920, 1080);
+  const showKo = async details => {
+    await reopen(['표시·언어', '계정 연결'], { ...connected, details });
+    await expect(button('상세')).toBeVisible();
+  };
+  await showKo({ ...issued, expiresAt: inDays(12) });
+  await expect(settings).toContainText('12일 뒤 만료');
+  await captureAccount('list-expiring');
+  await button('상세').click();
+  await expect(settings).toContainText(plugin.name);
+  await captureAccount('expiring');
+  await showKo(manual);
+  await button('상세').click();
+  await expect(settings).toContainText(plugin.name);
+  await captureAccount('detail-manual');
+  await stable('refused above the plugin list', async () => {
+    await button('연결 확인').click();
+    await expect(settings).toContainText('PAT가 만료되었거나 Jira가 인증을 거부했습니다.');
+  });
+  await showKo({ ...issued, expiresAt: inDays(-2), checkedAt: inDays(-1) });
+  await button('상세').click();
+  await expect(settings).toContainText(plugin.name);
+  await expect(settings).toContainText('PAT가 만료되었습니다. 다시 로그인하면 새 토큰을 발급합니다.');
   await captureAccount('expired');
   await button('표시·언어').click();
   await settings.getByTestId('theme').selectOption('dark');
@@ -267,6 +344,13 @@ async (page, { expect, screenshots }) => {
   await expect(settings).toContainText(plugin.name);
   await captureAccount('dark');
   await captureAccount('narrow', 640, 720);
+  if (screenshots) {
+    await showKo({ ...issued, email: 'long.'.repeat(30) + '@example.com', tokenName: 'x'.repeat(200) });
+    await button('상세').click();
+    await captureAccount('long');
+    await captureAccount('long-narrow', 640, 720);
+    await captureAccount('long', 1440);
+  }
   await button('다시 로그인').click();
   await button('로그인해서 연결').click();
   await expect(button('발급하고 연결')).toBeVisible();

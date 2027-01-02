@@ -414,7 +414,7 @@ test("Jira HTTP management protects rejected inputs and checks the stored creden
   assert.equal((await run({ action: "status", pat })).code, "connection_invalid_request");
   const jira = createServer((req, res) => {
     if (req.headers.authorization !== "Bearer " + pat || req.url !== "/jira/rest/api/2/myself") res.writeHead(401);
-    res.end(JSON.stringify({ name: "fixture", displayName: "Sample" }));
+    res.end(JSON.stringify({ name: "fixture", displayName: "Sample", emailAddress: "sample@example.test" }));
   });
   t.after(() => { jira.close(); jira.closeAllConnections(); });
   await listenForFetch(jira);
@@ -431,7 +431,13 @@ test("Jira HTTP management protects rejected inputs and checks the stored creden
   assert.equal(reply.connection.accountName, "Sample");
   const { connectionsCli } = await import("../../../packages/cli/src/connections.ts");
   const args = ["--host", url, "--json", "--if-revision", reply.connection.revision];
-  assert.equal(await connectionsCli(["check", ...args]), 0);
+  assert.equal(reply.connection.details.email, "sample@example.test");
+  const output: string[] = [];
+  const write = t.mock.method(process.stdout, "write", (text: string) => { output.push(text); return true; });
+  const checked = await connectionsCli(["check", ...args]).finally(() => write.mock.restore());
+  assert.equal(checked, 0);
+  assert.deepEqual(JSON.parse(output.find(text => text.includes("connections.check"))!).connection,
+    { configured: true, status: "connected", service: "jira", baseUrl, accountName: "Sample", revision: reply.connection.revision });
   assert.equal(await connectionsCli(["disconnect", ...args]), 0);
   assert.ok(!JSON.stringify(logs).includes(pat));
   assert.equal((await run({ action: "status" })).connection.configured, false);

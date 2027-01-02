@@ -3,18 +3,22 @@ import { mkdir, readFile, rename, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { z } from "zod";
 import { PluginPublicError, type ConnectionStatus, type ConnectionResponse } from "@litzio/plugin-sdk";
-import { jiraAccount, jiraBaseUrl, type AccountConnection } from "../shared/account-connections.ts";
+import { isMoment, jiraAccount, jiraBaseUrl, type AccountConnection, type ConnectionDetails } from "../shared/account-connections.ts";
 import { WindowsPluginSecretStore, type PluginSecretStore } from "./plugins/secret-store.ts";
 import { safePluginValue, assertNoPluginSecrets } from "./plugins/secret-redaction.ts";
 
 const baseUrl = z.string().refine(value => jiraBaseUrl(value) === value);
 const tokenId = z.string().regex(/^[a-zA-Z0-9_-]+$/).optional();
 const revision = z.string().uuid();
-const metadata = z.strictObject({ baseUrl, tokenId, revision, accountName: z.string().trim().min(1), status: z.enum(["connected", "needs_reauth"]) });
+const text = z.string().trim().min(1);
+const moment = z.number().refine(isMoment).optional();
+const issued = { tokenId, tokenName: text.optional(), expiresAt: moment };
+const metadata = z.strictObject({ baseUrl, ...issued, revision, accountName: text, status: z.enum(["connected", "needs_reauth"]),
+  login: text.optional(), email: text.optional(), checkedAt: moment });
 type Stored = z.infer<typeof metadata>;
 const command = z.discriminatedUnion("action", [
   z.strictObject({ action: z.literal("status") }),
-  z.strictObject({ action: z.literal("register"), revision: revision.nullable(), baseUrl, tokenId,
+  z.strictObject({ action: z.literal("register"), revision: revision.nullable(), baseUrl, ...issued,
     pat: z.string().regex(/^[!-~]+$/).max(16384), accountId: z.string().min(1).optional() }),
   z.strictObject({ action: z.literal("check"), revision }),
   z.strictObject({ action: z.literal("disconnect"), revision }),
@@ -34,6 +38,11 @@ const unavailable = () => new PluginPublicError("connection_unavailable", "Jira 
 function publicStatus(row?: Stored): ConnectionStatus {
   return row ? { service: "jira", configured: true, baseUrl: row.baseUrl, accountName: row.accountName, status: row.status }
     : { service: "jira", configured: false, status: "disconnected" };
+}
+
+function connectionDetails(row: Stored): ConnectionDetails {
+  const { tokenId, login, email, tokenName, expiresAt, checkedAt } = row;
+  return { issued: tokenId !== undefined, login, email, tokenName, expiresAt, checkedAt };
 }
 
 function resolveRequest(base: string, value: unknown) {
@@ -162,7 +171,8 @@ export class AccountConnections {
           if (!account) throw expired();
           if (input.accountId !== undefined && input.accountId !== account.id) throw invalid();
           const next: Stored = { baseUrl: input.baseUrl, revision: randomUUID(), tokenId: input.tokenId,
-            status: "connected", accountName: account.accountName };
+            tokenName: input.tokenName, expiresAt: input.expiresAt, status: "connected", accountName: account.accountName,
+            login: account.login, email: account.email, checkedAt: Date.now() };
           assertNoPluginSecrets(next, [input.pat]);
           // A failed replacement must not pair a new server with the previous PAT.
           await this.secrets.set("jira", next.revision, input.pat);
@@ -181,11 +191,17 @@ export class AccountConnections {
         }
         const account = await this.myself(old.baseUrl, await this.token(old));
         old.status = account ? "connected" : "needs_reauth";
-        if (account) old.accountName = account.accountName;
+        old.checkedAt = Date.now();
+        if (account) {
+          old.accountName = account.accountName;
+          old.login = account.login;
+          old.email = account.email;
+        }
         await this.save(old);
         return old;
       });
-      const connection: AccountConnection = { ...publicStatus(row), revision: row?.revision ?? null };
+      const connection: AccountConnection = { ...publicStatus(row), revision: row?.revision ?? null,
+        ...row && { details: connectionDetails(row) } };
       return { receipt: { ...receipt, outcome: "success" }, connection };
     } catch (error) {
       return { receipt: { ...receipt, outcome: writing ? "uncertain" : "failure" },

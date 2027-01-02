@@ -57,6 +57,9 @@ export function jiraConnection(send: typeof fetch, open: (baseUrl: string) => Lo
       const { baseUrl, name, expirationDuration, revision } = input;
       try {
         if ((await myself(baseUrl, new AbortController().signal))?.id !== approved.id) return;
+        // Calendar days keep the local expiration date correct across daylight saving changes.
+        const expires = new Date();
+        expires.setDate(expires.getDate() + expirationDuration);
         const response = await send(baseUrl + "/rest/pat/latest/tokens", { method: "POST", credentials: "include",
           headers: { "Content-Type": "application/json", "X-Atlassian-Token": "no-check" },
           body: JSON.stringify({ name, expirationDuration }), redirect: "error", signal: AbortSignal.timeout(8000) });
@@ -64,7 +67,8 @@ export function jiraConnection(send: typeof fetch, open: (baseUrl: string) => Lo
         const { id, rawToken } = await response.json();
         if (typeof rawToken !== "string" || !rawToken || !(typeof id === "string" || Number.isSafeInteger(id)) ||
             !/^[a-zA-Z0-9_-]+$/.test(String(id))) return;
-        const result = await save({ action: "register", baseUrl, revision, accountId: approved.id, pat: rawToken, tokenId: String(id) });
+        const result = await save({ action: "register", baseUrl, revision, accountId: approved.id, pat: rawToken, tokenId: String(id),
+          tokenName: name, expiresAt: expires.getTime() });
         const connection = confirmedConnection(result, "register");
         if (connection?.baseUrl === baseUrl && !JSON.stringify(connection).includes(rawToken)) return connection;
       } catch { /* Do not pass remote or RPC errors through Electron IPC. */ }
