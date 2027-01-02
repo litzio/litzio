@@ -1,6 +1,7 @@
 import { removeTestDirectory, testDirectory } from "../../../test/helpers/test-directory.ts";
 import { readDocument as readSdkDocument, writeDocument as writeSdkDocument } from "@litzio/plugin-sdk/node";
 import { listenForFetch } from "../../../test/helpers/fetch-server.ts";
+import { daysUntil } from "../src/format-time.ts";
 import { allocateBlockPath } from "../src/block-locators.ts";
 import { prepareEditorSnapshot } from "../src/editor-snapshot.ts";
 import { recoveryText, type RecoveryRecord } from "../src/recovery-storage.ts";
@@ -118,6 +119,21 @@ const HEADING_TO = "Converter Controls";
 const PRESERVED_INDEXES = [2, 3, 4, 5, 6, 7, 9, 10, 11, 12];
 
 const source = nativeSource(readFileSync(fixture, "utf8"));
+
+test("remaining days follow local calendar dates across time of day and daylight saving changes", () => {
+  const zone = process.env.TZ;
+  process.env.TZ = "America/New_York";
+  try {
+    // Clocks skip an hour on 2027-03-14, so these dates are less than 48 hours apart.
+    const now = new Date(2027, 2, 13, 23, 30);
+    assert.notEqual(now.getTimezoneOffset(), new Date(2027, 2, 15).getTimezoneOffset());
+    const remaining = [new Date(2027, 2, 12, 23, 59), new Date(2027, 2, 13), new Date(2027, 2, 14), new Date(2027, 2, 15), new Date(2027, 2, 27, 23, 59)]
+      .map(date => daysUntil(date, now));
+    assert.deepEqual(remaining, [-1, 0, 1, 2, 14]);
+  } finally {
+    if (zone === undefined) delete process.env.TZ; else process.env.TZ = zone;
+  }
+});
 
 test("Host file loading exposes the Core read model", () => {
   const document = loadDocumentFile(path.join(editorRoot, "document/technical-document.md")).document;

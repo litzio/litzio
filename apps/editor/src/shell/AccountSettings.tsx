@@ -4,6 +4,7 @@ import { ChevronRight } from "lucide-react";
 import { brand } from "../../../../brand.ts";
 import { CONNECTIONS_API, confirmedConnection, jiraBaseUrl, type ConnectionAction, type AccountConnection } from "../../shared/account-connections.ts";
 import type { DesktopBridge } from "../../shared/desktop-bridge.ts";
+import { daysUntil, formatDate, formatDateTime } from "../format-time.ts";
 import { useHostClient } from "../host-context.tsx";
 import { usePlugins } from "../plugin-state.ts";
 import { useHostScreens } from "../views/view-screens.ts";
@@ -12,6 +13,7 @@ import { Input } from "../components/ui/input.tsx";
 import { SettingsSelect } from "../components/ui/settings.tsx";
 import { Row, Section, SectionCard } from "../components/ui/row.tsx";
 import { Status } from "../components/ui/status.tsx";
+import { Tooltip, TooltipContent, TooltipTrigger } from "../components/ui/tooltip.tsx";
 import { DangerConfirmation } from "../components/ui/danger-confirmation.tsx";
 import { WithFieldError } from "../ui/primitives.tsx";
 import jiraLogo from "./jira-logo.svg";
@@ -44,7 +46,11 @@ export function AccountSettings({ jira, target, onConnected, onOpenPlugin, tip }
   const users = plugins.filter(plugin => plugin.connections?.some(item => item.service === "jira"));
   const screens = useHostScreens(client);
   const linked = connection?.configured;
-  const expired = connection?.status === "needs_reauth";
+  const { issued, login: accountLogin, email, tokenName, expiresAt, checkedAt } = connection?.details ?? {};
+  const daysLeft = expiresAt === undefined ? undefined : daysUntil(new Date(expiresAt));
+  const lapsed = daysLeft !== undefined && daysLeft < 0;
+  const expiring = daysLeft !== undefined && daysLeft <= 14;
+  const expired = connection?.status === "needs_reauth" || lapsed;
   const first = jira ? "login" : "pat";
   const problemFor = (field: Field) => problem?.field === field && problem.message;
   function go(next: Page) {
@@ -110,6 +116,13 @@ export function AccountSettings({ jira, target, onConnected, onOpenPlugin, tip }
   const logo = <img src={jiraLogo} width={20} height={20} className="shrink-0" alt="" aria-hidden="true" />;
   const badge = <Status variant="plain" tone={expired ? "warning" : linked ? "ok" : "neutral"}
     label={expired ? t("Reauthentication required") : linked ? t("Connected") : t("Not connected")} />;
+  const listBadge = expiring && !expired ? <Status variant="plain" tone="warning"
+    label={daysLeft ? t("Expires in {{count}} days", { count: daysLeft }) : t("Expires today")} /> : badge;
+  const unknown = t("Unable to check");
+  const identity = [accountLogin, email].filter(Boolean).join(" · ");
+  const date = expiresAt !== undefined && formatDate(new Date(expiresAt));
+  const expiration = !date ? unknown : lapsed ? t("Expired {{date}}", { date })
+    : daysLeft ? t("{{date}} ({{count}} days left)", { date, count: daysLeft }) : t("{{date}} (expires today)", { date });
   const login = jira && <Button disabled={busy} variant={expired ? "default" : "outline"} onClick={() => go("login")}>{t("Sign in again")}</Button>;
   const change = <Button disabled={busy} variant={!jira && expired ? "default" : "outline"} onClick={() => go("pat")}>{t("Change PAT")}</Button>;
   const title = page === "list" ? t("Account connections") : page === "detail" ? "Jira" : page === "consent" ? t("Create a personal access token")
@@ -133,7 +146,7 @@ export function AccountSettings({ jira, target, onConnected, onOpenPlugin, tip }
       {!connection ? problem ? <WithFieldError action error={problem.message}><Button variant="outline" onClick={() => void run("status")}>{t("Retry")}</Button></WithFieldError>
         : <Status variant="plain" tone="progress" label={t("Loading…")} />
       : page === "list" ? <SectionCard>
-        <Row label={<span className="flex items-center gap-2">{logo}Jira {badge}</span>}
+        <Row label={<span className="flex items-center gap-2">{logo}Jira {listBadge}</span>}
           description={linked ? connection.baseUrl + " · " + connection.accountName : "Server / Data Center"}>
           {expired && <>{login}{change}</>}
           {linked ? <Button variant="ghost" onClick={() => go("detail")}>{t("Account details")}<ChevronRight /></Button>
@@ -142,6 +155,15 @@ export function AccountSettings({ jira, target, onConnected, onOpenPlugin, tip }
       </SectionCard> : page === "detail" ? <>
         <SectionCard>
           <Row label={connection.accountName} description={connection.baseUrl}>{badge}</Row>
+          {/* A connection check can change this value, so it always keeps one line. */}
+          <Row kind="fact" label={t("User account")}>{identity ? <Tooltip>
+            <TooltipTrigger render={<span tabIndex={0} className="min-w-0 truncate rounded-sm focus-visible:outline-2 focus-visible:outline-ring" />}>{identity}</TooltipTrigger>
+            <TooltipContent className="wrap-anywhere">{identity}</TooltipContent>
+          </Tooltip> : unknown}</Row>
+          <Row kind="fact" label={t("Token expiration")}><span className={expiring ? "account-expiring" : undefined}>{expiration}</span></Row>
+          <Row kind="fact" label={t("Connection method")}>{!issued ? t("PAT entered manually") : tokenName
+            ? t("Issued at sign-in · Token name {{name}}", { name: tokenName }) : t("Issued at sign-in")}</Row>
+          <Row kind="fact" label={t("Last checked")}>{checkedAt === undefined ? unknown : formatDateTime(new Date(checkedAt))}</Row>
         </SectionCard>
         <div className="mt-4 flex flex-wrap justify-end gap-2">
           <WithFieldError action error={!confirm && problemFor("action")}><Button variant="outline" disabled={busy} onClick={() => void run("check")}>{t("Check connection")}</Button></WithFieldError>
@@ -149,7 +171,8 @@ export function AccountSettings({ jira, target, onConnected, onOpenPlugin, tip }
           <Button ref={disconnect} variant="destructive" disabled={busy} onClick={() => { setProblem(undefined); setConfirm(true); }}>{t("Disconnect")}</Button>
         </div>
         <div role="status" className="account-result type-helper">
-          {busy && !confirm ? t("Checking Jira connection…") : expired ? t("The PAT expired or Jira rejected authentication.") : checked ? t("Jira connection verified.") : ""}
+          {busy && !confirm ? t("Checking Jira connection…") : lapsed ? jira ? t("The PAT expired. Sign in again to issue a new token.") : t("The PAT expired. Replace it with a new PAT.")
+            : expired ? t("The PAT expired or Jira rejected authentication.") : checked ? t("Jira connection verified.") : ""}
         </div>
         {!!users.length && <Section title={t("Plugins using this connection")}>{users.map(plugin =>
           <Row key={plugin.id} label={plugin.name ?? plugin.id}>

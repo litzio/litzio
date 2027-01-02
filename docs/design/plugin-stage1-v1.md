@@ -289,9 +289,17 @@ Jira Server / Data Center 한 계정을 Host 사용자가 소유한다. 설정�
 - Host가 서버의 컨텍스트 경로 뒤에 단일 /로 시작하는 경로를 붙인다. 다른 출처·상위 경로·토큰 관리 API는 거부하며 리디렉션을 따라가지 않는다. 요청의 인증·쿠키·Host 헤더를 버리고 Bearer PAT를 붙인다. 응답 쿠키를 제거하고 헤더와 본문에 반사된 PAT를 가린다. 이는 신뢰된 코드에 제공하는 API의 범위다. 프로세스 격리를 보장하지 않는다.
 - 공개 오류는 미연결 `connection_not_configured`, 401 또는 재인증 필요 `connection_expired`, 저장소·네트워크 실패 `connection_unavailable`, 미선언 ID나 잘못된 요청 `connection_invalid_request`다. 401이면 해당 연결만 재인증 필요로 기록한다. 403은 일반 응답으로 전달한다. [화면의 설정 진입](plugin-screens-v1.md#화면-실행)으로 사용자에게 연결을 맡긴다.
 
-합성 계정으로 확인한 화면은 [PAT 직접 입력](assets/account-connections-3098/manual.png), [발급 동의](assets/account-connections-3098/consent.png), [1920px 발급 동의](assets/account-connections-3098/consent-wide.png), [재인증 필요](assets/account-connections-3098/dark.png), [640px 상세](assets/account-connections-3098/narrow.png)다.
+합성 계정으로 확인한 화면은 [PAT 직접 입력](assets/account-connections-3098/manual.png), [발급 동의](assets/account-connections-3098/consent.png), [1920px 발급 동의](assets/account-connections-3098/consent-wide.png), [연결됨](assets/account-connections-3100/detail.png), [만료 임박](assets/account-connections-3100/expiring.png), [목록의 만료 임박](assets/account-connections-3100/list-expiring.png), [만료됨](assets/account-connections-3100/expired.png), [직접 입력한 연결](assets/account-connections-3100/detail-manual.png), [어두운 테마](assets/account-connections-3100/dark.png), [640px 상세](assets/account-connections-3100/narrow.png), [1920px 상세](assets/account-connections-3100/detail-wide.png)다.
 
-공용 작업은 `POST /api/connections`에 `{action, ...}`을 보내고 Host 범위의 `connections.<action>` v1 receipt와 공개 상태 `connection`을 받는다. `status`는 현재 revision(미연결은 null)을 포함한다. `register`는 revision·baseUrl·pat와 자동 발급 시 tokenId·accountId, `check`와 `disconnect`는 revision을 받는다. 다른 세대에 대한 교체·삭제는 거절한다. CLI는 `connections status|register <server>|check|disconnect --host <origin> --json`이며 교체·확인·해제에는 `--if-revision <revision>`을 붙인다. 등록 시 사용자가 대화형 터미널에서 숨김 입력한다. 비서 도구·명령행 인자·일반 설정에는 PAT를 담지 않는다. 저장 결과가 불확실하면 status로 다시 확인한다.
+공용 작업은 `POST /api/connections`에 `{action, ...}`을 보내고 Host 범위의 `connections.<action>` v1 receipt와 공개 상태 `connection`을 받는다. `status`는 현재 revision(미연결은 null)을 포함한다. `register`는 revision·baseUrl·pat와 자동 발급 시 tokenId·accountId·tokenName·expiresAt, `check`와 `disconnect`는 revision을 받는다. tokenId 없이 tokenName이나 expiresAt을 넘긴 등록은 거절한다. 다른 세대에 대한 교체·삭제는 거절한다. CLI는 `connections status|register <server>|check|disconnect --host <origin> --json`이며 교체·확인·해제에는 `--if-revision <revision>`을 붙인다. 등록 시 사용자가 대화형 터미널에서 숨김 입력한다. 비서 도구·명령행 인자·일반 설정에는 PAT를 담지 않는다. 저장 결과가 불확실하면 status로 다시 확인한다.
+
+연결된 계정의 HTTP 응답은 설정 화면에 쓰는 `connection.details: {issued, login?, email?, tokenName?, expiresAt?, checkedAt?}`도 포함한다. 시각은 epoch 밀리초이고 `issued`는 tokenId가 있는지를 뜻한다. 플러그인의 `status`와 CLI 출력에는 `details`가 없다.
+
+- `login`과 `email`은 myself 응답의 `name`과 `emailAddress`다. 등록과 연결 확인에 성공할 때 표시 이름과 함께 갱신하며, 응답에 없거나 문자열이 아니면 생략한다.
+- `tokenName`과 `expiresAt`은 Desktop이 발급할 때만 기록한다. 만료 시각은 발급 요청 시각에 선택한 일수를 더한 값이며 Jira에서 조회하지 않는다. 교체하면 이전 연결의 값을 남기지 않는다.
+- `checkedAt`은 등록했거나 연결 확인에서 Jira가 인증을 승인 또는 거부한 시각이다. 응답을 받지 못한 확인과 플러그인 요청은 이 시각을 바꾸지 않는다.
+
+이 정보가 없는 기존 connections.json도 그대로 읽으며, 화면에서 모르는 값은 ‘확인할 수 없음’이다.
 
 Desktop은 웹 탭과 같은 보호된 세션으로 `GET /rest/api/2/myself`를 확인하고 필요할 때만 로그인 창을 연다. SSO 이동으로 첫 화면 로드가 중단되거나 로그인 확인 요청이 일시적으로 실패해도 창을 유지하고 취소 또는 로그인 완료까지 다시 확인한다. 동의 후 같은 계정인지 확인하고 `POST /rest/pat/latest/tokens`로 이름과 90·180·365일 중 선택한 기간을 보내 발급한다. Desktop이 직접 로컬 daemon으로 전송하며 화면에는 계정만 전달한다. 브라우저는 PAT 직접 입력만 제공한다. 등록과 연결 확인은 PAT로 myself를 조회한다. Host는 connections.json에 메타데이터를, 별도 .secrets 저장소에 Windows DPAPI로 보호한 토큰을 둔다. Host는 현재 revision의 PAT 한 건만 메모리에 캐시하며 복호화 실패는 캐시하지 않는다. 새 연결 저장에 성공해 이전 연결을 교체하거나 연결을 해제할 때 이전 토큰에 자동 발급 tokenId가 있으면 Jira에 DELETE를 시도한다. 원격 폐기 실패와 무관하게 이전 로컬 토큰과 캐시를 지우며, 해제 시 메타데이터도 지운다. 웹 탭의 로그인 정보는 별도로 관리한다.
 

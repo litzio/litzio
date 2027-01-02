@@ -36,7 +36,9 @@ export async function connectionsCli(args: string[]) {
     const result = await response.json();
     const connection = confirmedConnection(result, action);
     if (!response.ok || !connection) throw new Error();
-    process.stdout.write(JSON.stringify({ connection, receipt: result.receipt }) + "\n");
+    // Account and token details belong to the settings screen only.
+    const { details: _, ...output } = connection;
+    process.stdout.write(JSON.stringify({ connection: output, receipt: result.receipt }) + "\n");
     return 0;
   } catch {
     process.stdout.write(JSON.stringify({ outcome: dispatched ? "uncertain" : "failure",

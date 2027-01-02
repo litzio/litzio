@@ -1809,7 +1809,7 @@ test("a running plugin uses the current Jira connection without receiving creden
   let status = 403;
   const connections = new AccountConnections(file, store, async (url, init) => {
     calls.push({ url: String(url), headers: new Headers(init?.headers), init });
-    if (String(url).endsWith("/myself")) return Response.json({ name: "tester", displayName: "Sam" });
+    if (String(url).endsWith("/myself")) return Response.json({ name: "tester", displayName: "Sam", emailAddress: "sam@example.test" });
     if (init?.method === "DELETE") throw Error(pat);
     return new Response("body " + pat, { status, headers: { "Set-Cookie": "private", "X-Echo": pat } });
   });
@@ -1832,11 +1832,12 @@ test("a running plugin uses the current Jira connection without receiving creden
   const invoke = (path?: string, key?: string) => host.invokeOperation(id + ".read", { path, key }) as Promise<any>;
   assert.equal((await invoke()).result.status, "disconnected");
   assert.equal((await invoke("/rest")).code, "connection_not_configured");
-  const input = { action: "register", revision: null, baseUrl, pat, tokenId: "123" };
+  const input = { action: "register", revision: null, baseUrl, pat, tokenId: "123", tokenName: "Fixture", expiresAt: Date.now() };
   assert.equal((await connections.execute({ ...input, extra: false })).code, "connection_invalid_request");
   const registered = await connections.execute(input);
   assert.equal(registered.connection?.accountName, "Sam");
-  assert.equal((await invoke()).result.status, "connected");
+  assert.equal(registered.connection?.details?.email, "sam@example.test");
+  assert.deepEqual((await invoke()).result, { service: "jira", configured: true, status: "connected", baseUrl, accountName: "Sam" });
   assert.equal((await invoke("/rest", "other")).code, "connection_invalid_request");
   for (const target of ["//other", "https://other", "/../other", "/\\other", "/rest/%70at/latest/tokens"]) {
     assert.equal((await invoke(target)).code, "connection_invalid_request");
@@ -1883,6 +1884,64 @@ test("a running plugin uses the current Jira connection without receiving creden
   assert.equal(reads, 3);
   assert.equal(tokens.size, 0);
   assert.ok(!existsSync(file));
+});
+
+test("Jira account details survive a restart, follow explicit checks and never outlive a replaced token", async t => {
+  const { AccountConnections } = await import("../server/account-connections.ts");
+  const file = path.join(testDirectory(t, "litzio-jira-details-"), "connections.json"), baseUrl = "https://jira.example.test";
+  const tokens = new Map<string, string>();
+  const store = { supported: true, async read(_: string, name: string) { return tokens.get(name); },
+    async set(_: string, name: string, value: string) { tokens.set(name, value); },
+    async delete(_: string, name?: string) { tokens.delete(name!); },
+    async status(_: string, name: string) { return tokens.has(name); } };
+  let account: Record<string, unknown> | undefined = { name: "sam.rivera", displayName: "Sam", emailAddress: "sam@example.test" };
+  const open = () => new AccountConnections(file, store, async url => String(url).endsWith("/myself") && account
+    ? Response.json(account) : new Response(null, { status: 401 }));
+  t.mock.timers.enable({ apis: ["Date"], now: 1000 });
+  const connections = open();
+  const details = (value: unknown) => JSON.parse(JSON.stringify(value));
+  const input = { action: "register", revision: null, baseUrl, pat: "fixture-private" };
+  const issued = { tokenId: "123", tokenName: "Fixture", expiresAt: 9000 };
+  for (const invalid of [{ tokenName: " " }, { tokenName: 1 }, { expiresAt: "9000" }, { expiresAt: -1 }, { expiresAt: 1.5 }, { expiresAt: 8.64e15 + 1 },
+    { tokenId: undefined, tokenName: undefined }, { tokenId: undefined, expiresAt: undefined }])
+    assert.equal((await connections.execute({ ...input, ...issued, ...invalid })).code, "connection_invalid_request");
+  assert.equal((await connections.execute({ ...input, ...issued, tokenName: "name fixture-private" })).receipt.outcome, "failure");
+  account.emailAddress = "fixture-private@example.test";
+  assert.equal((await connections.execute({ ...input, ...issued })).receipt.outcome, "failure");
+  assert.ok(!existsSync(file));
+  account.emailAddress = "sam@example.test";
+  const first = (await connections.execute({ ...input, ...issued })).connection!;
+  const expected = { issued: true, login: "sam.rivera", email: "sam@example.test", tokenName: "Fixture", expiresAt: 9000, checkedAt: 1000 };
+  assert.deepEqual(details(first.details), expected);
+  const stored = async () => details((await open().execute({ action: "status" })).connection?.details);
+  assert.deepEqual(await stored(), expected);
+
+  // A plugin request never counts as a check, even when Jira refuses the token.
+  const { revision } = first;
+  t.mock.timers.setTime(2000);
+  await assert.rejects(connections.plugin("fetch", { path: "/rest" }), { code: "connection_expired" });
+  assert.deepEqual(await stored(), expected);
+  t.mock.timers.setTime(3000);
+  for (const emailAddress of [undefined, null, 7, " "]) {
+    account = { name: "sam.rivera", displayName: "Sam", emailAddress };
+    const checked = (await connections.execute({ action: "check", revision })).connection;
+    assert.equal(checked?.status, "connected");
+    assert.deepEqual(details(checked?.details), { issued: true, login: "sam.rivera", tokenName: "Fixture", expiresAt: 9000, checkedAt: 3000 });
+  }
+  const profile = account;
+  account = undefined;
+  t.mock.timers.setTime(4000);
+  assert.equal((await connections.execute({ action: "check", revision })).connection?.status, "needs_reauth");
+  assert.equal((await stored()).checkedAt, 4000);
+
+  account = profile;
+  const replaced = (await connections.execute({ ...input, revision })).connection!;
+  assert.deepEqual(details(replaced.details), { issued: false, login: "sam.rivera", checkedAt: 4000 });
+
+  // Files written before these details existed stay valid.
+  writeFileSync(file, JSON.stringify({ baseUrl, tokenId: "123", revision: replaced.revision, accountName: "Sam", status: "connected" }));
+  assert.equal((await open().execute({ action: "status" })).connection?.status, "connected");
+  assert.deepEqual(await stored(), { issued: true });
 });
 
 test("secret admission, runtime plugin scope, non-disclosure and unregister cleanup", async () => {

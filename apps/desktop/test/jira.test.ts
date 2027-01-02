@@ -18,7 +18,8 @@ test("Jira reuses the web login, binds consent to that account and sends the PAT
   }, () => { opened++; throw Error(); }, async body => {
     saved = body;
     return { receipt: { operation: "connections.register", scope: "host", version: 1, requestId: "fixture", outcome: "success" },
-      connection: { configured: true, status: "connected", service: "jira", accountName: "Sam", baseUrl, revision: "new", extra: "fixture-private" } };
+      connection: { configured: true, status: "connected", service: "jira", accountName: "Sam", baseUrl, revision: "new", extra: "fixture-private",
+        details: { issued: true, tokenName: "Fixture", extra: "fixture-private" } } };
   });
   assert.equal(await jira.issue(input), undefined);
   assert.deepEqual(await jira.login(baseUrl), { baseUrl, accountName: "Sam" });
@@ -26,10 +27,15 @@ test("Jira reuses the web login, binds consent to that account and sends the PAT
   assert.equal(await jira.issue(input), undefined);
   await jira.login(baseUrl);
   assert.equal(issued, 0);
+  const expiry = () => { const date = new Date(); return date.setDate(date.getDate() + 90); };
+  const earliest = expiry();
   const result = await jira.issue(input);
+  const { expiresAt, ...sent } = saved as { expiresAt: number };
+  assert.ok(expiresAt >= earliest && expiresAt <= expiry());
   assert.equal(result?.status, "connected");
   assert.ok(!JSON.stringify(result).includes("fixture-private"));
-  assert.deepEqual(saved, { action: "register", baseUrl, accountId: "b", pat: "fixture-private", tokenId: "12", revision: null });
+  assert.deepEqual(sent, { action: "register", baseUrl, accountId: "b", pat: "fixture-private", tokenId: "12", tokenName: "Fixture", revision: null });
+  assert.equal(result?.details?.tokenName, "Fixture");
   assert.equal(opened, 0);
   assert.equal(await jira.issue(input), undefined);
   assert.equal(issued, 1);
