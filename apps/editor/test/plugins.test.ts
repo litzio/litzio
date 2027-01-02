@@ -1902,7 +1902,8 @@ test("Jira account details survive a restart, follow explicit checks and never o
   const details = (value: unknown) => JSON.parse(JSON.stringify(value));
   const input = { action: "register", revision: null, baseUrl, pat: "fixture-private" };
   const issued = { tokenId: "123", tokenName: "Fixture", expiresAt: 9000 };
-  for (const invalid of [{ tokenName: " " }, { tokenName: 1 }, { expiresAt: "9000" }, { expiresAt: -1 }, { expiresAt: 1.5 }, { expiresAt: 8.64e15 + 1 }])
+  for (const invalid of [{ tokenName: " " }, { tokenName: 1 }, { expiresAt: "9000" }, { expiresAt: -1 }, { expiresAt: 1.5 }, { expiresAt: 8.64e15 + 1 },
+    { tokenId: undefined, tokenName: undefined }, { tokenId: undefined, expiresAt: undefined }])
     assert.equal((await connections.execute({ ...input, ...issued, ...invalid })).code, "connection_invalid_request");
   assert.equal((await connections.execute({ ...input, ...issued, tokenName: "name fixture-private" })).receipt.outcome, "failure");
   account.emailAddress = "fixture-private@example.test";

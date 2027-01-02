@@ -13,6 +13,7 @@ import { Input } from "../components/ui/input.tsx";
 import { SettingsSelect } from "../components/ui/settings.tsx";
 import { Row, Section, SectionCard } from "../components/ui/row.tsx";
 import { Status } from "../components/ui/status.tsx";
+import { Tooltip, TooltipContent, TooltipTrigger } from "../components/ui/tooltip.tsx";
 import { DangerConfirmation } from "../components/ui/danger-confirmation.tsx";
 import { WithFieldError } from "../ui/primitives.tsx";
 import jiraLogo from "./jira-logo.svg";
@@ -118,6 +119,7 @@ export function AccountSettings({ jira, target, onConnected, onOpenPlugin, tip }
   const listBadge = expiring && !expired ? <Status variant="plain" tone="warning"
     label={daysLeft ? t("Expires in {{count}} days", { count: daysLeft }) : t("Expires today")} /> : badge;
   const unknown = t("Unable to check");
+  const identity = [accountLogin, email].filter(Boolean).join(" · ");
   const date = expiresAt !== undefined && formatDate(new Date(expiresAt));
   const expiration = !date ? unknown : lapsed ? t("Expired {{date}}", { date })
     : daysLeft ? t("{{date}} ({{count}} days left)", { date, count: daysLeft }) : t("{{date}} (expires today)", { date });
@@ -153,7 +155,11 @@ export function AccountSettings({ jira, target, onConnected, onOpenPlugin, tip }
       </SectionCard> : page === "detail" ? <>
         <SectionCard>
           <Row label={connection.accountName} description={connection.baseUrl}>{badge}</Row>
-          <Row kind="fact" label={t("User account")}>{[accountLogin, email].filter(Boolean).join(" · ") || unknown}</Row>
+          {/* A connection check can change this value, so it always keeps one line. */}
+          <Row kind="fact" label={t("User account")}>{identity ? <Tooltip>
+            <TooltipTrigger render={<span tabIndex={0} className="min-w-0 truncate rounded-sm focus-visible:outline-2 focus-visible:outline-ring" />}>{identity}</TooltipTrigger>
+            <TooltipContent className="wrap-anywhere">{identity}</TooltipContent>
+          </Tooltip> : unknown}</Row>
           <Row kind="fact" label={t("Token expiration")}><span className={expiring ? "account-expiring" : undefined}>{expiration}</span></Row>
           <Row kind="fact" label={t("Connection method")}>{!issued ? t("PAT entered manually") : tokenName
             ? t("Issued at sign-in · Token name {{name}}", { name: tokenName }) : t("Issued at sign-in")}</Row>

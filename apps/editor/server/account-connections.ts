@@ -19,7 +19,8 @@ type Stored = z.infer<typeof metadata>;
 const command = z.discriminatedUnion("action", [
   z.strictObject({ action: z.literal("status") }),
   z.strictObject({ action: z.literal("register"), revision: revision.nullable(), baseUrl, ...issued,
-    pat: z.string().regex(/^[!-~]+$/).max(16384), accountId: z.string().min(1).optional() }),
+    pat: z.string().regex(/^[!-~]+$/).max(16384), accountId: z.string().min(1).optional() })
+    .refine(input => input.tokenId !== undefined || input.tokenName === undefined && input.expiresAt === undefined),
   z.strictObject({ action: z.literal("check"), revision }),
   z.strictObject({ action: z.literal("disconnect"), revision }),
 ]);

@@ -81,7 +81,7 @@ async (page, { expect, screenshots }) => {
   // Account connections work before any plugin is installed. Only the transport is synthetic.
   const button = name => settings.getByRole('button', { name, exact: true });
   let connection = { configured: false, status: 'disconnected', service: 'jira', revision: null };
-  let release, expire = false;
+  let release, expire = false, profile = {};
   const url = 'https://jira.example.com';
   const connected = { service: 'jira', configured: true, status: 'connected', baseUrl: url, accountName: 'Sam Rivera', revision: 'fixture' };
   const inDays = days => Date.now() + days * 86_400_000;
@@ -97,7 +97,7 @@ async (page, { expect, screenshots }) => {
       connection = connected;
     }
     if (action === 'check') {
-      const details = { ...connection.details, checkedAt: inDays(0) };
+      const details = { ...connection.details, ...profile, checkedAt: inDays(0) };
       if (!expire) await new Promise(resolve => { release = resolve; });
       connection = { ...connection, details, status: expire ? 'needs_reauth' : 'connected' };
     }
@@ -182,7 +182,6 @@ async (page, { expect, screenshots }) => {
   await show({ ...issued, email: undefined });
   await button('Details').click();
   await expect(fact('Account')).toHaveText('sam.rivera');
-  await check('no email');
   await show({ ...issued, email: 'long.'.repeat(30) + '@example.com', tokenName: 'x'.repeat(200) });
   await button('Details').click();
   await check('long');
@@ -207,6 +206,7 @@ async (page, { expect, screenshots }) => {
     await button('Check connection').click();
     await expect(settings).toContainText('The PAT expired or Jira rejected authentication.');
   });
+  await expect(settings.locator('.account-settings .screen-status')).toHaveText('Reauthentication required');
   await button('Change PAT').click();
   await expect(pat).toHaveValue('');
   await expect(server).toHaveValue(url);
@@ -328,10 +328,36 @@ async (page, { expect, screenshots }) => {
   await button('상세').click();
   await expect(settings).toContainText(plugin.name);
   await captureAccount('detail-manual');
-  await stable('refused above the plugin list', async () => {
-    await button('연결 확인').click();
-    await expect(settings).toContainText('PAT가 만료되었거나 Jira가 인증을 거부했습니다.');
-  });
+  // Jira can reveal an email after the connection was saved. The check then fills both unknown values.
+  expire = false;
+  profile = { login: 'alexandra.montgomery', email: 'alexandra.montgomery@engineering.example.com' };
+  const identity = profile.login + ' · ' + profile.email;
+  for (const width of [1440, 640]) {
+    await page.setViewportSize({ width, height: 900 });
+    await showKo({ issued: false, login: profile.login });
+    await button('상세').click();
+    await expect(button('열기')).toBeVisible();
+    release = undefined;
+    await stable('email revealed at ' + width, async () => {
+      await button('연결 확인').click();
+      await expect.poll(() => typeof release).toBe('function');
+      release();
+      await expect(fact('계정')).toHaveText(identity);
+    });
+    await expect(fact('마지막 확인')).not.toHaveText('확인할 수 없음');
+    await captureAccount('truncated-' + width, width);
+  }
+  const fullValue = page.locator('[data-slot="tooltip-content"][data-open]');
+  await fact('계정').locator('span').hover();
+  await expect(fullValue).toHaveText(identity);
+  await page.mouse.move(0, 0);
+  await expect(fullValue).toHaveCount(0);
+  await button('연결 확인').focus();
+  await page.keyboard.press('Shift+Tab');
+  await expect(fact('계정').locator('span')).toBeFocused();
+  await expect(fullValue).toHaveText(identity);
+  await captureAccount('tooltip-640', 640);
+  await page.setViewportSize({ width: 1440, height: 900 });
   await showKo({ ...issued, expiresAt: inDays(-2), checkedAt: inDays(-1) });
   await button('상세').click();
   await expect(settings).toContainText(plugin.name);
